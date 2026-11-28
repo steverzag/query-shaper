@@ -66,6 +66,18 @@ namespace Steverzag.QueryShaper.Tests.Mapping
 		public int NullableQuantity { get; set; }
 	}
 
+	public class ProductBaseRow
+	{
+		public int Id { get; set; }
+		public string Category { get; set; } = null!;
+	}
+
+	// Category is declared on the base class, so d => d.Category carries the base class's PropertyInfo.
+	public class ProductDerivedRow : ProductBaseRow
+	{
+		public int ReviewCount { get; set; }
+	}
+
 	public class MapperTests(SqliteDatabaseFixture database) : DatabaseTestBase(database)
 	{
 		// 1 Hammer | "Steel head"  | Tools  | Qty 100 | NullableQty 100  | stars 5, 4
@@ -143,6 +155,23 @@ namespace Steverzag.QueryShaper.Tests.Mapping
 				new MappingConfiguration<Product, ProductLabel>().ForMember(d => d.Details.Category, "Category.Name"));
 		}
 
+		[Fact]
+		public void ForMember_OnAnInheritedDestinationProperty_IsApplied()
+		{
+			// It used to be dropped, and the same-name rule then tried to convert Product.Category (an entity)
+			// into the string, which failed at registration.
+			var mapper = new Mapper().Register(
+				new MappingConfiguration<Product, ProductDerivedRow>()
+					.ForMember(d => d.Category, "Category.Name")
+					.ForMember(d => d.ReviewCount, "Reviews|" + SelectorDefaults.CountAggregateFunction));
+
+			var rows = Map<ProductDerivedRow>(mapper);
+
+			Assert.Equal([1, 2, 3, 4], rows.Select(r => r.Id));
+			Assert.Equal(["Tools", "Garden", "Tools", "Garden"], rows.Select(r => r.Category));
+			Assert.Equal([2, 1, 0, 3], rows.Select(r => r.ReviewCount));
+		}
+
 		// ---- registration
 
 		[Fact]
@@ -166,8 +195,26 @@ namespace Steverzag.QueryShaper.Tests.Mapping
 		public void ImpossibleConversion_FailsWhenRegistering()
 		{
 			// int → string has no conversion. The map is built eagerly, so this fails at configuration time.
-			Assert.Throws<InvalidOperationException>(() => new Mapper().Register(
+			var exception = Assert.Throws<InvalidOperationException>(() => new Mapper().Register(
 				new MappingConfiguration<Product, ProductLabel>().ForMember(d => d.Name, nameof(Product.Quantity))));
+
+			Assert.Equal(
+				"Can't map 'ProductLabel.Name' (string) in the map Product -> ProductLabel from its ForMember selector " +
+				"'Quantity' (int): there is no conversion between the two types.",
+				exception.Message);
+		}
+
+		[Fact]
+		public void ImpossibleConversion_ByName_NamesTheSourceProperty()
+		{
+			// Product.Category is an entity; the destination's Category is a string and has no ForMember.
+			var exception = Assert.Throws<InvalidOperationException>(() => new Mapper().Register(
+				new MappingConfiguration<Product, ProductBaseRow>()));
+
+			Assert.Equal(
+				"Can't map 'ProductBaseRow.Category' (string) in the map Product -> ProductBaseRow from 'Product.Category' " +
+				"(Category): there is no conversion between the two types.",
+				exception.Message);
 		}
 
 		[Fact]

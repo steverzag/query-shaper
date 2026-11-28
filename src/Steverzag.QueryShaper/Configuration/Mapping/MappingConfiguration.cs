@@ -1,6 +1,7 @@
 using System.Linq.Expressions;
 using System.Reflection;
 using Steverzag.PropertySelectors;
+using Steverzag.PropertySelectors.MetaData;
 
 namespace Steverzag.QueryShaper.Configuration.Mapping;
 
@@ -13,7 +14,7 @@ namespace Steverzag.QueryShaper.Configuration.Mapping;
 /// <typeparam name="TOut">The destination type.</typeparam>
 public sealed class MappingConfiguration<TIn, TOut>
 {
-	internal Dictionary<PropertyInfo, PropertySelector> Mappings { get; } = [];
+	internal Dictionary<string, PropertySelector> Mappings { get; } = new(StringComparer.Ordinal);
 
 	/// <summary>Fills a destination property from a selector on the source.</summary>
 	/// <typeparam name="TProp">The destination property's type.</typeparam>
@@ -32,7 +33,7 @@ public sealed class MappingConfiguration<TIn, TOut>
 			|| memberExpr.Expression is not ParameterExpression)
 			throw new ArgumentException("Destination must be a simple property access.", nameof(destinationMember));
 
-		Mappings[prop] = selector;
+		Mappings[prop.Name] = selector;
 		return this;
 	}
 
@@ -43,24 +44,35 @@ public sealed class MappingConfiguration<TIn, TOut>
 
 		foreach (var prop in typeof(TOut).GetProperties(BindingFlags.Public | BindingFlags.Instance))
 		{
-			if (!Mappings.TryGetValue(prop, out var selector) && typeof(TIn).GetProperty(prop.Name) is null)
+			if (!Mappings.TryGetValue(prop.Name, out var selector) && typeof(TIn).GetProperty(prop.Name) is null)
 				continue;
 
 			var valueExpr = SelectorExpressions.CreateMemberAccess(param, selector ?? prop.Name);
+			var source = selector is null ? $"'{typeof(TIn).Name}.{prop.Name}'" : $"its ForMember selector '{selector}'";
 
 			if (Nullable.GetUnderlyingType(valueExpr.Type) is { } underlying
 				&& prop.PropertyType.IsValueType
 				&& Nullable.GetUnderlyingType(prop.PropertyType) is null)
 			{
-				var source = selector is null ? $"'{typeof(TIn).Name}.{prop.Name}'" : "its ForMember selector";
 				throw new InvalidOperationException(
 					$"Can't map '{typeof(TOut).Name}.{prop.Name}' ({prop.PropertyType.Name}) from {source} ({underlying.Name}?): " +
 					$"the source can be null and the destination can't. Make the destination nullable ({prop.PropertyType.Name}?).");
 			}
 
-			Expression assignExpr = valueExpr.Type != prop.PropertyType
-				? Expression.Convert(valueExpr, prop.PropertyType)
-				: valueExpr;
+			Expression assignExpr;
+			try
+			{
+				assignExpr = valueExpr.Type != prop.PropertyType
+					? Expression.Convert(valueExpr, prop.PropertyType)
+					: valueExpr;
+			}
+			catch (InvalidOperationException ex)
+			{
+				throw new InvalidOperationException(
+					$"Can't map '{typeof(TOut).Name}.{prop.Name}' ({TypeDisplay.Name(prop.PropertyType)}) in the map " +
+					$"{typeof(TIn).Name} -> {typeof(TOut).Name} from {source} ({TypeDisplay.Name(valueExpr.Type)}): " +
+					"there is no conversion between the two types.", ex);
+			}
 
 			bindings.Add(Expression.Bind(prop, assignExpr));
 		}
