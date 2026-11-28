@@ -396,3 +396,52 @@ Each phase ends in a state where everything compiles, all tests are green, and t
 | D8 | QueryShaper: `Contains` on a `DateTime` through `ToString()` (pinned 2026-11-25 for later discussion) | ✅ **Decided (040):** base search lookups must be `string`; any other type is rejected where the lookups are given, and the `ToString()` fallback goes. (Only the base search did this; the filter conditions take the text path for `string` properties only.) A date-aware search is a possible Phase 6 enhancement. |
 
 Recorded decisions live in [decisions.md](decisions.md).
+
+## 6. Gaps against similar libraries (to evaluate)
+
+From a survey of similar projects on 2026-11-27. **These items are for evaluation, not planned work.** Each one
+asks whether the gap matters for our audience, and whether closing it fits the non-goals. An item becomes work only
+through a decision.
+
+The projects we compared with:
+- PropertySelectors: System.Linq.Dynamic.Core, DynamicExpresso, NCalc and LinqKit.
+- QueryShaper: Gridify, Sieve, QueryKit and Plainquire; DevExtreme.AspNet.Data and Telerik Kendo `DataSourceRequest`
+  (vendor grid backends); OData and Hot Chocolate (protocols).
+
+What we do that they mostly don't: a JSON filter tree with precise error paths, grouping and aggregates in the
+database (only OData `$apply` and the vendor grid backends do this), selector expressions as fields, a separate
+trust layer (`IQueryShaper`) with guard rails, a stable default order, a versioned grammar contract (032), and
+metadata for UIs.
+
+### PropertySelectors
+- [ ] **Readability of the `$FN_` token syntax.** Dynamic LINQ's C#-like syntax (`Phones.Average(Id)`) is more
+  familiar than `Phones.Id|$FN_AGGR_AVG`. Evaluate whether the tokens put off adoption, and whether an alternative
+  spelling is possible under the grammar contract (032: new meanings for text that's rejected today are additive).
+- [ ] **Framework reach.** The competitors multi-target (including `netstandard2.0`). We ship on `net9.0` only.
+  Decision 037 already plans multi-targeting from 1.0. Evaluate whether the preview needs `net8.0` (LTS) sooner.
+- [ ] **Positioning against Dynamic LINQ.** Evaluate a "when to use which" page: we're safer by default (no method
+  invocation; Dynamic LINQ had CVE-2024-51417) and always SQL-translatable, but much less expressive.
+
+### QueryShaper
+- [ ] **GET and query-string binding.** Gridify, Sieve and Plainquire bind from `[FromQuery]`, so a request can be a
+  shareable, cacheable URL. `QueryRequest` binds from a JSON body. Evaluate demand, and whether a query-string form
+  could map onto the same `QueryRequest` without a second filter language.
+- [ ] **OpenAPI schema.** Plainquire ships Swashbuckle integration. Evaluate documenting `QueryRequest` (filter tree,
+  condition names, field allow-list) in OpenAPI, through Swashbuckle or `Microsoft.AspNetCore.OpenApi`.
+- [ ] **Client-side tooling.** Gridify has a JS query builder; DevExtreme and Kendo ship complete grids. Evaluate a
+  small TypeScript request builder, possibly driven by the `PropertiesExplorer` metadata.
+- [ ] **Client-chosen projection.** OData's `$select`/`$expand` let a client pick fields and navigations. Ours is
+  fixed by the server's `Mapper`. Evaluate whether this fits the trust model at all (it overlaps the Phase 6
+  projection/`Select` DSL item).
+- [ ] **Other data sources.** Gridify has an Elasticsearch package; OData and GraphQL reach any source. Evaluate
+  against decision 006 (the core uses only `IQueryable`) and the Phase 6 "additional providers" item.
+- [ ] **A standard response type.** Competitors return a paging envelope (Gridify's `Paging<T>`). Ours is the
+  wrapper shown in the docs (Phase 5 left a response type open). Evaluate shipping one.
+
+### Both
+- [ ] **Published benchmarks.** Gridify publishes numbers close to native LINQ. Ours stay in `lab/Benchmarks`.
+  Evaluate comparing against Gridify, Sieve and Dynamic LINQ on the same model (overlaps the Phase 6 benchmarks item).
+- [ ] **A comparison page in the docs.** Evaluate a short, fair "QueryShaper vs Gridify / OData / Dynamic LINQ"
+  page. Check each competitor's features against its current repository before publishing.
+- [ ] **Adoption.** The competitors have years of users and fixed edge cases. Not a feature to build. Evaluate which
+  of the items above, if any, would most help early adopters trust a `0.x` package.
