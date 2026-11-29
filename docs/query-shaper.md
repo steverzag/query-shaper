@@ -219,6 +219,49 @@ app.MapPost("/products/query", (QueryRequest request, AppDb db, IQueryShaperFact
   aren't filtered (see [Security](#security)). For output, map each role to its own DTO.
 - Creating a shaper is cheap. Create one per request; don't cache one per role unless the filters are fixed.
 
+### Describing what a client may send
+
+A UI that builds filter and sort controls needs each field's selector, its conditions and whether it can be ordered,
+under the filter its requests will be checked against. `shaper.DescribeFields<T>()` answers that from the shaper itself
+(decision 058), so a factory-created shaper describes under its own filter and nothing has to be recomposed:
+
+```csharp
+app.MapGet("/products/fields", (string? from, IQueryShaperFactory shapers, ClaimsPrincipal user) =>
+{
+    var shaper = shapers.Create(user.IsInRole("admin") ? MemberFilter.All : Vendor);
+    var d = shaper.DescribeFields<Product>(from);
+    return new
+    {
+        d.Limits, d.Searchable,
+        fields = d.Fields.Select(f => new { f.Selector, f.Conditions, f.Sortable, f.HasMore,
+                                           functions = f.Functions.Select(m => m.Function.Token) }),
+    };
+});
+```
+
+- **Each field** has `Selector` (text to send as `field`), `MemberType` and `ChainType` (as in `filter.Next`:
+  `Reviews.Stars` is an `int` member and builds `IEnumerable<int>`), `Conditions` (`FilterConditions.For(ChainType)`),
+  `Sortable`, the `Functions` that can follow a `|`, and its `Fields`.
+- **The tree is loaded lazily.** `depth` (2 by default) counts member levels below `from`. A field cut by the depth,
+  or whose type is already on the way down (`Category.Parent`), has `HasMore`; call again with its selector as
+  `from`. `from` can also end in a function: `DescribeFields<Product>("Reviews|$FN_ELM_FIRST")` lists a review's fields as
+  `Reviews|$FN_ELM_FIRST|Stars`. A `from` that doesn't parse under the filter, hidden members included, is a
+  `QueryRequestException` with path `from`.
+- **A field under a collection is a collection.** `Reviews.Stars` offers the collection conditions (`ContainsAny`, …),
+  isn't sortable, and lists the aggregates in `Functions`; `DescribeFields<Product>("Reviews.Stars|$FN_AGGR_SUM")`
+  describes the sum (`ChainType` `int`, sortable, comparisons).
+- **`Sortable`** is a single value (not a collection or an object) whose type isn't in `UnsortableTypes`.
+- **What it doesn't promise:** like `FilterConditions` (decision 054), a listed condition or order builds; whether the
+  provider translates it is the provider presets' job. On SQLite, `Guid.Variant`, `Guid.Version` and `decimal.Scale`
+  are listed under `ProviderMemberFilters.Sqlite` but don't translate.
+- **For a grid over a DTO**, `shaper.DescribeColumns<TIn, TOut>()` lists every column the map fills (a property of
+  `TOut`, not a database column; it works the same over in-memory data) with its `Selector`, and
+  whether this shaper accepts it: `Queryable`, then `Conditions` and `Sortable` (decision 059). A column whose
+  selector reaches a hidden member is still listed, since the map's output isn't filtered, with `Queryable` unset;
+  map each role to its own DTO to drop it from the output. `IMapper.Describe<TIn, TOut>()` is the same list without
+  the filter. A column's own fields or functions: `shaper.DescribeFields<TIn>(column.Selector)`.
+- Both are default interface members: a hand-written `IQueryShaper` throws `NotSupportedException`.
+
 ## Security
 
 A `QueryRequest` comes from a client, so treat everything in it as untrusted. A client controls which fields are

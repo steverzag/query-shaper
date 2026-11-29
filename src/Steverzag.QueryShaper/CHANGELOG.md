@@ -19,6 +19,14 @@ range it depends on. Releases are tagged `queryshaper-v<version>`.
 
 ### Added
 
+- `IQueryShaper.DescribeFields<T>(from, depth)` returns a `QueryDescription`: the fields a client may send for `T` under the
+  shaper's member filter, each with its selector, types, conditions, whether it can be ordered and the functions that
+  can follow, plus the request caps and whether a search is configured. A factory-created shaper describes under its
+  own filter; `from` loads the tree further, also after a function. A default interface member, so a hand-written
+  `IQueryShaper` still compiles and throws `NotSupportedException` (decision 058, Shapely Shop design note A).
+- `IQueryShaper.DescribeColumns<TIn, TOut>()` returns a `ColumnsDescription`: every column a map fills, with its selector
+  and whether the shaper's member filter accepts it (`Queryable`), and then its conditions and `Sortable`. Also a
+  default interface member (decision 059).
 - `FilterConditions.For(Type)`: the filter conditions a field of that type accepts, from the same rules the filter
   builder uses, and `MappedMember.Conditions` for a mapped column. A UI can offer only conditions that work instead of
   keeping its own table (decision 054, Shapely Shop design note A).

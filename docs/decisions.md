@@ -2019,3 +2019,124 @@ puts this before a grid catalog; it needed a per-call filter, which 052 added.
 **Consequence:** additive; package validation passes. A call parses the prefix once and each candidate member once;
 no cache, since filters have no identity to key by. Tests: 21 in `SelectorCompletionTests`. Documented in
 `property-selectors.md` → "Metadata for UIs".
+
+### 058: `shaper.DescribeFields<T>()` describes what a shaper lets a client send, without a map (2026-11-29)
+**Status:** accepted; implemented (2026-11-29).
+**Context:** `IMapper.Describe` (053) and `MappedMember.Conditions` (054) cover an entity that has a DTO map. An app
+that filters an entity directly has to combine `PropertiesExplorer<T>` (or `filter.Parse<T>(…).Type`),
+`FilterConditions.For` and `FunctionCatalog.After` itself, and pass the same filter the shaper uses. A server can't
+read the effective filter of a shaper from `IQueryShaperFactory.Create` (052): it has to recompose
+`global.Only(c => role.Allows(c))` by hand (an open point in 057). The order rules (`UnsortableTypes`, 045) and the
+caps (046, 048) aren't described anywhere a client can read. Design note A puts this after 18 (057).
+**Decision:**
+1. **On `IQueryShaper`, as a default interface member:** `QueryDescription DescribeFields<T>(string? from = null, int depth = 2)`.
+   The default implementation throws `NotSupportedException`; `DefaultQueryShaper` implements it. So a
+   factory-created shaper describes under its own filter, with no filter passed and nothing to recompose, and the
+   description and the request checks can't use different filters. A member with a default implementation isn't
+   flagged by package validation, so this stays additive. Checked: the same member made abstract fails `dotnet pack`
+   with CP0006; with the default body it passes.
+2. **What it describes is what the shaper accepts**, under its member filter:
+   - `QueryDescription`: `Root` (the type), `From` (the prefix, as written), what `From` builds (`ChainType`,
+     `Conditions`, `Sortable`, `Functions`; empty at the root), `Fields`, `Limits` (a `QueryLimits` record with
+     `MaxFilters`, `MaxOrders`, `MaxListValues`, `MaxSearchLength`, `MaxPageSize`, `DefaultPageSize`), and
+     `Searchable` (a search is configured for `T`). The two description types are sealed classes with internal
+     constructors, so members can be added later; `QueryLimits` is a record, like the options it copies.
+   - `FieldDescription`: `Name`, `Selector` (text to send as `field`), `MemberType` and `ChainType` (the names 057
+     uses, for the same reason), `ElementType`/`IsCollection`, `Conditions` (`FilterConditions.For(ChainType)`),
+     `Sortable`, `Functions` (`FunctionCatalog.After(ChainType)`), `Fields` (children), and `HasMore`.
+   - `Sortable` follows `ApplyOrder`: not a collection or an object, and its underlying type not in
+     `UnsortableTypes`. Kept in agreement with `ApplyOrder` on SQLite by a test, with the disagreements pinned (see
+     Consequence).
+3. **Depth is counted in member steps, and stops early only where it must.** `depth` is the number of member levels
+   below `From` (2 by default, at least 1). A step under a collection counts once (`Lines.Quantity` is level 2 from
+   `Order`). A type already on the way down isn't expanded (the explorer's rule, which keeps cycles out), and like a
+   node cut by `depth` it gets `HasMore = true`. **To go further, call again with `from`**: `DescribeFields<Order>("Lines")`
+   or, after a function, `DescribeFields<Product>("Reviews|$FN_ELM_FIRST")`. `from` is parsed under the filter as in
+   `Next` (057), so the chain's type comes from the parse, a hidden member reads as "not found", and a prefix that
+   doesn't parse throws `QueryRequestException` (path `from`). A UI loads the tree lazily instead of the server
+   guessing a depth, and 18's "what follows a function" works through the shaper's own filter.
+4. **A node under a collection describes what it is, a collection.** `Lines.Quantity` has `ChainType`
+   `IEnumerable<int>`, the collection conditions (`ContainsAny`, …), `Sortable = false`, and in `Functions` the
+   aggregates that make it a number (`$FN_AGGR_SUM`, …), each a `FunctionMatch` with its CLR `ResultType`. No
+   synthetic `Lines.Quantity|$FN_AGGR_SUM` nodes: the UI that wants a sum offers the function, and a call with
+   `from: "Lines.Quantity|$FN_AGGR_SUM"` describes the result if it needs to (its conditions and `Sortable`, no
+   fields). This is what `Next` and `FilterConditions` already say, so the three can't disagree.
+5. **Separate from the map's description, sharing the node type.** `IMapper.Describe<TIn, TOut>()` stays as it is
+   (server configuration, unfiltered, 053.4). The map-based `shaper.DescribeColumns<TIn, TOut>()` of design note A is
+   deferred; when it's done, each column carries the `FieldDescription` of its selector under the shaper's filter, or
+   is left out when the filter hides it. Today a server can combine the two: `MappedMember.Selector` with
+   `shaper.DescribeFields<T>(from: member.Selector, depth: 1)`. *(Refined by 059: a hidden column is listed, not queryable,
+   and a column carries flags, not a `FieldDescription`.)*
+6. **Built per call, not cached.** Filters have no identity (057); one call parses `from` once and each listed member
+   once, as `Next` does, and `depth` bounds the work.
+**Considered:**
+- **On `IQueryShaperFactory`** (`DescribeFields<T>(filter)`), or a separate `IQueryDescriber` service. Both would need the
+  filter passed in, which is the recomposition 057 left open, and the first is also a new interface member.
+- **An abstract member on `IQueryShaper`.** Same shape, but breaking for an implementer (CP0006), for no gain over a
+  default member.
+- **A static `QueryDescriber.DescribeFields<T>(options, filter)`.** No interface change, but it reads the options and the
+  searches the shaper already holds, and the caller still recomposes the filter.
+- **A deep tree only, no `from`** (`PropertiesExplorer`'s shape). It can't describe after a function, and a depth
+  large enough for one entity is too large for another.
+- **Fixing `PropertiesExplorer<T>`** (depth under a collection, expanding visited types). A behaviour change at 0.1
+  (057); it stays as the unfiltered, map-free tool in PropertySelectors, which can't reference QueryShaper.
+- **Aggregate nodes under a collection** (`Lines.Quantity (sum)`). Friendlier, but they're not members, they'd repeat
+  the function list per field, and whether a UI wants them is a UI choice.
+**Not in this decision:** the map-based `DescribeColumns<TIn, TOut>()` (5), a `field` naming a DTO member (053.5), display
+names for functions, completion inside function arguments (057), and a provider guard on conditions (the SQLite
+`DateTimeOffset` and complex-type follow-ups: `Conditions` means "builds", as 054.4 says).
+**Consequence:** additive; package validation passes. Tests: 15 in `QueryDescriptionTests`: the tree's shape, a
+collection field and its aggregates, `HasMore` at `depth` and on a cycle (`Category.Parent`), `from` after a member,
+after a function, on an aggregate, hidden and invalid, two factory shapers in parallel, limits and search,
+`UnsortableTypes`, and a hand-written shaper. The agreement test walks `Product` three levels deep under the SQLite
+preset, `MappedOnly` and a per-request filter (78 fields), parses every `Selector` under the effective filter and
+checks its `ChainType`, and orders by every field on SQLite. Conditions aren't rebuilt there; 054's test covers
+type → conditions, and the `ChainType` check ties the two. Documented in `query-shaper.md` → "Describing what a
+client may send".
+**Found by the agreement test (pinned, not fixed here):**
+- `Guid.Variant`, `Guid.Version` (.NET 9) and `decimal.Scale` parse under `ProviderMemberFilters.Sqlite` and are
+  listed, but EF can't translate them: an order or a filter on them is a 500. A gap in the provider presets, not in
+  `DescribeFields`; the other providers are unchecked.
+- SQLite orders a primitive collection (`Tags`, a JSON column) by its text without an error. `DescribeFields` lists it as not
+  sortable, and `ApplyOrder` still accepts it; rejecting a collection order there would be a behaviour change.
+
+### 059: `shaper.DescribeColumns<TIn, TOut>()` says what a caller can do with each mapped column (2026-11-29)
+**Status:** accepted; implemented (2026-11-29).
+**Context:** `IMapper.Describe` (053) lists a map's columns and their selectors, but it's server configuration and
+isn't member-filtered (053.4), so a grid for a role still has to work out which columns that role can filter and sort.
+058 described an entity without a map and deferred the map form (058.5). This is the next step of design note A.
+**Decision:**
+1. **`IQueryShaper.DescribeColumns<TIn, TOut>()`**, a default interface member like 058.1 (throws `NotSupportedException`),
+   returns a `ColumnsDescription`: `Map` (the 053 `MapDescription`), `SourceType`, `DestinationType`, `Columns`,
+   `Searchable` and `Limits` (058's `QueryLimits`). An unregistered pair throws `InvalidOperationException`, as `Map`
+   does.
+2. **Every column the map fills is listed**, in `MapDescription.Members` order. A `ColumnDescription` has `Member` (the
+   `MappedMember`), `Name`, `Selector`, `Queryable` (the selector parses under the shaper's filter), `Conditions`
+   (`Member.Conditions` when queryable, else empty) and `Sortable` (queryable, and 058's rule on `SourceValueType`).
+3. **A column behind a hidden member stays listed, with `Queryable = false`.** This changes 058.5, which proposed
+   leaving it out: maps aren't filtered (052.3), so the column is still in every row the endpoint returns, and a UI
+   that never heard of it couldn't label it. Hiding it from output is done with a DTO per role (052).
+4. **Flags, not a `FieldDescription` per column** (also a change from 058.5). A column's selector is often a function
+   result (`Reviews|$FN_AGGR_COUNT`), which isn't a member, so `Name`, `MemberType` and `Fields` don't apply.
+   A column's own fields or functions come from `DescribeFields<TIn>(column.Selector)`.
+5. **Named for what they return, not `Describe`** (renamed before release, 2026-11-29). Both shaper methods were
+   first called `Describe`, beside `IMapper.Describe<TIn, TOut>()`. `mapper.Describe<P, R>()` and
+   `shaper.Describe<P, R>()` then differed only in the receiver, and the mapper's, which isn't member-filtered, would
+   show a column behind a hidden member with its conditions as if a caller could filter it. So the shaper has
+   `DescribeFields<T>(from, depth)` (058's field tree) and `DescribeColumns<TIn, TOut>()` (this decision's columns,
+   returned as a `ColumnsDescription`); the mapper keeps `Describe`, which reads as "the mapper describes its map".
+**Considered:**
+- **Keeping `Describe` for all three.** One name to learn, but the filtered and unfiltered forms are easy to swap.
+- **`DescribeOutput<TIn, TOut>()`** (with `OutputDescription` / `OutputMember`), since the docs also use "column" for
+  a database column (055, the search, case folding) and the call works the same over in-memory data. Kept
+  `DescribeColumns`: the main reader is a grid, and "column" is its word. The docs say a column here is a member of
+  the map's destination type, not a database column.
+- **`DescribeMap<TIn, TOut>()`.** Reads as "describe the map", which is `IMapper.Describe`.
+- **Leaving hidden columns out** (058.5). Simpler for a UI that only wants filterable columns, which it gets with
+  `Columns.Where(c => c.Queryable)`; the other way round can't be recovered.
+- **A `FieldDescription?` per column.** One node type for both calls, but most of its members would be empty or
+  invented for aggregate columns.
+- **A `field` naming a DTO member** (053.5). Still separate: it changes what `field` means in a request.
+**Consequence:** additive; package validation passes. Tests: 6 more in `QueryDescriptionTests`, including an
+agreement test on SQLite under the preset, `MappedOnly` and a per-request filter: every column orders exactly when
+it's `Sortable`, and a column that isn't `Queryable` fails as "not found".

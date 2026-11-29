@@ -1,0 +1,139 @@
+using Steverzag.PropertySelectors.MetaData;
+using Steverzag.QueryShaper.Filtering;
+
+namespace Steverzag.QueryShaper.Describing
+{
+	/// <summary>
+	/// What a client may send to an <see cref="IQueryShaper"/> for one source type, as
+	/// <see cref="IQueryShaper.DescribeFields{T}(string?, int)"/> returns it: the fields below <see cref="From"/>, under the
+	/// shaper's member filter, and the request caps.
+	/// </summary>
+	public sealed class QueryDescription
+	{
+		internal QueryDescription(
+			Type root,
+			string from,
+			Type? chainType,
+			bool sortable,
+			IReadOnlyList<FunctionMatch> functions,
+			IReadOnlyList<FieldDescription> fields,
+			bool searchable,
+			QueryLimits limits)
+		{
+			Root = root;
+			From = from;
+			ChainType = chainType;
+			Sortable = sortable;
+			Functions = functions;
+			Fields = fields;
+			Searchable = searchable;
+			Limits = limits;
+		}
+
+		/// <summary>The source type.</summary>
+		public Type Root { get; }
+
+		/// <summary>The selector the description starts from, as written, or an empty string for <see cref="Root"/>.</summary>
+		public string From { get; }
+
+		/// <summary>The type <see cref="From"/> builds, or <see langword="null"/> when it's empty.</summary>
+		public Type? ChainType { get; }
+
+		/// <summary>The element type when <see cref="ChainType"/> is a collection, or <see langword="null"/>.</summary>
+		public Type? ElementType => ChainType is null ? null : FieldDescription.ElementOf(ChainType);
+
+		/// <summary>Whether <see cref="ChainType"/> is a collection, which is where aggregates apply.</summary>
+		public bool IsCollection => ElementType is not null;
+
+		/// <summary>The conditions a filter on <see cref="From"/> accepts; empty when it's empty.</summary>
+		public IReadOnlyList<FilterCondition> Conditions => ChainType is null ? [] : FilterConditions.For(ChainType);
+
+		/// <summary>Whether an order on <see cref="From"/> is accepted; <see langword="false"/> when it's empty.</summary>
+		public bool Sortable { get; }
+
+		/// <summary>The functions that can follow <see cref="From"/> after a <c>|</c>; empty when it's empty.</summary>
+		public IReadOnlyList<FunctionMatch> Functions { get; }
+
+		/// <summary>The fields below <see cref="From"/>, each of which the shaper accepts as a <c>field</c>.</summary>
+		public IReadOnlyList<FieldDescription> Fields { get; }
+
+		/// <summary>Whether a search is configured for <see cref="Root"/>.</summary>
+		public bool Searchable { get; }
+
+		/// <summary>The caps a request is checked against.</summary>
+		public QueryLimits Limits { get; }
+	}
+
+	/// <summary>One field a client may send as a <c>field</c>, as <see cref="QueryDescription.Fields"/> lists it.</summary>
+	public sealed class FieldDescription
+	{
+		internal FieldDescription(
+			string name,
+			string selector,
+			Type memberType,
+			Type chainType,
+			bool sortable,
+			IReadOnlyList<FunctionMatch> functions,
+			IReadOnlyList<FieldDescription> fields,
+			bool hasMore)
+		{
+			Name = name;
+			Selector = selector;
+			MemberType = memberType;
+			ChainType = chainType;
+			Sortable = sortable;
+			Functions = functions;
+			Fields = fields;
+			HasMore = hasMore;
+		}
+
+		/// <summary>The property's name.</summary>
+		public string Name { get; }
+
+		/// <summary>The text to send as a filter or order <c>field</c>, such as <c>Category.Name</c>.</summary>
+		public string Selector { get; }
+
+		/// <summary>The property's own type: <c>Stars</c> on a review is <c>int</c>.</summary>
+		public Type MemberType { get; }
+
+		/// <summary>The type <see cref="Selector"/> builds: <c>Reviews.Stars</c> is <c>IEnumerable&lt;int&gt;</c>.</summary>
+		public Type ChainType { get; }
+
+		/// <summary>The element type when <see cref="ChainType"/> is a collection, or <see langword="null"/>.</summary>
+		public Type? ElementType => ElementOf(ChainType);
+
+		/// <summary>Whether <see cref="ChainType"/> is a collection, which is where aggregates apply.</summary>
+		public bool IsCollection => ElementType is not null;
+
+		/// <summary>The conditions a filter on <see cref="Selector"/> accepts: <see cref="FilterConditions.For"/> of <see cref="ChainType"/>.</summary>
+		public IReadOnlyList<FilterCondition> Conditions => FilterConditions.For(ChainType);
+
+		/// <summary>Whether an order on <see cref="Selector"/> is accepted: a single value whose type the database can sort.</summary>
+		public bool Sortable { get; }
+
+		/// <summary>The functions that can follow <see cref="Selector"/> after a <c>|</c>, such as the aggregates on a collection.</summary>
+		public IReadOnlyList<FunctionMatch> Functions { get; }
+
+		/// <summary>The fields below this one, up to the requested depth.</summary>
+		public IReadOnlyList<FieldDescription> Fields { get; }
+
+		/// <summary>
+		/// Whether there are fields below this one that <see cref="Fields"/> leaves out, because of the depth or because
+		/// the type is already on the way down. Call <see cref="IQueryShaper.DescribeFields{T}(string?, int)"/> with
+		/// <see cref="Selector"/> as <c>from</c> to list them.
+		/// </summary>
+		public bool HasMore { get; }
+
+		internal static Type? ElementOf(Type type) =>
+			PropertySelectors.SelectorExpressions.TryGetEnumerableElementType(type, out var element) ? element : null;
+	}
+
+	/// <summary>The caps from <see cref="QueryShaperOptions"/> that a request is checked against.</summary>
+	/// <param name="MaxFilters">See <see cref="QueryShaperOptions.MaxFilters"/>.</param>
+	/// <param name="MaxOrders">See <see cref="QueryShaperOptions.MaxOrders"/>.</param>
+	/// <param name="MaxListValues">See <see cref="QueryShaperOptions.MaxListValues"/>.</param>
+	/// <param name="MaxSearchLength">See <see cref="QueryShaperOptions.MaxSearchLength"/>.</param>
+	/// <param name="MaxPageSize">See <see cref="QueryShaperOptions.MaxPageSize"/>.</param>
+	/// <param name="DefaultPageSize">See <see cref="QueryShaperOptions.DefaultPageSize"/>.</param>
+	public sealed record QueryLimits(int MaxFilters, int MaxOrders, int MaxListValues, int MaxSearchLength, int MaxPageSize, int DefaultPageSize);
+}

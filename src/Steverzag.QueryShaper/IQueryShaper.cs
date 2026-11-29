@@ -98,5 +98,57 @@ namespace Steverzag.QueryShaper
 		/// <returns>The projected query.</returns>
 		/// <exception cref="Exceptions.QueryRequestException">The request is invalid.</exception>
 		IQueryable<TOut> Apply<TIn, TOut>(IQueryable<TIn> source, QueryRequest request);
+
+		/// <summary>
+		/// Describes what a client may send for <typeparamref name="T"/>: the fields below <paramref name="from"/> that this
+		/// shaper's member filter allows, with the conditions, order and functions each accepts, and the request caps.
+		/// </summary>
+		/// <remarks>
+		/// A shaper from <see cref="IQueryShaperFactory.Create"/> describes under its own filter, the one its requests are
+		/// checked against. A field cut off by <paramref name="depth"/>, or whose type is already on the way down, has
+		/// <see cref="Describing.FieldDescription.HasMore"/> set: call again with its selector as <paramref name="from"/>.
+		/// </remarks>
+		/// <typeparam name="T">The source type.</typeparam>
+		/// <param name="from">
+		/// The selector to start from, such as <c>Reviews</c> or <c>Reviews|$FN_ELM_FIRST</c>, or <see langword="null"/> for
+		/// <typeparamref name="T"/> itself.
+		/// </param>
+		/// <param name="depth">How many levels of members to list below <paramref name="from"/>; at least 1.</param>
+		/// <returns>The description. Each call builds a new one.</returns>
+		/// <exception cref="Exceptions.QueryRequestException"><paramref name="from"/> doesn't parse under the filter. The path is <c>from</c>.</exception>
+		/// <exception cref="ArgumentOutOfRangeException"><paramref name="depth"/> is below 1.</exception>
+		/// <exception cref="NotSupportedException">The implementation doesn't describe its requests.</exception>
+		/// <example>
+		/// <code>
+		/// var shaper = shapers.Create(VendorFilter);
+		/// var fields = shaper.DescribeFields&lt;Product&gt;().Fields;    // Name, Price, Category (with its fields), …
+		/// var more = shaper.DescribeFields&lt;Product&gt;("Reviews");     // what a review offers, one call later
+		/// </code>
+		/// </example>
+		Describing.QueryDescription DescribeFields<T>(string? from = null, int depth = 2) =>
+			throw new NotSupportedException($"{GetType().Name} doesn't implement {nameof(DescribeFields)}.");
+
+		/// <summary>
+		/// Describes the columns the map from <typeparamref name="TIn"/> to <typeparamref name="TOut"/> fills, and for each
+		/// whether this shaper's member filter accepts its selector, with the conditions and order it accepts then.
+		/// </summary>
+		/// <remarks>
+		/// Every column the map fills is listed, since maps aren't member-filtered and the output carries it. A column whose
+		/// selector reaches a hidden member has <see cref="Describing.ColumnDescription.Queryable"/> unset. To list a column's
+		/// own fields or functions, call <see cref="DescribeFields{T}(string?, int)"/> with its selector as <c>from</c>.
+		/// </remarks>
+		/// <typeparam name="TIn">The source type.</typeparam>
+		/// <typeparam name="TOut">The destination type.</typeparam>
+		/// <returns>The description. Each call builds a new one.</returns>
+		/// <exception cref="InvalidOperationException">No map is registered from <typeparamref name="TIn"/> to <typeparamref name="TOut"/>.</exception>
+		/// <exception cref="NotSupportedException">The implementation doesn't describe its requests.</exception>
+		/// <example>
+		/// <code>
+		/// var columns = shapers.Create(VendorFilter).DescribeColumns&lt;Product, ProductRow&gt;().Columns;
+		/// // ReviewCount: Selector "Reviews|$FN_AGGR_COUNT", Queryable, Sortable; CostPrice: not Queryable
+		/// </code>
+		/// </example>
+		Describing.ColumnsDescription DescribeColumns<TIn, TOut>() =>
+			throw new NotSupportedException($"{GetType().Name} doesn't implement {nameof(DescribeColumns)}.");
 	}
 }

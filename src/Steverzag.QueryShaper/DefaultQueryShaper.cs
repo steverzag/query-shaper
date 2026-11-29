@@ -29,6 +29,12 @@ namespace Steverzag.QueryShaper
 			_memberFilter = memberFilter;
 		}
 
+		public Describing.QueryDescription DescribeFields<T>(string? from = null, int depth = 2) =>
+			Describing.QueryDescriber.DescribeFields<T>(_memberFilter, _options, _search.HasConfiguration<T>(), from, depth);
+
+		public Describing.ColumnsDescription DescribeColumns<TIn, TOut>() =>
+			Describing.QueryDescriber.DescribeColumns<TIn>(_memberFilter, _options, _search.HasConfiguration<TIn>(), _mapper.Describe<TIn, TOut>());
+
 		internal DefaultQueryShaper WithMemberFilter(MemberFilter memberFilter)
 		{
 			ArgumentNullException.ThrowIfNull(memberFilter);

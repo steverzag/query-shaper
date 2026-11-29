@@ -485,7 +485,7 @@ findings' numbers.
     `FilterConditionsTests`. Next in this order: 18.
   - [x] **18** done 2026-11-29 (decision 057): `filter.Next<T>(prefix)`. Next in this order: `Describe<T>` (below),
     then the optional package.
-  - [ ] **A description without a map: `shaper.Describe<T>(filter)`** (raised 2026-11-28). `IMapper.Describe` and
+  - [x] **A description without a map: `shaper.Describe<T>(filter)`** (raised 2026-11-28). `IMapper.Describe` and
     `MappedMember.Conditions` only cover an entity that has a DTO map. An app that filters an entity directly has to
     combine the pieces itself: `PropertiesExplorer<T>` (each node's `SelectorType` is the whole path's type) or
     `filter.Parse<T>(selector).Type` (falling back to the built expression's type when it's `null`), then
@@ -496,6 +496,22 @@ findings' numbers.
     it lives (`IQueryShaper` is breaking; a factory-created shaper carries the filter), how deep it goes and how
     `maxDepth` counts under a collection (18), and whether a node under a collection shows collection conditions
     (`Lines.Quantity` is `IEnumerable<int>`) or points at the aggregates that make it a number.
+    **Done 2026-11-29 (decision 058):** `IQueryShaper.DescribeFields<T>(from, depth)`, a default interface member (package
+    validation passes), describes under the shaper's own filter: each field's selector, types, conditions, `Sortable`
+    and functions, the caps and `Searchable`; the tree loads lazily through `from`, also after a function. 15 tests
+    in `QueryDescriptionTests`. Documented in `query-shaper.md` → "Describing what a client may send". Next in
+    design note A's order: the map-based `DescribeColumns<TIn, TOut>()`, then the optional package.
+    - [ ] Follow-up (found by 058's agreement test): `Guid.Variant`, `Guid.Version` and `decimal.Scale` pass
+      `ProviderMemberFilters.Sqlite` but don't translate (a 500 in an order or a filter). Hide them in the presets;
+      check SQL Server and PostgreSQL.
+    - [ ] Follow-up: `ApplyOrder` accepts an order on a collection (SQLite sorts a primitive collection by its JSON
+      text; a navigation collection fails in EF). Decide whether it should be a 400, as `DescribeFields` already reports it
+      as not sortable.
+  - [x] **The map-based `shaper.DescribeColumns<TIn, TOut>()`** done 2026-11-29 (decision 059): every column a map fills,
+    with `Queryable` under the shaper's filter, then `Conditions` and `Sortable`; a column behind a hidden member is
+    listed as not queryable (a change from 058.5, since the output still carries it). 6 tests in
+    `QueryDescriptionTests`. Next in this order: the optional `QueryShaper.AspNetCore` package, which needs its own
+    decision (what it exposes, and whether it's worth a package before 0.1 ships).
 - [ ] **Display names for functions** (an idea from the demo's UI, possibly a future design note). The demo shows
   `Reviews|$FN_ORDER_DESC(CreatedAt)|$FN_ELM_FIRST|Stars` as `Reviews.OrderByDescending(CreatedAt).First().Stars`
   and converts both ways without types (a function always has parentheses, a member never does; the only clash is
