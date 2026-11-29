@@ -108,7 +108,7 @@ its position is in the whole selector. A non-blank `search` on a type with no se
 | `MaxListValues` | 100. The most values in one `In`, `NotIn`, `ContainsAny` or `ContainsAll` list; each list is counted on its own. One more is a `QueryRequestException` at that condition's value (`filters[1].filters[0].value`): "A list can have at most 100 values, not 101." |
 | `MaxOrders` | 10. One more is a `QueryRequestException` at `order`: "A request can have at most 10 orders, not 11." Checked before any field is parsed. |
 | `MaxSearchLength` | 200 characters. A longer `search`, whitespace included, is a `QueryRequestException` at `search`: "The search can be at most 200 characters long, not 201." |
-| `MemberFilter` | `MemberFilter.All`. Every `field` in `filters` and `order` is parsed through it, so a selector that reaches a hidden member is a `QueryRequestException` at that field's path. Use `MemberFilter.Portable` to accept only date and time members that translate on SQLite, SQL Server and PostgreSQL, or the EF add-on's preset for your provider (below), and `Hide<T>`, `For<T>` or per-entity `MemberRules<T>` classes to hide your own members (see PropertySelectors → "Member filters"). The configured search and the mapper are server configuration and aren't filtered. |
+| `MemberFilter` | `MemberFilter.All`. Every `field` in `filters` and `order` is parsed through it, so a selector that reaches a hidden member is a `QueryRequestException` at that field's path. Use `MemberFilter.Portable` to accept only date and time members that translate on SQLite, SQL Server and PostgreSQL, or the EF add-on's preset for your provider (below), and `Hide<T>`, `For<T>` or per-entity `MemberRules<T>` classes to hide your own members (see PropertySelectors → "Member filters"). The configured search and the mapper are server configuration and aren't filtered, so a search lookup can reveal a hidden member (see [Security](#security)). |
 | `UnsortableTypes` | Empty. An `order` field whose built type (nullable unwrapped) is in the set is a `QueryRequestException` at `order[i].field`: "'Price' can't be ordered: the database can't sort decimal values." Without it, the database throws when the query runs, which a server reports as a 500. Fill it from the EF add-on: `o.UnsortableTypes.UnionWith(ProviderUnsortableTypes.Sqlite)`. Filters on those types aren't affected. |
 
 Invalid options (a page size or any `Max…` cap below 1, a default above the maximum, or a null `MemberFilter` or `UnsortableTypes`) fail when `IQueryShaper` is first resolved.
@@ -187,12 +187,42 @@ These guards apply only through `IQueryShaper`. The extension methods have none 
 - **Scope the source before shaping it.** Row-level access (tenant, owner, soft delete) belongs on the source:
   `shaper.ApplyPaged(db.Orders.Where(o => o.TenantId == tenant), request)`. QueryShaper has no notion of who is
   asking.
+- **A scoped source doesn't scope its navigations.** The `Where` limits the root rows only. A client can walk from
+  an in-scope row to rows outside the scope and filter, order or aggregate over them. With
+  `db.Products.Where(p => p.VendorId == me)`, a vendor can still reach every vendor's products in the same category:
+  `Category.Products.Price|$FN_AGGR_AVG` is the competitors' average price, and from an order,
+  `Customer.Orders.Subtotal|$FN_AGGR_SUM` is what a shared customer spent with every vendor. Ordering by such a value
+  leaks it without returning it. EF Core's global query filters (`HasQueryFilter`) do apply inside navigations, so a
+  tenant filter defined there closes this. Otherwise, hide every navigation that leads out of the scope with the
+  `MemberFilter` (`MemberFilter.All.Hide<Category>(c => c.Products)`, or an `Only<T>` allow-list that leaves it out), so a request that names
+  one is rejected like a missing member, also when reached through another navigation
+  (`OrderLines.Product.Category.Products`).
 - **Hide sensitive members with a `MemberFilter`.** The default, `MemberFilter.All`, lets a client name **every
   public property reachable from the source**, through navigations too (`Customer.PasswordHash`). Leaving a
   property out of the output DTO doesn't protect it. A filter or an order reveals values without returning them:
   `PasswordHash` `StartsWith` `"a"`, then `"ab"`, and so on, recovers the value one character at a time, and the
   order of the results leaks it too. Hide such members with `Hide<T>`, `Only<T>` or `MemberRules<T>`, and set
   `QueryShaperOptions.MemberFilter`. An allow-list (`Only<T>`) is safer than a deny-list for entities that grow.
+- **The configured search can reveal hidden members.** `ConfigureSearch<T>` is server configuration, so its lookups
+  aren't checked against the `MemberFilter`, and there is one search per type, shared by every caller. If a lookup
+  is a member some callers may not see, the search reveals it. With `ConfigureSearch<Customer>(["Name", "Email"])`
+  and `Email` hidden from vendors, a vendor who searches for `"mike@example.net"` and gets one row back has learned
+  that customer's email. A prefix search recovers it one character at a time, like the `StartsWith` attack above.
+  Configure only lookups that every caller may see. If a role needs a narrower search, apply it yourself and clear
+  `Search` from the request:
+
+  ```csharp
+  var source = db.Customers.Where(c => c.VendorId == vendorId);
+  if (caller.IsVendor)
+  {
+      // ApplyBaseFilter is a trusted-code extension, so it doesn't check MaxSearchLength: check it here.
+      if (request.Search?.Length > options.MaxSearchLength)
+          return Results.BadRequest(/* "search" */);
+      source = source.ApplyBaseFilter(["Name", "City"], request.Search);
+      request = request with { Search = null };
+  }
+  return shaper.ApplyPaged(source, request);
+  ```
 - **A hidden member looks like a missing one** (decision 047). The client gets "Property 'PasswordHash' was not
   found on type 'Account'.", the same message, position and token as for a name that doesn't exist, and a wrongly
   cased name gets no case hint pointing at a hidden member. The real reason ("… is not allowed.") is the
@@ -349,6 +379,9 @@ that `AddQueryShaper` registers. There is no ambient fallback (decision 038).
 - A `null` configuration throws `ArgumentNullException`.
 
 `ApplyBaseFilter(lookups, value)` builds the search from the given lookups instead and needs no configuration.
+
+The lookups aren't checked against the `MemberFilter`, so search only members every caller may see (see
+[Security](#security)).
 
 **Case is ignored by default** (decision 050). A lookup matches when it contains the text as written, or when its
 lowercase form contains the text's: `Name.Contains(s) || Name.ToLower().Contains(s.ToLowerInvariant())`. Pass
