@@ -606,6 +606,35 @@ lowercases the column, so what folds depends on the provider:
 
 Measured on EF Core 9 with SQLite, SQL Server 2022 and PostgreSQL 17 (`SearchCaseProviderTests`).
 
+**Accents are compared by default; ignoring them is opt-in** (decision 067). Pass `ignoreAccents: true` to the
+three-argument overloads, so `jose` finds "José", `muller` "Müller" and `lodz` "Łódź":
+
+```csharp
+b.ConfigureSearch<Customer>(["Name", "City"], caseSensitive: false, ignoreAccents: true);
+query.ApplyBaseFilter(["Name", "City"], "jose", caseSensitive: false, ignoreAccents: true);
+```
+
+Each lookup and the text are wrapped in `SearchText.FoldAccents`, and the case rule above applies on top. In memory
+it drops combining marks and replaces the Latin letters that don't decompose (`ß`→`ss`, `æ`→`ae`, `œ`→`oe`, `ø`, `ł`,
+`đ`, `ð`, `þ`→`th`, `ħ`, `ŧ`, `ı`). On EF Core, register the add-on's interceptor:
+
+```csharp
+options.UseNpgsql(connectionString).UseAccentInsensitiveSearch();
+```
+
+| | SQLite | SQL Server | PostgreSQL |
+|---|---|---|---|
+| Without `UseAccentInsensitiveSearch()` | **no**: "could not be translated" | **no** | **no** |
+| With it, the column becomes | **no**: `NotSupportedException` | `x COLLATE Latin1_General_100_CS_AI` | `unaccent(x)`; needs `CREATE EXTENSION unaccent` (or `HasPostgresExtension("unaccent")`) |
+| `ł`, `ø`, `ß` (`lodz` finds "Łódź", `strasse` "Straße") | | folded | folded |
+| `caseSensitive: true` | | **compares case**, unlike the table above, since the collation is `_CS_` | compares case |
+
+Measured on EF Core 9 (`AccentSearchProviderTests`). EF evaluates `FoldAccents` on the search text in .NET before the
+query is sent, so only the column is folded in SQL; the .NET replacements match `unaccent`'s so both sides agree. A
+search written as an expression can call `SearchText.FoldAccents` too, and the interceptor rewrites it the same way.
+An index on the column isn't used, as for any `LIKE '%x%'`. Register the interceptor for every context of a type, as
+EF caches a query by its original expression.
+
 **Lookups must be strings** (decision 040). Each lookup is a selector whose type must be `string`; anything else
 (`int`, `DateTime`, `Guid`, an enum, a collection such as `List<string>`) throws `ArgumentException`:
 "Search lookups must be strings: 'Quantity' is int on Product." A selector that produces a string is fine

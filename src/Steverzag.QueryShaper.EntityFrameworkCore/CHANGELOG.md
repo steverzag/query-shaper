@@ -13,6 +13,10 @@ against and the Steverzag.QueryShaper range it depends on. Releases are tagged
 
 ### Added
 
+- `UseAccentInsensitiveSearch()`, a query interceptor that runs a search configured with `ignoreAccents: true`: the
+  column becomes `unaccent(x)` on PostgreSQL (install the `unaccent` extension) and `x COLLATE
+  Latin1_General_100_CS_AI` on SQL Server, where `caseSensitive: true` then compares case. On SQLite such a query
+  throws `NotSupportedException` (decision 067, Shapely Shop finding 8).
 - `UseDateDifferenceTranslation()`, a query interceptor for SQL Server and SQLite, which don't translate a date
   subtraction: `$FN_DT_DIFFDAYS` and the other differences translate on SQL Server through `DATEDIFF` (exact, for
   `DateTime`, `DateTimeOffset` and `DateOnly`) and on SQLite through `julianday()` (`DateTime` only, to about a

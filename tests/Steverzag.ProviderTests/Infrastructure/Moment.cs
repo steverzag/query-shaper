@@ -28,13 +28,33 @@ namespace Steverzag.ProviderTests.Infrastructure
 		public DbSet<Moment> Moments => Set<Moment>();
 		public DbSet<Scalar> Scalars => Set<Scalar>();
 		public DbSet<Span> Spans => Set<Span>();
+		public DbSet<Word> Words => Set<Word>();
 
 		protected override void OnModelCreating(ModelBuilder modelBuilder)
 		{
 			modelBuilder.Entity<Moment>().Property(m => m.Id).ValueGeneratedNever();
 			modelBuilder.Entity<Scalar>().Property(s => s.Id).ValueGeneratedNever();
 			modelBuilder.Entity<Span>().Property(s => s.Id).ValueGeneratedNever();
+			modelBuilder.Entity<Word>().Property(w => w.Id).ValueGeneratedNever();
 		}
+	}
+
+	/// <summary>Text with accents and letters that don't decompose, for the accent-insensitive search.</summary>
+	public class Word
+	{
+		public int Id { get; set; }
+		public string Text { get; set; } = "";
+
+		public static List<Word> Rows() =>
+		[
+			new() { Id = 1, Text = "José Pérez" },
+			new() { Id = 2, Text = "Anna Müller" },
+			new() { Id = 3, Text = "Łódź" },
+			new() { Id = 4, Text = "jose" },
+			new() { Id = 5, Text = "ÑANDÚ" },
+			new() { Id = 6, Text = "Straße" },
+			new() { Id = 7, Text = "Ørsted" },
+		];
 	}
 
 	public enum Level

@@ -39,6 +39,7 @@ namespace Steverzag.QueryShaper.Filtering
 			.First();
 		private static readonly MethodInfo StringToLowerMethodInfo = typeof(string).GetMethod(nameof(string.ToLower), Type.EmptyTypes)!;
 		private static readonly MethodInfo StringToLowerInvariantMethodInfo = typeof(string).GetMethod(nameof(string.ToLowerInvariant), Type.EmptyTypes)!;
+		private static readonly MethodInfo FoldAccentsMethodInfo = typeof(SearchText).GetMethod(nameof(SearchText.FoldAccents))!;
 		
 
 		/// <summary>Applies a search over the given lookups, then filters, as <see cref="ApplyBaseFilter{T}(IQueryable{T}, IEnumerable{string}, string, bool)"/> and <see cref="ApplyLogicsFilter"/> do.</summary>
@@ -691,6 +692,32 @@ namespace Steverzag.QueryShaper.Filtering
 		}
 
 		/// <summary>
+		/// Applies a search over the given lookups, as <see cref="ApplyBaseFilter{T}(IQueryable{T}, IEnumerable{string}, string, bool)"/>
+		/// does, optionally ignoring accents.
+		/// </summary>
+		/// <remarks>
+		/// With <paramref name="ignoreAccents"/>, each lookup and the text are wrapped in <see cref="SearchText.FoldAccents"/>,
+		/// so <c>jose</c> finds <c>José</c>. On EF Core, register the EF add-on's <c>UseAccentInsensitiveSearch()</c>,
+		/// which translates it on PostgreSQL and SQL Server.
+		/// </remarks>
+		/// <typeparam name="T">The source type.</typeparam>
+		/// <param name="query">The query.</param>
+		/// <param name="searchLookups">Selectors whose type is <see cref="string"/>.</param>
+		/// <param name="searchValue">The text to search for. A blank value leaves the query unchanged.</param>
+		/// <param name="caseSensitive"><see langword="true"/> to match only the text's case as written.</param>
+		/// <param name="ignoreAccents"><see langword="true"/> to match letters whatever their accents.</param>
+		/// <returns>The searched query.</returns>
+		/// <exception cref="ArgumentException">A lookup isn't a string, or isn't a valid selector for <typeparamref name="T"/>.</exception>
+		public static IQueryable<T> ApplyBaseFilter<T>(this IQueryable<T> query, IEnumerable<string>? searchLookups, string? searchValue, bool caseSensitive, bool ignoreAccents)
+		{
+			ArgumentNullException.ThrowIfNull(searchLookups);
+			if (string.IsNullOrWhiteSpace(searchValue) || !searchLookups.Any())
+				return query;
+
+			return query.Where(CreateBaseSearchLambdaExpression<T>(searchLookups, searchValue, caseSensitive, ignoreAccents));
+		}
+
+		/// <summary>
 		/// Builds the predicate <see cref="ApplyBaseFilter{T}(IQueryable{T}, IEnumerable{string}, string, bool)"/> applies, to
 		/// combine it with your own conditions.
 		/// </summary>
@@ -708,7 +735,26 @@ namespace Steverzag.QueryShaper.Filtering
 			return Expression.Lambda<Func<T, bool>>(body, parameterExpression);
 		}
 
-		internal static Expression CreateBaseSearchBody(ParameterExpression entityParameter, IEnumerable<string>? searchLookups, Expression searchValue, bool caseSensitive)
+		/// <summary>
+		/// Builds the predicate <see cref="ApplyBaseFilter{T}(IQueryable{T}, IEnumerable{string}, string, bool, bool)"/> applies, to
+		/// combine it with your own conditions.
+		/// </summary>
+		/// <typeparam name="T">The source type.</typeparam>
+		/// <param name="searchLookups">Selectors whose type is <see cref="string"/>.</param>
+		/// <param name="searchValue">The text to search for.</param>
+		/// <param name="caseSensitive"><see langword="true"/> to match only the text's case as written.</param>
+		/// <param name="ignoreAccents"><see langword="true"/> to match letters whatever their accents.</param>
+		/// <returns>The predicate.</returns>
+		/// <exception cref="ArgumentException">A lookup isn't a string, or isn't a valid selector for <typeparamref name="T"/>.</exception>
+		public static Expression<Func<T, bool>> CreateBaseSearchLambdaExpression<T>(IEnumerable<string>? searchLookups, string? searchValue, bool caseSensitive, bool ignoreAccents)
+		{
+			var parameterExpression = Expression.Parameter(typeof(T), "x");
+			var body = CreateBaseSearchBody(parameterExpression, searchLookups, ParameterHolder.Parameter(searchValue, typeof(string)), caseSensitive, ignoreAccents);
+
+			return Expression.Lambda<Func<T, bool>>(body, parameterExpression);
+		}
+
+		internal static Expression CreateBaseSearchBody(ParameterExpression entityParameter, IEnumerable<string>? searchLookups, Expression searchValue, bool caseSensitive, bool ignoreAccents = false)
 		{
 			ArgumentNullException.ThrowIfNull(searchLookups);
 			if (!searchLookups.Any())
@@ -728,12 +774,15 @@ namespace Steverzag.QueryShaper.Filtering
 						nameof(searchLookups));
 				}
 
-				Expression containingExpression = CreateContainsExpression(propertyExpression, searchValue);
+				Expression lookupValue = ignoreAccents ? Expression.Call(FoldAccentsMethodInfo, propertyExpression) : propertyExpression;
+				Expression searchedValue = ignoreAccents ? Expression.Call(FoldAccentsMethodInfo, searchValue) : searchValue;
+
+				Expression containingExpression = CreateContainsExpression(lookupValue, searchedValue);
 				if (!caseSensitive)
 				{
 					containingExpression = Expression.OrElse(
 						containingExpression,
-						CreateContainsExpression(Expression.Call(propertyExpression, StringToLowerMethodInfo), Expression.Call(searchValue, StringToLowerInvariantMethodInfo)));
+						CreateContainsExpression(Expression.Call(lookupValue, StringToLowerMethodInfo), Expression.Call(searchedValue, StringToLowerInvariantMethodInfo)));
 				}
 
 				combinedExpression = combinedExpression is null

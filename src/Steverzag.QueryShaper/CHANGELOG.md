@@ -38,6 +38,11 @@ range it depends on. Releases are tagged `queryshaper-v<version>`.
 
 ### Added
 
+- An accent-insensitive search, opt-in: `ConfigureSearch<T>(lookups, caseSensitive, ignoreAccents: true)`, and the
+  same overload on `BaseSearchConfiguration.Configure<T>`, `ApplyBaseFilter` and `CreateBaseSearchLambdaExpression`.
+  `jose` finds `José`, `muller` finds `Müller`, `lodz` finds `Łódź`. Each lookup and the text are wrapped in the new
+  `SearchText.FoldAccents`, which runs in memory; on EF Core, register the EF add-on's `UseAccentInsensitiveSearch()`
+  (PostgreSQL and SQL Server; not SQLite) (decision 067, Shapely Shop finding 8).
 - Grouped requests from clients: `IQueryShaper.ApplyGrouped<T>(source, GroupRequest)` and `ApplyGroupedPaged`. A
   `GroupRequest` binds from JSON (`search`, `filters`, `groupBy`, `aggregates`, `having`, `order` by column number,
   `page`). It's checked like a grid request, against the member filter and the caps, with every error a

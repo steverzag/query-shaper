@@ -2404,3 +2404,42 @@ complete units.
 `DateDifferenceSelectorTests` (135), and `DateDifferenceProviderTests` now has 108 per provider (324), with five more
 `Span` rows for the calendar cases (Jan 31 to Feb 28, Feb 29 to Feb 28 and Mar 1, an hour short of two months, a
 negative span), offsets that differ between start and end, and months/years with and without the fallback.
+
+### 067: An opt-in accent-insensitive search, folded by the EF add-on (2026-11-29)
+**Status:** accepted; implemented (2026-11-29).
+**Context:** the base search ignores case (050) but not accents, so `jose` doesn't find `José` and `muller` doesn't
+find `Müller`. In a Spanish, German or Polish back office that's the first thing users expect (Shapely Shop finding 8).
+The demo wrote the search as an expression with Npgsql's `EF.Functions.Unaccent` and had to escape `%` and `_` itself.
+The core can't use `EF.Functions` (006). A probe on SQLite, SQL Server 2022 and PostgreSQL 17 found: PostgreSQL's
+`unaccent()` (an extension) and SQL Server's `_AI` collations fold accents and also `ł`, `ø` and `ß` (to `ss`); SQLite has
+nothing. It also found that **EF evaluates a call on the search text in .NET** during parameter extraction, before any
+query interceptor runs, so only the column reaches the database as a call.
+**Decision:**
+1. **Opt-in, per search:** new overloads `ConfigureSearch<T>(lookups, caseSensitive, ignoreAccents)`,
+   `BaseSearchConfiguration.Configure<T>(lookups, caseSensitive, ignoreAccents)`, `ApplyBaseFilter(lookups, value,
+   caseSensitive, ignoreAccents)` and `CreateBaseSearchLambdaExpression(…, caseSensitive, ignoreAccents)`. The default
+   is unchanged (accents compared). New overloads, not a new optional parameter, so existing binaries keep working.
+2. **A public marker, `SearchText.FoldAccents(string?)`**, wraps each lookup and the search text; the case rule (050)
+   applies on top (`Fold(x).Contains(Fold(s)) || Fold(x).ToLower().Contains(Fold(s).ToLowerInvariant())`). It runs in
+   memory: decompose (form D), drop non-spacing marks, and replace the Latin letters that don't decompose
+   (`ß ẞ æ œ ø ł đ ð þ ħ ŧ ı`) as `unaccent` does, so the text folded in .NET agrees with the column folded in SQL. It's
+   public so an expression search can use it too.
+3. **The EF add-on gets `UseAccentInsensitiveSearch()`**, an opt-in query interceptor (as 056, 065): on PostgreSQL the
+   column becomes `unaccent(x)` (the app installs the extension); on SQL Server `x COLLATE Latin1_General_100_CS_AI`.
+   `_CS_` so that case is the case rule's job: `caseSensitive: true` then compares case on SQL Server, which the
+   default `_CI_` collation can't (050's table). On SQLite a query with the marker throws `NotSupportedException`
+   naming the option; on other providers EF reports the call as untranslatable. Methods are found by reflection, as in
+   065, since the add-on references neither provider.
+4. **The configured search keeps the flag** when the shaper's member filter skips lookups (060).
+**Considered:**
+- **Documenting the expression form only.** No new API, but every app re-solves escaping and the provider matrix.
+- **A collation name as a parameter** (`Polish_100_CS_AI`). The probe found `Latin1_General_100` already folds `ł`, `ø`
+  and `ß`; can be added later without breaking.
+- **A SQLite user-defined function** (`SqliteConnection.CreateFunction` plus a model `HasDbFunction`). Needs connection
+  and model hooks in every app; SQLite is mostly a test database here.
+- **Folding the search text in the database too.** Not possible through an interceptor, since EF has already
+  evaluated it; the .NET table in 2 makes the two sides agree instead.
+**Consequence:** additive; package validation passes. `ApplyFilters(lookups, value, nodes, caseSensitive)` has no
+accent overload (call `ApplyBaseFilter` then `ApplyFilters`). An index on the column isn't used (it wasn't for
+`LIKE '%x%'` either). Tests: 37 in `AccentInsensitiveSearchTests` (in memory, the configured search, `IQueryShaper` and
+a factory filter), 36 in `AccentSearchProviderTests` (12 per provider, a new `Word` entity in the provider model).

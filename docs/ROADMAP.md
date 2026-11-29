@@ -440,10 +440,16 @@ findings' numbers.
     provider cases. Calendar boundaries (`DATEDIFF(month)` style) were set aside.
   - [ ] Left from 6: the extension API notes (a one-call `Register(token, table)`, and a custom-function doc example
     that uses only public API, since `ResultTypes.Fixed` and `Implementations.*` are internal).
-- [ ] **8. Search ignores case but not accents** (`jose` doesn't find `José`). Decide: an accent-insensitive option
+- [x] **8. Search ignores case but not accents** (`jose` doesn't find `José`). Decide: an accent-insensitive option
   on `ConfigureSearch<T>(lookups, …)` with a provider matrix (Npgsql `unaccent`, SQL Server `_AI_` collations,
   nothing on SQLite), which needs `EF.Functions` and so the EF add-on (006); or document the expression form the demo
-  uses.
+  uses. **Done 2026-11-29 (decision 067):** `ConfigureSearch<T>(lookups, caseSensitive, ignoreAccents: true)` (and on
+  `Configure<T>`, `ApplyBaseFilter`, `CreateBaseSearchLambdaExpression`) wraps lookups and text in the public
+  `SearchText.FoldAccents`; the EF add-on's `UseAccentInsensitiveSearch()` folds the column with `unaccent()` on
+  PostgreSQL and `COLLATE Latin1_General_100_CS_AI` on SQL Server, and refuses SQLite. EF folds the search text in
+  .NET, so `FoldAccents` also replaces `ß æ œ ø ł đ ð þ ħ ŧ ı` as `unaccent` does. Additive, package validation passes.
+  37 tests in `AccentInsensitiveSearchTests`, 36 in `AccentSearchProviderTests` (3 providers). Documented in
+  `query-shaper.md` → "Base search".
 - [x] **9. `MemberFilter` and maps are global singletons.** A server with roles couldn't pick a filter per request;
   the demo delegates through `IHttpContextAccessor`. **Done 2026-11-28 (decision 052):** `IQueryShaperFactory.Create(MemberFilter)`,
   registered by `AddQueryShaper`, returns a shaper whose filter is the global one narrowed by the given one (a member

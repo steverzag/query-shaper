@@ -66,6 +66,27 @@ namespace Steverzag.QueryShaper.Configuration
 		}
 
 		/// <summary>
+		/// Configures the search for <typeparamref name="T"/>, as <see cref="ConfigureSearch{T}(IEnumerable{string}, bool)"/>
+		/// does, optionally ignoring accents, so <c>jose</c> finds <c>José</c>.
+		/// </summary>
+		/// <remarks>
+		/// On EF Core, register the EF add-on's <c>UseAccentInsensitiveSearch()</c>, which translates it on PostgreSQL and SQL
+		/// Server. See <see cref="BaseSearchConfiguration.Configure{T}(IEnumerable{string}, bool, bool)"/>.
+		/// </remarks>
+		/// <typeparam name="T">The type to search.</typeparam>
+		/// <param name="searchLookups">Selectors whose type is <see cref="string"/>.</param>
+		/// <param name="caseSensitive"><see langword="true"/> to match only the text's case as written.</param>
+		/// <param name="ignoreAccents"><see langword="true"/> to match letters whatever their accents.</param>
+		/// <returns>This builder, to chain more calls.</returns>
+		/// <exception cref="ArgumentException">A lookup isn't a string, or isn't a valid selector for <typeparamref name="T"/>.</exception>
+		/// <example><code>b.ConfigureSearch&lt;Customer&gt;(["Name", "City"], caseSensitive: false, ignoreAccents: true);</code></example>
+		public QueryShaperConfigurationBuilder ConfigureSearch<T>(IEnumerable<string> searchLookups, bool caseSensitive, bool ignoreAccents)
+		{
+			SearchConfiguration.Configure<T>(searchLookups, caseSensitive, ignoreAccents);
+			return this;
+		}
+
+		/// <summary>
 		/// Configures the order <see cref="IQueryShaper"/> gives <typeparamref name="T"/>: used on its own when a request has
 		/// no order, and added after a request's order as a tie-breaker, so pages are stable. The fields are checked now,
 		/// so a bad one fails at startup. It replaces any default order configured for <typeparamref name="T"/>.
