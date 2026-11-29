@@ -15,6 +15,7 @@ namespace Steverzag.QueryShaper.Tests.Infrastructure
 	/// Nullable dates (DeletedAt, DiscontinuedOn, LastServicedAt): only row 3 has a value, see <see cref="Row3NullableDate"/>.
 	/// Features ([Flags]): 1 Waterproof|Cordless (5), 2 None (0), 3 Foldable (2), 4 Waterproof|Foldable|Cordless (7).
 	/// Batch (long-backed): 1 Current (5_000_000_000), 2 Legacy (1), 3 Next (long.MaxValue), 4 Current.
+	/// Category parents (optional): Tools has none, Garden's is Tools. So Category.Parent is null for rows 1 and 3.
 	/// </summary>
 	public static class SeedData
 	{
@@ -54,7 +55,7 @@ namespace Steverzag.QueryShaper.Tests.Infrastructure
 		public static Category[] Categories() =>
 		[
 			new() { Id = 1, Name = "Tools" },
-			new() { Id = 2, Name = "Garden" },
+			new() { Id = 2, Name = "Garden", ParentId = 1 },
 		];
 
 		public static Product[] Products() =>

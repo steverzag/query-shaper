@@ -17,7 +17,11 @@ namespace Steverzag.QueryShaper.Tests.Infrastructure
 				product.HasMany(p => p.Reviews).WithOne().HasForeignKey(r => r.ProductId);
 			});
 
-			modelBuilder.Entity<Category>().Property(c => c.Id).ValueGeneratedNever();
+			modelBuilder.Entity<Category>(category =>
+			{
+				category.Property(c => c.Id).ValueGeneratedNever();
+				category.HasOne(c => c.Parent).WithMany().HasForeignKey(c => c.ParentId);
+			});
 			modelBuilder.Entity<Review>().Property(r => r.Id).ValueGeneratedNever();
 		}
 	}

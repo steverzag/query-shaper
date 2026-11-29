@@ -332,8 +332,10 @@ in the wrong text format.
 | nullable number (`int?`, …) | null or 0 |
 | other nullable types (`Guid?`, `bool?`, dates, enums) | null |
 | collection | no elements |
+| reference navigation (an entity, such as `Order.Shipment`) | null: there is no related row |
 
-For non-nullable `Guid`, `bool`, date and enum properties, `IsEmpty` is not supported and throws.
+For non-nullable `Guid`, `bool`, date and enum properties, `IsEmpty` is not supported and throws. A reference
+navigation supports only `IsEmpty` / `IsNotEmpty`; any other condition throws `FilterNotSupportedException`.
 
 ## Base search
 

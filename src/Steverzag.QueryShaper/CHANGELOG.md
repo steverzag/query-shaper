@@ -15,6 +15,8 @@ range it depends on. Releases are tagged `queryshaper-v<version>`.
   `IsEmpty` / `IsNotEmpty` on the nullable form. Values compare as instants and are sent as UTC, which Npgsql requires
   for `timestamptz`. Before, every one of these was a 400 (Shapely Shop finding 3). SQLite translates only `Equals` /
   `NotEquals` on this type.
+- `IsEmpty` / `IsNotEmpty` on a reference navigation (an entity such as `Order.Shipment`): "there is no related row"
+  and "there is one", translated to `IS NULL` / `IS NOT NULL`. Before, they were a 400 (Shapely Shop finding 5).
 
 ### Fixed
 

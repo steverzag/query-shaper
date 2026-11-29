@@ -371,6 +371,16 @@ namespace Steverzag.QueryShaper.Filtering
 					_ => throw new FilterNotSupportedException(filter.Condition, propertyType)
 				};
 			}
+			else if (!propertyType.IsValueType)
+			{
+				var isNull = Expression.Equal(propertyExpression, Expression.Constant(null, propertyExpression.Type));
+				return filter.Condition switch
+				{
+					FilterCondition.IsEmpty => isNull,
+					FilterCondition.IsNotEmpty => Expression.Not(isNull),
+					_ => throw new FilterNotSupportedException(filter.Condition, propertyExpression.Type)
+				};
+			}
 			else
 			{
 				throw new FilterNotSupportedException(propertyExpression.Type);

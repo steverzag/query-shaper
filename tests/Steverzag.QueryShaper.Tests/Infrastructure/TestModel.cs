@@ -91,6 +91,10 @@ namespace Steverzag.QueryShaper.Tests.Infrastructure
 	{
 		public int Id { get; set; }
 		public string Name { get; set; } = null!;
+
+		// an optional reference navigation
+		public int? ParentId { get; set; }
+		public Category? Parent { get; set; }
 	}
 
 	public class Review
