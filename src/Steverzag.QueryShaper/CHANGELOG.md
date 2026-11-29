@@ -11,6 +11,13 @@ range it depends on. Releases are tagged `queryshaper-v<version>`.
 
 ### Breaking
 
+- A filter `field` that isn't a valid selector (`"Name|"`, `"Name|$FN_NOPE"`) no longer fails while the request
+  binds. It used to be a `JsonException` at `$.filters[0]` with "(at 'field' in this filter)" in the message, while
+  an unknown property in the same place, and any error in an order's `field`, was a `QueryRequestException` at the
+  field (Shapely Shop finding 17). Now every selector error is a `QueryRequestException` at its field
+  (`filters[0].field`). The bound `ConditionNode` keeps the text, and reading its `Field` throws the
+  `SelectorParseException`. A `field` that isn't a string still fails at binding (decision 062).
+
 - A search configured from lookups (`ConfigureSearch<T>(["Name", "Email"])`) looks only in the lookups the shaper's
   member filter allows, the global one or a factory-created shaper's. A lookup the filter hides used to be searched
   anyway, so a caller who couldn't filter on `Email` could still find a row by its email (Shapely Shop finding 7).

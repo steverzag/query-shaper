@@ -1,3 +1,5 @@
+using System.Diagnostics.CodeAnalysis;
+using System.Text;
 using System.Text.Json.Serialization;
 using Steverzag.QueryShaper.Serialization;
 using Steverzag.PropertySelectors;
@@ -28,16 +30,37 @@ namespace Steverzag.QueryShaper.Filtering
 	/// </example>
 	public sealed record ConditionNode : FilterNode
 	{
-		private readonly PropertySelector _fieldSelector = null!;
+		private readonly PropertySelector? _fieldSelector;
+		private readonly string? _unparsedField;
+		private readonly SelectorParseException? _fieldError;
+
+		/// <summary>Initializes a condition; set <see cref="Field"/> and <see cref="Condition"/>.</summary>
+		public ConditionNode() { }
+
+#pragma warning disable CS8618 // Field throws the parse error
+		[SetsRequiredMembers]
+		internal ConditionNode(string unparsedField, SelectorParseException fieldError)
+		{
+			_unparsedField = unparsedField;
+			_fieldError = fieldError;
+		}
+#pragma warning restore CS8618
 
 		/// <summary>The selector for the field to test, such as <c>Price</c> or <c>Reviews.Stars|$FN_AGGR_AVG</c>.</summary>
+		/// <remarks>
+		/// A condition bound from JSON whose <c>field</c> isn't a valid selector keeps its text, and <c>IQueryShaper</c>
+		/// reports the error at that condition's <c>field</c>. Reading this property on such a condition throws the error.
+		/// </remarks>
 		/// <exception cref="ArgumentNullException">The value is <see langword="null"/>.</exception>
+		/// <exception cref="SelectorParseException">The condition was bound from JSON and its <c>field</c> isn't a valid selector.</exception>
 		[JsonConverter(typeof(PropertySelectorJsonConverter))]
 		public required PropertySelector Field
 		{
-			get => _fieldSelector;
+			get => _fieldSelector ?? throw _fieldError!;
 			init => _fieldSelector = value ?? throw new ArgumentNullException(nameof(Field));
 		}
+
+		internal string FieldText => _fieldSelector?.ToString() ?? _unparsedField!;
 
 		/// <summary>The test to apply.</summary>
 		public FilterCondition Condition { get; init; }
@@ -47,6 +70,15 @@ namespace Steverzag.QueryShaper.Filtering
 		/// only with <see cref="FilterCondition.IsEmpty"/> and <see cref="FilterCondition.IsNotEmpty"/>.
 		/// </summary>
 		public FilterValue? Value { get; init; }
+
+		/// <inheritdoc/>
+		protected override bool PrintMembers(StringBuilder builder)
+		{
+			if (base.PrintMembers(builder))
+				builder.Append(", ");
+			builder.Append($"Field = {FieldText}, Condition = {Condition}, Value = {Value}");
+			return true;
+		}
 	}
 
 	/// <summary>

@@ -239,12 +239,26 @@ namespace Steverzag.QueryShaper.Tests.Requests
 		}
 
 		[Fact]
-		public void AnInvalidSelector_IsAJsonException_WithTheSelectorsMessage()
+		public void AnInvalidSelector_Binds_AndKeepsItsText_ForTheShaperToReport()
 		{
-			var ex = Assert.Throws<JsonException>(() => Node("""{ "field": "Age + ", "condition": "Equals", "value": 1 }"""));
+			var node = Assert.IsType<ConditionNode>(Node("""{ "field": "Age + ", "condition": "Equals", "value": 1, "connector": "Or" }"""));
 
-			var inner = Assert.IsType<SelectorParseException>(ex.InnerException);
-			Assert.Contains(inner.Message, ex.Message);
+			Assert.Equal(FilterCondition.Equals, node.Condition);
+			Assert.Equal(LogicalConnector.Or, node.Connector);
+			var ex = Assert.Throws<SelectorParseException>(() => node.Field);
+			Assert.Equal("Age + ", ex.Selector);
+			Assert.Contains("Field = Age + ", node.ToString());
+			Assert.Equal("Age + ", JsonDocument.Parse(JsonSerializer.Serialize<FilterNode>(node, Web)).RootElement.GetProperty("field").GetString());
+		}
+
+		[Fact]
+		public void AnInvalidSelector_SetAgainWithWith_IsValid()
+		{
+			var node = (ConditionNode)Node("""{ "field": "Age + ", "condition": "Equals", "value": 1 }""");
+
+			var fixedNode = node with { Field = "Age" };
+
+			Assert.Equal("Age", fixedNode.Field.ToString());
 		}
 
 		[Theory]

@@ -2196,3 +2196,37 @@ and 058.
 - **`DeclaredType`** for the part. The docs call `Type` the declared type, so it would move the confusion, not end it.
 **Consequence:** breaking for code that read either `SelectorType`. No behaviour change. Tests renamed (no new ones):
 the existing type assertions now read `PartType` or the tree's `Type`.
+
+### 062: A filter's `field` is checked by the shaper, like an order's (2026-11-29)
+**Status:** accepted; implemented (2026-11-29).
+**Context:** 041 parsed a filter's `field` in the JSON converter, in the non-generic form, while an order's `field`
+stayed text until `IQueryShaper` parsed it. A syntax error or an unknown function in a filter was then a
+`JsonException` at `$.filters[0]` with "(at 'field' in this filter)" in the message (a converter can't see the path
+above it), and every other selector error, in filters and orders, a `QueryRequestException` at the field. A UI that
+outlines the field in error had to handle both (Shapely Shop finding 17).
+**Decision:**
+1. **Binding keeps a filter `field` that doesn't parse.** The converter reads `field` as a string ("A selector must
+   be a string" otherwise), tries the non-generic parse, and on a `SelectorParseException` builds the
+   `ConditionNode` with the text and the error (an internal constructor). The rest of the node binds as before.
+2. **`IQueryShaper` reports it.** `ValidateNodes` already parses every condition's text under the member filter; it
+   now parses the kept text, so the error is a `QueryRequestException` at `filters[i].field` with the generic form's
+   message, a syntax error before a hidden member, as for any field.
+3. **`ConditionNode.Field` throws the stored `SelectorParseException`** on such a node. It stays a non-null
+   `PropertySelector`, so code built in C# is unchanged. `ToString()`, equality and writing back to JSON use the text;
+   `with { Field = … }` gives a valid node.
+4. **The rule:** a `JsonException` means the body's shape is wrong (a non-string `field`, an unknown `condition`, a
+   node that is both a condition and a group); anything wrong inside a selector is a `QueryRequestException` with the
+   exact path.
+**Considered:**
+- **One structured path on both exceptions** (a `JsonException` subclass with a query path). `JsonException` and
+  ASP.NET's model state aren't ours: the default 400 would still say `$.filters[0]`, so a client gains nothing
+  without its own handler, and the API grows.
+- **`ConditionNode.Field` as a `string`.** The cleanest model, but breaking for every caller that builds nodes from a
+  typed `PropertySelector<T>`.
+- **Docs only.** Leaves every UI parsing the message suffix.
+**Consequence:** breaking in behaviour (the error type and path for those requests), no API change beyond an explicit
+public parameterless constructor and a `PrintMembers` override on `ConditionNode`, which the compiler already
+generated; package validation passes. A request with such a field now reaches the endpoint, so ASP.NET's automatic
+400 doesn't catch it; the shaper does. Trusted code that reads `Field` on a node bound from JSON gets the error then.
+Tests: 8 in `SelectorErrorPathTests`; in `JsonBindingTests`, `AnInvalidSelector_IsAJsonException_…` became
+`AnInvalidSelector_Binds_AndKeepsItsText_…`, plus one for `with`.

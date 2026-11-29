@@ -309,7 +309,7 @@ namespace Steverzag.QueryShaper
 					case ConditionNode condition:
 						try
 						{
-							_ = filter.Parse<T>(condition.Field.ToString());
+							_ = filter.Parse<T>(condition.FieldText);
 						}
 						catch (SelectorParseException ex)
 						{

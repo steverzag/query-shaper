@@ -74,6 +74,10 @@ runs this endpoint end to end.
   (`… (at 'filters[0].condition' in this filter)`). An order works the same way: `$.order[1]`, with
   `… (at 'direction' in this order)`. A custom converter can't see the path above it, so this is as
   precise as System.Text.Json allows.
+- A `field` is checked by `IQueryShaper`, not at binding, in filters and orders alike (decision 062). Binding only
+  requires a string; anything wrong with the selector itself (its syntax, an unknown function or property, a hidden
+  member, the selector limits) is a `QueryRequestException` at that field, such as `filters[1].filters[0].field`. So
+  a UI can outline the field in error from `Path` alone. A `JsonException` means the body's shape is wrong.
 
 **`IQueryShaper`.**
 

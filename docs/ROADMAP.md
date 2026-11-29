@@ -470,9 +470,12 @@ findings' numbers.
   (decision 061):** `SelectorBase.SelectorType` → `PartType`, `SelectorsMetaDataTree.SelectorType` → `Type`; `Type`
   kept. Listed under **Breaking** in the PropertySelectors changelog, CP0002 suppressed. Documented in
   `property-selectors.md` → "Declared type".
-- [ ] **17. Two path formats for the same selector error.** A filter `field` is parsed by the JSON converter
+- [x] **17. Two path formats for the same selector error.** A filter `field` is parsed by the JSON converter
   (`$.filters[0]` + "(at 'field' in this filter)"), an order `field` by the shaper (`order[0].field`). Decide: keep a
   filter's `field` as text at binding and parse it in `IQueryShaper`, or give both exceptions one structured path.
+  **Done 2026-11-29 (decision 062):** a filter `field` that doesn't parse binds and keeps its text; `IQueryShaper`
+  reports it at `filters[i].field`, like an order. `ConditionNode.Field` throws the stored error on such a node.
+  Listed under **Breaking**. 8 tests in `SelectorErrorPathTests`, 2 in `JsonBindingTests` (1 rewritten).
 - [x] **18. The UI metadata can't say what follows a function** (`Reviews|$FN_ELM_FIRST|Stars`).
   `FunctionCatalog.After` lists functions only, `PropertiesExplorer<T>` explores only from `T`, `ResultTypeName` is a
   display string (null for custom functions), and each level under a collection counts against `maxDepth`. Decide:

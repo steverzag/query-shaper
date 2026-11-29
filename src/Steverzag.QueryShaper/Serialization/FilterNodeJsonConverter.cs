@@ -71,9 +71,24 @@ namespace Steverzag.QueryShaper.Serialization
 				throw At(path, $"A condition needs '{condition}'.");
 			}
 
+			PropertySelector selector;
+			try
+			{
+				selector = shape.Field;
+			}
+			catch (SelectorParseException ex)
+			{
+				return new ConditionNode(shape.Field, ex)
+				{
+					Condition = shape.Condition.Value,
+					Value = shape.Value,
+					Connector = shape.Connector,
+				};
+			}
+
 			return new ConditionNode
 			{
-				Field = shape.Field,
+				Field = selector,
 				Condition = shape.Condition.Value,
 				Value = shape.Value,
 				Connector = shape.Connector,
@@ -87,7 +102,7 @@ namespace Steverzag.QueryShaper.Serialization
 		{
 			ConditionNode condition => new NodeShape
 			{
-				Field = condition.Field,
+				Field = condition.FieldText,
 				Condition = condition.Condition,
 				Value = condition.Value,
 				Connector = condition.Connector,
@@ -105,9 +120,9 @@ namespace Steverzag.QueryShaper.Serialization
 		{
 			private FilterValue? _value;
 
-			[JsonConverter(typeof(PropertySelectorJsonConverter))]
+			[JsonConverter(typeof(SelectorTextJsonConverter))]
 			[JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-			public PropertySelector? Field { get; set; }
+			public string? Field { get; set; }
 
 			[JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
 			[JsonConverter(typeof(NameOnlyEnumConverter<FilterCondition>))]
