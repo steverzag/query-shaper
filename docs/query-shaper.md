@@ -674,7 +674,37 @@ exist yet.
 |---|---|---|
 | Allow field access in selectors | off | Today selectors read only public properties, in both forms: a public field, a `ValueTuple`'s `Item1`/`Item2` or a struct's public field is "not found" (decided 2026-11-25). Turning it on would let both forms read public fields too, with the declared type taken from the field, the same way in both forms so they can't disagree again. It belongs to PropertySelectors (a global setting like `SelectorLimits`), with QueryShaper exposing it in its configuration. Keep it off by default: EF Core translates mapped properties, so a field would mostly be useful for in-memory queries, and it widens what a client can reach. |
 
-## Decimal math on SQLite
+## Math functions per provider
+
+Measured on EF Core 9 with SQLite, SQL Server 2022 and PostgreSQL 17, for every math function on `double`, `float`,
+`decimal` and `int` (`MathTranslationProviderTests`, which fails if a provider update changes this):
+
+| | SQLite | SQL Server | PostgreSQL |
+|---|---|---|---|
+| `CEILING`, `FLOOR`, `ROUND`, `ROUND(n)`, `TRUNCATE` on a `decimal` | **no**: register `UseDecimalMathAsDouble()` | yes | yes |
+| `ROUND(n)` on a `double`, `float` or integer (all build `Math.Round(double, int)`) | yes | yes | **no**: register `UseDoubleRoundingAsDecimal()` |
+| every other math function (`SIGN`, `POW`, `SQRT`, `EXP`, `LOG`, trigonometry, `MAX`, `MIN`, and the rest on any type) | yes | yes | yes |
+
+Without the fallback, a query that uses one of the "no" cells fails when it runs with "could not be translated", which
+a server reports as a 500. Both fallbacks are EF query interceptors in `Steverzag.QueryShaper.EntityFrameworkCore`.
+EF caches a query by its original expression, so register a fallback for every context of a type.
+
+### `ROUND` with digits on PostgreSQL
+
+PostgreSQL has `round(numeric, int)` but no `round(double precision, int)`, so rounding an average
+(`Reviews.Stars|$FN_AGGR_AVG|$FN_MATH_ROUND(2)`: the average of an `int` is a `double`), a date difference or a
+`SQRT` fails there. Register:
+
+```csharp
+options.UseNpgsql(connectionString).UseDoubleRoundingAsDecimal();
+```
+
+It rewrites `Math.Round(double, digits)` to `(double)Math.Round((decimal)value, digits)` before EF compiles the query,
+so PostgreSQL runs `round(x::numeric, 2)::double precision`. It does nothing on other providers, which translate that
+overload already. In `numeric`, PostgreSQL rounds a half away from zero: `10.25` to one digit is `10.3`, where .NET
+rounds it to even (`10.2`).
+
+### Decimal math on SQLite
 
 `ROUND`, `CEILING`, `FLOOR` and `TRUNCATE` over a `decimal` build .NET's exact `decimal` overloads (decision 024).
 SQL Server and PostgreSQL translate them exactly. EF's SQLite provider can't, so a query that uses one fails with

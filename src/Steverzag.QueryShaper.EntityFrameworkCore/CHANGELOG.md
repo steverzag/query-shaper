@@ -13,6 +13,9 @@ against and the Steverzag.QueryShaper range it depends on. Releases are tagged
 
 ### Added
 
+- `UseDoubleRoundingAsDecimal()`, a query interceptor for PostgreSQL: `$FN_MATH_ROUND(n)` on a `double`, `float` or
+  integer value (such as a rounded average) translates as `round(x::numeric, n)`, where it used to fail with "could not
+  be translated". It does nothing on other providers (decision 056, Shapely Shop finding 2).
 - `MappedOnly(model)` / `MappedOnly(dbContext)`, an extension on `MemberFilter`: it narrows a filter to what the EF
   model maps, so a CLR property with no column (a domain-event list, a computed getter, a `[NotMapped]` property) and
   the members of a value-converted property are rejected as a missing member instead of failing in EF as a 500

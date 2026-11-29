@@ -20,6 +20,8 @@ works on any `IQueryable`; this package adds what needs EF Core.
   model doesn't map (domain events, computed getters, `[NotMapped]`), so a request naming one is a 400, not a 500.
 - **Decimal math on SQLite:** `options.UseSqlite(connection).UseDecimalMathAsDouble()` lets `ROUND`, `CEILING`,
   `FLOOR` and `TRUNCATE` over a `decimal` translate on SQLite, in `double` precision. Register it on SQLite only.
+- **Rounding doubles on PostgreSQL:** `options.UseNpgsql(cs).UseDoubleRoundingAsDecimal()` lets `ROUND` with digits
+  on a `double` (a rounded average) translate on PostgreSQL, through `numeric`. It does nothing on other providers.
 
 ## Documentation
 

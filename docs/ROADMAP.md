@@ -408,12 +408,13 @@ findings' numbers.
   its own filter (skip or refuse hidden ones).
 
 **Open, each needs a decision first:**
-- [ ] **2. `$FN_MATH_ROUND(n)` on a `double` is a 500 on PostgreSQL** (no `round(double precision, int)`); `AGGR_AVG`
-  of an `int` is a `double`, so rounding an average fails. Decide between: a provider "unsupported function
-  overloads" set like `UnsortableTypes`; a cast function (`$FN_CONVERT_DECIMAL`); or building
-  `(double)Math.Round((decimal)x, n)` on providers that need it (the reverse of `UseDecimalMathAsDouble`). At least:
-  correct `property-selectors.md`, which says ROUND translates exactly on PostgreSQL (true for `decimal` only), and
-  add a provider matrix for the math functions.
+- [x] **2. `$FN_MATH_ROUND(n)` on a `double` is a 500 on PostgreSQL.** **Done 2026-11-28 (decision 056):**
+  `UseDoubleRoundingAsDecimal()` in the EF add-on rewrites `Math.Round(double, int)` through `decimal`, so PostgreSQL
+  runs `round(x::numeric, n)`; a no-op on other providers. A probe over every math function on `double`, `float`,
+  `decimal` and `int` found only that gap and SQLite's decimal rounding; the matrix is pinned in
+  `MathTranslationProviderTests` and documented in `query-shaper.md` → "Math functions per provider", and
+  `property-selectors.md` no longer overstates. The cast function and the guard were considered and set aside
+  (decision 056).
 - [ ] **6. No date difference function.** The demo added `$FN_SHOP_DT_DIFFDAYS` through the extension API. Same item
   as "Differences between two dates" in Phase 3; the demo's translation on Npgsql is
   `date_part('epoch', a - b) / 86400.0`. Decide the result type (`double` days vs `TimeSpan`, see decision 027) and the

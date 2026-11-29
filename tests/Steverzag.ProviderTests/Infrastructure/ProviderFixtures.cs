@@ -21,6 +21,21 @@ namespace Steverzag.ProviderTests.Infrastructure
 			return context;
 		}
 
+		/// <summary>
+		/// A context on the same database, with extra options such as an interceptor. It gets its own internal service
+		/// provider, so its compiled-query cache isn't shared with <see cref="CreateContext()"/>'s: a query compiled with an
+		/// interceptor's rewrite would otherwise be reused by a context without it.
+		/// </summary>
+		public MomentContext CreateContext(Action<DbContextOptionsBuilder<MomentContext>> configure)
+		{
+			var builder = new DbContextOptionsBuilder<MomentContext>(_options ?? throw new InvalidOperationException("The database isn't started."));
+			builder.EnableServiceProviderCaching(false);
+			configure(builder);
+			var context = new MomentContext(builder.Options);
+			context.ChangeTracker.QueryTrackingBehavior = QueryTrackingBehavior.NoTracking;
+			return context;
+		}
+
 		public async Task InitializeAsync()
 		{
 			_options = await StartAsync();

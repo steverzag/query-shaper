@@ -1917,3 +1917,32 @@ filtered field tree on the database, with a control showing the hidden paths fai
 **Known limit:** a complex property itself stays allowed (its members are reached through it), but `IsEmpty` /
 `IsNotEmpty` on it don't translate in EF Core 9, where complex types are never null. Pinned by the probe; a
 model-aware condition guard is a follow-up.
+
+### 056: `ROUND` with digits on a `double` goes through `numeric` on PostgreSQL (2026-11-28)
+**Status:** accepted; implemented (2026-11-28).
+**Context:** `$FN_MATH_ROUND(n)` on a `double`, `float` or integer builds `Math.Round(double, int)`. PostgreSQL has
+`round(numeric, int)` but no `round(double precision, int)`, so Npgsql can't translate it, and rounding an average
+(`Reviews.Stars|$FN_AGGR_AVG|$FN_MATH_ROUND(2)`) was a 500 (Shapely Shop finding 2). `property-selectors.md` claimed
+ROUND translated exactly on PostgreSQL, which held for `decimal` only. A probe over every math function on `double`,
+`float`, `decimal` and `int` found exactly two gaps: that overload on PostgreSQL, and the four rounding functions on a
+`decimal` on SQLite (already covered by `UseDecimalMathAsDouble`, 024). SQL Server translates everything.
+**Decision:**
+1. **`UseDoubleRoundingAsDecimal()`** in the EF add-on, a query interceptor beside `UseDecimalMathAsDouble`. It
+   rewrites `Math.Round(double, int)` to `(double)Math.Round((decimal)x, n)`, which PostgreSQL runs as
+   `round(x::numeric, n)::double precision`. No other call is touched.
+2. **It checks the provider itself** and does nothing unless the context is Npgsql. On SQL Server a cast to
+   `decimal` defaults to two decimal places, and on SQLite `decimal` rounding doesn't translate, so registering it
+   there by mistake would do harm; it's safer to make it a no-op than to rely on the docs.
+3. **Rounding semantics follow the database.** In `numeric`, PostgreSQL rounds a half away from zero, as SQL Server and
+   SQLite do for this case; .NET rounds to even. Documented, not changed.
+4. **The provider matrix is pinned** (`MathTranslationProviderTests`): the exact set of failing selectors with no
+   fallback, and with this one, on all three providers, plus the SQL and the rounded values.
+**Considered:**
+- **Rounding through `decimal` in the core for every provider.** It breaks SQLite, and the core can't see the provider
+  (006).
+- **A cast function (`$FN_CONVERT_DECIMAL`).** A grammar change, and every client would have to know when to use it.
+- **A guard that turns the call into a 400.** Better than a 500, but the request still doesn't work.
+**Note:** EF caches a query by its original expression, before interceptors run, so a rewrite is shared by every
+context that shares EF's internal service provider. The provider tests give a context with an interceptor its own
+service provider for that reason; an app should register a fallback for every context of a type.
+**Consequence:** additive. Tests: 5 per provider in `MathTranslationProviderTests` (15 in all).
