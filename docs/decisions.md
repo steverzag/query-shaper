@@ -2171,3 +2171,28 @@ so it can check the lookups itself.
 - **An opt-in option** (`QueryShaperOptions`). Additive, but the unsafe behaviour would stay the default.
 **Consequence:** a behaviour change, no API change; package validation passes. Tests: 11 in `SearchMemberFilterTests`;
 `MemberFilterRequestTests.TheConfiguredSearch_IsNotFiltered` became `…_SkipsHiddenLookups`.
+
+### 061: `SelectorType` becomes `PartType` on a selector and `Type` on a tree node (2026-11-29)
+**Status:** accepted; implemented (2026-11-29).
+**Context:** `SelectorBase.SelectorType` is the type one part of the chain declares, `SelectorBase.Type` the type of
+the whole chain from that part on, and `SelectorsMetaDataTree.SelectorType` the type of the whole path. The same name
+meant a part on one type and a whole path on the other, and next to `Type` it read as "the selector's type". The
+Shapely Shop demo read the wrong one (finding 16). Newer API already avoids it: `MemberType` / `ChainType` in 057
+and 058.
+**Decision:**
+1. **`SelectorBase.SelectorType` → `PartType`.** Still `virtual` with an `internal init`; the XML docs give an example
+   (`Phones|$FN_AGGR_COUNT`: `List<Phone>` and `int`) and point each property at the other. The internal
+   `InitSelectorTypeToApply` became `InitPartType`.
+2. **`SelectorBase.Type` keeps its name.** It's what almost every caller wants, it's the name the docs and 018 use
+   ("declared type"), and the parts are an implementation detail most callers never walk.
+3. **`SelectorsMetaDataTree.SelectorType` → `Type`**, which is what it always meant (the whole path's type), and now
+   matches `SelectorBase.Type` and the node's own `TypeName`.
+4. **No obsolete aliases.** Pre-0.1, breaks are allowed in a minor (032), and an `[Obsolete] SelectorType` would keep
+   the confusing name in IntelliSense. Listed under **Breaking**; the two CP0002 errors are baseline-suppressed.
+**Considered:**
+- **`Type` → `ChainType`** too, to match 057/058. Consistent, but it breaks the member most callers use, and on a
+  selector "the type" unqualified already means the whole chain.
+- **Docs only.** No break, but the name stays easy to misread, and 0.1 is the cheapest time to change it.
+- **`DeclaredType`** for the part. The docs call `Type` the declared type, so it would move the confusion, not end it.
+**Consequence:** breaking for code that read either `SelectorType`. No behaviour change. Tests renamed (no new ones):
+the existing type assertions now read `PartType` or the tree's `Type`.

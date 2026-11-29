@@ -317,7 +317,7 @@ namespace Steverzag.QueryShaper.Tests.EntityFrameworkCore
 		// ---- the probe
 
 		private static List<(string Path, Type Type)> Paths(MemberFilter filter)
-			=> [.. Nodes(new PropertiesExplorer<ShopOrder>().ExplorePropertiesTree(3, filter)).Select(n => (n.Path, n.SelectorType))];
+			=> [.. Nodes(new PropertiesExplorer<ShopOrder>().ExplorePropertiesTree(3, filter)).Select(n => (n.Path, n.Type))];
 
 		private static IEnumerable<SelectorsMetaDataTree> Nodes(SelectorsMetaDataTree node)
 			=> node.Selectors.SelectMany(child => Nodes(child).Prepend(child));

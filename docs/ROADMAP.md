@@ -466,7 +466,10 @@ findings' numbers.
   SQLite (one known exception: emptiness on a complex property itself, see the follow-ups above).
 - [ ] **16. `SelectorType` (one part) vs `Type` (whole chain)** are easy to mix up, and
   `SelectorsMetaDataTree.SelectorType` means the whole path. Decide: rename (`PartType`/`ChainType`), a breaking
-  change to note under 032, or state the difference in the docs where `Type` is introduced.
+  change to note under 032, or state the difference in the docs where `Type` is introduced. **Done 2026-11-29
+  (decision 061):** `SelectorBase.SelectorType` → `PartType`, `SelectorsMetaDataTree.SelectorType` → `Type`; `Type`
+  kept. Listed under **Breaking** in the PropertySelectors changelog, CP0002 suppressed. Documented in
+  `property-selectors.md` → "Declared type".
 - [ ] **17. Two path formats for the same selector error.** A filter `field` is parsed by the JSON converter
   (`$.filters[0]` + "(at 'field' in this filter)"), an order `field` by the shaper (`order[0].field`). Decide: keep a
   filter's `field` as text at binding and parse it in `IQueryShaper`, or give both exceptions one structured path.
