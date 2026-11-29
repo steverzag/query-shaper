@@ -50,6 +50,49 @@ namespace Steverzag.QueryShaper.Tests.Requests
 			Assert.Equal($"'{field}' can't be ordered: the database can't sort {type} values.", ex.Detail);
 		}
 
+		[Theory]
+		[InlineData("Tags", "it's a collection of string values. Order by one value per row, such as 'Tags|$FN_AGGR_COUNT'.")]
+		[InlineData("Measurements", "it's a collection of int? values. Order by one value per row, such as 'Measurements|$FN_AGGR_COUNT'.")]
+		[InlineData("Reviews", "it's a collection of Review values. Order by one value per row, such as 'Reviews|$FN_AGGR_COUNT'.")]
+		[InlineData("Reviews.Stars", "it's a collection of int values. Order by one value per row, such as 'Reviews.Stars|$FN_AGGR_COUNT'.")]
+		[InlineData("Category", "it's an object (Category). Order by one of its members.")]
+		[InlineData("Reviews|$FN_ELM_FIRST", "it's an object (Review). Order by one of its members.")]
+		public void ACollectionOrAnObject_IsReportedAtItsPath(string field, string reason)
+		{
+			using var context = Database.CreateContext();
+			var json = $$"""{ "order": [ { "field": "Name" }, { "field": {{JsonSerializer.Serialize(field)}} } ] }""";
+
+			var ex = Assert.Throws<QueryRequestException>(() => Shaper().Apply(context.Products, Bind(json)));
+
+			Assert.Equal("order[1].field", ex.Path);
+			Assert.Equal($"'{field}' can't be ordered: {reason}", ex.Detail);
+		}
+
+		[Theory]
+		[InlineData("Tags|$FN_AGGR_COUNT")]
+		[InlineData("Reviews|$FN_AGGR_COUNT")]
+		[InlineData("Reviews.Stars|$FN_AGGR_MAX")]
+		[InlineData("Category.Name")]
+		[InlineData("Reviews|$FN_ELM_FIRST|Stars")]
+		public void OneValuePerRow_FromACollectionOrAnObject_Orders(string field)
+		{
+			using var context = Database.CreateContext();
+
+			var ordered = Shaper().ApplyOrder(context.Products, [new OrderParameters(field)]).ToList();
+
+			Assert.NotEmpty(ordered);
+		}
+
+		[Fact]
+		public void ATypedOrderOnACollection_IsCheckedToo()
+		{
+			using var context = Database.CreateContext();
+
+			var ex = Assert.Throws<QueryRequestException>(() => Shaper().ApplyOrder(context.Products, [new OrderParameters<Product>(nameof(Product.Tags))]));
+
+			Assert.Equal("[0].field", ex.Path);
+		}
+
 		[Fact]
 		public void ANullableValue_IsCheckedByItsUnderlyingType()
 		{

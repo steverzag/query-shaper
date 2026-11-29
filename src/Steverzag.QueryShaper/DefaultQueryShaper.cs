@@ -140,10 +140,9 @@ namespace Steverzag.QueryShaper
 						filter.Parse<T>(selector.ToString());
 					}
 					var type = SelectorExpressions.CreateMemberAccess(parameter, selector).Type;
-					type = Nullable.GetUnderlyingType(type) ?? type;
-					if (_options.UnsortableTypes.Contains(type))
+					if (Sortability.Problem(type, _options.UnsortableTypes, item.Field) is { } problem)
 					{
-						throw new QueryRequestException($"[{i}].field", $"'{item.Field}' can't be ordered: the database can't sort {TypeDisplay.Name(type)} values.");
+						throw new QueryRequestException($"[{i}].field", $"'{item.Field}' can't be ordered: {problem}");
 					}
 					requested.Add(selector.ToString());
 				}

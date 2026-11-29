@@ -16,6 +16,11 @@ range it depends on. Releases are tagged `queryshaper-v<version>`.
 - On a grouped query, `ApplySelect` rejects a selector that isn't one value per group, such as `"Subtotal"` without
   an aggregate, with `ArgumentException`. It used to return every row's value for each group, so the whole column was
   loaded and returned (Shapely Shop finding 12). Aggregate it instead: `"Subtotal|$FN_AGGR_SUM"`.
+- An order on a collection (`Tags`, `Reviews.Stars`) or an object (`Category`) is a `QueryRequestException` at
+  `order[i].field`, whatever `UnsortableTypes` holds: "'Tags' can't be ordered: it's a collection of string values.
+  Order by one value per row, such as 'Tags|$FN_AGGR_COUNT'." Most failed in EF when the query ran (a 500), but
+  SQLite ordered a primitive collection by its JSON text without an error. `ApplyOrder` now accepts exactly what
+  `DescribeFields` reports as `Sortable`; a `byte[]` counts as one value and is now `Sortable` there.
 
 ### Added
 

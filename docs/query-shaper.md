@@ -109,7 +109,7 @@ its position is in the whole selector. A non-blank `search` on a type with no se
 | `MaxOrders` | 10. One more is a `QueryRequestException` at `order`: "A request can have at most 10 orders, not 11." Checked before any field is parsed. |
 | `MaxSearchLength` | 200 characters. A longer `search`, whitespace included, is a `QueryRequestException` at `search`: "The search can be at most 200 characters long, not 201." |
 | `MemberFilter` | `MemberFilter.All`. Every `field` in `filters` and `order` is parsed through it, so a selector that reaches a hidden member is a `QueryRequestException` at that field's path. Use `MemberFilter.Portable` to accept only date and time members that translate on SQLite, SQL Server and PostgreSQL, or the EF add-on's preset for your provider (below), and `Hide<T>`, `For<T>` or per-entity `MemberRules<T>` classes to hide your own members (see PropertySelectors → "Member filters"). The configured search and the mapper are server configuration and aren't filtered, so a search lookup can reveal a hidden member (see [Security](#security)). For a filter per role or tenant, see [A member filter per request](#a-member-filter-per-request). |
-| `UnsortableTypes` | Empty. An `order` field whose built type (nullable unwrapped) is in the set is a `QueryRequestException` at `order[i].field`: "'Price' can't be ordered: the database can't sort decimal values." Without it, the database throws when the query runs, which a server reports as a 500. Fill it from the EF add-on: `o.UnsortableTypes.UnionWith(ProviderUnsortableTypes.Sqlite)`. Filters on those types aren't affected. |
+| `UnsortableTypes` | Empty. An `order` field whose built type (nullable unwrapped) is in the set is a `QueryRequestException` at `order[i].field`: "'Price' can't be ordered: the database can't sort decimal values." Without it, the database throws when the query runs, which a server reports as a 500. Fill it from the EF add-on: `o.UnsortableTypes.UnionWith(ProviderUnsortableTypes.Sqlite)`. Filters on those types aren't affected. Whatever the set, an order on a collection (`Tags`, `Reviews.Stars`) or an object (`Category`) is rejected the same way, with a hint: "'Tags' can't be ordered: it's a collection of string values. Order by one value per row, such as 'Tags\|$FN_AGGR_COUNT'." A `byte[]` counts as one value. |
 
 Invalid options (a page size or any `Max…` cap below 1, a default above the maximum, or a null `MemberFilter` or `UnsortableTypes`) fail when `IQueryShaper` is first resolved.
 
@@ -251,7 +251,7 @@ app.MapGet("/products/fields", (string? from, IQueryShaperFactory shapers, Claim
 - **A field under a collection is a collection.** `Reviews.Stars` offers the collection conditions (`ContainsAny`, …),
   isn't sortable, and lists the aggregates in `Functions`; `DescribeFields<Product>("Reviews.Stars|$FN_AGGR_SUM")`
   describes the sum (`ChainType` `int`, sortable, comparisons).
-- **`Sortable`** is a single value (not a collection or an object) whose type isn't in `UnsortableTypes`.
+- **`Sortable`** is a single value (not a collection or an object; a `byte[]` counts as one value) whose type isn't in `UnsortableTypes`: exactly what `ApplyOrder` accepts.
 - **What it doesn't promise:** like `FilterConditions` (decision 054), a listed condition or order builds; whether the
   provider translates it is the provider presets' job.
 - **For a grid over a DTO**, `shaper.DescribeColumns<TIn, TOut>()` lists every column the map fills (a property of

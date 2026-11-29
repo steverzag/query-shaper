@@ -241,8 +241,7 @@ namespace Steverzag.QueryShaper.Tests.Requests
 					disagreements.Add(field.Selector);
 			}
 
-			// Pinned. Primitive collections, which SQLite orders by their JSON text: not a value a client can sort by.
-			Assert.Equal(["Measurements", "StatusHistory", "Tags"], disagreements.Order());
+			Assert.Empty(disagreements);
 		}
 
 		// ---- DescribeColumns<TIn, TOut> (decision 059)

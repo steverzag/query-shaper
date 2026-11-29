@@ -508,9 +508,13 @@ findings' numbers.
       parse (a `byte[]` is read as a collection). 9 tests in `ScalarMemberProviderTests` (3 per provider);
       `Portable_AllowsExactlyTheProbedMembers` extended; the 058 agreement test's pinned list is down to the primitive
       collections.
-    - [ ] Follow-up: `ApplyOrder` accepts an order on a collection (SQLite sorts a primitive collection by its JSON
+    - [x] Follow-up: `ApplyOrder` accepts an order on a collection (SQLite sorts a primitive collection by its JSON
       text; a navigation collection fails in EF). Decide whether it should be a 400, as `DescribeFields` already reports it
-      as not sortable.
+      as not sortable. **Done 2026-11-29:** a 400 at `order[i].field` for a collection or an object (a reference
+      navigation, an element picked by `$FN_ELM_FIRST`), with a hint (an aggregate, or one of its members). One rule
+      (`Ordering/Sortability`) now backs both `ApplyOrder` and `Sortable`; a `byte[]` counts as one value, as the
+      provider order probe shows all three sort it. Listed under **Breaking**. 12 tests in `OrderGuardTests`; the 058
+      agreement test now expects no disagreements.
   - [x] **The map-based `shaper.DescribeColumns<TIn, TOut>()`** done 2026-11-29 (decision 059): every column a map fills,
     with `Queryable` under the shaper's filter, then `Conditions` and `Sortable`; a column behind a hidden member is
     listed as not queryable (a change from 058.5, since the output still carries it). 6 tests in

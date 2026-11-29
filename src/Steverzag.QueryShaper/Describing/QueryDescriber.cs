@@ -3,6 +3,7 @@ using Steverzag.PropertySelectors;
 using Steverzag.PropertySelectors.MetaData;
 using Steverzag.QueryShaper.Configuration.Mapping;
 using Steverzag.QueryShaper.Exceptions;
+using Steverzag.QueryShaper.Ordering;
 
 namespace Steverzag.QueryShaper.Describing
 {
@@ -114,14 +115,7 @@ namespace Steverzag.QueryShaper.Describing
 			}
 		}
 
-		internal static bool IsSortable(Type type, QueryShaperOptions options)
-		{
-			if (FieldDescription.ElementOf(type) is not null)
-				return false;
-
-			var underlying = Nullable.GetUnderlyingType(type) ?? type;
-			return (underlying.IsValueType || underlying == typeof(string)) && !options.UnsortableTypes.Contains(underlying);
-		}
+		internal static bool IsSortable(Type type, QueryShaperOptions options) => Sortability.IsSortable(type, options.UnsortableTypes);
 
 		private static List<FunctionMatch> FunctionsAfter(Type type) =>
 			[.. FunctionCatalog.After(type).Where(match => match.Function.HasGenericForm)];
