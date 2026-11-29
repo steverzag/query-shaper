@@ -531,7 +531,12 @@ findings' numbers.
   under the filter; the chain's type comes from the parse. `Partial` is returned, not used to narrow. Additive, package
   validation passes. 21 tests in `SelectorCompletionTests`. Documented in `property-selectors.md` → "Completing a
   selector as it's typed".
-  - [ ] Follow-up: completion inside function arguments, string literals and arithmetic (an `ArgumentException` today).
+  - [x] Follow-up: completion inside function arguments, string literals and arithmetic (an `ArgumentException` today).
+    **Done 2026-11-29 (decision 069):** the selector the text ends in (the current argument or operand) is completed
+    against the scope the parser would use (the root, or the elements for ordering and aggregate arguments), and
+    `SelectorContinuations.Argument` names the open function with its index, scope and constraints; inside a string
+    literal `InStringLiteral` is set and nothing is offered. Additive, package validation passes. 21 tests in
+    `NestedSelectorCompletionTests`.
 
 **Design notes (to evaluate, not requests):**
 - [ ] **A. A grid catalog in the package?** Split proposed by the demo: the library describes what a map and a

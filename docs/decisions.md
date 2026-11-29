@@ -2471,3 +2471,40 @@ a factory filter), 36 in `AccentSearchProviderTests` (12 per provider, a new `Wo
 **Consequence:** additive; package validation passes. A table function's selectors are all one internal type, so code
 that told functions apart by `GetType()` can't; use the token (`FunctionCatalog`, `PlainValue`). 21 tests in
 `TableRegistrationTests`.
+
+### 069: Completion inside function arguments, string literals and arithmetic (2026-11-29)
+**Status:** accepted; implemented (2026-11-29).
+**Context:** `filter.Next<T>(prefix)` (057) threw `ArgumentException` when the text ended inside function arguments
+(`Reviews|$FN_ORDER_DESC(Cre`), a string literal or arithmetic (`Price * Pri`). Those are the places a grid's
+expression editor spends most of its time, and per-element aggregate arguments (063,
+`Lines|$FN_AGGR_SUM(Quantity * UnitPrice)`) made them more common.
+**Decision:**
+1. **Complete the selector the text ends in.** One scan keeps a stack of open parentheses (a function call when a
+   `$` token comes right before the `(`, otherwise a group). The selector being completed starts after the innermost
+   `(`, `,` or `+ - * /` (not the sign of an exponent, as in `1e-3`), and it is completed exactly as 057 completes a
+   whole selector: split at its last top-level `|` or `.`, the head parsed under the filter, each member listed only
+   when it parses there.
+2. **Its root is the scope the parser would use.** An operand and a group's content are read against the root, as
+   the arithmetic parser reads them. An argument is read against the function's `ArgumentScope`: the scope root
+   (which, inside an argument, is that argument's own scope) or, for `TargetElement` (ordering, aggregates), the
+   element of the function's target: the piped value, or the scope root for a call at the head of a chain. The parser
+   parses arguments as standalone selectors of that type under the same filter, with no piped source, so the members
+   listed are those a request would accept.
+3. **`SelectorContinuations.Argument`** (`SelectorArgument(Function, Index, ScopeType, Constraints)`) names the
+   innermost open function: the argument's index as written, its scope, and the constraints at that position across
+   the overloads, with the piped value counted for `PipedForm.FirstArgument`. Init-only properties, not new positional
+   parameters, so the record's constructor and `Deconstruct` don't change.
+4. **Nothing is offered** where only a literal fits (every constraint `IsLiteral`, e.g. `$FN_ELM_ATINDEX(`), where the
+   scope isn't known (a `TargetElement` function on a non-collection, or a function with no generic form), and inside
+   a string literal, which sets `InStringLiteral` with the text after the quote as `Partial`.
+5. **What is checked:** the selector being completed, and for each open function its token ("Unknown function") and
+   its piped value, which throw `SelectorParseException`. Earlier, complete arguments aren't parsed; the whole
+   selector checks them when it's sent.
+**Considered:**
+- **Checking each member by closing the text** (`…(Stars)` with the missing `)` added) and parsing the whole
+  selector: closest to a real request, but an incomplete call fails for its argument count or types
+  (`$FN_DT_DIFFDAYS(Sta` needs a second argument), so most candidates would be dropped.
+- **Filtering members by the position's constraints:** a member can lead to a matching value (`Customer.` then
+  `Age`), so only literal-only positions are emptied; the constraints are returned for the UI to use.
+**Consequence:** additive: those inputs threw before, and package validation passes. The old "not supported yet" test
+is replaced by 21 tests in `NestedSelectorCompletionTests`.
