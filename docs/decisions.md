@@ -1797,3 +1797,33 @@ no defined order: rows could repeat or go missing between pages, and EF logged "
 **Consequence:** an `IQueryShaper` member is added (breaking for other implementations; none exist before the preview),
 and `ApplyPaged` can now throw for a source it used to page unordered. Tests: 23 in `DefaultOrderTests` (SQLite, core
 and EF add-on) and 9 in `DefaultOrderProviderTests` (SQLite, SQL Server 2022, PostgreSQL 17).
+
+### 052: A member filter per request, through a factory, added to the global one (2026-11-28)
+**Status:** accepted; implemented (2026-11-28).
+**Context:** `QueryShaperOptions.MemberFilter` is read once into the singleton shaper, and `DefaultQueryShaper` is
+internal, so a server with roles had no supported way to apply another filter for one request. The Shapely Shop demo
+(finding 9) delegated a single global filter to the current role through `IHttpContextAccessor`, which depends on
+ambient state and on the predicate running on every parse.
+**Decision:**
+1. **`IQueryShaperFactory.Create(MemberFilter)`** returns an `IQueryShaper` for one request. `AddQueryShaper` registers
+   the factory as a singleton next to `IQueryShaper`. A created shaper shares the options, maps, searches and default
+   orders; only its member filter differs. Creating one is cheap (one object, no options re-validation).
+2. **The filter is added to the global one, never replaces it.** A member must pass both:
+   `global.Only(c => perRequest.Allows(c))`. So a role filter can only hide more, and the global filter keeps the
+   provider preset (`ProviderMemberFilters`) and app-wide rules. `MemberFilter.All` adds nothing and returns the base
+   shaper.
+3. **Scope is unchanged:** the filter checks the `field` of filters and orders. The configured search and the maps are
+   server configuration and still aren't filtered (see 047 and the Security section).
+4. Invalid options fail when the factory is first resolved, as for `IQueryShaper`. A `null` filter throws
+   `ArgumentNullException`.
+**Considered:**
+- **`IQueryShaper.WithMemberFilter(filter)`.** Easier to find, but a new member on a public interface is a breaking
+  change after `0.1.0-preview`, and package validation would need a suppression.
+- **A `MemberFilter` parameter on every call** (`ApplyFilters`, `ApplyOrder`, `Apply`, `ApplyForPaging`, the paging
+  extensions). No new type, but every signature grows, later APIs (`Describe`, finding 14; the "what follows" call,
+  finding 18) would need it too, and it's breaking for implementers.
+- **Replacing the global filter.** More flexible, but every role filter would have to repeat the provider preset, and
+  forgetting it brings back the 500s the preset prevents.
+**Consequence:** additive: package validation passes against `0.1.0-preview`. Maps stay global per `(TIn, TOut)`;
+one DTO per role, which finding 1's fix lets inherit from another, covers output. A per-caller search (finding 7) and
+a per-call `Describe` (design note A) can take the created shaper's filter later. Tests: 10 in `QueryShaperFactoryTests`.

@@ -41,7 +41,8 @@ app.MapPost("/products/query", (QueryRequest request, AppDb db, IQueryShaper sha
 
 - **`IQueryShaper`** is for client requests. It validates the request, reports where it's wrong
   (`QueryRequestException`, with a path), and applies the guard rails: page size, member allow-list, and caps on
-  orders, search length and list values.
+  orders, search length and list values. For a member allow-list per role or tenant, inject `IQueryShaperFactory`
+  and `Create(filter)` a shaper per request.
 - **The extension methods** (`ApplyLogicsFilter`, `ApplyBaseFilter`, `ApplyOrder`, `ApplySelect`, `Paginate`) are
   for trusted input built in code. They have no guard rails: don't pass client input to them directly.
 

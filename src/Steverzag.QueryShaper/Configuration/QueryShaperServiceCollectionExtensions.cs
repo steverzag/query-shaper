@@ -10,8 +10,9 @@ namespace Steverzag.QueryShaper.Configuration
 	public static class QueryShaperServiceCollectionExtensions
 	{
 		/// <summary>
-		/// Registers <see cref="IQueryShaper"/>, <see cref="IMapper"/> and <see cref="IBaseSearchConfiguration"/> as
-		/// singletons, filled with the maps and searches of <typeparamref name="TConfiguration"/>.
+		/// Registers <see cref="IQueryShaper"/>, <see cref="IQueryShaperFactory"/>, <see cref="IMapper"/> and
+		/// <see cref="IBaseSearchConfiguration"/> as singletons, filled with the maps and searches of
+		/// <typeparamref name="TConfiguration"/>.
 		/// </summary>
 		/// <remarks>
 		/// It can be called more than once: every configuration adds to the same maps and searches, and the options
@@ -40,6 +41,7 @@ namespace Steverzag.QueryShaper.Configuration
 				services.Configure(configure);
 			}
 			services.TryAddSingleton<IQueryShaper, DefaultQueryShaper>();
+			services.TryAddSingleton<IQueryShaperFactory, DefaultQueryShaperFactory>();
 
 			return services;
 		}

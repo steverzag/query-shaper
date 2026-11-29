@@ -12,7 +12,7 @@
 | **Audience** | Library authors and anyone who builds dynamic expressions. | Application developers writing data-access APIs (mainly EF Core). |
 | **Dependencies** | **None** (BCL only). This must stay true. | Core: PropertySelectors + `Microsoft.Extensions.DependencyInjection.Abstractions`. `.EntityFrameworkCore` add-on: EF Core (async pagination). |
 | **Project** | `src/Steverzag.PropertySelectors/` | `src/Steverzag.QueryShaper/` + `src/Steverzag.QueryShaper.EntityFrameworkCore/` |
-| **Tests** | `tests/Steverzag.PropertySelectors.Tests/` (2038 tests, all passing) | `tests/Steverzag.QueryShaper.Tests/` on SQLite (988 tests covering every feature, all passing); `tests/Steverzag.ProviderTests/` on SQLite, SQL Server and PostgreSQL in containers |
+| **Tests** | `tests/Steverzag.PropertySelectors.Tests/` (2038 tests, all passing) | `tests/Steverzag.QueryShaper.Tests/` on SQLite (998 tests covering every feature, all passing); `tests/Steverzag.ProviderTests/` on SQLite, SQL Server and PostgreSQL in containers |
 
 **The dependency rule:** QueryShaper depends on PropertySelectors, never the other way round.
 PropertySelectors knows nothing about filtering, EF Core or DI.
@@ -399,7 +399,8 @@ findings' numbers.
   that can't be compared, filled from the EF add-on), or leave it documented. Relates to "Check provider translation
   for `DateTimeOffset` and `TimeSpan`" in Phase 3.
 - [ ] **A per-caller search (from 7).** Named searches chosen per request, or lookups checked against a per-request
-  `MemberFilter`. Depends on finding 9.
+  `MemberFilter`. Finding 9 is done, so a shaper from `IQueryShaperFactory` could check its search lookups against
+  its own filter (skip or refuse hidden ones).
 
 **Open, each needs a decision first:**
 - [ ] **2. `$FN_MATH_ROUND(n)` on a `double` is a 500 on PostgreSQL** (no `round(double precision, int)`); `AGGR_AVG`
@@ -418,10 +419,13 @@ findings' numbers.
   on `ConfigureSearch<T>(lookups, …)` with a provider matrix (Npgsql `unaccent`, SQL Server `_AI_` collations,
   nothing on SQLite), which needs `EF.Functions` and so the EF add-on (006); or document the expression form the demo
   uses.
-- [ ] **9. `MemberFilter` and maps are global singletons.** A server with roles can't pick a filter per request; the
-  demo delegates through `IHttpContextAccessor`. Decide the shape: `IQueryShaper.With(MemberFilter)`, an
-  `IQueryShaperFactory`, or a filter on `QueryRequest`-level calls. Blocks the per-caller search (7), `Describe` (A)
-  and the "what follows" call (18).
+- [x] **9. `MemberFilter` and maps are global singletons.** A server with roles couldn't pick a filter per request;
+  the demo delegates through `IHttpContextAccessor`. **Done 2026-11-28 (decision 052):** `IQueryShaperFactory.Create(MemberFilter)`,
+  registered by `AddQueryShaper`, returns a shaper whose filter is the global one narrowed by the given one (a member
+  must pass both). Options, maps, searches and default orders are shared. Maps stay global: one DTO per role, which
+  finding 1's fix lets inherit. Additive, package validation passes. 10 tests in `QueryShaperFactoryTests`, including
+  two roles in parallel. Documented in `query-shaper.md` → "A member filter per request". Unblocks the per-caller
+  search (7), `Describe` (A) and the "what follows" call (18), which can take the created shaper's filter.
 - [ ] **11. No per-row expression inside an aggregate** (`SUM(Quantity * UnitPrice)`). The demo added
   element-scoped `SUMOF`/`AVGOF` with `ArgumentScope.TargetElement`. Decide: `AGGR_SUM`/`AVG`/`MIN`/`MAX`
   overloads with an element-scoped argument (`Lines|$FN_AGGR_SUM(Quantity * UnitPrice)`), additive under the grammar

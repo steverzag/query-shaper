@@ -18,6 +18,27 @@ namespace Steverzag.QueryShaper
 		private readonly IBaseSearchConfiguration _search;
 		private readonly DefaultOrderConfiguration _defaultOrders;
 		private readonly QueryShaperOptions _options;
+		private readonly MemberFilter _memberFilter;
+
+		private DefaultQueryShaper(DefaultQueryShaper basis, MemberFilter memberFilter)
+		{
+			_mapper = basis._mapper;
+			_search = basis._search;
+			_defaultOrders = basis._defaultOrders;
+			_options = basis._options;
+			_memberFilter = memberFilter;
+		}
+
+		internal DefaultQueryShaper WithMemberFilter(MemberFilter memberFilter)
+		{
+			ArgumentNullException.ThrowIfNull(memberFilter);
+			if (memberFilter.IsAll)
+			{
+				return this;
+			}
+			var combined = _memberFilter.IsAll ? memberFilter : _memberFilter.Only(context => memberFilter.Allows(context));
+			return new DefaultQueryShaper(this, combined);
+		}
 
 		public DefaultQueryShaper(IMapper mapper, IBaseSearchConfiguration search, DefaultOrderConfiguration defaultOrders, IOptions<QueryShaperOptions> options)
 		{
@@ -53,6 +74,7 @@ namespace Steverzag.QueryShaper
 			{
 				throw new InvalidOperationException($"{nameof(QueryShaperOptions)}: {nameof(QueryShaperOptions.UnsortableTypes)} can't be null.");
 			}
+			_memberFilter = _options.MemberFilter;
 		}
 
 		public IQueryable<T> ApplySearch<T>(IQueryable<T> source, string? search)
@@ -75,7 +97,7 @@ namespace Steverzag.QueryShaper
 			}
 
 			EnsureWithinFilterLimit(filters, _options.MaxFilters);
-			ValidateNodes<T>(filters, "", _options.MemberFilter, _options.MaxListValues);
+			ValidateNodes<T>(filters, "", _memberFilter, _options.MaxListValues);
 			return source.Where(FilteringExtensions.CreateFilterLambda<T>(filters, path: ""));
 		}
 
@@ -105,7 +127,7 @@ namespace Steverzag.QueryShaper
 				var item = order[i] ?? throw new QueryRequestException($"[{i}]", "An order can't be null.");
 				try
 				{
-					var filter = _options.MemberFilter;
+					var filter = _memberFilter;
 					PropertySelector<T> selector = item is OrderParameters<T> typed ? typed.Field : filter.Parse<T>(item.Field);
 					if (item is OrderParameters<T> && !filter.IsAll)
 					{

@@ -17,6 +17,9 @@ range it depends on. Releases are tagged `queryshaper-v<version>`.
 
 ### Added
 
+- `IQueryShaperFactory.Create(MemberFilter)`, registered by `AddQueryShaper`: a shaper with a member filter chosen per
+  request, such as per role or tenant, added to `QueryShaperOptions.MemberFilter` (a member must pass both). Options,
+  maps, searches and default orders are shared (decision 052, Shapely Shop finding 9).
 - Single-value filters on `DateTimeOffset` and `DateTimeOffset?`: the comparisons, `Equals`, `NotEquals`, and
   `IsEmpty` / `IsNotEmpty` on the nullable form. Values compare as instants and are sent as UTC, which Npgsql requires
   for `timestamptz`. Before, every one of these was a 400 (Shapely Shop finding 3). SQLite translates only `Equals` /

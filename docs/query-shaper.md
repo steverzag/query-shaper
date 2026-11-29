@@ -108,7 +108,7 @@ its position is in the whole selector. A non-blank `search` on a type with no se
 | `MaxListValues` | 100. The most values in one `In`, `NotIn`, `ContainsAny` or `ContainsAll` list; each list is counted on its own. One more is a `QueryRequestException` at that condition's value (`filters[1].filters[0].value`): "A list can have at most 100 values, not 101." |
 | `MaxOrders` | 10. One more is a `QueryRequestException` at `order`: "A request can have at most 10 orders, not 11." Checked before any field is parsed. |
 | `MaxSearchLength` | 200 characters. A longer `search`, whitespace included, is a `QueryRequestException` at `search`: "The search can be at most 200 characters long, not 201." |
-| `MemberFilter` | `MemberFilter.All`. Every `field` in `filters` and `order` is parsed through it, so a selector that reaches a hidden member is a `QueryRequestException` at that field's path. Use `MemberFilter.Portable` to accept only date and time members that translate on SQLite, SQL Server and PostgreSQL, or the EF add-on's preset for your provider (below), and `Hide<T>`, `For<T>` or per-entity `MemberRules<T>` classes to hide your own members (see PropertySelectors → "Member filters"). The configured search and the mapper are server configuration and aren't filtered, so a search lookup can reveal a hidden member (see [Security](#security)). |
+| `MemberFilter` | `MemberFilter.All`. Every `field` in `filters` and `order` is parsed through it, so a selector that reaches a hidden member is a `QueryRequestException` at that field's path. Use `MemberFilter.Portable` to accept only date and time members that translate on SQLite, SQL Server and PostgreSQL, or the EF add-on's preset for your provider (below), and `Hide<T>`, `For<T>` or per-entity `MemberRules<T>` classes to hide your own members (see PropertySelectors → "Member filters"). The configured search and the mapper are server configuration and aren't filtered, so a search lookup can reveal a hidden member (see [Security](#security)). For a filter per role or tenant, see [A member filter per request](#a-member-filter-per-request). |
 | `UnsortableTypes` | Empty. An `order` field whose built type (nullable unwrapped) is in the set is a `QueryRequestException` at `order[i].field`: "'Price' can't be ordered: the database can't sort decimal values." Without it, the database throws when the query runs, which a server reports as a 500. Fill it from the EF add-on: `o.UnsortableTypes.UnionWith(ProviderUnsortableTypes.Sqlite)`. Filters on those types aren't affected. |
 
 Invalid options (a page size or any `Max…` cap below 1, a default above the maximum, or a null `MemberFilter` or `UnsortableTypes`) fail when `IQueryShaper` is first resolved.
@@ -159,6 +159,37 @@ builder.Services.AddQueryShaper<AppQueryShaperConfig>(o =>
 });
 ```
 
+### A member filter per request
+
+`QueryShaperOptions.MemberFilter` is one filter for every caller. When what a client may name depends on who it is (a
+role, a tenant), inject `IQueryShaperFactory`, which `AddQueryShaper` registers, and create a shaper for the request
+(decision 052):
+
+```csharp
+// startup: the rules every caller shares
+builder.Services.AddQueryShaper<AppQueryShaperConfig>(o => o.MemberFilter = ProviderMemberFilters.PostgreSql);
+
+// what vendors may not reach
+static readonly MemberFilter Vendor = MemberFilter.All
+    .Hide<Product>(p => p.CostPrice)
+    .Hide<Customer>(c => c.Email, c => c.Phone)
+    .Hide<Category>(c => c.Products);
+
+app.MapPost("/products/query", (QueryRequest request, AppDb db, IQueryShaperFactory shapers, ClaimsPrincipal user) =>
+{
+    var shaper = shapers.Create(user.IsInRole("admin") ? MemberFilter.All : Vendor);
+    var page = shaper.ApplyPaged<Product, ProductRow>(db.Products, request);
+    return new { items = page, page.PageIndex, page.PageSize, page.TotalCount, page.TotalPages };
+});
+```
+
+- **The filter adds to the global one.** A member must pass both, so a request filter can only hide more, and the
+  global filter keeps the provider preset. `Create(MemberFilter.All)` is the same as the injected `IQueryShaper`.
+- **Everything else is shared:** options, caps, maps, searches and default orders.
+- **The same scope as the global filter:** the `field` of filters and orders. The configured search and the maps
+  aren't filtered (see [Security](#security)). For output, map each role to its own DTO.
+- Creating a shaper is cheap. Create one per request; don't cache one per role unless the filters are fixed.
+
 ## Security
 
 A `QueryRequest` comes from a client, so treat everything in it as untrusted. A client controls which fields are
@@ -203,6 +234,8 @@ These guards apply only through `IQueryShaper`. The extension methods have none 
   `PasswordHash` `StartsWith` `"a"`, then `"ab"`, and so on, recovers the value one character at a time, and the
   order of the results leaks it too. Hide such members with `Hide<T>`, `Only<T>` or `MemberRules<T>`, and set
   `QueryShaperOptions.MemberFilter`. An allow-list (`Only<T>`) is safer than a deny-list for entities that grow.
+  When what a client may see depends on who it is, add a filter per request with `IQueryShaperFactory` (see
+  [A member filter per request](#a-member-filter-per-request)).
 - **The configured search can reveal hidden members.** `ConfigureSearch<T>` is server configuration, so its lookups
   aren't checked against the `MemberFilter`, and there is one search per type, shared by every caller. If a lookup
   is a member some callers may not see, the search reveals it. With `ConfigureSearch<Customer>(["Name", "Email"])`
