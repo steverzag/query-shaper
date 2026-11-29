@@ -172,6 +172,97 @@ namespace Steverzag.QueryShaper.Tests.Mapping
 			Assert.Equal([2, 1, 0, 3], rows.Select(r => r.ReviewCount));
 		}
 
+		// ---- Describe (Shapely Shop finding 14)
+
+		[Fact]
+		public void Describe_ListsEachFilledMember_WithItsSelectorAndTypes()
+		{
+			var description = SummaryMapper().Describe<Product, ProductSummary>();
+
+			Assert.Equal(typeof(Product), description.SourceType);
+			Assert.Equal(typeof(ProductSummary), description.DestinationType);
+			Assert.Equal(
+				[
+					("Id", "Id", typeof(int), typeof(int), MemberSource.SameName),
+					("Name", "Name", typeof(string), typeof(string), MemberSource.SameName),
+					("Description", "Description", typeof(string), typeof(string), MemberSource.SameName),
+					("CategoryName", "Category.Name", typeof(string), typeof(string), MemberSource.ForMember),
+					("ReviewCount", "Reviews|$FN_AGGR_COUNT", typeof(int), typeof(int), MemberSource.ForMember),
+					("AverageStars", "Reviews.Stars|$FN_AGGR_AVG", typeof(double?), typeof(double?), MemberSource.ForMember),
+					("Quantity", "Quantity", typeof(long), typeof(int), MemberSource.SameName),
+				],
+				description.Members.Select(m => (m.Name, m.Selector, m.Type, m.SourceValueType, m.MappedBy)));
+		}
+
+		[Fact]
+		public void Describe_LeavesOutAMemberTheMapDoesntFill()
+		{
+			Assert.DoesNotContain(SummaryMapper().Describe<Product, ProductSummary>().Members, m => m.Name == nameof(ProductSummary.Unmapped));
+		}
+
+		[Fact]
+		public void Describe_GivesTheDestinationProperty()
+		{
+			var member = Assert.Single(SummaryMapper().Describe<Product, ProductSummary>().Members, m => m.Name == "ReviewCount");
+
+			Assert.Equal(typeof(ProductSummary).GetProperty(nameof(ProductSummary.ReviewCount)), member.Property);
+		}
+
+		[Fact]
+		public void Describe_WritesTheSelectorCanonically()
+		{
+			var mapper = new Mapper().Register(
+				new MappingConfiguration<Product, ProductSummary>().ForMember(d => d.ReviewCount, "  Reviews |  $FN_AGGR_COUNT "));
+
+			Assert.Equal("Reviews|$FN_AGGR_COUNT", mapper.Describe<Product, ProductSummary>().Members.Single(m => m.Name == "ReviewCount").Selector);
+		}
+
+		[Fact]
+		public void Describe_IncludesInheritedMembers()
+		{
+			var mapper = new Mapper().Register(
+				new MappingConfiguration<Product, ProductDerivedRow>().ForMember(d => d.Category, "Category.Name"));
+
+			var members = mapper.Describe<Product, ProductDerivedRow>().Members;
+
+			Assert.Equal(("Category.Name", MemberSource.ForMember), members.Where(m => m.Name == "Category").Select(m => (m.Selector, m.MappedBy)).Single());
+			Assert.Equal(("Id", MemberSource.SameName), members.Where(m => m.Name == "Id").Select(m => (m.Selector, m.MappedBy)).Single());
+		}
+
+		[Fact]
+		public void Describe_TheSelector_OrdersTheSourceLikeTheColumn()
+		{
+			// The point of Describe: a UI sorts the ReviewCount column by sending the member's selector.
+			var mapper = SummaryMapper();
+			var selector = mapper.Describe<Product, ProductSummary>().Members.Single(m => m.Name == nameof(ProductSummary.ReviewCount)).Selector;
+			using var context = Database.CreateContext();
+
+			var bySelector = context.Products
+				.ApplyOrder([new OrderParameters(selector, OrderDirection.Descending), new OrderParameters(nameof(Product.Id))])
+				.ApplySelect<Product, ProductSummary>(mapper).Select(r => r.Id).ToList();
+			var byColumn = Map<ProductSummary>(mapper).OrderByDescending(r => r.ReviewCount).ThenBy(r => r.Id).Select(r => r.Id).ToList();
+
+			Assert.Equal(byColumn, bySelector);
+			Assert.Equal([4, 1, 2, 3], bySelector);
+		}
+
+		[Fact]
+		public void Describe_FollowsTheLatestRegistration()
+		{
+			var mapper = new Mapper()
+				.Register(new MappingConfiguration<Product, ProductLabel>().ForMember(d => d.Name, "Category.Name"))
+				.Register(new MappingConfiguration<Product, ProductLabel>());
+
+			Assert.Equal(("Name", MemberSource.SameName), mapper.Describe<Product, ProductLabel>().Members.Where(m => m.Name == "Name").Select(m => (m.Selector, m.MappedBy)).Single());
+		}
+
+		[Fact]
+		public void Describe_AnUnregisteredPair_Throws()
+		{
+			var exception = Assert.Throws<InvalidOperationException>(() => new Mapper().Describe<Product, ProductLabel>());
+			Assert.Contains("No mapping registered", exception.Message);
+		}
+
 		// ---- registration
 
 		[Fact]

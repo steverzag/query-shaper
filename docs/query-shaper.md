@@ -597,6 +597,26 @@ The reverse (`int` → `int?`) is fine. `MIN`, `MAX` and `AVG` are declared null
 `int?`, decision 014), because over an empty collection they are `NULL` in SQL. So the same check rejects mapping
 them into a non-nullable destination; a nullable destination receives `null` for a row with an empty collection.
 
+**Describing a map** (decision 053). Filters and orders name **source** selectors, so to sort a `ReviewCount`
+column a client sends `Reviews|$FN_AGGR_COUNT`, not `ReviewCount`. `IMapper.Describe<TIn, TOut>()` gives a UI that
+table straight from the map, so it isn't repeated by hand:
+
+```csharp
+app.MapGet("/grids/products/columns", (IMapper mapper) =>
+    mapper.Describe<Product, ProductRow>().Members
+        .Select(m => new { column = m.Name, field = m.Selector, type = m.SourceValueType.Name }));
+// [ { "column": "Id", "field": "Id", "type": "Int32" },
+//   { "column": "ReviewCount", "field": "Reviews|$FN_AGGR_COUNT", "type": "Int32" }, … ]
+```
+
+Each `MappedMember` has the destination `Name`, `Property` and `Type`; the `Selector` text a client can send as a
+`field` (a `ForMember` selector written canonically, or the property name for the same-name rule); the
+`SourceValueType` that selector produces, which is what a filter on it compares (`int` for an `int` mapped into a
+`long`); and `MappedBy` (`ForMember` or `SameName`). A destination property the map leaves at its default isn't
+listed. The description is server configuration and isn't member-filtered: a listed selector that reaches a member
+hidden from a client is still rejected when that client sends it. A `field` can't name the DTO member itself
+(`"field": "ReviewCount"`); that's a possible later addition.
+
 ### Possible settings (not implemented)
 
 Ideas for settings, recorded so they're considered as `QueryShaperOptions` grows (decision 041.8). None of them

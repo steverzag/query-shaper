@@ -8,7 +8,7 @@ namespace Steverzag.QueryShaper.Configuration.Mapping;
 /// </summary>
 public sealed class Mapper : IMapper
 {
-	private readonly Dictionary<(Type In, Type Out), Expression> _compiledMappers = [];
+	private readonly Dictionary<(Type In, Type Out), (Expression Expression, MapDescription Description)> _maps = [];
 
 	/// <summary>Registers a map, replacing any map for the same pair. The map is checked now.</summary>
 	/// <typeparam name="TIn">The source type.</typeparam>
@@ -21,25 +21,26 @@ public sealed class Mapper : IMapper
 	/// </exception>
 	public Mapper Register<TIn, TOut>(MappingConfiguration<TIn, TOut> configuration)
 	{
-		_compiledMappers[(typeof(TIn), typeof(TOut))] = configuration.CreateMappingExpression();
+		_maps[(typeof(TIn), typeof(TOut))] = configuration.Build();
 		return this;
 	}
 
 	/// <inheritdoc/>
 	public IQueryable<TOut> Map<TIn, TOut>(IQueryable<TIn> source)
 	{
-		var exp = (Expression<Func<TIn, TOut>>)GetMappingExpression<TIn, TOut>();
+		var exp = (Expression<Func<TIn, TOut>>)Get<TIn, TOut>().Expression;
 		return source.Select(exp);
 	}
 
-	private Expression GetMappingExpression<TIn, TOut>()
-	{
-		var key = (typeof(TIn), typeof(TOut));
+	/// <inheritdoc/>
+	public MapDescription Describe<TIn, TOut>() => Get<TIn, TOut>().Description;
 
-		if (!_compiledMappers.TryGetValue(key, out var mapper))
+	private (Expression Expression, MapDescription Description) Get<TIn, TOut>()
+	{
+		if (!_maps.TryGetValue((typeof(TIn), typeof(TOut)), out var map))
 			throw new InvalidOperationException(
 				$"No mapping registered for '{typeof(TIn).Name}' -> '{typeof(TOut).Name}'.");
 
-		return mapper;
+		return map;
 	}
 }

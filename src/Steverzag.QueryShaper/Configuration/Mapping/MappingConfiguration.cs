@@ -37,10 +37,11 @@ public sealed class MappingConfiguration<TIn, TOut>
 		return this;
 	}
 
-	internal Expression<Func<TIn, TOut>> CreateMappingExpression()
+	internal (Expression<Func<TIn, TOut>> Expression, MapDescription Description) Build()
 	{
 		var param = Expression.Parameter(typeof(TIn), "src");
 		var bindings = new List<MemberBinding>(Mappings.Count);
+		var members = new List<MappedMember>(Mappings.Count);
 
 		foreach (var prop in typeof(TOut).GetProperties(BindingFlags.Public | BindingFlags.Instance))
 		{
@@ -75,10 +76,13 @@ public sealed class MappingConfiguration<TIn, TOut>
 			}
 
 			bindings.Add(Expression.Bind(prop, assignExpr));
+			members.Add(selector is null
+				? new MappedMember(prop, prop.Name, valueExpr.Type, MemberSource.SameName)
+				: new MappedMember(prop, selector.ToString(), valueExpr.Type, MemberSource.ForMember));
 		}
 
 		var body = Expression.MemberInit(Expression.New(typeof(TOut)), bindings);
 		var lambda = Expression.Lambda<Func<TIn, TOut>>(body, param);
-		return lambda;
+		return (lambda, new MapDescription(typeof(TIn), typeof(TOut), members.AsReadOnly()));
 	}
 }

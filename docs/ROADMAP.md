@@ -12,7 +12,7 @@
 | **Audience** | Library authors and anyone who builds dynamic expressions. | Application developers writing data-access APIs (mainly EF Core). |
 | **Dependencies** | **None** (BCL only). This must stay true. | Core: PropertySelectors + `Microsoft.Extensions.DependencyInjection.Abstractions`. `.EntityFrameworkCore` add-on: EF Core (async pagination). |
 | **Project** | `src/Steverzag.PropertySelectors/` | `src/Steverzag.QueryShaper/` + `src/Steverzag.QueryShaper.EntityFrameworkCore/` |
-| **Tests** | `tests/Steverzag.PropertySelectors.Tests/` (2038 tests, all passing) | `tests/Steverzag.QueryShaper.Tests/` on SQLite (998 tests covering every feature, all passing); `tests/Steverzag.ProviderTests/` on SQLite, SQL Server and PostgreSQL in containers |
+| **Tests** | `tests/Steverzag.PropertySelectors.Tests/` (2038 tests, all passing) | `tests/Steverzag.QueryShaper.Tests/` on SQLite (1006 tests covering every feature, all passing); `tests/Steverzag.ProviderTests/` on SQLite, SQL Server and PostgreSQL in containers |
 
 **The dependency rule:** QueryShaper depends on PropertySelectors, never the other way round.
 PropertySelectors knows nothing about filtering, EF Core or DI.
@@ -434,9 +434,14 @@ findings' numbers.
   and `SelectResult` values are untyped `object`s that repeat the selector text. Decide the shape of
   `IQueryShaper.ApplyGrouped(source, GroupRequest)` (`filters`, `groupBy`, `aggregates`, order by key or aggregate,
   page) and of its result. Large; overlaps 9.
-- [ ] **14. A client can't learn which selector fills a DTO column**, and can't filter by a DTO member's name.
-  Decide: public read access to a map (`IMapper.Describe<TIn, TOut>()`: member, selector, type), and whether
-  `field` may name a mapped member. First step of design note A.
+- [x] **14. A client can't learn which selector fills a DTO column.** **Done 2026-11-28 (decision 053):**
+  `IMapper.Describe<TIn, TOut>()` returns each member the map fills, with its `Selector` (text a client can send as
+  `field`), destination `Type`, `SourceValueType` and `MappedBy`. Built with the expression at registration. Not
+  member-filtered. Breaking for a hand-written `IMapper` (CP0006 suppressed). 8 tests in `MapperTests`. First step
+  of design note A.
+- [ ] **A `field` that names a DTO member (from 14, deferred by decision 053.5).** `"field": "Total"` resolved through
+  the map to its selector, for example in `IQueryShaper.Apply<TIn, TOut>`. Decide: opt-in or default, which name
+  wins when a DTO member and a source property share one, and how the error path and message read.
 - [ ] **15. Unmapped CLR properties are reachable and fail as 500s** (`Entity.DomainEvents`, `[NotMapped]`,
   computed getters). Decide: an EF add-on preset built from the model, `ProviderMemberFilters.MappedOnly(DbContext)`,
   composed with the provider's date/time rules.

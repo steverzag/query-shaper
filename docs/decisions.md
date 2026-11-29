@@ -1827,3 +1827,35 @@ ambient state and on the predicate running on every parse.
 **Consequence:** additive: package validation passes against `0.1.0-preview`. Maps stay global per `(TIn, TOut)`;
 one DTO per role, which finding 1's fix lets inherit from another, covers output. A per-caller search (finding 7) and
 a per-call `Describe` (design note A) can take the created shaper's filter later. Tests: 10 in `QueryShaperFactoryTests`.
+
+### 053: `IMapper.Describe` exposes a map's members and selectors (2026-11-28)
+**Status:** accepted; implemented (2026-11-28).
+**Context:** filters and orders name source selectors, and the map turns them into DTO members. A UI that sorts the
+Orders grid's `Total` column has to send the full selector, but `IMapper` exposed only `Map`, and
+`MappingConfiguration.Mappings` is internal and holds only the `ForMember` entries. The Shapely Shop demo (finding 14)
+repeated every grid's column selectors in a catalog, kept in sync with the maps through shared constants.
+**Decision:**
+1. **`IMapper.Describe<TIn, TOut>()`** returns a `MapDescription` (`SourceType`, `DestinationType`, `Members`). Each
+   `MappedMember` has the destination `Name`, `Property` and `Type`, the `Selector` text, the `SourceValueType` the
+   selector produces, and `MappedBy` (`MemberSource.ForMember` or `SameName`). An unregistered pair throws
+   `InvalidOperationException`, as `Map` does.
+2. **The description is built with the expression**, in the same loop, when the map is registered. So it lists exactly
+   what the map fills, in `GetProperties()` order, and a property left at its default isn't listed.
+3. **`Selector` is text a client can send as a `field`:** a `ForMember` selector's canonical `ToString()`, or the
+   property name for the same-name rule. `SourceValueType` is the selector's built type before conversion, since that
+   is what a filter on the selector compares.
+4. **Not member-filtered.** Like the maps themselves, it's server configuration. A listed selector that reaches a
+   member hidden from a client is still rejected when that client sends it. A filtered description belongs with
+   design note A's `Describe(filter)`.
+5. **A `field` naming a DTO member is deferred.** Resolving `"field": "Total"` through the map changes what `field`
+   means in `IQueryShaper` (which type is the root, what wins when a DTO name equals a source property, how errors
+   read), so it needs its own decision.
+**Considered:**
+- **A separate `IMapDescriber` interface**, or a method on the `Mapper` class only. Both are additive, but they put
+  the description away from `Map`, where callers look, and the second makes callers inject the concrete class.
+  A hand-written `IMapper` is unlikely, so the break was accepted.
+- **Making `MappingConfiguration.Mappings` public.** It holds only `ForMember` entries, so the same-name members and
+  the types would still be missing.
+**Consequence:** breaking for a class that implements `IMapper` itself (listed under Breaking; package validation
+suppresses CP0006 for `IMapper.Describe` in `src/Steverzag.QueryShaper/CompatibilitySuppressions.xml`). Tests: 8 in
+`MapperTests`, including a check that a member's selector orders the source the same way as its DTO column.

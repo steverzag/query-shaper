@@ -11,12 +11,18 @@ range it depends on. Releases are tagged `queryshaper-v<version>`.
 
 ### Breaking
 
+- `IMapper` has a new member, `Describe<TIn, TOut>()`. Only a class that implements `IMapper` itself is affected;
+  the library's `Mapper` implements it (decision 053).
 - On a grouped query, `ApplySelect` rejects a selector that isn't one value per group, such as `"Subtotal"` without
   an aggregate, with `ArgumentException`. It used to return every row's value for each group, so the whole column was
   loaded and returned (Shapely Shop finding 12). Aggregate it instead: `"Subtotal|$FN_AGGR_SUM"`.
 
 ### Added
 
+- `IMapper.Describe<TIn, TOut>()` returns a `MapDescription`: each destination property a map fills, the source
+  selector that fills it (as text a client can send as a `field`), its types, and whether `ForMember` or the
+  same-name rule fills it. A UI can read the column → selector table from the map instead of repeating it
+  (decision 053, Shapely Shop finding 14).
 - `IQueryShaperFactory.Create(MemberFilter)`, registered by `AddQueryShaper`: a shaper with a member filter chosen per
   request, such as per role or tenant, added to `QueryShaperOptions.MemberFilter` (a member must pass both). Options,
   maps, searches and default orders are shared (decision 052, Shapely Shop finding 9).
