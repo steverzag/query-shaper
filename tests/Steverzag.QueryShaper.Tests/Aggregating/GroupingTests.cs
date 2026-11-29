@@ -149,6 +149,39 @@ namespace Steverzag.QueryShaper.Tests.Aggregating
 			Assert.Equal(4, exception.Position);
 		}
 
+		// ---- one value per group (Shapely Shop finding 12)
+
+		[Theory]
+		[InlineData("Quantity", "'Quantity' gives one value per row (IEnumerable<int>), not one per group. Aggregate it, for example 'Quantity|$FN_AGGR_SUM'.")]
+		[InlineData("Price", "'Price' gives one value per row (IEnumerable<decimal>), not one per group. Aggregate it, for example 'Price|$FN_AGGR_SUM'.")]
+		[InlineData("Name", "'Name' gives one value per row (IEnumerable<string>), not one per group. Aggregate it, for example 'Name|$FN_AGGR_COUNT'.")]
+		[InlineData("Category.Name", "'Category.Name' gives one value per row (IEnumerable<string>), not one per group. Aggregate it, for example 'Category.Name|$FN_AGGR_COUNT'.")]
+		public void ASelectorThatIsNotAnAggregate_IsRejected(string selector, string message)
+		{
+			// It used to return every row's value for each group: the whole column, loaded and serialized.
+			var exception = Assert.Throws<ArgumentException>(() => Grouped(["Category.Name"], [Key0, selector]));
+
+			Assert.Equal("aggregateSelectors", exception.ParamName);
+			Assert.StartsWith(message, exception.Message);
+		}
+
+		[Fact]
+		public void ASelectorThatIsNotAnAggregate_IsRejectedBeforeTheQueryRuns()
+		{
+			using var context = Database.CreateContext();
+			var grouped = context.Products.ApplyGrouping([nameof(Product.Status)]);
+
+			Assert.Throws<ArgumentException>(() => grouped.ApplySelect([nameof(Product.Quantity)]));
+		}
+
+		[Fact]
+		public void KeysCountsAndAggregates_AreStillAccepted()
+		{
+			var results = Grouped(["Category.Name"], [Key0, Count, QuantitySum, QuantityAvg]);
+
+			Assert.Equal(2, results.Count);
+		}
+
 		[Fact]
 		public void AnUnknownElementProperty_IsReportedAgainstTheElementType()
 		{

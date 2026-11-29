@@ -486,6 +486,12 @@ one `SelectResult` per group, and its selectors resolve against the **group**:
 
 Each `SelectValue.Selector` is the selector text exactly as passed in.
 
+**Every selector must give one value per group.** A row property on its own (`Quantity`, `Category.Name`) is a
+collection over the group's rows: it would return the whole column for every group, loaded into memory. So a
+selector whose type is a collection (other than `string`) throws `ArgumentException` (`aggregateSelectors`) before
+the query runs: "'Quantity' gives one value per row (IEnumerable<int>), not one per group. Aggregate it, for example
+'Quantity|$FN_AGGR_SUM'." The example suggests `SUM` for numbers and `COUNT` for anything else.
+
 The selectors are parsed as `PropertySelector<IGrouping<GroupByKeys, T>>`, so a mistake is caught when the
 selector is parsed, and the error points at it in the whole selector: `Key|Missing` gives "Property 'Missing' was
 not found on type 'GroupByKeys'." at position 4. A property is looked up on the grouping first (`Key`) and then on

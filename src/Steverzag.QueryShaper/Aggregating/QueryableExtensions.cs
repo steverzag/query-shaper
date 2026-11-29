@@ -1,4 +1,5 @@
 ﻿using Steverzag.PropertySelectors;
+using Steverzag.PropertySelectors.MetaData;
 using Steverzag.QueryShaper.Configuration.Mapping;
 using System.Linq.Expressions;
 using System.Reflection;
@@ -90,6 +91,7 @@ namespace Steverzag.QueryShaper.Aggregating
 		/// <param name="aggregateSelectors">The selectors, one value each, in order.</param>
 		/// <returns>The projected query.</returns>
 		/// <exception cref="PropertySelectors.SelectorParseException">A selector isn't valid against the group.</exception>
+		/// <exception cref="ArgumentException">A selector gives a collection (one value per row of the group), not one value per group.</exception>
 		public static IQueryable<SelectResult> ApplySelect<T>(this IQueryable<IGrouping<GroupByKeys, T>> groupedQuery, List<string> aggregateSelectors)
 		{
 			var paramExp = Expression.Parameter(typeof(IGrouping<GroupByKeys, T>), "x");
@@ -116,6 +118,8 @@ namespace Steverzag.QueryShaper.Aggregating
 			{
 				PropertySelector<IGrouping<GroupByKeys, T>> propertySelector = selectorText;
 				var aggregateExp = SelectorExpressions.CreateMemberAccess(paramExp, propertySelector);
+				if (SelectorExpressions.TryGetEnumerableElementType(aggregateExp.Type, out var elementType))
+					throw NotOneValuePerGroup(selectorText, aggregateExp.Type, elementType!);
 
 				var newAggregateValueExp = Expression.New(selectValueConstructor,
 					Expression.Constant(selectorText),
@@ -137,6 +141,17 @@ namespace Steverzag.QueryShaper.Aggregating
 				paramExp);
 
 			return groupedQuery.Select(selectLambda);
+		}
+
+		private static ArgumentException NotOneValuePerGroup(string selectorText, Type type, Type elementType)
+		{
+			var element = Nullable.GetUnderlyingType(elementType) ?? elementType;
+			var isNumber = element.IsPrimitive && element != typeof(bool) && element != typeof(char) || element == typeof(decimal);
+			var example = selectorText + "|" + (isNumber ? SelectorDefaults.SumAggregateFunction : SelectorDefaults.CountAggregateFunction);
+			return new ArgumentException(
+				$"'{selectorText}' gives one value per row ({TypeDisplay.Name(type)}), not one per group. " +
+				$"Aggregate it, for example '{example}'.",
+				"aggregateSelectors");
 		}
 
 		/// <summary>Returns one <see cref="SelectResult"/> per row, with one value per selector.</summary>

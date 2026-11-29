@@ -9,6 +9,12 @@ range it depends on. Releases are tagged `queryshaper-v<version>`.
 
 ## [Unreleased]
 
+### Breaking
+
+- On a grouped query, `ApplySelect` rejects a selector that isn't one value per group, such as `"Subtotal"` without
+  an aggregate, with `ArgumentException`. It used to return every row's value for each group, so the whole column was
+  loaded and returned (Shapely Shop finding 12). Aggregate it instead: `"Subtotal|$FN_AGGR_SUM"`.
+
 ### Added
 
 - Single-value filters on `DateTimeOffset` and `DateTimeOffset?`: the comparisons, `Equals`, `NotEquals`, and
