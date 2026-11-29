@@ -435,10 +435,20 @@ findings' numbers.
   finding 1's fix lets inherit. Additive, package validation passes. 10 tests in `QueryShaperFactoryTests`, including
   two roles in parallel. Documented in `query-shaper.md` → "A member filter per request". Unblocks the per-caller
   search (7), `Describe` (A) and the "what follows" call (18), which can take the created shaper's filter.
-- [ ] **11. No per-row expression inside an aggregate** (`SUM(Quantity * UnitPrice)`). The demo added
+- [x] **11. No per-row expression inside an aggregate** (`SUM(Quantity * UnitPrice)`). The demo added
   element-scoped `SUMOF`/`AVGOF` with `ArgumentScope.TargetElement`. Decide: `AGGR_SUM`/`AVG`/`MIN`/`MAX`
   overloads with an element-scoped argument (`Lines|$FN_AGGR_SUM(Quantity * UnitPrice)`), additive under the grammar
-  contract (032). Also: the arithmetic error says ``IEnumerable`1`` (use `TypeDisplay.Name`, as in 4). **That part
+  contract (032). **Done 2026-11-29 (decision 063):** one overload each, the argument read on the element, built as
+  `Select` then the existing aggregate (014's result types); `SUM`/`AVG` take `int`/`long`/`float`/`double`/`decimal`,
+  `MIN`/`MAX` any value, `COUNT` none. Works over a navigation and on a group. Additive, package validation passes.
+  22 tests in `ElementArgumentAggregationTests`, 4 in `ElementArgumentAggregateTests`, 27 in
+  `ElementArgumentAggregateProviderTests` (3 providers). Documented in `property-selectors.md` → "An aggregate of a
+  per-element value".
+  - [ ] Follow-up (found while testing 11): `ApplyGrouping` on a LINQ-to-objects source makes one group per row,
+    because `GroupByKeys` is a class without value equality. EF translates the key, so databases are unaffected.
+    Decide: value equality on `GroupByKeys` (`Equals`/`GetHashCode` over the 21 slots), or document grouping as
+    database-only.
+  Also: the arithmetic error says ``IEnumerable`1`` (use `TypeDisplay.Name`, as in 4). **That part
   fixed 2026-11-29:** the arithmetic operand errors and the three `$FN_COALESCE` type errors use `TypeDisplay.Name`
   (`IEnumerable<int>`, `List<int?>`, `string`). 2 new cases × 2 forms in `NonNumericOperandTests` (20 updated from
   `String`/`Boolean`), 1 new and 1 extended test in `CoalesceSelectorTests`. Then every other message in both
@@ -464,7 +474,7 @@ findings' numbers.
   narrowed filter. Additive. 26 tests in `MappedOnlyTests`, including a getter-only navigation over a backing field
   (the demo's shape), a skip navigation, a complex property, and a probe that runs every path of the filtered tree on
   SQLite (one known exception: emptiness on a complex property itself, see the follow-ups above).
-- [ ] **16. `SelectorType` (one part) vs `Type` (whole chain)** are easy to mix up, and
+- [x] **16. `SelectorType` (one part) vs `Type` (whole chain)** are easy to mix up, and
   `SelectorsMetaDataTree.SelectorType` means the whole path. Decide: rename (`PartType`/`ChainType`), a breaking
   change to note under 032, or state the difference in the docs where `Type` is introduced. **Done 2026-11-29
   (decision 061):** `SelectorBase.SelectorType` → `PartType`, `SelectorsMetaDataTree.SelectorType` → `Type`; `Type`

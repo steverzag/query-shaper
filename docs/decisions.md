@@ -2230,3 +2230,38 @@ generated; package validation passes. A request with such a field now reaches th
 400 doesn't catch it; the shaper does. Trusted code that reads `Field` on a node bound from JSON gets the error then.
 Tests: 8 in `SelectorErrorPathTests`; in `JsonBindingTests`, `AnInvalidSelector_IsAJsonException_…` became
 `AnInvalidSelector_Binds_AndKeepsItsText_…`, plus one for `with`.
+
+### 063: `AGGR_SUM`, `AVG`, `MIN` and `MAX` take a value computed per element (2026-11-29)
+**Status:** accepted; implemented (2026-11-29).
+**Context:** an aggregate could only run over a path, so an order's total (`SUM(quantity * unit_price)`) or an average
+of a per-row function couldn't be written, over a collection navigation or on a group: `(Quantity * UnitPrice)|$FN_AGGR_SUM`
+fails because `Quantity` is the whole column. The Shapely Shop demo added `SUMOF`/`AVGOF` through the extension API with
+`ArgumentScope.TargetElement` (finding 11).
+**Decision:**
+1. **One overload each, with one argument**, on `AGGR_SUM`, `AGGR_AVG`, `AGGR_MIN` and `AGGR_MAX`:
+   `Lines|$FN_AGGR_SUM(Quantity * UnitPrice)`. The four functions are now `ArgumentScope.TargetElement`, so the
+   argument is typed and built on the element, as an ordering key is. The forms without an argument are unchanged;
+   the scope only applies to arguments, and they had none.
+2. **Built as `Select` then the existing aggregate**: `target.Select(x => arg).Sum()`, with `MIN`/`MAX`/`AVG`'s lift to
+   nullable folded into the same lambda. So the result types and the empty-collection rule are 014's with the
+   argument's type in place of the element type.
+3. **The argument's constraint.** `SUM`/`AVG`: `int`, `long`, `float`, `double`, `decimal` or nullable, the types
+   `Enumerable.Sum` has an overload for ("an int, long, float, double or decimal"); a `short` is rejected when parsed
+   and can be widened with arithmetic. `MIN`/`MAX`: any value, as without an argument. The target of the new overload is
+   any collection, since the element needn't be numeric.
+4. **`COUNT` gets no overload.** `COUNT(predicate)` is a "count where", a different function.
+**Considered:**
+- **New tokens (`AGGR_SUMOF`, …)**, as in the demo. No overloading, but two names for one idea, and `FunctionCatalog`
+  UIs would show both.
+- **Making `(Quantity * UnitPrice)|$FN_AGGR_SUM` work** by lifting arithmetic over collections. It changes what
+  existing text means (an error today, but the rule "a path under a collection is a collection" would get an
+  exception) and it doesn't cover per-element functions.
+- **Promoting `short`/`byte` to `int`** for `SUM`. C# doesn't, and `Stock * 1` is short to write.
+**Consequence:** additive under the grammar contract (032.2), since the new text was rejected; internal types only,
+so package validation passes. `FunctionCatalog.After(List<string>)` now lists `SUM`/`AVG` with an argument.
+Translation checked on SQLite, SQL Server and PostgreSQL for `int`, `long`, `float`, `double`, `decimal`, nullable
+`decimal` and a piped `ROUND` after the aggregate. Tests: 22 in `ElementArgumentAggregationTests`, 4 in
+`ElementArgumentAggregateTests` (SQLite, group and navigation), 27 in `ElementArgumentAggregateProviderTests`; 3 existing
+tests updated (`SUM(Id)` is no longer an argument-count error; two catalog/description tests pick the overload).
+Found on the way: `ApplyGrouping` on a LINQ-to-objects source puts every row in its own group, because `GroupByKeys`
+compares by reference (EF translates the key, so databases are unaffected). Logged in the roadmap.

@@ -614,6 +614,7 @@ one `SelectResult` per group, and its selectors resolve against the **group**:
 | `Key.GroupKey0`, `Key.GroupKey1`, … | the value of the 1st, 2nd, … grouping key (keys are not returned unless selected) |
 | `$FN_AGGR_COUNT` | number of rows in the group |
 | `Quantity\|$FN_AGGR_SUM` (also `MIN`, `MAX`, `AVG`) | aggregate of a property over the group's rows |
+| `$FN_AGGR_SUM(Quantity * Price)` (also `MIN`, `MAX`, `AVG`) | aggregate of a value computed on each row (decision 063) |
 | `Reviews.Stars\|$FN_AGGR_AVG` | aggregate over a nested collection, flattened across the group |
 
 Each `SelectValue.Selector` is the selector text exactly as passed in.

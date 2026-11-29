@@ -68,7 +68,7 @@ namespace Steverzag.QueryShaper.Tests.Requests
 			Assert.False(stars.Sortable);
 			Assert.Contains(FilterCondition.ContainsAny, stars.Conditions);
 			Assert.DoesNotContain(FilterCondition.GreaterThan, stars.Conditions);
-			var sum = Assert.Single(stars.Functions, f => f.Function.Token == "$FN_AGGR_SUM");
+			var sum = Assert.Single(stars.Functions, f => f.Function.Token == "$FN_AGGR_SUM" && f.Parameters.Count == 0);
 			Assert.Equal(typeof(int), sum.ResultType);
 		}
 
