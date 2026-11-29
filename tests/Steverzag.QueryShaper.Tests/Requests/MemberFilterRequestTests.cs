@@ -110,11 +110,12 @@ namespace Steverzag.QueryShaper.Tests.Requests
 		}
 
 		[Fact]
-		public void TheConfiguredSearch_IsNotFiltered()
+		public void TheConfiguredSearch_SkipsHiddenLookups()
 		{
 			var shaper = Shaper(MemberFilter.All.Hide<Product>(p => p.Name));
 
-			Assert.Contains("\"p\".\"Name\"", Sql(shaper, """{ "search": "a" }"""));
+			var ex = Assert.Throws<QueryRequestException>(() => Sql(shaper, """{ "search": "a" }"""));
+			Assert.Equal("search", ex.Path);
 		}
 
 		[Fact]

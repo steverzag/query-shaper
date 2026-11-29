@@ -1,6 +1,9 @@
+using Steverzag.PropertySelectors;
 using Steverzag.PropertySelectors.MetaData;
 using Steverzag.QueryShaper.Filtering;
+using System.Collections.Concurrent;
 using System.Linq.Expressions;
+using System.Runtime.CompilerServices;
 
 namespace Steverzag.QueryShaper.Configuration.Filtering
 {
@@ -11,15 +14,22 @@ namespace Steverzag.QueryShaper.Configuration.Filtering
 	public sealed class BaseSearchConfiguration : IBaseSearchConfiguration
 	{
 		private readonly Dictionary<Type, LambdaExpression> _expressions = [];
+		private readonly Dictionary<Type, (string[] Lookups, bool CaseSensitive)> _lookups = [];
+		private readonly ConditionalWeakTable<MemberFilter, ConcurrentDictionary<Type, LambdaExpression?>> _filtered = [];
 
 		/// <summary>Configures the search for <typeparamref name="T"/> as an expression of the row and the search text.</summary>
-		/// <remarks>The expression isn't checked: what it matches is up to its author. It replaces any search configured for <typeparamref name="T"/>.</remarks>
+		/// <remarks>
+		/// The expression isn't checked: what it matches is up to its author, and an <c>IQueryShaper</c> doesn't check it
+		/// against its member filter. It replaces any search configured for <typeparamref name="T"/>.
+		/// </remarks>
 		/// <typeparam name="T">The type to search.</typeparam>
 		/// <param name="globalSearchExpression">The search, such as <c>(p, s) => p.Name.Contains(s) || p.Email.StartsWith(s)</c>.</param>
 		/// <returns>This configuration, to chain more calls.</returns>
 		public BaseSearchConfiguration Configure<T>(Expression<Func<T, string, bool>> globalSearchExpression)
 		{
 			_expressions[typeof(T)] = globalSearchExpression;
+			_lookups.Remove(typeof(T));
+			_filtered.Clear();
 			return this;
 		}
 
@@ -30,7 +40,8 @@ namespace Steverzag.QueryShaper.Configuration.Filtering
 		/// <remarks>
 		/// Ignoring case, a lookup matches when it contains the text as written, or when its lowercase form contains the
 		/// text's. The database lowercases the column, so which letters fold is the provider's rule; SQLite's
-		/// <c>lower()</c> folds ASCII letters only.
+		/// <c>lower()</c> folds ASCII letters only. An <c>IQueryShaper</c> searches only the lookups its member filter
+		/// allows.
 		/// </remarks>
 		/// <typeparam name="T">The type to search.</typeparam>
 		/// <param name="searchLookups">Selectors whose type is <see cref="string"/>, such as <c>Name</c> or <c>Description|$FN_COALESCE("")</c>.</param>
@@ -39,11 +50,11 @@ namespace Steverzag.QueryShaper.Configuration.Filtering
 		/// <exception cref="ArgumentException">A lookup isn't a string, or isn't a valid selector for <typeparamref name="T"/>.</exception>
 		public BaseSearchConfiguration Configure<T>(IEnumerable<string> searchLookups, bool caseSensitive = false)
 		{
-			var entityParameter = Expression.Parameter(typeof(T), "x");
-			var searchParameter = Expression.Parameter(typeof(string), "_search_");
-			var body = FilteringExtensions.CreateBaseSearchBody(entityParameter, searchLookups, searchParameter, caseSensitive);
-
-			_expressions[typeof(T)] = Expression.Lambda<Func<T, string, bool>>(body, entityParameter, searchParameter);
+			ArgumentNullException.ThrowIfNull(searchLookups);
+			string[] lookups = [.. searchLookups];
+			_expressions[typeof(T)] = Build<T>(lookups, caseSensitive);
+			_lookups[typeof(T)] = (lookups, caseSensitive);
+			_filtered.Clear();
 			return this;
 		}
 
@@ -51,17 +62,7 @@ namespace Steverzag.QueryShaper.Configuration.Filtering
 		public bool HasConfiguration<T>() => _expressions.ContainsKey(typeof(T));
 
 		/// <inheritdoc/>
-		public Expression<Func<T, bool>> GetSearchPredicate<T>(string searchValue)
-		{
-			var expression = GetSearchExpression<T>();
-
-			var entityParameter = expression.Parameters[0];
-			var searchParameter = expression.Parameters[1];
-
-			var body = new ParameterReplacer(searchParameter, ParameterHolder.Parameter(searchValue, typeof(string))).Visit(expression.Body);
-
-			return Expression.Lambda<Func<T, bool>>(body, entityParameter);
-		}
+		public Expression<Func<T, bool>> GetSearchPredicate<T>(string searchValue) => Bind(GetSearchExpression<T>(), searchValue);
 
 		/// <inheritdoc/>
 		public bool TryGetSearchPredicate<T>(string searchValue, out Expression<Func<T, bool>>? predicate)
@@ -74,6 +75,56 @@ namespace Steverzag.QueryShaper.Configuration.Filtering
 
 			predicate = GetSearchPredicate<T>(searchValue);
 			return true;
+		}
+
+		internal bool IsSearchable<T>(MemberFilter filter) => HasConfiguration<T>() && SearchExpression<T>(filter) is not null;
+
+		internal Expression<Func<T, bool>>? GetSearchPredicate<T>(string searchValue, MemberFilter filter)
+			=> SearchExpression<T>(filter) is { } expression ? Bind(expression, searchValue) : null;
+
+		private Expression<Func<T, string, bool>>? SearchExpression<T>(MemberFilter filter)
+		{
+			if (filter.IsAll || !_lookups.ContainsKey(typeof(T)))
+				return GetSearchExpression<T>();
+
+			var byType = _filtered.GetValue(filter, _ => new ConcurrentDictionary<Type, LambdaExpression?>());
+			return (Expression<Func<T, string, bool>>?)byType.GetOrAdd(typeof(T), _ => VisibleSearch<T>(filter));
+		}
+
+		private Expression<Func<T, string, bool>>? VisibleSearch<T>(MemberFilter filter)
+		{
+			var (lookups, caseSensitive) = _lookups[typeof(T)];
+			string[] visible = [.. lookups.Where(lookup => IsVisible<T>(filter, lookup))];
+			return visible.Length == 0 ? null
+				: visible.Length == lookups.Length ? GetSearchExpression<T>()
+				: Build<T>(visible, caseSensitive);
+		}
+
+		private static bool IsVisible<T>(MemberFilter filter, string lookup)
+		{
+			try
+			{
+				filter.Parse<T>(lookup);
+				return true;
+			}
+			catch (SelectorParseException)
+			{
+				return false;
+			}
+		}
+
+		private static Expression<Func<T, string, bool>> Build<T>(IEnumerable<string> lookups, bool caseSensitive)
+		{
+			var entityParameter = Expression.Parameter(typeof(T), "x");
+			var searchParameter = Expression.Parameter(typeof(string), "_search_");
+			var body = FilteringExtensions.CreateBaseSearchBody(entityParameter, lookups, searchParameter, caseSensitive);
+			return Expression.Lambda<Func<T, string, bool>>(body, entityParameter, searchParameter);
+		}
+
+		private static Expression<Func<T, bool>> Bind<T>(Expression<Func<T, string, bool>> expression, string searchValue)
+		{
+			var body = new ParameterReplacer(expression.Parameters[1], ParameterHolder.Parameter(searchValue, typeof(string))).Visit(expression.Body);
+			return Expression.Lambda<Func<T, bool>>(body, expression.Parameters[0]);
 		}
 
 		private Expression<Func<T, string, bool>> GetSearchExpression<T>()

@@ -2140,3 +2140,34 @@ isn't member-filtered (053.4), so a grid for a role still has to work out which 
 **Consequence:** additive; package validation passes. Tests: 6 more in `QueryDescriptionTests`, including an
 agreement test on SQLite under the preset, `MappedOnly` and a per-request filter: every column orders exactly when
 it's `Sortable`, and a column that isn't `Queryable` fails as "not found".
+
+### 060: A configured search looks only in the lookups the shaper's member filter allows (2026-11-29)
+**Status:** accepted; implemented (2026-11-29).
+**Context:** 047 and 052.3 left the configured search unfiltered: one search per type, shared by every caller. A
+lookup some callers may not see could then be confirmed or recovered through `search` (Shapely Shop finding 7),
+and the docs could only say "configure only lookups every caller may see". With 052, a shaper carries its own filter,
+so it can check the lookups itself.
+**Decision:**
+1. **Hidden lookups are skipped.** A search configured from lookups (`ConfigureSearch<T>(lookups)` or
+   `BaseSearchConfiguration.Configure<T>(lookups)`) looks only in the lookups that parse under the shaper's member
+   filter, the same check as a `field` (`filter.Parse<T>`), so navigations and function arguments count. This applies
+   to the injected shaper (the global filter) and to factory-created ones.
+2. **Every lookup hidden is a 400.** A non-blank search is a `QueryRequestException` at `search`: "Searching
+   Customer isn't allowed." A blank one still passes. `DescribeFields` and `DescribeColumns` report
+   `Searchable = false`, so a UI can hide the search box. Returning the rows unsearched was rejected: the client would
+   read every row as a match.
+3. **Always on**, not an option: it's the safe behaviour, and only `0.1.0-preview` has shipped the old one. Listed
+   under **Breaking**.
+4. **Not checked:** a search written as an expression (the shaper can't see what it reads), a hand-written
+   `IBaseSearchConfiguration`, and the `ApplyBaseFilter` extensions (trusted code, 041).
+5. **Built once per filter and type.** The narrowed search is cached on the `BaseSearchConfiguration` by filter
+   instance (a `ConditionalWeakTable`), so a long-lived role filter parses its lookups once; reconfiguring a type
+   clears the cache. A filter created per request parses them per request, a few selectors.
+**Considered:**
+- **Refusing the whole search when any lookup is hidden.** Simpler to reason about, but a role loses search
+  entirely because one lookup is hidden, and apps would need a search per role to get it back.
+- **Named searches chosen per request.** More flexible, but a new configuration surface, and the app has to pick the
+  right one on every endpoint; checking against the filter the request already carries needs nothing new.
+- **An opt-in option** (`QueryShaperOptions`). Additive, but the unsafe behaviour would stay the default.
+**Consequence:** a behaviour change, no API change; package validation passes. Tests: 11 in `SearchMemberFilterTests`;
+`MemberFilterRequestTests.TheConfiguredSearch_IsNotFiltered` became `…_SkipsHiddenLookups`.

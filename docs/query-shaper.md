@@ -108,7 +108,7 @@ its position is in the whole selector. A non-blank `search` on a type with no se
 | `MaxListValues` | 100. The most values in one `In`, `NotIn`, `ContainsAny` or `ContainsAll` list; each list is counted on its own. One more is a `QueryRequestException` at that condition's value (`filters[1].filters[0].value`): "A list can have at most 100 values, not 101." |
 | `MaxOrders` | 10. One more is a `QueryRequestException` at `order`: "A request can have at most 10 orders, not 11." Checked before any field is parsed. |
 | `MaxSearchLength` | 200 characters. A longer `search`, whitespace included, is a `QueryRequestException` at `search`: "The search can be at most 200 characters long, not 201." |
-| `MemberFilter` | `MemberFilter.All`. Every `field` in `filters` and `order` is parsed through it, so a selector that reaches a hidden member is a `QueryRequestException` at that field's path. Use `MemberFilter.Portable` to accept only date and time members that translate on SQLite, SQL Server and PostgreSQL, or the EF add-on's preset for your provider (below), and `Hide<T>`, `For<T>` or per-entity `MemberRules<T>` classes to hide your own members (see PropertySelectors → "Member filters"). The configured search and the mapper are server configuration and aren't filtered, so a search lookup can reveal a hidden member (see [Security](#security)). For a filter per role or tenant, see [A member filter per request](#a-member-filter-per-request). |
+| `MemberFilter` | `MemberFilter.All`. Every `field` in `filters` and `order` is parsed through it, so a selector that reaches a hidden member is a `QueryRequestException` at that field's path. Use `MemberFilter.Portable` to accept only date and time members that translate on SQLite, SQL Server and PostgreSQL, or the EF add-on's preset for your provider (below), and `Hide<T>`, `For<T>` or per-entity `MemberRules<T>` classes to hide your own members (see PropertySelectors → "Member filters"). A search configured from lookups skips the lookups it hides; a search written as an expression and the mapper are server configuration and aren't filtered (see [Security](#security)). For a filter per role or tenant, see [A member filter per request](#a-member-filter-per-request). |
 | `UnsortableTypes` | Empty. An `order` field whose built type (nullable unwrapped) is in the set is a `QueryRequestException` at `order[i].field`: "'Price' can't be ordered: the database can't sort decimal values." Without it, the database throws when the query runs, which a server reports as a 500. Fill it from the EF add-on: `o.UnsortableTypes.UnionWith(ProviderUnsortableTypes.Sqlite)`. Filters on those types aren't affected. Whatever the set, an order on a collection (`Tags`, `Reviews.Stars`) or an object (`Category`) is rejected the same way, with a hint: "'Tags' can't be ordered: it's a collection of string values. Order by one value per row, such as 'Tags\|$FN_AGGR_COUNT'." A `byte[]` counts as one value. |
 
 Invalid options (a page size or any `Max…` cap below 1, a default above the maximum, or a null `MemberFilter` or `UnsortableTypes`) fail when `IQueryShaper` is first resolved.
@@ -216,8 +216,9 @@ app.MapPost("/products/query", (QueryRequest request, AppDb db, IQueryShaperFact
 - **The filter adds to the global one.** A member must pass both, so a request filter can only hide more, and the
   global filter keeps the provider preset. `Create(MemberFilter.All)` is the same as the injected `IQueryShaper`.
 - **Everything else is shared:** options, caps, maps, searches and default orders.
-- **The same scope as the global filter:** the `field` of filters and orders. The configured search and the maps
-  aren't filtered (see [Security](#security)). For output, map each role to its own DTO.
+- **The same scope as the global filter:** the `field` of filters and orders, and the lookups of the configured
+  search, which skips the hidden ones (see [Security](#security)). The maps aren't filtered: for output, map each role
+  to its own DTO.
 - Creating a shaper is cheap. Create one per request; don't cache one per role unless the filters are fixed.
 
 ### Describing what a client may send
@@ -308,13 +309,17 @@ These guards apply only through `IQueryShaper`. The extension methods have none 
   `QueryShaperOptions.MemberFilter`. An allow-list (`Only<T>`) is safer than a deny-list for entities that grow.
   When what a client may see depends on who it is, add a filter per request with `IQueryShaperFactory` (see
   [A member filter per request](#a-member-filter-per-request)).
-- **The configured search can reveal hidden members.** `ConfigureSearch<T>` is server configuration, so its lookups
-  aren't checked against the `MemberFilter`, and there is one search per type, shared by every caller. If a lookup
-  is a member some callers may not see, the search reveals it. With `ConfigureSearch<Customer>(["Name", "Email"])`
-  and `Email` hidden from vendors, a vendor who searches for `"mike@example.net"` and gets one row back has learned
-  that customer's email. A prefix search recovers it one character at a time, like the `StartsWith` attack above.
-  Configure only lookups that every caller may see. If a role needs a narrower search, apply it yourself and clear
-  `Search` from the request:
+- **The configured search looks only in the lookups the filter allows** (decision 060). With
+  `ConfigureSearch<Customer>(["Name", "Email"])` and `Email` hidden from vendors, a vendor's search looks in `Name`
+  only, so searching for `"mike@example.net"` can't confirm that customer's email, or recover it one character at a
+  time like the `StartsWith` attack above. A lookup is hidden when it doesn't parse under the filter, through
+  navigations and function arguments too (`Category.Name`, `Notes|$FN_COALESCE("")`). If every lookup is hidden, a
+  non-blank search is a `QueryRequestException` at `search` ("Searching Customer isn't allowed.") and `DescribeFields`
+  reports `Searchable = false`.
+- **A search written as an expression isn't checked.** `ConfigureSearch<T>((c, s) => …)` can read anything, so the
+  shaper can't tell what it reveals; prefer lookups. The `ApplyBaseFilter` extensions are for trusted code and
+  aren't checked either. If a role needs a search over different members than the configured one, apply it yourself
+  and clear `Search` from the request:
 
   ```csharp
   var source = db.Customers.Where(c => c.VendorId == vendorId);
@@ -503,8 +508,8 @@ that `AddQueryShaper` registers. There is no ambient fallback (decision 038).
 
 `ApplyBaseFilter(lookups, value)` builds the search from the given lookups instead and needs no configuration.
 
-The lookups aren't checked against the `MemberFilter`, so search only members every caller may see (see
-[Security](#security)).
+These extensions don't check the lookups against a `MemberFilter`, so search only members every caller may see.
+Through `IQueryShaper`, a search configured from lookups skips the ones its filter hides (see [Security](#security)).
 
 **Case is ignored by default** (decision 050). A lookup matches when it contains the text as written, or when its
 lowercase form contains the text's: `Name.Contains(s) || Name.ToLower().Contains(s.ToLowerInvariant())`. Pass

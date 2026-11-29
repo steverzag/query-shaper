@@ -10,7 +10,8 @@ namespace Steverzag.QueryShaper
 	/// The created shaper uses the same options, maps, searches and default orders as the injected
 	/// <see cref="IQueryShaper"/>. A member must pass both filters, so the filter you pass can only hide more: the
 	/// global one keeps its provider preset and app-wide rules. The filter applies to the <c>field</c> of filters and
-	/// orders; the configured search and the maps are server configuration and aren't filtered. Creating a shaper is
+	/// orders, and to the lookups of a search configured from lookups, which skips the hidden ones; a search written as
+	/// an expression and the maps are server configuration and aren't filtered. Creating a shaper is
 	/// cheap, so create one per request. Registered as a singleton by <c>AddQueryShaper</c>.
 	/// </remarks>
 	/// <example>

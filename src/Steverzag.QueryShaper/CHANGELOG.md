@@ -11,6 +11,13 @@ range it depends on. Releases are tagged `queryshaper-v<version>`.
 
 ### Breaking
 
+- A search configured from lookups (`ConfigureSearch<T>(["Name", "Email"])`) looks only in the lookups the shaper's
+  member filter allows, the global one or a factory-created shaper's. A lookup the filter hides used to be searched
+  anyway, so a caller who couldn't filter on `Email` could still find a row by its email (Shapely Shop finding 7).
+  If the filter hides every lookup, a non-blank search is a `QueryRequestException` at `search` ("Searching Customer
+  isn't allowed."), and `DescribeFields` / `DescribeColumns` report `Searchable = false`. A search written as an
+  expression and the `ApplyBaseFilter` extensions aren't checked (decision 060).
+
 - `IMapper` has a new member, `Describe<TIn, TOut>()`. Only a class that implements `IMapper` itself is affected;
   the library's `Mapper` implements it (decision 053).
 - On a grouped query, `ApplySelect` rejects a selector that isn't one value per group, such as `"Subtotal"` without

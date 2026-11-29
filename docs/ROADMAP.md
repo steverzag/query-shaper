@@ -403,9 +403,12 @@ findings' numbers.
     runs: complex types are never null and the comparison doesn't translate. `MappedOnly` can't hide the property
     without hiding its members. Pinned in `MappedOnlyTests` and documented. A guard here would be model-aware (EF
     add-on), e.g. a model-based `FilterConditions` that drops emptiness for complex types. Decide with the guard above.
-- [ ] **A per-caller search (from 7).** Named searches chosen per request, or lookups checked against a per-request
+- [x] **A per-caller search (from 7).** Named searches chosen per request, or lookups checked against a per-request
   `MemberFilter`. Finding 9 is done, so a shaper from `IQueryShaperFactory` could check its search lookups against
-  its own filter (skip or refuse hidden ones).
+  its own filter (skip or refuse hidden ones). **Done 2026-11-29 (decision 060):** a search configured from lookups
+  skips the ones the shaper's filter hides (global or factory-created); every lookup hidden is a 400 at `search` and
+  `Searchable = false`. An expression search isn't checked. Listed under **Breaking**. 11 tests in
+  `SearchMemberFilterTests`. Security section in `query-shaper.md` rewritten.
 
 **Open, each needs a decision first:**
 - [x] **2. `$FN_MATH_ROUND(n)` on a `double` is a 500 on PostgreSQL.** **Done 2026-11-28 (decision 056):**

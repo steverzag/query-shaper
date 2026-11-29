@@ -57,7 +57,7 @@ namespace Steverzag.QueryShaper.Describing
 		/// <summary>The fields below <see cref="From"/>, each of which the shaper accepts as a <c>field</c>.</summary>
 		public IReadOnlyList<FieldDescription> Fields { get; }
 
-		/// <summary>Whether a search is configured for <see cref="Root"/>.</summary>
+		/// <summary>Whether a search is configured for <see cref="Root"/> and the member filter leaves it at least one lookup.</summary>
 		public bool Searchable { get; }
 
 		/// <summary>The caps a request is checked against.</summary>

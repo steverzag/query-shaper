@@ -24,11 +24,12 @@ namespace Steverzag.QueryShaper
 	public interface IQueryShaper
 	{
 		/// <summary>Applies the search configured for <typeparamref name="T"/>. A blank search leaves the query unchanged.</summary>
+		/// <remarks>A search configured from lookups looks only in the lookups the member filter allows.</remarks>
 		/// <typeparam name="T">The source type.</typeparam>
 		/// <param name="source">The query.</param>
 		/// <param name="search">The text to search for.</param>
 		/// <returns>The filtered query.</returns>
-		/// <exception cref="Exceptions.QueryRequestException">The search is longer than <see cref="QueryShaperOptions.MaxSearchLength"/>.</exception>
+		/// <exception cref="Exceptions.QueryRequestException">The search is longer than <see cref="QueryShaperOptions.MaxSearchLength"/>, or the member filter hides every lookup.</exception>
 		/// <exception cref="InvalidOperationException">The search isn't blank and no search is configured for <typeparamref name="T"/>, which is a server error.</exception>
 		IQueryable<T> ApplySearch<T>(IQueryable<T> source, string? search);
 

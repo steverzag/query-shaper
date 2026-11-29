@@ -29,7 +29,7 @@ namespace Steverzag.QueryShaper.Describing
 		/// <summary>One entry per member the map fills, in <see cref="MapDescription.Members"/> order.</summary>
 		public IReadOnlyList<ColumnDescription> Columns { get; }
 
-		/// <summary>Whether a search is configured for <see cref="SourceType"/>.</summary>
+		/// <summary>Whether a search is configured for <see cref="SourceType"/> and the member filter leaves it at least one lookup.</summary>
 		public bool Searchable { get; }
 
 		/// <summary>The caps a request is checked against.</summary>

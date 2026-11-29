@@ -30,10 +30,12 @@ namespace Steverzag.QueryShaper
 		}
 
 		public Describing.QueryDescription DescribeFields<T>(string? from = null, int depth = 2) =>
-			Describing.QueryDescriber.DescribeFields<T>(_memberFilter, _options, _search.HasConfiguration<T>(), from, depth);
+			Describing.QueryDescriber.DescribeFields<T>(_memberFilter, _options, IsSearchable<T>(), from, depth);
 
 		public Describing.ColumnsDescription DescribeColumns<TIn, TOut>() =>
-			Describing.QueryDescriber.DescribeColumns<TIn>(_memberFilter, _options, _search.HasConfiguration<TIn>(), _mapper.Describe<TIn, TOut>());
+			Describing.QueryDescriber.DescribeColumns<TIn>(_memberFilter, _options, IsSearchable<TIn>(), _mapper.Describe<TIn, TOut>());
+
+		private bool IsSearchable<T>() => _search is BaseSearchConfiguration configured ? configured.IsSearchable<T>(_memberFilter) : _search.HasConfiguration<T>();
 
 		internal DefaultQueryShaper WithMemberFilter(MemberFilter memberFilter)
 		{
@@ -90,7 +92,17 @@ namespace Steverzag.QueryShaper
 			{
 				throw new QueryRequestException("", $"The search can be at most {_options.MaxSearchLength} characters long, not {search.Length}.");
 			}
-			return string.IsNullOrWhiteSpace(search) ? source : source.ApplyBaseFilter(search, _search);
+			if (string.IsNullOrWhiteSpace(search))
+			{
+				return source;
+			}
+			if (_search is not BaseSearchConfiguration configured || !configured.HasConfiguration<T>())
+			{
+				return source.ApplyBaseFilter(search, _search);
+			}
+			var predicate = configured.GetSearchPredicate<T>(search, _memberFilter)
+				?? throw new QueryRequestException("", $"Searching {TypeDisplay.Name(typeof(T))} isn't allowed.");
+			return source.Where(predicate);
 		}
 
 		public IQueryable<T> ApplyFilters<T>(IQueryable<T> source, IReadOnlyList<FilterNode> filters)
