@@ -468,6 +468,17 @@ findings' numbers.
   - [x] **Conditions per type** done 2026-11-28 (decision 054): `FilterConditions.For(Type)` and
     `MappedMember.Conditions`, kept in agreement with the filter builder by a test over about 60 types. 63 tests in
     `FilterConditionsTests`. Next in this order: 18.
+  - [ ] **A description without a map: `shaper.Describe<T>(filter)`** (raised 2026-11-28). `IMapper.Describe` and
+    `MappedMember.Conditions` only cover an entity that has a DTO map. An app that filters an entity directly has to
+    combine the pieces itself: `PropertiesExplorer<T>` (each node's `SelectorType` is the whole path's type) or
+    `filter.Parse<T>(selector).Type` (falling back to the built expression's type when it's `null`), then
+    `FilterConditions.For(type)`. Proposed: one call that returns `T`'s field tree with each field's type and
+    conditions, under the shaper's member filter (decision 052), and the functions that can follow each field. Design
+    it with 18, which answers the same question after a function, and decide how it relates to the map-based
+    `Describe<TIn, TOut>(filter)` above (the same model with columns added, or two separate results). To settle: where
+    it lives (`IQueryShaper` is breaking; a factory-created shaper carries the filter), how deep it goes and how
+    `maxDepth` counts under a collection (18), and whether a node under a collection shows collection conditions
+    (`Lines.Quantity` is `IEnumerable<int>`) or points at the aggregates that make it a number.
 - [ ] **Display names for functions** (an idea from the demo's UI, possibly a future design note). The demo shows
   `Reviews|$FN_ORDER_DESC(CreatedAt)|$FN_ELM_FIRST|Stars` as `Reviews.OrderByDescending(CreatedAt).First().Stars`
   and converts both ways without types (a function always has parentheses, a member never does; the only clash is
