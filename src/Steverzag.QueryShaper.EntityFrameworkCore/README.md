@@ -16,6 +16,8 @@ works on any `IQueryable`; this package adds what needs EF Core.
   ```
 - **Provider presets:** `ProviderMemberFilters.For(dbContext)` and `ProviderUnsortableTypes.For(dbContext)` give
   the members and types that translate on SQLite, SQL Server and PostgreSQL, for `QueryShaperOptions`.
+- **Only mapped members:** `ProviderMemberFilters.For(db).MappedOnly(db.Model)` also hides every CLR property the EF
+  model doesn't map (domain events, computed getters, `[NotMapped]`), so a request naming one is a 400, not a 500.
 - **Decimal math on SQLite:** `options.UseSqlite(connection).UseDecimalMathAsDouble()` lets `ROUND`, `CEILING`,
   `FLOOR` and `TRUNCATE` over a `decimal` translate on SQLite, in `double` precision. Register it on SQLite only.
 

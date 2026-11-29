@@ -9,6 +9,15 @@ Every break is listed under **Breaking**, whatever the version. Each release nam
 against and the Steverzag.QueryShaper range it depends on. Releases are tagged
 `queryshaper-entityframeworkcore-v<version>`.
 
+## [Unreleased]
+
+### Added
+
+- `MappedOnly(model)` / `MappedOnly(dbContext)`, an extension on `MemberFilter`: it narrows a filter to what the EF
+  model maps, so a CLR property with no column (a domain-event list, a computed getter, a `[NotMapped]` property) and
+  the members of a value-converted property are rejected as a missing member instead of failing in EF as a 500
+  (decision 055, Shapely Shop finding 15).
+
 ## [0.1.0-preview] - 2026-11-27
 
 First preview. Built against EF Core 9 (`Microsoft.EntityFrameworkCore` 9.0.10) on `net9.0`.

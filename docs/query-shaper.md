@@ -119,6 +119,30 @@ and leaves your own types alone. Combine a preset with your own rules as usual:
 `ProviderMemberFilters.SqlServer.ApplyFromAssembly(…)`. `For(context)` or `For(providerName)` picks the preset from
 `Database.ProviderName`, and throws `NotSupportedException` for any other provider.
 
+**Only what the EF model maps** (`MappedOnly`, in the EF add-on, decision 055). QueryShaper's core can't see the EF
+model (006), so by default every public property looks queryable: a domain-event list on an entity base class, a
+computed getter, a `[NotMapped]` property. A filter on one parses, then fails in EF when the query runs, which is a
+500. `filter.MappedOnly(model)` narrows any filter to what the model maps, so those are rejected up front like a
+missing member (a 400), and they leave the field tree too:
+
+```csharp
+builder.Services.AddOptions<QueryShaperOptions>().Configure<IServiceScopeFactory>((o, scopes) =>
+{
+    using var scope = scopes.CreateScope();
+    var db = scope.ServiceProvider.GetRequiredService<AppDb>();
+    o.MemberFilter = ProviderMemberFilters.For(db).MappedOnly(db.Model);   // or .MappedOnly(db)
+});
+```
+
+| Member | With `MappedOnly` |
+|---|---|
+| a mapped property, navigation, owned or complex property (`Total`, `Customer.Name`, `Customer.Address.City`, `Lines.Quantity`), with or without a setter: a getter-only navigation EF maps through its backing field (`IReadOnlyList<Order> Orders => _orders`) stays | allowed |
+| a CLR property the model doesn't map (`DomainEvents`, a computed `Display => …`, `[NotMapped] Note`), also through a navigation | hidden |
+| a member of a property with a value converter (`Total.Amount` when `Total` is a `Money` stored as `decimal`) | hidden; `Total` itself stays allowed |
+| a member of a type the model doesn't know (`CreatedAt.Year`, `Name.Length`) | left to the filter it narrows, such as the provider preset |
+
+The model is read once, when the filter is created. Per-role filters from `IQueryShaperFactory` add on top of it.
+
 | Type | `Sqlite` | `SqlServer` | `PostgreSql` |
 |---|---|---|---|
 | `DateTime` | Year, Month, Day, Hour, Minute, Second, Millisecond, Date, DayOfWeek, DayOfYear | Year, Month, Day, Hour, Minute, Second, Millisecond, Date, DayOfYear, TimeOfDay | Year, Month, Day, Hour, Minute, Date, DayOfWeek, DayOfYear, TimeOfDay |

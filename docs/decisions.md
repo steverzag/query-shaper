@@ -1884,3 +1884,33 @@ long chain of type checks. This is the second step of design note A, after `IMap
 - **Moving the builder onto a table of rules**, so the two can't differ by construction. A bigger change to code that
   is well covered; the agreement test gives the same guarantee.
 **Consequence:** additive. Tests: 63 in `FilterConditionsTests`.
+
+### 055: A member filter narrowed to what the EF model maps (2026-11-28)
+**Status:** accepted; implemented (2026-11-28).
+**Context:** the core can't see EF's model (006), so every public property reachable from the source looks
+queryable. An unmapped one (a domain-event list on an entity base class, a computed getter, a `[NotMapped]`
+property) parses, then fails in EF when the query runs, which a server reports as a 500. The Shapely Shop demo
+(finding 15) hid its `Entity.DomainEvents` by hand.
+**Decision:**
+1. **An extension in the EF add-on, `filter.MappedOnly(IModel)`**, with a `DbContext` overload. It narrows any filter
+   (`Except`), so it composes with a provider preset and with per-request filters (052):
+   `ProviderMemberFilters.For(db).MappedOnly(db.Model)`.
+2. **On a type the model knows** (every entity type, owned type and complex type, found from `GetEntityTypes()` and
+   their complex properties), only the mapped properties with a CLR property, the navigations, the skip navigations
+   and the complex properties are allowed. Inherited mapped properties count for each derived type.
+3. **The members of a value-converted property are hidden** (a converter set with `HasConversion`, read through
+   `GetValueConverter()`), since EF can't translate `Total.Amount` on a column stored as `decimal`. The property itself
+   stays allowed. A provider's own type mappings aren't counted, so `DateTime.Year` stays the provider preset's call.
+4. **Types the model doesn't know are left alone** (`DateTime`, `string`, primitive collections): the filter being
+   narrowed decides for them.
+5. **The model is read once**, when the filter is created, into two lookups; the filter itself is a dictionary check.
+**Considered:**
+- **A standalone preset, `ProviderMemberFilters.MappedOnly(context)`.** It would then have to be combined with a
+  provider preset by hand; an extension that narrows the filter it's given reads better and can't drop the preset.
+- **Counting every type mapping's converter.** Providers use converters for some built-in types, so the rule would
+  start hiding members the provider presets allow and the provider tests check.
+- **Checking in the core, through a pluggable "is mapped" callback.** More general, but the core would grow a hook that
+  only EF fills, and the member filter already is that hook.
+**Consequence:** additive; package validation passes. Tests: 23 in `MappedOnlyTests` (SQLite), including a probe that
+runs every path of the filtered field tree on the database, and a control showing the hidden paths fail without the
+filter.
