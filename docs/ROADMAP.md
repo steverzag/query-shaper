@@ -444,10 +444,11 @@ findings' numbers.
   22 tests in `ElementArgumentAggregationTests`, 4 in `ElementArgumentAggregateTests`, 27 in
   `ElementArgumentAggregateProviderTests` (3 providers). Documented in `property-selectors.md` → "An aggregate of a
   per-element value".
-  - [ ] Follow-up (found while testing 11): `ApplyGrouping` on a LINQ-to-objects source makes one group per row,
+  - [x] Follow-up (found while testing 11): `ApplyGrouping` on a LINQ-to-objects source makes one group per row,
     because `GroupByKeys` is a class without value equality. EF translates the key, so databases are unaffected.
-    Decide: value equality on `GroupByKeys` (`Equals`/`GetHashCode` over the 21 slots), or document grouping as
-    database-only.
+    **Fixed 2026-11-29:** `GroupByKeys` is a `sealed record` (value `Equals`, `GetHashCode`, `==` over the 21
+    slots). Additive, package validation passes. 5 tests in `GroupByKeysEqualityTests`, including in-memory vs SQLite;
+    the provider test for 11 now groups in memory through `ApplyGrouping` too.
   Also: the arithmetic error says ``IEnumerable`1`` (use `TypeDisplay.Name`, as in 4). **That part
   fixed 2026-11-29:** the arithmetic operand errors and the three `$FN_COALESCE` type errors use `TypeDisplay.Name`
   (`IEnumerable<int>`, `List<int?>`, `string`). 2 new cases × 2 forms in `NonNumericOperandTests` (20 updated from

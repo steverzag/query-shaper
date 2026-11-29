@@ -2264,4 +2264,5 @@ Translation checked on SQLite, SQL Server and PostgreSQL for `int`, `long`, `flo
 `ElementArgumentAggregateTests` (SQLite, group and navigation), 27 in `ElementArgumentAggregateProviderTests`; 3 existing
 tests updated (`SUM(Id)` is no longer an argument-count error; two catalog/description tests pick the overload).
 Found on the way: `ApplyGrouping` on a LINQ-to-objects source puts every row in its own group, because `GroupByKeys`
-compares by reference (EF translates the key, so databases are unaffected). Logged in the roadmap.
+compares by reference (EF translates the key, so databases are unaffected). Fixed the same day: `GroupByKeys` now
+is a `sealed record`, so its slots compare by value.

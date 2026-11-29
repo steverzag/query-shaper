@@ -1,5 +1,3 @@
-using System.Linq.Expressions;
-using Steverzag.PropertySelectors;
 using Steverzag.ProviderTests.Infrastructure;
 using Steverzag.QueryShaper.Aggregating;
 
@@ -25,25 +23,18 @@ namespace Steverzag.ProviderTests
 			"$FN_AGGR_SUM(Number * Real)|$FN_MATH_ROUND",
 		];
 
-		// LINQ to objects groups by hand: ApplyGrouping's key compares by reference in memory.
-		private List<(object? Key, object? Value)> InMemory(string aggregate)
-		{
-			var group = Expression.Parameter(typeof(IEnumerable<Scalar>), "g");
-			var body = SelectorExpressions.CreateMemberAccess(group, (PropertySelector)aggregate);
-			var evaluate = Expression.Lambda<Func<IEnumerable<Scalar>, object?>>(Expression.Convert(body, typeof(object)), group).Compile();
-
-			return [.. fixture.Scalars.GroupBy(s => s.Flag).Select(g => ((object?)g.Key, evaluate(g))).OrderBy(r => r.Item1)];
-		}
+		private static List<(object? Key, object? Value)> Run(IQueryable<Scalar> source, string aggregate)
+			=> [.. source.ApplyGrouping(["Flag"]).ApplySelect(["Key.GroupKey0", aggregate]).ToList()
+				.Select(r => (r.Values[0].Value, r.Values[1].Value))
+				.OrderBy(r => r.Item1)];
 
 		[Theory]
 		[MemberData(nameof(Aggregates))]
 		public void MatchesLinqToObjects(string aggregate)
 		{
 			using var context = fixture.CreateContext();
-			var database = context.Scalars.ApplyGrouping(["Flag"]).ApplySelect(["Key.GroupKey0", aggregate]).ToList()
-				.Select(r => (r.Values[0].Value, r.Values[1].Value)).OrderBy(r => r.Item1).ToList();
 
-			Assert.Equal(InMemory(aggregate), database);
+			Assert.Equal(Run(fixture.Scalars.AsQueryable(), aggregate), Run(context.Scalars, aggregate));
 		}
 	}
 

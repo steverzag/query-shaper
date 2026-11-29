@@ -73,6 +73,9 @@ range it depends on. Releases are tagged `queryshaper-v<version>`.
   too: filter values ("is not a valid char", "is out of range for type byte", "cannot be used for type int"), enum
   values, the mapper ("Make the destination nullable (int?)"), and the missing search, map and default order errors,
   whose `ConfigureSearch<…>` hint is now valid C# for a generic type.
+- `ApplyGrouping` on objects in memory (LINQ to objects) made one group per row, because `GroupByKeys` compared by
+  reference. It is now a `sealed record`, so its slots compare by value (`Equals`, `==`) and it groups as the
+  database does. Queries that EF Core translates are unaffected.
 
 ## [0.1.0-preview] - 2026-11-27
 

@@ -9,11 +9,12 @@ namespace Steverzag.QueryShaper.Aggregating
 {
 	/// <summary>
 	/// The key of a group built by <see cref="QueryableExtensions.ApplyGrouping"/>: one slot per grouping selector, in
-	/// order. Select a key in <c>ApplySelect</c> as <c>Key.GroupKey0</c>, <c>Key.GroupKey1</c>, and so on.
+	/// order. Select a key in <c>ApplySelect</c> as <c>Key.GroupKey0</c>, <c>Key.GroupKey1</c>, and so on. Keys compare by
+	/// value, so a grouping over objects in memory groups as the database does.
 	/// </summary>
 	/// <remarks>It is public because the grouped query exposes it, and hidden from IntelliSense because code rarely needs it apart from <see cref="MaxKeys"/>.</remarks>
 	[EditorBrowsable(EditorBrowsableState.Never)]
-	public sealed class GroupByKeys
+	public sealed record GroupByKeys
 	{
 		/// <summary>The most grouping selectors a grouping can have: 21.</summary>
 		public const int MaxKeys = 21;
