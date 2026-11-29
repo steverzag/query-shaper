@@ -1,3 +1,4 @@
+using Steverzag.PropertySelectors.MetaData;
 using System.Globalization;
 using Steverzag.QueryShaper.Exceptions;
 
@@ -42,7 +43,7 @@ namespace Steverzag.QueryShaper.Filtering
 			TryParse(text, type, out var value)
 				? value
 				: throw new FilterConditionAndValueNotSupportedException(
-					$"The filter value for '{field}' is not a valid {type.Name}: '{text}'.{Expected(type)}");
+					$"The filter value for '{field}' is not a valid {TypeDisplay.Name(type)}: '{text}'.{Expected(type)}");
 
 		private static bool TryParse(string text, Type type, out object value)
 		{
@@ -96,7 +97,7 @@ namespace Steverzag.QueryShaper.Filtering
 				value = ok ? text[0] : default(char);
 				return ok;
 			}
-			throw new ArgumentException($"No text conversion for type {type.Name}.", nameof(type));
+			throw new ArgumentException($"No text conversion for type {TypeDisplay.Name(type)}.", nameof(type));
 		}
 
 		private static bool TryParseOffset(string text, out DateTimeOffset value)

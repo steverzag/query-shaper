@@ -133,8 +133,8 @@ namespace Steverzag.QueryShaper.Tests.Requests
 		[Theory]
 		[InlineData(nameof(Product.CreatedAt), "yesterday", "DateTime")]
 		[InlineData(nameof(Product.Warranty), "1 day", "TimeSpan")]
-		[InlineData(nameof(Product.Grade), "AB", "Char")]
-		[InlineData(nameof(Product.Grade), "", "Char")]
+		[InlineData(nameof(Product.Grade), "AB", "char")]
+		[InlineData(nameof(Product.Grade), "", "char")]
 		[InlineData(nameof(Product.Code), "not-a-guid", "Guid")]
 		public void InvalidTextInAList_IsRejected_NamingTheField(string field, string text, string type)
 		{

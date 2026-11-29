@@ -120,7 +120,7 @@ namespace Steverzag.QueryShaper.Filtering
 			ConditionNode condition => BuildConditionExpression(parameterExpressions, condition, path),
 			GroupNode group => CombineNodes(parameterExpressions, group.Filters, path is null ? null : path + ".filters"),
 			null => throw new ArgumentException("A filter list cannot contain null nodes."),
-			_ => throw new NotSupportedException($"Unknown filter node type {node.GetType().Name}."),
+			_ => throw new NotSupportedException($"Unknown filter node type {TypeDisplay.Name(node.GetType())}."),
 		};
 
 		private static Expression BuildConditionExpression(ParameterExpression parameterExpressions, ConditionNode filter, string path)
@@ -318,7 +318,7 @@ namespace Steverzag.QueryShaper.Filtering
 					// Covers a missing value for Equals/NotEquals and IsEmpty/IsNotEmpty on a non-nullable enum,
 					// which has no "empty" state (the same rule as non-nullable Guid, bool and dates).
 					throw new FilterConditionAndValueNotSupportedException(
-						$"A value is required for non-nullable enum type {propertyType.Name}; " +
+						$"A value is required for non-nullable enum type {TypeDisplay.Name(propertyType)}; " +
 						$"{nameof(FilterCondition.IsEmpty)} and {nameof(FilterCondition.IsNotEmpty)} are only supported on nullable enums.");
 				}
 
@@ -329,7 +329,7 @@ namespace Steverzag.QueryShaper.Filtering
 						FilterValueKind.Integer => (long?)filter.Value!,
 						FilterValueKind.String => (string)filter.Value!,
 						var kind => throw new FilterConditionAndValueNotSupportedException(
-							$"A {kind} value cannot be used for enum type {propertyType.Name}; pass the underlying integer or a member name."),
+							$"A {kind} value cannot be used for enum type {TypeDisplay.Name(propertyType)}; pass the underlying integer or a member name."),
 					};
 
 				object? enumValue = rawEnumValue is null ? null : ParseEnumValue(propertyType, rawEnumValue);
@@ -471,7 +471,7 @@ namespace Steverzag.QueryShaper.Filtering
 					list.Add(acceptsNull
 						? null
 						: throw new FilterConditionAndValueNotSupportedException(
-							$"A null value in the list is not supported for non-nullable type {itemType.Name}."));
+							$"A null value in the list is not supported for non-nullable type {TypeDisplay.Name(itemType)}."));
 				}
 				else if (underlyingType.IsEnum)
 				{
@@ -492,7 +492,7 @@ namespace Steverzag.QueryShaper.Filtering
 				else
 				{
 					throw new InvalidCastException(
-						$"The value '{value}' of type {value.GetType().Name} cannot be used for type {itemType.Name}.");
+						$"The value '{value}' of type {TypeDisplay.Name(value.GetType())} cannot be used for type {TypeDisplay.Name(itemType)}.");
 				}
 			}
 
@@ -505,7 +505,7 @@ namespace Steverzag.QueryShaper.Filtering
 			return Enum.TryParse(enumType, text, out var enumValue) && IsDefinedEnumValue(enumType, enumValue!)
 				? enumValue!
 				: throw new FilterConditionAndValueNotSupportedException(
-					$"Invalid value ({value}) provided for type {enumType.Name}.");
+					$"Invalid value ({value}) provided for type {TypeDisplay.Name(enumType)}.");
 		}
 
 		private static bool IsDefinedEnumValue(Type enumType, object enumValue)
@@ -547,7 +547,7 @@ namespace Steverzag.QueryShaper.Filtering
 					if (decimal.Truncate(number) != number)
 					{
 						throw new FilterConditionAndValueNotSupportedException(
-							$"The value '{value}' has a fractional part, so it cannot be used for type {targetType.Name}.");
+							$"The value '{value}' has a fractional part, so it cannot be used for type {TypeDisplay.Name(targetType)}.");
 					}
 					value = number;
 				}
@@ -565,7 +565,7 @@ namespace Steverzag.QueryShaper.Filtering
 			catch (OverflowException)
 			{
 				throw new FilterConditionAndValueNotSupportedException(
-					$"The value '{value}' of type {value.GetType().Name} is out of range for type {targetType.Name}.");
+					$"The value '{value}' of type {TypeDisplay.Name(value.GetType())} is out of range for type {TypeDisplay.Name(targetType)}.");
 			}
 
 			static bool IsInfinity(object number) => number is double d && double.IsInfinity(d);
@@ -583,7 +583,7 @@ namespace Steverzag.QueryShaper.Filtering
 			=> filter.Value is { } value && value.ToObject() is not null
 				? value
 				: throw new FilterConditionAndValueNotSupportedException(
-					$"{filter.Condition} on type {propertyType.Name} needs a value; only {nameof(FilterCondition.IsEmpty)} and {nameof(FilterCondition.IsNotEmpty)} work without one.");
+					$"{filter.Condition} on type {TypeDisplay.Name(propertyType)} needs a value; only {nameof(FilterCondition.IsEmpty)} and {nameof(FilterCondition.IsNotEmpty)} work without one.");
 
 		private static Guid ReadGuid(ConditionNode filter, Type propertyType)
 		{
@@ -605,7 +605,7 @@ namespace Steverzag.QueryShaper.Filtering
 			return IsNumericType(value.GetType())
 				? ConvertNumber(value, numberType)
 				: throw new InvalidCastException(
-					$"The value '{value}' of type {value.GetType().Name} cannot be used for type {numberType.Name}.");
+					$"The value '{value}' of type {TypeDisplay.Name(value.GetType())} cannot be used for type {TypeDisplay.Name(numberType)}.");
 		}
 
 		internal static bool IsComparableNumberType(Type type) =>
@@ -653,8 +653,8 @@ namespace Steverzag.QueryShaper.Filtering
 			if (!configuration.TryGetSearchPredicate<T>(searchValue, out var predicate))
 			{
 				throw new InvalidOperationException(
-					$"No base search is configured for type {typeof(T).Name}. " +
-					$"Configure one with ConfigureSearch<{typeof(T).Name}>(…) or {nameof(BaseSearchConfiguration)}.Configure<{typeof(T).Name}>(…), " +
+					$"No base search is configured for type {TypeDisplay.Name(typeof(T))}. " +
+					$"Configure one with ConfigureSearch<{TypeDisplay.Name(typeof(T))}>(…) or {nameof(BaseSearchConfiguration)}.Configure<{TypeDisplay.Name(typeof(T))}>(…), " +
 					$"or pass a blank search value to skip it.");
 			}
 
@@ -724,7 +724,7 @@ namespace Steverzag.QueryShaper.Filtering
 				if (propertyExpression.Type != typeof(string))
 				{
 					throw new ArgumentException(
-						$"Search lookups must be strings: '{field}' is {TypeDisplay.Name(propertyExpression.Type)} on {entityParameter.Type.Name}.",
+						$"Search lookups must be strings: '{field}' is {TypeDisplay.Name(propertyExpression.Type)} on {TypeDisplay.Name(entityParameter.Type)}.",
 						nameof(searchLookups));
 				}
 

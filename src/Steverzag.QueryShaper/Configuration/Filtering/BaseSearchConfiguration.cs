@@ -1,3 +1,4 @@
+using Steverzag.PropertySelectors.MetaData;
 using Steverzag.QueryShaper.Filtering;
 using System.Linq.Expressions;
 
@@ -79,7 +80,7 @@ namespace Steverzag.QueryShaper.Configuration.Filtering
 		{
 			if (!_expressions.TryGetValue(typeof(T), out var expression))
 				throw new InvalidOperationException(
-					$"No base search registered for '{typeof(T).Name}'.");
+					$"No base search registered for '{TypeDisplay.Name(typeof(T))}'.");
 
 			return (Expression<Func<T, string, bool>>)expression;
 		}

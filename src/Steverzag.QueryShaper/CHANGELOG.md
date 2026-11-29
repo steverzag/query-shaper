@@ -55,7 +55,10 @@ range it depends on. Releases are tagged `queryshaper-v<version>`.
   applied instead (Shapely Shop finding 1). A map that can't convert a member now names the map, the member and the
   source in the error.
 - `FilterNotSupportedException` named types by their CLR names (``'Nullable`1'``, ``'IEnumerable`1'``). It now writes
-  them as C# does (`'DateTimeOffset?'`, `'IEnumerable<int>'`) (Shapely Shop finding 4).
+  them as C# does (`'DateTimeOffset?'`, `'IEnumerable<int>'`) (Shapely Shop finding 4). The other messages now do
+  too: filter values ("is not a valid char", "is out of range for type byte", "cannot be used for type int"), enum
+  values, the mapper ("Make the destination nullable (int?)"), and the missing search, map and default order errors,
+  whose `ConfigureSearch<…>` hint is now valid C# for a generic type.
 
 ## [0.1.0-preview] - 2026-11-27
 

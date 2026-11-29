@@ -223,7 +223,7 @@ namespace Steverzag.QueryShaper
 			var query = SearchFilterAndOrder(source, request, tieBreaker);
 			if (!IsOrdered(query.Expression))
 			{
-				var name = typeof(T).Name;
+				var name = TypeDisplay.Name(typeof(T));
 				throw new InvalidOperationException(
 					$"{name} can't be paged in a stable order: the request has no 'order', the source isn't ordered, and no default "
 					+ $"order is configured. Configure one with ConfigureDefaultOrder<{name}>(…), or order the source.");

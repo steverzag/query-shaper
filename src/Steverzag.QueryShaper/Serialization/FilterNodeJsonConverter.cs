@@ -1,3 +1,4 @@
+using Steverzag.PropertySelectors.MetaData;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using Steverzag.PropertySelectors;
@@ -92,7 +93,7 @@ namespace Steverzag.QueryShaper.Serialization
 				Connector = condition.Connector,
 			},
 			GroupNode group => new NodeShape { Filters = [.. group.Filters.Select(ToShape)], Connector = group.Connector },
-			_ => throw new JsonException($"Unknown filter node type {node.GetType().Name}."),
+			_ => throw new JsonException($"Unknown filter node type {TypeDisplay.Name(node.GetType())}."),
 		};
 
 		private static JsonException At(string path, string detail, Exception? inner = null)

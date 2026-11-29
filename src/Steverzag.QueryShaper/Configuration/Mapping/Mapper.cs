@@ -1,3 +1,4 @@
+using Steverzag.PropertySelectors.MetaData;
 using System.Linq.Expressions;
 
 namespace Steverzag.QueryShaper.Configuration.Mapping;
@@ -39,7 +40,7 @@ public sealed class Mapper : IMapper
 	{
 		if (!_maps.TryGetValue((typeof(TIn), typeof(TOut)), out var map))
 			throw new InvalidOperationException(
-				$"No mapping registered for '{typeof(TIn).Name}' -> '{typeof(TOut).Name}'.");
+				$"No mapping registered for '{TypeDisplay.Name(typeof(TIn))}' -> '{TypeDisplay.Name(typeof(TOut))}'.");
 
 		return map;
 	}

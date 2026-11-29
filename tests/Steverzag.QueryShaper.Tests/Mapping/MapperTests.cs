@@ -325,7 +325,7 @@ namespace Steverzag.QueryShaper.Tests.Mapping
 
 			var exception = Assert.Throws<InvalidOperationException>(() => new Mapper().Register(configuration));
 			Assert.Contains("ProductQuantity.Quantity", exception.Message);
-			Assert.Contains("Int32?", exception.Message);
+			Assert.Contains("int?", exception.Message);
 			Assert.Contains("Make the destination nullable", exception.Message);
 		}
 

@@ -435,7 +435,13 @@ findings' numbers.
 - [ ] **11. No per-row expression inside an aggregate** (`SUM(Quantity * UnitPrice)`). The demo added
   element-scoped `SUMOF`/`AVGOF` with `ArgumentScope.TargetElement`. Decide: `AGGR_SUM`/`AVG`/`MIN`/`MAX`
   overloads with an element-scoped argument (`Lines|$FN_AGGR_SUM(Quantity * UnitPrice)`), additive under the grammar
-  contract (032). Also: the arithmetic error says ``IEnumerable`1`` (use `TypeDisplay.Name`, as in 4).
+  contract (032). Also: the arithmetic error says ``IEnumerable`1`` (use `TypeDisplay.Name`, as in 4). **That part
+  fixed 2026-11-29:** the arithmetic operand errors and the three `$FN_COALESCE` type errors use `TypeDisplay.Name`
+  (`IEnumerable<int>`, `List<int?>`, `string`). 2 new cases × 2 forms in `NonNumericOperandTests` (20 updated from
+  `String`/`Boolean`), 1 new and 1 extended test in `CoalesceSelectorTests`. Then every other message in both
+  libraries that formatted `Type.Name` (unknown members, function arguments through `ArgumentConstraint.Describe`,
+  date/string functions, literals, `MemberRules`, filter values, enums, the mapper, missing search/map/default
+  order); 20 tests that pinned CLR names updated, including `FieldAccessTests`, which had pinned ``ValueTuple`2``.
 - [ ] **13. Grouping has no `IQueryShaper` layer.** No request model, member filter, caps, or DB-side order/limit,
   and `SelectResult` values are untyped `object`s that repeat the selector text. Decide the shape of
   `IQueryShaper.ApplyGrouped(source, GroupRequest)` (`filters`, `groupBy`, `aggregates`, order by key or aggregate,

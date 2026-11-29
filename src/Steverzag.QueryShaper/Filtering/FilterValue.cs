@@ -1,3 +1,4 @@
+using Steverzag.PropertySelectors.MetaData;
 using System.Text.Json.Serialization;
 using Steverzag.QueryShaper.Serialization;
 using System.Runtime.CompilerServices;
@@ -53,7 +54,7 @@ namespace Steverzag.QueryShaper.Filtering
 				Type t when t == typeof(TimeSpan) => FilterValueKind.TimeSpan,
 				Type t when t == typeof(DateTimeOffset) => FilterValueKind.DateTimeOffset,
 				Type t when t == typeof(List<>) => FilterValueKind.Enumerable,
-				_ => throw new ArgumentException($"No value kind for type {type.Name}.", nameof(type))
+				_ => throw new ArgumentException($"No value kind for type {TypeDisplay.Name(type)}.", nameof(type))
 			};
 		}
 
@@ -241,7 +242,7 @@ namespace Steverzag.QueryShaper.Filtering
 		}
 
 		private static readonly Func<Type, FilterValueKind, string> castExceptionMessage = (Type t1, FilterValueKind kind)
-			=> $"A {kind} filter value can't be read as {t1.Name}.";
+			=> $"A {kind} filter value can't be read as {TypeDisplay.Name(t1)}.";
 
 		/// <summary>Wraps a <c>bool</c> value.</summary>
 		public static implicit operator FilterValue(bool value) => new(value);
