@@ -1,6 +1,6 @@
 # Roadmap
 
-> Last reviewed: 2026-11-27. This repository is the **lab** for two products that will each ship
+> Last reviewed: 2026-11-28. This repository is the **lab** for two products that will each ship
 > as their own library. This file explains where things stand and the order of work to get there.
 
 ## 1. The two products
@@ -12,7 +12,7 @@
 | **Audience** | Library authors and anyone who builds dynamic expressions. | Application developers writing data-access APIs (mainly EF Core). |
 | **Dependencies** | **None** (BCL only). This must stay true. | Core: PropertySelectors + `Microsoft.Extensions.DependencyInjection.Abstractions`. `.EntityFrameworkCore` add-on: EF Core (async pagination). |
 | **Project** | `src/Steverzag.PropertySelectors/` | `src/Steverzag.QueryShaper/` + `src/Steverzag.QueryShaper.EntityFrameworkCore/` |
-| **Tests** | `tests/Steverzag.PropertySelectors.Tests/` (2038 tests, all passing) | `tests/Steverzag.QueryShaper.Tests/` on SQLite (918 tests covering every feature, all passing); `tests/Steverzag.ProviderTests/` on SQLite, SQL Server and PostgreSQL in containers |
+| **Tests** | `tests/Steverzag.PropertySelectors.Tests/` (2038 tests, all passing) | `tests/Steverzag.QueryShaper.Tests/` on SQLite (988 tests covering every feature, all passing); `tests/Steverzag.ProviderTests/` on SQLite, SQL Server and PostgreSQL in containers |
 
 **The dependency rule:** QueryShaper depends on PropertySelectors, never the other way round.
 PropertySelectors knows nothing about filtering, EF Core or DI.
@@ -237,7 +237,7 @@ Each phase ends in a state where everything compiles, all tests are green, and t
     - the same parts and add functions as `DateTime`, with tests.
   - [ ] **`TimeSpan` as its own sub-family** (checked 2026-11-24). Nothing supports it today. `DT_ADD*` rejects it ("The first parameter must be a date or time type"), arithmetic rejects it ("Type TimeSpan is not numeric"), and `AGGR_SUM`/`AVG` don't support it. Only `AGGR_MIN`/`MAX` work. To add: a literal (`$FN_DT_TIMESPAN("01:30:00")`, also in `SelectorLiteral.Format`), parts (`Days`, `Hours`, `Minutes`, `TotalHours`, `TotalMinutes`, …), and `TimeSpan` as the result of date differences. `CreateDateComponentAccess` in `DateSelectors/Implementations.cs` is an unused stub that the part functions can build on.
   - [x] **Decided 2026-11-25 (decision 027): function-only for `0.1.0-preview`.** Arithmetic stays numeric; date math comes from `DT_DIFF*` and a `TimeSpan` add. Allowing operators later is additive. Original item: **Decide: arithmetic on dates and durations** (`End - Start` → `TimeSpan`, `Start + Duration`, `Duration * 2`). Today arithmetic accepts only numeric operands (`GetWiderNumericType` throws "Type DateTime is not numeric"). The options are to keep it function-only (`DT_DIFF*`, an add that takes a `TimeSpan`) or to let arithmetic accept date and duration operands with .NET's operator rules. This is a grammar question, so decide it with D7 before the Phase 4 freeze.
-  - [ ] **Check provider translation for `DateTimeOffset` and `TimeSpan` before promising support.** EF Core's SQLite provider has known gaps with both, such as comparing and ordering `DateTimeOffset`. Establish what translates before writing tests, and consider SQL Server as the reference provider for these two types.
+  - [ ] **Check provider translation for `DateTimeOffset` and `TimeSpan` before promising support.** EF Core's SQLite provider has known gaps with both, such as comparing and ordering `DateTimeOffset`. Establish what translates before writing tests, and consider SQL Server as the reference provider for these two types. *(Filters on `DateTimeOffset` measured 2026-11-28, Shapely Shop finding 3: comparisons translate on SQL Server and PostgreSQL, SQLite has `==` only and compares the stored text. Functions and `TimeSpan` are still unchecked.)*
   - [x] `AGGR_AVG` on a type it doesn't support reports the lifted type in its error ("Average is not supported for elements of type Nullable`1" for `TimeSpan`). The message should name the element type. Small fix, independent of the rest. Fixed 2026-11-25: the aggregate lookup reports the element type as written, through `TypeNames.Describe`. So it's "…of type TimeSpan." for `List<TimeSpan>`, "TimeSpan?" for `List<TimeSpan?>` and "DateTime" for `List<DateTime>`. The same applies to `MIN`/`MAX`, which lift too, and to `SUM`, which already named the element type. A failed lookup is cached as well, so it isn't repeated. Tests: 3 in `AggregationSelectorTests` (exact message in both forms; they failed on the old code), and 2 that pin `MIN`/`MAX` over `TimeSpan`/`TimeSpan?` as still working.
 - [x] `PropertySelector<T>` type resolution unwraps `IGrouping<K, T>` to `T`, so `PropertySelector<IGrouping<K, T>>` can't resolve `Key` or root-level aggregates (`$FN_AGGR_COUNT`) and fails with an arity error. QueryShaper works around it with the non-generic selector (grouped `ApplySelect`). Fixed 2026-11-25 (**decision 023**). Rechecked first: root-level aggregates already worked (since 019), so only `Key` failed ("Property 'Key' was not found on type 'Product'"). The same check found that `Names|Length` on a `string[]` declared `IEnumerable<int>` but built `int`, because the resolver projected while the builder read the array's own `Length`. This became reachable with 022.
   - Fixed: `TypesExtensions.GetPropertyType` follows the builder's rule. At the start of a part, it looks the member up on the collection itself first, and only then projects over the elements. Inside a dotted path it still projects (`Names.Length` unchanged). Grouped `ApplySelect` now parses with `PropertySelector<IGrouping<GroupByKeys, T>>`, so a bad selector fails when it's parsed, with its position in the whole selector. The workaround comment was removed.
@@ -359,6 +359,108 @@ Each phase ends in a state where everything compiles, all tests are green, and t
   - [x] **The docs' one-line endpoints return a bare array.** `query-shaper.md` ("Client requests", "Configuration") and the QueryShaper package README return `ApplyPaged`/`ApplyPagedAsync` straight from the endpoint, so the client never gets the counts (a `PaginatedList` serializes as an array). Show the wrapper there, or ship a response type. **Fixed in the docs 2026-11-27:** the six endpoint examples (`query-shaper.md` twice, both package READMEs, and the XML `<example>`s on `IQueryShaper` and `ApplyPagedAsync`) now wrap the page in `new { items = page, page.PageIndex, … }`, as "Pagination" already did, and order the source by `Id` first. Shipping a response type stays open as an option.
   - [x] **An unknown `condition` names a .NET type.** The binding error is "The JSON value could not be converted to System.Nullable\`1[Steverzag.QueryShaper.Filtering.FilterCondition]. (at 'condition' in this filter)". Something like "'Bigger' isn't a condition" would be clearer and wouldn't show the type name. **Fixed 2026-11-27:** the message was a symptom. The sample's global `JsonStringEnumConverter` replaced QueryShaper's own enum converter, which also let numbers through again (decision 041 note). The converter is now also on the request shapes' properties, which outrank the options. Tests: 7 in `JsonBindingTests` (all failed before), under a global converter with and without a camelCase policy. Through the sample, `"Bigger"` now gets "'Bigger' is not a FilterCondition. Use one of: …" and `"condition": 0` is rejected.
   - [x] (Small, found on the way) An order error's path is `$.direction`, not `$.order[0]`: `OrderParametersJsonConverter` doesn't relocate the path the way `FilterNodeJsonConverter` does. And the enum messages say "A OrderDirection" / "is not a OrderDirection". **Fixed 2026-11-27:** both converters relocate a nested error through `JsonText.Relocate`, so an order error's `Path` is `$.order[i]` and the message ends with `(at 'direction' in this order)`. A non-string order `field` now gets "A selector must be a string, not a number." instead of System.Text.Json's "could not be converted to System.String" (found while testing this). `NameOnlyEnumConverter` picks "a"/"an". Tests: `AnInvalidOrder_IsRejected` now checks whole messages (2 new cases), plus `AnOrderError_IsPlacedByThePathToItsOrder_AndTheMessage` (4) and `EnumMessages_UseTheRightArticle`.
+
+### Feedback from the Shapely Shop demo (2026-11-28)
+
+A demo app (Shapely Shop: .NET 10, EF Core 10.0.14, Npgsql 10.0.3, PostgreSQL 18.3) built against the published
+`0.1.0-preview` packages reported 18 findings and one design note. The full write-up, with a repro and the demo's
+workaround for each, is in the demo repository: `ShapelyShop/docs/FINDINGS.md`. The numbers below are the
+findings' numbers.
+
+**Done (2026-11-28, in `[Unreleased]` of the QueryShaper changelog):**
+- [x] **1. `ForMember` ignored on an inherited destination property** (bug). `MappingConfiguration.Mappings` was
+  keyed by `PropertyInfo`, and the lambda's `PropertyInfo` for a base-class property has another `ReflectedType`
+  than the one `typeof(TOut).GetProperties()` returns, so the lookup missed and the same-name rule ran instead. It
+  is now keyed by name. A failed conversion names the map, the member and the source. 2 new tests in `MapperTests`,
+  1 rewritten.
+- [x] **4. "Filtering is not supported for type 'Nullable`1'"**. `FilterNotSupportedException` uses
+  `TypeDisplay.Name` (`DateTimeOffset?`, `IEnumerable<int>`). 6 tests in `FilterNotSupportedMessageTests`. Not done:
+  naming the field in the message (the error `path` already points at it; it would need a new public constructor).
+- [x] **3. No single-value filter on `DateTimeOffset`.** New branch with the comparisons, `Equals`/`NotEquals` and,
+  on `DateTimeOffset?`, `IsEmpty`/`IsNotEmpty`. Values compare as instants and are sent as UTC (Npgsql accepts only
+  UTC for `timestamptz`). 8 tests × 3 providers in `DateTimeOffsetFilterProviderTests`. Documented in
+  `query-shaper.md` → "Filter values", with the SQLite limits below.
+- [x] **5. `IsEmpty`/`IsNotEmpty` on a reference navigation** (`Order.Shipment == null`). New last branch for
+  reference types; other conditions throw `FilterNotSupportedException` naming the condition. The test model gained
+  an optional `Category.Parent`. 7 tests in `ReferenceFilterConditionTests`.
+- [x] **7. The configured search ignores the `MemberFilter`** (docs, security). Security section: a lookup some
+  callers may not see can be confirmed or recovered through `search`; configure only lookups every caller may see,
+  and the pattern for a narrower per-role search (including the `MaxSearchLength` check it has to redo).
+- [x] **10. A scoped source doesn't scope its navigations** (docs, security). Security section: `Category.Products`
+  and `Customer.Orders` reach other tenants' rows; use EF global query filters or hide those navigations.
+- [x] **12. Grouped `ApplySelect` accepted non-aggregates** (security). A selector whose type is a collection now
+  throws `ArgumentException` before the query runs, with an example aggregate. Listed under **Breaking**. 6 tests in
+  `GroupingTests`.
+
+**Follow-ups found while doing them:**
+- [ ] **SQLite and `DateTimeOffset` filters (from 3).** A comparison on SQLite fails when the query runs (EF's
+  `InvalidOperationException`, a 500 through `IQueryShaper`), and `Equals` compares the stored text, so it matches
+  only rows stored at UTC. Decide: a provider guard for filter conditions like `UnsortableTypes` (a set of types
+  that can't be compared, filled from the EF add-on), or leave it documented. Relates to "Check provider translation
+  for `DateTimeOffset` and `TimeSpan`" in Phase 3.
+- [ ] **A per-caller search (from 7).** Named searches chosen per request, or lookups checked against a per-request
+  `MemberFilter`. Depends on finding 9.
+
+**Open, each needs a decision first:**
+- [ ] **2. `$FN_MATH_ROUND(n)` on a `double` is a 500 on PostgreSQL** (no `round(double precision, int)`); `AGGR_AVG`
+  of an `int` is a `double`, so rounding an average fails. Decide between: a provider "unsupported function
+  overloads" set like `UnsortableTypes`; a cast function (`$FN_CONVERT_DECIMAL`); or building
+  `(double)Math.Round((decimal)x, n)` on providers that need it (the reverse of `UseDecimalMathAsDouble`). At least:
+  correct `property-selectors.md`, which says ROUND translates exactly on PostgreSQL (true for `decimal` only), and
+  add a provider matrix for the math functions.
+- [ ] **6. No date difference function.** The demo added `$FN_SHOP_DT_DIFFDAYS` through the extension API. Same item
+  as "Differences between two dates" in Phase 3; the demo's translation on Npgsql is
+  `date_part('epoch', a - b) / 86400.0`. Decide the result type (`double` days vs `TimeSpan`, see decision 027) and the
+  provider matrix. Also from 6: a `DateTimeOffset` "now" (Phase 3's "`DateTimeOffset` as a full member" item), and
+  the extension API notes (a one-call `Register(token, table)`, and a custom-function doc example that uses only
+  public API, since `ResultTypes.Fixed` and `Implementations.*` are internal).
+- [ ] **8. Search ignores case but not accents** (`jose` doesn't find `José`). Decide: an accent-insensitive option
+  on `ConfigureSearch<T>(lookups, …)` with a provider matrix (Npgsql `unaccent`, SQL Server `_AI_` collations,
+  nothing on SQLite), which needs `EF.Functions` and so the EF add-on (006); or document the expression form the demo
+  uses.
+- [ ] **9. `MemberFilter` and maps are global singletons.** A server with roles can't pick a filter per request; the
+  demo delegates through `IHttpContextAccessor`. Decide the shape: `IQueryShaper.With(MemberFilter)`, an
+  `IQueryShaperFactory`, or a filter on `QueryRequest`-level calls. Blocks the per-caller search (7), `Describe` (A)
+  and the "what follows" call (18).
+- [ ] **11. No per-row expression inside an aggregate** (`SUM(Quantity * UnitPrice)`). The demo added
+  element-scoped `SUMOF`/`AVGOF` with `ArgumentScope.TargetElement`. Decide: `AGGR_SUM`/`AVG`/`MIN`/`MAX`
+  overloads with an element-scoped argument (`Lines|$FN_AGGR_SUM(Quantity * UnitPrice)`), additive under the grammar
+  contract (032). Also: the arithmetic error says ``IEnumerable`1`` (use `TypeDisplay.Name`, as in 4).
+- [ ] **13. Grouping has no `IQueryShaper` layer.** No request model, member filter, caps, or DB-side order/limit,
+  and `SelectResult` values are untyped `object`s that repeat the selector text. Decide the shape of
+  `IQueryShaper.ApplyGrouped(source, GroupRequest)` (`filters`, `groupBy`, `aggregates`, order by key or aggregate,
+  page) and of its result. Large; overlaps 9.
+- [ ] **14. A client can't learn which selector fills a DTO column**, and can't filter by a DTO member's name.
+  Decide: public read access to a map (`IMapper.Describe<TIn, TOut>()`: member, selector, type), and whether
+  `field` may name a mapped member. First step of design note A.
+- [ ] **15. Unmapped CLR properties are reachable and fail as 500s** (`Entity.DomainEvents`, `[NotMapped]`,
+  computed getters). Decide: an EF add-on preset built from the model, `ProviderMemberFilters.MappedOnly(DbContext)`,
+  composed with the provider's date/time rules.
+- [ ] **16. `SelectorType` (one part) vs `Type` (whole chain)** are easy to mix up, and
+  `SelectorsMetaDataTree.SelectorType` means the whole path. Decide: rename (`PartType`/`ChainType`), a breaking
+  change to note under 032, or state the difference in the docs where `Type` is introduced.
+- [ ] **17. Two path formats for the same selector error.** A filter `field` is parsed by the JSON converter
+  (`$.filters[0]` + "(at 'field' in this filter)"), an order `field` by the shaper (`order[0].field`). Decide: keep a
+  filter's `field` as text at binding and parse it in `IQueryShaper`, or give both exceptions one structured path.
+- [ ] **18. The UI metadata can't say what follows a function** (`Reviews|$FN_ELM_FIRST|Stars`).
+  `FunctionCatalog.After` lists functions only, `PropertiesExplorer<T>` explores only from `T`, `ResultTypeName` is a
+  display string (null for custom functions), and each level under a collection counts against `maxDepth`. Decide:
+  one completion call (`filter.Next<Product>("Reviews|$FN_ELM_FIRST|")`), or the smaller pieces (members in
+  `FunctionCatalog.After`, a non-generic `PropertiesExplorer.Explore(Type, depth, filter)`, a CLR `ResultType`).
+  Needs a per-call filter (9).
+
+**Design notes (to evaluate, not requests):**
+- [ ] **A. A grid catalog in the package?** Split proposed by the demo: the library describes what a map and a
+  filter allow (`shaper.Describe<TIn, TOut>(filter)`: members with their selector and conditions, the field tree,
+  functions, limits); the app keeps labels, order, visibility and routes; an endpoint helper only in an optional
+  `QueryShaper.AspNetCore` package. Costs: the description becomes public contract at 0.1, and it depends on 9.
+  Suggested order: 14, then conditions per type, then 18, then the optional package.
+- [ ] **Display names for functions** (an idea from the demo's UI, possibly a future design note). The demo shows
+  `Reviews|$FN_ORDER_DESC(CreatedAt)|$FN_ELM_FIRST|Stars` as `Reviews.OrderByDescending(CreatedAt).First().Stars`
+  and converts both ways without types (a function always has parentheses, a member never does; the only clash is
+  `Max`/`Min`, settled by argument count). If `FunctionCatalog` gave each function a display name, custom functions
+  declaring their own, every UI would agree. Relates to "Readability of the `$FN_` token syntax" in section 6. The
+  demo's name table: `ShapelyShop.UI/src/grid/friendlySelectors.ts`.
 
 ### Phase 6: Later
 - Source generator for selector discovery (trimming/AOT).
