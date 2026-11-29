@@ -14,6 +14,8 @@ range it depends on. Releases are tagged `queryshaper-v<version>`.
 - `ForMember` on a destination property declared on a base class was silently ignored, and the same-name rule was
   applied instead (Shapely Shop finding 1). A map that can't convert a member now names the map, the member and the
   source in the error.
+- `FilterNotSupportedException` named types by their CLR names (``'Nullable`1'``, ``'IEnumerable`1'``). It now writes
+  them as C# does (`'DateTimeOffset?'`, `'IEnumerable<int>'`) (Shapely Shop finding 4).
 
 ## [0.1.0-preview] - 2026-11-27
 

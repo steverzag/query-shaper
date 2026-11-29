@@ -1,4 +1,5 @@
-﻿using Steverzag.QueryShaper.Filtering;
+﻿using Steverzag.PropertySelectors.MetaData;
+using Steverzag.QueryShaper.Filtering;
 
 namespace Steverzag.QueryShaper.Exceptions
 {
@@ -10,11 +11,11 @@ namespace Steverzag.QueryShaper.Exceptions
 	{
 		/// <summary>Initializes the exception for a type that can't be filtered at all.</summary>
 		/// <param name="notSupportedType">The field's type.</param>
-		public FilterNotSupportedException(Type notSupportedType) : base($"Filtering is not supported for type '{notSupportedType.Name}'.") { }
+		public FilterNotSupportedException(Type notSupportedType) : base($"Filtering is not supported for type '{TypeDisplay.Name(notSupportedType)}'.") { }
 
 		/// <summary>Initializes the exception for a condition a type doesn't support.</summary>
 		/// <param name="notSupportedCondition">The condition.</param>
 		/// <param name="notSupportedType">The field's type.</param>
-		public FilterNotSupportedException(FilterCondition notSupportedCondition, Type notSupportedType) : base($"Filter condition '{notSupportedCondition}' is not supported for type '{notSupportedType.Name}'.") { }
+		public FilterNotSupportedException(FilterCondition notSupportedCondition, Type notSupportedType) : base($"Filter condition '{notSupportedCondition}' is not supported for type '{TypeDisplay.Name(notSupportedType)}'.") { }
 	}
 }
