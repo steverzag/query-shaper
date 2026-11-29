@@ -143,6 +143,11 @@ builder.Services.AddOptions<QueryShaperOptions>().Configure<IServiceScopeFactory
 
 The model is read once, when the filter is created. Per-role filters from `IQueryShaperFactory` add on top of it.
 
+One limit: a complex property itself (`Customer.Contact`, configured with `ComplexProperty`) stays allowed, since its
+members are reached through it, and `IsEmpty` / `IsNotEmpty` on it build. But EF Core 9's complex types are never
+null and comparing one to `null` doesn't translate, so that filter fails when the query runs. Filter on its members
+(`Customer.Contact.Email`) instead.
+
 | Type | `Sqlite` | `SqlServer` | `PostgreSql` |
 |---|---|---|---|
 | `DateTime` | Year, Month, Day, Hour, Minute, Second, Millisecond, Date, DayOfWeek, DayOfYear | Year, Month, Day, Hour, Minute, Second, Millisecond, Date, DayOfYear, TimeOfDay | Year, Month, Day, Hour, Minute, Date, DayOfWeek, DayOfYear, TimeOfDay |

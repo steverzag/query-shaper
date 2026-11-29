@@ -12,7 +12,7 @@
 | **Audience** | Library authors and anyone who builds dynamic expressions. | Application developers writing data-access APIs (mainly EF Core). |
 | **Dependencies** | **None** (BCL only). This must stay true. | Core: PropertySelectors + `Microsoft.Extensions.DependencyInjection.Abstractions`. `.EntityFrameworkCore` add-on: EF Core (async pagination). |
 | **Project** | `src/Steverzag.PropertySelectors/` | `src/Steverzag.QueryShaper/` + `src/Steverzag.QueryShaper.EntityFrameworkCore/` |
-| **Tests** | `tests/Steverzag.PropertySelectors.Tests/` (2038 tests, all passing) | `tests/Steverzag.QueryShaper.Tests/` on SQLite (1092 tests covering every feature, all passing); `tests/Steverzag.ProviderTests/` on SQLite, SQL Server and PostgreSQL in containers |
+| **Tests** | `tests/Steverzag.PropertySelectors.Tests/` (2038 tests, all passing) | `tests/Steverzag.QueryShaper.Tests/` on SQLite (1095 tests covering every feature, all passing); `tests/Steverzag.ProviderTests/` on SQLite, SQL Server and PostgreSQL in containers |
 
 **The dependency rule:** QueryShaper depends on PropertySelectors, never the other way round.
 PropertySelectors knows nothing about filtering, EF Core or DI.
@@ -398,6 +398,11 @@ findings' numbers.
   only rows stored at UTC. Decide: a provider guard for filter conditions like `UnsortableTypes` (a set of types
   that can't be compared, filled from the EF add-on), or leave it documented. Relates to "Check provider translation
   for `DateTimeOffset` and `TimeSpan`" in Phase 3.
+  - Same family (found 2026-11-28 while testing 15): `IsEmpty` / `IsNotEmpty` on an EF Core 9 complex property itself
+    (`Customer.Contact`) builds, since `FilterConditions` offers them for any reference type, but fails when the query
+    runs: complex types are never null and the comparison doesn't translate. `MappedOnly` can't hide the property
+    without hiding its members. Pinned in `MappedOnlyTests` and documented. A guard here would be model-aware (EF
+    add-on), e.g. a model-based `FilterConditions` that drops emptiness for complex types. Decide with the guard above.
 - [ ] **A per-caller search (from 7).** Named searches chosen per request, or lookups checked against a per-request
   `MemberFilter`. Finding 9 is done, so a shaper from `IQueryShaperFactory` could check its search lookups against
   its own filter (skip or refuse hidden ones).
@@ -446,8 +451,9 @@ findings' numbers.
   computed getters). **Done 2026-11-28 (decision 055):** `filter.MappedOnly(model)` / `.MappedOnly(dbContext)` in the
   EF add-on narrows any filter to what the model maps: on entity, owned and complex types only mapped properties,
   navigations and complex properties; the members of a value-converted property hidden; other types left to the
-  narrowed filter. Additive. 23 tests in `MappedOnlyTests`, including a probe that runs every path of the filtered
-  tree on SQLite.
+  narrowed filter. Additive. 26 tests in `MappedOnlyTests`, including a getter-only navigation over a backing field
+  (the demo's shape), a skip navigation, a complex property, and a probe that runs every path of the filtered tree on
+  SQLite (one known exception: emptiness on a complex property itself, see the follow-ups above).
 - [ ] **16. `SelectorType` (one part) vs `Type` (whole chain)** are easy to mix up, and
   `SelectorsMetaDataTree.SelectorType` means the whole path. Decide: rename (`PartType`/`ChainType`), a breaking
   change to note under 032, or state the difference in the docs where `Type` is introduced.

@@ -1911,6 +1911,9 @@ property) parses, then fails in EF when the query runs, which a server reports a
   start hiding members the provider presets allow and the provider tests check.
 - **Checking in the core, through a pluggable "is mapped" callback.** More general, but the core would grow a hook that
   only EF fills, and the member filter already is that hook.
-**Consequence:** additive; package validation passes. Tests: 23 in `MappedOnlyTests` (SQLite), including a probe that
-runs every path of the filtered field tree on the database, and a control showing the hidden paths fail without the
-filter.
+**Consequence:** additive; package validation passes. Tests: 26 in `MappedOnlyTests` (SQLite): a getter-only
+navigation over a backing field, a skip navigation and a complex property, and a probe that runs every path of the
+filtered field tree on the database, with a control showing the hidden paths fail without the filter.
+**Known limit:** a complex property itself stays allowed (its members are reached through it), but `IsEmpty` /
+`IsNotEmpty` on it don't translate in EF Core 9, where complex types are never null. Pinned by the probe; a
+model-aware condition guard is a follow-up.
