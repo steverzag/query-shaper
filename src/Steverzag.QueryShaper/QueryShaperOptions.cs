@@ -27,6 +27,12 @@ namespace Steverzag.QueryShaper
 		/// <summary>The longest search a request may have, in characters, white space included. 200 by default.</summary>
 		public int MaxSearchLength { get; set; } = 200;
 
+		/// <summary>The most keys a grouped request may group by, at most <see cref="Aggregating.GroupByKeys.MaxKeys"/>. 5 by default.</summary>
+		public int MaxGroupKeys { get; set; } = 5;
+
+		/// <summary>The most aggregates a grouped request may compute. 20 by default.</summary>
+		public int MaxAggregates { get; set; } = 20;
+
 		/// <summary>
 		/// The members a request's filters and orders may reach. A field that reaches a hidden member is rejected as if
 		/// the member didn't exist. <see cref="MemberFilter.All"/> by default; consider <see cref="MemberFilter.Portable"/>

@@ -74,6 +74,13 @@ namespace Steverzag.QueryShaper
 			RequireAtLeastOne(_options.MaxListValues, nameof(QueryShaperOptions.MaxListValues));
 			RequireAtLeastOne(_options.MaxOrders, nameof(QueryShaperOptions.MaxOrders));
 			RequireAtLeastOne(_options.MaxSearchLength, nameof(QueryShaperOptions.MaxSearchLength));
+			RequireAtLeastOne(_options.MaxGroupKeys, nameof(QueryShaperOptions.MaxGroupKeys));
+			RequireAtLeastOne(_options.MaxAggregates, nameof(QueryShaperOptions.MaxAggregates));
+			if (_options.MaxGroupKeys > GroupByKeys.MaxKeys)
+			{
+				throw new InvalidOperationException(
+					$"{nameof(QueryShaperOptions)}: {nameof(QueryShaperOptions.MaxGroupKeys)} can't be more than {GroupByKeys.MaxKeys}, not {_options.MaxGroupKeys}.");
+			}
 			if (_options.MemberFilter is null)
 			{
 				throw new InvalidOperationException($"{nameof(QueryShaperOptions)}: {nameof(QueryShaperOptions.MemberFilter)} can't be null.");
@@ -117,6 +124,28 @@ namespace Steverzag.QueryShaper
 			EnsureWithinFilterLimit(filters, _options.MaxFilters);
 			ValidateNodes<T>(filters, "", _memberFilter, _options.MaxListValues);
 			return source.Where(FilteringExtensions.CreateFilterLambda<T>(filters, path: ""));
+		}
+
+		public GroupedQuery ApplyGrouped<T>(IQueryable<T> source, GroupRequest request)
+		{
+			ArgumentNullException.ThrowIfNull(source);
+			ArgumentNullException.ThrowIfNull(request);
+
+			var rows = Within("search", () => ApplySearch(source, request.Search));
+			rows = Within("filters", () => ApplyFilters(rows, request.Filters));
+			var plan = GroupedRequests.Plan<T>(request, _memberFilter, _options);
+			var groups = rows.ApplyGrouping(plan.Keys);
+			if (request.Having.Count > 0)
+			{
+				groups = Within("having", () =>
+				{
+					EnsureWithinFilterLimit(request.Having, _options.MaxFilters);
+					GroupedRequests.RejectKeysInHaving<T>(request.Having, "", plan.GroupFilter, _memberFilter);
+					ValidateNodes<IGrouping<GroupByKeys, T>>(request.Having, "", plan.GroupFilter, _options.MaxListValues);
+					return groups.Where(FilteringExtensions.CreateFilterLambda<IGrouping<GroupByKeys, T>>(request.Having, path: ""));
+				});
+			}
+			return new GroupedQuery(plan.Columns, plan.Project(plan.Order(groups)));
 		}
 
 		public IQueryable<T> ApplyOrder<T>(IQueryable<T> source, IReadOnlyList<OrderParameters> order)

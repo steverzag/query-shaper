@@ -151,5 +151,29 @@ namespace Steverzag.QueryShaper
 		/// </example>
 		Describing.ColumnsDescription DescribeColumns<TIn, TOut>() =>
 			throw new NotSupportedException($"{GetType().Name} doesn't implement {nameof(DescribeColumns)}.");
+
+		/// <summary>
+		/// Applies a grouped request: its search and filters on the rows, the grouping, its filters on the groups, and its
+		/// order, with the keys as tie-breakers so pages are stable. The page isn't applied; use <c>ApplyGroupedPaged</c>
+		/// or, on EF Core, <c>ApplyGroupedPagedAsync</c> for that.
+		/// </summary>
+		/// <remarks>
+		/// Every selector is checked against the member filter. A key must be one value per row, and an aggregate one value
+		/// per group. The order, the filters on the groups and the page run in the database.
+		/// </remarks>
+		/// <typeparam name="T">The source type.</typeparam>
+		/// <param name="source">The query.</param>
+		/// <param name="request">The request.</param>
+		/// <returns>The columns and the ordered rows, one per group.</returns>
+		/// <exception cref="Exceptions.QueryRequestException">The request is invalid. The path points at the part, such as <c>groupBy[0]</c>, <c>aggregates[1]</c>, <c>having[0].field</c> or <c>order[0].column</c>.</exception>
+		/// <exception cref="NotSupportedException">The implementation doesn't apply grouped requests.</exception>
+		/// <example>
+		/// <code>
+		/// app.MapPost("/reports/sales", async (GroupRequest request, AppDb db, IQueryShaper shaper, CancellationToken ct) =>
+		///     await shaper.ApplyGroupedPagedAsync(db.OrderLines, request, ct));
+		/// </code>
+		/// </example>
+		Aggregating.GroupedQuery ApplyGrouped<T>(IQueryable<T> source, GroupRequest request) =>
+			throw new NotSupportedException($"{GetType().Name} doesn't implement {nameof(ApplyGrouped)}.");
 	}
 }

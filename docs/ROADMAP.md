@@ -456,10 +456,19 @@ findings' numbers.
   libraries that formatted `Type.Name` (unknown members, function arguments through `ArgumentConstraint.Describe`,
   date/string functions, literals, `MemberRules`, filter values, enums, the mapper, missing search/map/default
   order); 20 tests that pinned CLR names updated, including `FieldAccessTests`, which had pinned ``ValueTuple`2``.
-- [ ] **13. Grouping has no `IQueryShaper` layer.** No request model, member filter, caps, or DB-side order/limit,
+- [x] **13. Grouping has no `IQueryShaper` layer.** No request model, member filter, caps, or DB-side order/limit,
   and `SelectResult` values are untyped `object`s that repeat the selector text. Decide the shape of
   `IQueryShaper.ApplyGrouped(source, GroupRequest)` (`filters`, `groupBy`, `aggregates`, order by key or aggregate,
-  page) and of its result. Large; overlaps 9.
+  page) and of its result. Large; overlaps 9. **Done 2026-11-29 (decision 064):** `IQueryShaper.ApplyGrouped<T>` (a
+  default interface member), `ApplyGroupedPaged` and the EF add-on's `ApplyGroupedPagedAsync`. A `GroupRequest` has
+  `search`, `filters`, `groupBy`, `aggregates`, `having` (on aggregates), `order` by column number with the keys as
+  tie-breakers, and `page`, all checked against the member filter and caps (new `MaxGroupKeys` 5, `MaxAggregates` 20).
+  Order, having, count and page run in SQL. The `GroupedPage` result lists the columns once with their types, then one
+  array per group. Additive, package validation passes. 39 tests in `GroupedRequestTests`, 24 in
+  `GroupedRequestProviderTests` (3 providers). Documented in `query-shaper.md` → "Grouped requests". Also a
+  trusted-code `ApplyHaving(filters)` on a grouped query (064.9), 9 tests in `HavingTests`.
+  - [ ] Follow-up: `QueryLimits` (058) doesn't report `MaxGroupKeys` / `MaxAggregates` (adding to the positional
+    record is breaking), and nothing describes a grouped request's accepted parts. Decide with design note A's package.
 - [x] **14. A client can't learn which selector fills a DTO column.** **Done 2026-11-28 (decision 053):**
   `IMapper.Describe<TIn, TOut>()` returns each member the map fills, with its `Selector` (text a client can send as
   `field`), destination `Type`, `SourceValueType` and `MappedBy`. Built with the expression at registration. Not

@@ -48,5 +48,24 @@ namespace Steverzag.QueryShaper
 			var page = DefaultQueryShaper.Within("page", () => shaper.ResolvePage(request.Page));
 			return shaper.Map<TIn, TOut>(shaper.ApplyForPaging(source, request)).Paginate(page);
 		}
+
+		/// <summary>
+		/// Applies a grouped request as <see cref="IQueryShaper.ApplyGrouped{T}"/> does, then reads its page of groups. A
+		/// request with no page gets page 1 at the default size.
+		/// </summary>
+		/// <typeparam name="T">The source type.</typeparam>
+		/// <param name="shaper">The shaper.</param>
+		/// <param name="source">The query.</param>
+		/// <param name="request">The request.</param>
+		/// <returns>The columns and the page of groups.</returns>
+		/// <exception cref="Exceptions.QueryRequestException">The request is invalid. A page error's path starts with <c>page</c>, such as <c>page.size</c>.</exception>
+		public static Aggregating.GroupedPage ApplyGroupedPaged<T>(this IQueryShaper shaper, IQueryable<T> source, GroupRequest request)
+		{
+			ArgumentNullException.ThrowIfNull(shaper);
+			ArgumentNullException.ThrowIfNull(request);
+			var page = DefaultQueryShaper.Within("page", () => shaper.ResolvePage(request.Page));
+			var grouped = shaper.ApplyGrouped(source, request);
+			return new Aggregating.GroupedPage(grouped.Columns, grouped.Rows.Paginate(page));
+		}
 	}
 }

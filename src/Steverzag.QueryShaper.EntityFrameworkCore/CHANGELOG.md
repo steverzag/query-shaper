@@ -13,6 +13,8 @@ against and the Steverzag.QueryShaper range it depends on. Releases are tagged
 
 ### Added
 
+- `ApplyGroupedPagedAsync(source, GroupRequest)`: applies a grouped request through `IQueryShaper.ApplyGrouped`, then
+  counts the groups and reads one page of them asynchronously (decision 064, Shapely Shop finding 13).
 - `UseDoubleRoundingAsDecimal()`, a query interceptor for PostgreSQL: `$FN_MATH_ROUND(n)` on a `double`, `float` or
   integer value (such as a rounded average) translates as `round(x::numeric, n)`, where it used to fail with "could not
   be translated". It does nothing on other providers (decision 056, Shapely Shop finding 2).

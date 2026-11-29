@@ -82,6 +82,35 @@ namespace Steverzag.QueryShaper.Aggregating
 		}
 
 		/// <summary>
+		/// Keeps the groups that pass the filters, which are read on each group's rows, such as <c>$FN_AGGR_COUNT</c> or
+		/// <c>Quantity|$FN_AGGR_SUM</c>. It runs in the database as SQL <c>HAVING</c>, and combines strictly left to right
+		/// like <c>ApplyLogicsFilter</c>.
+		/// </summary>
+		/// <remarks>Filter a key before grouping instead, with <c>ApplyLogicsFilter</c> on the rows: a key's slot is an <see cref="object"/>, which has no conditions.</remarks>
+		/// <typeparam name="T">The source type.</typeparam>
+		/// <param name="groupedQuery">The query from <see cref="ApplyGrouping"/>.</param>
+		/// <param name="having">The filters. An empty list leaves the query unchanged.</param>
+		/// <returns>The filtered groups.</returns>
+		/// <exception cref="ArgumentNullException"><paramref name="having"/> is <see langword="null"/>.</exception>
+		/// <exception cref="ArgumentException">The list contains a <see langword="null"/> node.</exception>
+		/// <exception cref="PropertySelectors.SelectorParseException">A field isn't a valid selector on the group.</exception>
+		/// <exception cref="Exceptions.FilterConditionAndValueNotSupportedException">A value can't be used with its field and condition.</exception>
+		/// <exception cref="Exceptions.FilterNotSupportedException">A field's type doesn't support its condition, such as a row property that isn't aggregated.</exception>
+		/// <example>
+		/// <code>
+		/// db.OrderLines
+		///     .ApplyGrouping(["Product.Category.Name"])
+		///     .ApplyHaving([new ConditionNode { Field = "$FN_AGGR_COUNT", Condition = FilterCondition.GreaterThan, Value = 5 }])
+		///     .ApplySelect(["Key.GroupKey0", "$FN_AGGR_SUM(Quantity * UnitPrice)"]);
+		/// </code>
+		/// </example>
+		public static IQueryable<IGrouping<GroupByKeys, T>> ApplyHaving<T>(this IQueryable<IGrouping<GroupByKeys, T>> groupedQuery, IEnumerable<Filtering.FilterNode> having)
+		{
+			ArgumentNullException.ThrowIfNull(having);
+			return Filtering.FilteringExtensions.ApplyLogicsFilter(groupedQuery, having);
+		}
+
+		/// <summary>
 		/// Returns one <see cref="SelectResult"/> per group. The selectors resolve against the group: <c>Key.GroupKey0</c>
 		/// for a key, <c>$FN_AGGR_COUNT</c> for the number of rows, <c>Quantity|$FN_AGGR_SUM</c> for an aggregate over the
 		/// group's rows.
@@ -144,14 +173,15 @@ namespace Steverzag.QueryShaper.Aggregating
 		}
 
 		private static ArgumentException NotOneValuePerGroup(string selectorText, Type type, Type elementType)
+			=> new(NotOneValuePerGroupMessage(selectorText, type, elementType), "aggregateSelectors");
+
+		internal static string NotOneValuePerGroupMessage(string selectorText, Type type, Type elementType)
 		{
 			var element = Nullable.GetUnderlyingType(elementType) ?? elementType;
 			var isNumber = element.IsPrimitive && element != typeof(bool) && element != typeof(char) || element == typeof(decimal);
 			var example = selectorText + "|" + (isNumber ? SelectorDefaults.SumAggregateFunction : SelectorDefaults.CountAggregateFunction);
-			return new ArgumentException(
-				$"'{selectorText}' gives one value per row ({TypeDisplay.Name(type)}), not one per group. " +
-				$"Aggregate it, for example '{example}'.",
-				"aggregateSelectors");
+			return $"'{selectorText}' gives one value per row ({TypeDisplay.Name(type)}), not one per group. " +
+				$"Aggregate it, for example '{example}'.";
 		}
 
 		/// <summary>Returns one <see cref="SelectResult"/> per row, with one value per selector.</summary>

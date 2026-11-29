@@ -17,7 +17,7 @@ QueryShaper has two public layers (decision 041.6):
 
 - **`IQueryShaper`** is for **client requests**. It validates its input, reports where a request is wrong, and
   applies the options and the guard rails (see [Security](#security)). Register it with `AddQueryShaper` and inject it.
-- **The extension methods** (`ApplyLogicsFilter`, `ApplyBaseFilter`, `ApplyOrder`, `ApplySelect`, `Paginate`) are
+- **The extension methods** (`ApplyLogicsFilter`, `ApplyBaseFilter`, `ApplyOrder`, `ApplyGrouping`, `ApplyHaving`, `ApplySelect`, `Paginate`) are
   for **trusted input built in code**. They need no dependency injection, and they have no options and no guard
   rails. **Don't pass client input to them directly**: that bypasses what `IQueryShaper` checks.
 
@@ -112,10 +112,12 @@ its position is in the whole selector. A non-blank `search` on a type with no se
 | `MaxListValues` | 100. The most values in one `In`, `NotIn`, `ContainsAny` or `ContainsAll` list; each list is counted on its own. One more is a `QueryRequestException` at that condition's value (`filters[1].filters[0].value`): "A list can have at most 100 values, not 101." |
 | `MaxOrders` | 10. One more is a `QueryRequestException` at `order`: "A request can have at most 10 orders, not 11." Checked before any field is parsed. |
 | `MaxSearchLength` | 200 characters. A longer `search`, whitespace included, is a `QueryRequestException` at `search`: "The search can be at most 200 characters long, not 201." |
+| `MaxGroupKeys` | 5, and at most 21 (`GroupByKeys.MaxKeys`). The most `groupBy` keys in a [grouped request](#grouped-requests). |
+| `MaxAggregates` | 20. The most `aggregates` in a grouped request. One more is a `QueryRequestException` at `aggregates`. |
 | `MemberFilter` | `MemberFilter.All`. Every `field` in `filters` and `order` is parsed through it, so a selector that reaches a hidden member is a `QueryRequestException` at that field's path. Use `MemberFilter.Portable` to accept only date and time members that translate on SQLite, SQL Server and PostgreSQL, or the EF add-on's preset for your provider (below), and `Hide<T>`, `For<T>` or per-entity `MemberRules<T>` classes to hide your own members (see PropertySelectors → "Member filters"). A search configured from lookups skips the lookups it hides; a search written as an expression and the mapper are server configuration and aren't filtered (see [Security](#security)). For a filter per role or tenant, see [A member filter per request](#a-member-filter-per-request). |
 | `UnsortableTypes` | Empty. An `order` field whose built type (nullable unwrapped) is in the set is a `QueryRequestException` at `order[i].field`: "'Price' can't be ordered: the database can't sort decimal values." Without it, the database throws when the query runs, which a server reports as a 500. Fill it from the EF add-on: `o.UnsortableTypes.UnionWith(ProviderUnsortableTypes.Sqlite)`. Filters on those types aren't affected. Whatever the set, an order on a collection (`Tags`, `Reviews.Stars`) or an object (`Category`) is rejected the same way, with a hint: "'Tags' can't be ordered: it's a collection of string values. Order by one value per row, such as 'Tags\|$FN_AGGR_COUNT'." A `byte[]` counts as one value. |
 
-Invalid options (a page size or any `Max…` cap below 1, a default above the maximum, or a null `MemberFilter` or `UnsortableTypes`) fail when `IQueryShaper` is first resolved.
+Invalid options (a page size or any `Max…` cap below 1, a default above the maximum, `MaxGroupKeys` above 21, or a null `MemberFilter` or `UnsortableTypes`) fail when `IQueryShaper` is first resolved.
 
 **Provider presets** (`ProviderMemberFilters` in `Steverzag.QueryShaper.EntityFrameworkCore`, decision 044) allow the
 date and time members that filter correctly on one provider. Each preset is one date/time member deep, like `Portable`,
@@ -192,6 +194,80 @@ builder.Services.AddQueryShaper<AppQueryShaperConfig>(o =>
     o.UnsortableTypes.UnionWith(ProviderUnsortableTypes.Sqlite);
 });
 ```
+
+### Grouped requests
+
+A report ("revenue per vendor, top 10") takes a `GroupRequest`, which binds from JSON like a `QueryRequest`
+(decision 064, Shapely Shop finding 13):
+
+```json
+{
+  "search":     "…",
+  "filters":    [{ "field": "Order.Status", "condition": "Equals", "value": "Delivered" }],
+  "groupBy":    ["Product.Vendor.Name"],
+  "aggregates": ["$FN_AGGR_SUM(Quantity * UnitPrice)", "$FN_AGGR_COUNT"],
+  "having":     [{ "field": "$FN_AGGR_COUNT", "condition": "GreaterThan", "value": 5 }],
+  "order":      [{ "column": 1, "direction": "Descending" }],
+  "page":       { "index": 1, "size": 10 }
+}
+```
+
+```csharp
+app.MapPost("/reports/sales", async (GroupRequest request, AppDb db, IQueryShaper shaper, CancellationToken ct) =>
+    await shaper.ApplyGroupedPagedAsync(db.OrderLines, request, ct));   // EF add-on; ApplyGroupedPaged is the sync one
+```
+
+The parts apply in this order, and all of it runs in the database:
+
+| Part | Read on | Means |
+|---|---|---|
+| `search`, `filters` | the rows (`T`) | as in a `QueryRequest`, before grouping (SQL `WHERE`) |
+| `groupBy` | the rows | 1 to `MaxGroupKeys` selectors, each one value per row: a collection (`Tags`, `Reviews.Stars`) or an object (`Category`) is rejected |
+| `aggregates` | a group's rows | 0 to `MaxAggregates` selectors, each one value per group: `$FN_AGGR_COUNT`, `Price\|$FN_AGGR_AVG`, `$FN_AGGR_SUM(Quantity * UnitPrice)` |
+| `having` | a group's rows | filters on the groups, in the `filters` format, after grouping (SQL `HAVING`). They needn't be columns. `MaxFilters` counts them on their own |
+| `order` | the columns | by column number: the keys first, then the aggregates. The keys not ordered already follow, ascending, so pages are stable; with no order, the keys alone |
+| `page` | the groups | as in a `QueryRequest`: `DefaultPageSize`, `MaxPageSize` |
+
+The result is a `GroupedPage`: the columns once, then one array of values per group, and the counts of groups.
+
+```json
+{
+  "columns": [
+    { "selector": "Product.Vendor.Name", "kind": "Key", "typeName": "string" },
+    { "selector": "$FN_AGGR_SUM(Quantity * UnitPrice)", "kind": "Aggregate", "typeName": "decimal" },
+    { "selector": "$FN_AGGR_COUNT", "kind": "Aggregate", "typeName": "int" }
+  ],
+  "rows": [["Acme", 15230.50, 212], ["Globex", 9800.00, 140]],
+  "pageIndex": 1, "pageSize": 10, "totalCount": 38, "totalPages": 4
+}
+```
+
+Each value keeps its .NET type (`GroupColumn.Type`, written to JSON as `typeName`). How an enum is written is the
+app's JSON setting: by number unless the enum or the serializer has a string converter.
+
+`IQueryShaper.ApplyGrouped(source, request)` does the same without the page: it returns the `Columns` and the ordered
+`Rows` query. The trusted-code `ApplyGrouping` / `ApplyHaving` / `ApplySelect` (see
+[Grouping and aggregates](#grouping-and-aggregates)) build the same query without the checks.
+
+**Errors**, each a `QueryRequestException` at its part:
+
+| Request | Path | Detail |
+|---|---|---|
+| no keys, or more than `MaxGroupKeys` | `groupBy` | "A grouped request needs between 1 and 5 keys, not 0." |
+| `"groupBy": ["Tags"]` | `groupBy[0]` | "'Tags' can't be a key: it's a collection of string values. Group by one value per row." |
+| `"aggregates": ["Quantity"]` | `aggregates[0]` | "'Quantity' gives one value per row (IEnumerable<int>), not one per group. Aggregate it, for example 'Quantity\|$FN_AGGR_SUM'." |
+| `"aggregates": ["Key.GroupKey0"]` | `aggregates[0]` | "'Key.GroupKey0' reads the group's key. Aggregates are read on the group's rows, and the keys are already columns." |
+| a key in `having` | `having[0].field` | "'Key.GroupKey0' reads the group's key. Filter the keys in 'filters', before grouping." |
+| `"order": [{ "column": 3 }]` with 3 columns | `order[0].column` | "The column must be one of the keys or aggregates, from 0 to 2, not 3." |
+| the same column twice | `order[1].column` | "Column 0 is already ordered by order[0]." |
+| an unsortable column (`decimal` on SQLite) | `order[0].column` | "'Price\|$FN_AGGR_SUM' can't be ordered: the database can't sort decimal values." |
+
+A hidden member is "not found" in every part, as in a grid request, and a factory-created shaper checks against its
+own filter. An order without `column` fails to bind (`JsonException`), since `column` is required.
+
+A key whose type is in `UnsortableTypes` is grouped by, but left out of the tie-breakers. If every key is unsortable
+and the request has no order, the pages have no stable order. SQLite also can't compute `MIN` / `MAX` on a `decimal`
+(EF's `NotSupportedException` when the query runs).
 
 ### A member filter per request
 
@@ -284,6 +360,7 @@ still yours to do.
 | Huge or deeply nested filter trees | `MaxFilters` (50 nodes, groups included). Checked before any selector is parsed. |
 | Long lists, searches and orders | `MaxListValues` (100 per list condition), `MaxSearchLength` (200 characters), `MaxOrders` (10). |
 | Returning every row | `MaxPageSize` (100). `ApplyPaged` always pages, at `DefaultPageSize` when the request has no page. |
+| Reports that read whole tables | A grouped request pages its groups like rows, caps `MaxGroupKeys` (5) and `MaxAggregates` (20), and rejects an aggregate that isn't one value per group. |
 | Reading members a client shouldn't see | `MemberFilter`. Off by default: see below. |
 | A 500 from an order the database can't run | `UnsortableTypes`. Empty by default: fill it from `ProviderUnsortableTypes`. |
 
@@ -368,7 +445,7 @@ These guards apply only through `IQueryShaper`. The extension methods have none 
 | Combined | `query.ApplyFilters(lookups, searchValue, nodes)` | |
 | Ordering | `query.ApplyOrder(orderParameters)` | `OrderParameters(string Field, OrderDirection Direction = Ascending)` |
 | Pagination | `query.Paginate(page, size)` or `Paginate(PageRequest)` (sync, core) / `query.PaginateAsync(…, ct)` (from `Steverzag.QueryShaper.EntityFrameworkCore`) | returns `PaginatedList<T>` (see [Pagination](#pagination)) |
-| Grouping / aggregation | `query.ApplyGrouping(keys).ApplySelect(aggregates)` | `GroupByKeys`, `SelectResult` |
+| Grouping / aggregation | `query.ApplyGrouping(keys).ApplyHaving(filters).ApplySelect(aggregates)` | `GroupByKeys`, `SelectResult` |
 | Mapping | `query.ApplySelect<TIn, TOut>(mapper)` | `AddMap<TIn,TOut>(m => m.ForMember(d => d.X, "Selector"))` |
 
 `FilterCondition` values: `Equals`, `NotEquals`, `GreaterThan(OrEqual)`, `LessThan(OrEqual)`,
@@ -604,6 +681,9 @@ search with no configuration. It happens only with no request order, an unordere
 
 ## Grouping and aggregates
 
+These are the trusted-code extensions. For a client's grouped request, use `IQueryShaper.ApplyGrouped` (see
+[Grouped requests](#grouped-requests)), which checks the request and runs the order and page in the database.
+
 `ApplyGrouping(keys)` groups by 1 to 21 selectors (`GroupByKeys.MaxKeys`). An empty key list, more than 21 keys,
 or a `null` key throws `ArgumentException` when the grouping is built, before the query runs (decision 009).
 `ApplySelect(selectors)` on the grouped query then returns
@@ -635,6 +715,22 @@ the rows (`Quantity`), so a typo in a row property names the row type: "…'Quan
 var totals = db.Products
     .ApplyGrouping(["Category.Name"])
     .ApplySelect(["Key.GroupKey0", "$FN_AGGR_COUNT", "Quantity|$FN_AGGR_SUM"])
+    .ToList();
+```
+
+**Filtering the groups.** `ApplyHaving(filters)` keeps the groups that pass, as SQL `HAVING`. It goes between
+`ApplyGrouping` and `ApplySelect`, and takes the same `FilterNode` lists as `ApplyLogicsFilter`, with fields read on
+the group like `ApplySelect`'s selectors (`$FN_AGGR_COUNT`, `Quantity|$FN_AGGR_SUM`, `$FN_AGGR_SUM(Quantity * Price)`).
+They needn't be selected. A row property that isn't aggregated (`Quantity`) or a key (`Key.GroupKey0`, an `object`)
+throws `FilterNotSupportedException`: filter keys on the rows, before grouping. It's the trusted-code form of a
+grouped request's `having`, with no member filter and no caps.
+
+```csharp
+var busy = db.OrderLines
+    .ApplyLogicsFilter([new ConditionNode { Field = "Order.Status", Condition = FilterCondition.Equals, Value = "Delivered" }])
+    .ApplyGrouping(["Product.Category.Name"])
+    .ApplyHaving([new ConditionNode { Field = "$FN_AGGR_COUNT", Condition = FilterCondition.GreaterThan, Value = 5 }])
+    .ApplySelect(["Key.GroupKey0", "$FN_AGGR_SUM(Quantity * UnitPrice)"])
     .ToList();
 ```
 

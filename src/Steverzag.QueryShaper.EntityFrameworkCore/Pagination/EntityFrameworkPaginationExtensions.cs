@@ -104,11 +104,40 @@ namespace Steverzag.QueryShaper.Pagination
 			return shaper.Map<TIn, TOut>(shaper.ApplyForPaging(source, request, PrimaryKeyOrder.For(source))).PaginateAsync(page, cancellationToken);
 		}
 
-		private static PageRequest ResolvePage(IQueryShaper shaper, QueryRequest request)
+		/// <summary>
+		/// Applies a grouped request as <see cref="IQueryShaper.ApplyGrouped{T}"/> does, then counts the groups and reads
+		/// one page of them, in two async queries. A request with no page gets page 1 at the default size.
+		/// </summary>
+		/// <typeparam name="T">The source type.</typeparam>
+		/// <param name="shaper">The shaper.</param>
+		/// <param name="source">The query. It must come from EF Core.</param>
+		/// <param name="request">The request.</param>
+		/// <param name="cancellationToken">Cancels the queries.</param>
+		/// <returns>The columns and the page of groups.</returns>
+		/// <exception cref="QueryRequestException">The request is invalid. A page error's path starts with <c>page</c>, such as <c>page.size</c>.</exception>
+		/// <example>
+		/// <code>
+		/// app.MapPost("/reports/sales", async (GroupRequest request, AppDb db, IQueryShaper shaper, CancellationToken ct) =>
+		///     await shaper.ApplyGroupedPagedAsync(db.OrderLines, request, ct));
+		/// </code>
+		/// </example>
+		public static async Task<Aggregating.GroupedPage> ApplyGroupedPagedAsync<T>(this IQueryShaper shaper, IQueryable<T> source, GroupRequest request, CancellationToken cancellationToken = default)
+		{
+			ArgumentNullException.ThrowIfNull(shaper);
+			ArgumentNullException.ThrowIfNull(source);
+			ArgumentNullException.ThrowIfNull(request);
+			var page = ResolvePage(shaper, request.Page);
+			var grouped = shaper.ApplyGrouped(source, request);
+			return new Aggregating.GroupedPage(grouped.Columns, await grouped.Rows.PaginateAsync(page, cancellationToken));
+		}
+
+		private static PageRequest ResolvePage(IQueryShaper shaper, QueryRequest request) => ResolvePage(shaper, request.Page);
+
+		private static PageRequest ResolvePage(IQueryShaper shaper, PageRequest? requested)
 		{
 			try
 			{
-				return shaper.ResolvePage(request.Page);
+				return shaper.ResolvePage(requested);
 			}
 			catch (QueryRequestException ex)
 			{

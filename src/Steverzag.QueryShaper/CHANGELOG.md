@@ -38,6 +38,16 @@ range it depends on. Releases are tagged `queryshaper-v<version>`.
 
 ### Added
 
+- Grouped requests from clients: `IQueryShaper.ApplyGrouped<T>(source, GroupRequest)` and `ApplyGroupedPaged`. A
+  `GroupRequest` binds from JSON (`search`, `filters`, `groupBy`, `aggregates`, `having`, `order` by column number,
+  `page`). It's checked like a grid request, against the member filter and the caps, with every error a
+  `QueryRequestException` at its part (`groupBy[0]`, `aggregates[1]`, `having[0].field`, `order[0].column`). The order,
+  filters on the groups, count and page run in the database, with the keys as tie-breakers. The result, a
+  `GroupedPage`, lists the columns once with their types and returns one array of values per group. New options
+  `MaxGroupKeys` (5) and `MaxAggregates` (20). `ApplyGrouped` is a default interface member, so a hand-written
+  `IQueryShaper` still compiles and throws `NotSupportedException` (decision 064, Shapely Shop finding 13).
+- `ApplyHaving(filters)` on a grouped query, for trusted code: keeps the groups whose aggregates pass the filters, as
+  SQL `HAVING`, between `ApplyGrouping` and `ApplySelect` (decision 064.9).
 - `IQueryShaper.DescribeFields<T>(from, depth)` returns a `QueryDescription`: the fields a client may send for `T` under the
   shaper's member filter, each with its selector, types, conditions, whether it can be ordered and the functions that
   can follow, plus the request caps and whether a search is configured. A factory-created shaper describes under its

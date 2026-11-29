@@ -2266,3 +2266,58 @@ tests updated (`SUM(Id)` is no longer an argument-count error; two catalog/descr
 Found on the way: `ApplyGrouping` on a LINQ-to-objects source puts every row in its own group, because `GroupByKeys`
 compares by reference (EF translates the key, so databases are unaffected). Fixed the same day: `GroupByKeys` now
 is a `sealed record`, so its slots compare by value.
+
+### 064: Grouped requests from clients, through `IQueryShaper.ApplyGrouped` (2026-11-29)
+**Status:** accepted; implemented (2026-11-29).
+**Context:** grouping and aggregates existed only as the trusted-code `ApplyGrouping` / `ApplySelect`. A reports page
+that took them from a client had to rebuild what `IQueryShaper` does for grids: parse keys and aggregates under the
+member filter, wrap errors with paths, cap keys, aggregates and groups, and reject non-aggregates (finding 12). And
+because `SelectResult` holds untyped `object`s, "top 10 vendors by revenue" grouped everything, then sorted and cut
+in memory, and the response repeated every selector's text in every row (Shapely Shop finding 13). A probe on SQLite,
+SQL Server and PostgreSQL showed that ordering a grouped query by a key or an aggregate (an element-argument one
+included), `Skip`/`Take`, counting the groups, a `Where` on aggregates built by the existing filter builder and a
+`new object[] { … }` projection all translate. The only failure was a `decimal` order on SQLite, which
+`UnsortableTypes` already covers.
+**Decision:**
+1. **`IQueryShaper.ApplyGrouped<T>(source, GroupRequest)`**, a default interface member (as 058), returns a
+   `GroupedQuery`: the `Columns` and the ordered `Rows` (`IQueryable<object?[]>`), without the page.
+   `ApplyGroupedPaged` (core, sync) and `ApplyGroupedPagedAsync` (EF add-on) resolve the page and read it, the same
+   split as `ApplyForPaging` / `ApplyPaged`.
+2. **`GroupRequest`**: `search` and `filters` on the rows (before grouping, through `ApplySearch` / `ApplyFilters`, so
+   their paths and caps are unchanged), `groupBy` and `aggregates` as selector text (parsed by the shaper, as 062),
+   `having`, `order` and `page`.
+3. **Order by column number** (`GroupOrder { Column, Direction }`, the keys first, then the aggregates), as the
+   demo did. A client orders only by what it gets back and never writes `Key.GroupKeyN`. `Column` is `required`,
+   so a missing one fails to bind. The keys not ordered already follow, ascending, so each group's position is unique
+   and pages are stable; with no order, the keys alone. A requested column runs through the same `Sortability` rule as
+   a grid order; an unsortable key is left out of the tie-breakers.
+4. **`having`** in the `filters` format, read on the group (`IGrouping<GroupByKeys, T>`), validated by the same
+   `ValidateNodes` and counted against `MaxFilters` on its own. The fields needn't be columns.
+5. **The group's `Key` is hidden from `aggregates` and `having`** (the member filter is narrowed for the parse). A
+   key is already a column, and a filter on `Key.GroupKeyN` can't be built (its slot is `object`). Both get a hint:
+   filter the keys in `filters`.
+6. **Keys must be one value per row**: a collection (`byte[]` aside) or an object is rejected, with the same wording
+   as 063's order guard. **Aggregates must be one value per group**: finding 12's check and message, now a 400.
+7. **The result, `GroupedPage`**: the columns once (`GroupColumn { Selector, Kind, Type }`, `Type` written to JSON as
+   `typeName`), then one array of values per group, and the counts of groups. Values keep their CLR type; an enum's JSON
+   form is the app's serializer setting.
+8. **Caps**: new `MaxGroupKeys` (5, at most 21) and `MaxAggregates` (20). Groups page with `DefaultPageSize` /
+   `MaxPageSize`, so there's no separate group cap; `MaxOrders` applies to `order`.
+9. **`ApplyHaving(filters)`**, a trusted-code extension on `IQueryable<IGrouping<GroupByKeys, T>>` (added the same
+   day, on request), so code-built reports can filter groups without going through `IQueryShaper`. It's
+   `ApplyLogicsFilter` on the grouped query, so it has the same exceptions and no member filter or caps; the name and
+   the narrower receiver make it discoverable next to `ApplyGrouping` / `ApplySelect`. A key isn't rejected with a hint
+   here: it's `FilterNotSupportedException` for `object`, as in `ApplyLogicsFilter`.
+**Considered:**
+- **Order by selector text** (`{ "field": "Quantity|$FN_AGGR_SUM" }`), as in a grid. More flexible, but it repeats the
+  aggregate, allows an order on a value that isn't returned, and needs a way to name a key without `Key.GroupKeyN`.
+- **Typed rows** (a generated or generic row type). Arrays with column types carry the same information, keep the
+  response small, and don't need a type per request.
+- **Deferring `having`.** It came almost free from the filter builder, and a top-N report usually needs it.
+- **A separate `MaxGroups` cap**, as in the demo. Paging already bounds what a request reads.
+- **A default order per type for groups** (051). The key tie-breaker already makes pages stable.
+**Consequence:** additive; package validation passes for both packages. `SelectResult` and the trusted extensions are
+unchanged. `QueryLimits` (058) doesn't list the two new caps, since adding to that positional record would break it.
+Not done: a description of what a grouped request accepts (`DescribeFields` and `Next` cover the fields and
+functions). Tests: 39 in `GroupedRequestTests` (SQLite, in memory and the EF add-on), 24 in
+`GroupedRequestProviderTests` (8 requests × 3 providers, against LINQ to objects), 9 in `HavingTests` (point 9).
