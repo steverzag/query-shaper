@@ -13,6 +13,12 @@ against and the Steverzag.QueryShaper range it depends on. Releases are tagged
 
 ### Added
 
+- `UseDateDifferenceTranslation()`, a query interceptor for SQL Server and SQLite, which don't translate a date
+  subtraction: `$FN_DT_DIFFDAYS` and the other differences translate on SQL Server through `DATEDIFF` (exact, for
+  `DateTime`, `DateTimeOffset` and `DateOnly`) and on SQLite through `julianday()` (`DateTime` only, to about a
+  millisecond). It does nothing on PostgreSQL, which translates them already (decision 065, Shapely Shop finding 6). It
+  also lets `$FN_DT_DIFFMONTHS` and `$FN_DT_DIFFYEARS` run on SQL Server for a `DateTimeOffset` (its parts read
+  `AT TIME ZONE 'UTC'`) and on SQLite for a `DateTime` (times of day compared as ticks) (decision 066).
 - `ApplyGroupedPagedAsync(source, GroupRequest)`: applies a grouped request through `IQueryShaper.ApplyGrouped`, then
   counts the groups and reads one page of them asynchronously (decision 064, Shapely Shop finding 13).
 - `UseDoubleRoundingAsDecimal()`, a query interceptor for PostgreSQL: `$FN_MATH_ROUND(n)` on a `double`, `float` or

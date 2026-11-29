@@ -45,6 +45,7 @@ namespace Steverzag.ProviderTests.Infrastructure
 				await context.Database.EnsureCreatedAsync();
 				context.Moments.AddRange(MomentSeed.Rows(Provider));
 				context.Scalars.AddRange(Scalar.Rows());
+				context.Spans.AddRange(Span.Rows(Provider));
 				await context.SaveChangesAsync();
 			}
 
@@ -52,10 +53,13 @@ namespace Steverzag.ProviderTests.Infrastructure
 			{
 				Rows = await context.Moments.OrderBy(m => m.Id).ToListAsync();
 				Scalars = await context.Scalars.OrderBy(s => s.Id).ToListAsync();
+				Spans = await context.Spans.OrderBy(s => s.Id).ToListAsync();
 			}
 		}
 
 		public List<Scalar> Scalars { get; private set; } = [];
+
+		public List<Span> Spans { get; private set; } = [];
 
 		protected abstract Task<DbContextOptions<MomentContext>> StartAsync();
 

@@ -22,6 +22,10 @@ works on any `IQueryable`; this package adds what needs EF Core.
   `FLOOR` and `TRUNCATE` over a `decimal` translate on SQLite, in `double` precision. Register it on SQLite only.
 - **Rounding doubles on PostgreSQL:** `options.UseNpgsql(cs).UseDoubleRoundingAsDecimal()` lets `ROUND` with digits
   on a `double` (a rounded average) translate on PostgreSQL, through `numeric`. It does nothing on other providers.
+- **Date differences on SQL Server and SQLite:** `options.UseSqlServer(cs).UseDateDifferenceTranslation()` lets
+  `$FN_DT_DIFFDAYS` and the other differences, complete months and years included, translate (through `DATEDIFF`
+  and `AT TIME ZONE` on SQL Server, `julianday()` on SQLite, `DateTime` only there). It does nothing on PostgreSQL,
+  which translates them already.
 
 ## Documentation
 

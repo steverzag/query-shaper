@@ -2321,3 +2321,86 @@ unchanged. `QueryLimits` (058) doesn't list the two new caps, since adding to th
 Not done: a description of what a grouped request accepts (`DescribeFields` and `Next` cover the fields and
 functions). Tests: 39 in `GroupedRequestTests` (SQLite, in memory and the EF add-on), 24 in
 `GroupedRequestProviderTests` (8 requests × 3 providers, against LINQ to objects), 9 in `HavingTests` (point 9).
+
+### 065: Date differences are `double` per unit; SQL Server and SQLite get an EF fallback (2026-11-29)
+**Status:** accepted; implemented (2026-11-29).
+**Context:** the date catalog had no difference, and arithmetic on dates is rejected (027), so "orders that took more
+than 3 days to ship" or "days since delivery" couldn't be written. The Shapely Shop demo added `$FN_SHOP_DT_DIFFDAYS`
+(`(end - start).TotalDays` as a `double`) through the extension API (finding 6). It also couldn't write an age on a
+`DateTimeOffset` column, because `DT_NOW` and `DT_UTCNOW` are `DateTime`. A probe on SQLite, SQL Server and PostgreSQL
+found that **only PostgreSQL translates a date subtraction** (`date_part('epoch', a - b) / 86400.0`, exact, for
+`DateTime`, `DateTimeOffset` and `DateOnly.DayNumber`). SQL Server and SQLite translate none of `(a - b).TotalX`,
+`.Days`, a `TimeSpan` comparison or `DayNumber`. What they do translate: on SQL Server, `EF.Functions.DateDiffMinute`
+and `DateDiffMicrosecond` (exact when combined; `DateDiffSecond` alone overflows past 68 years) and `DateDiffDay` on
+`DateOnly`; on SQLite, `DateTime.Ticks` through `julianday()` (about a millisecond), and nothing for `DateTimeOffset`
+or `DateOnly`.
+**Decision:**
+1. **Four functions, one per unit:** `DT_DIFFDAYS`, `DT_DIFFHOURS`, `DT_DIFFMINUTES`, `DT_DIFFSECONDS`. The piped value
+   is the end: `End|$FN_DT_DIFFDAYS(Start)` ≡ `$FN_DT_DIFFDAYS(End, Start)` is `End − Start`, negative when the end
+   comes first (the demo's order, and C#'s).
+2. **The result is a `double`**, the elapsed time with fractions (`TimeSpan.TotalDays` and friends), and `double?` if
+   either side is nullable, `null` when either is. Not a `TimeSpan` (the roadmap's first idea): `TimeSpan` has no
+   filter branch, no parts, no literal, and SQL Server and SQLite translate no `TimeSpan` arithmetic or comparison, so
+   a `TimeSpan` result would work on PostgreSQL only. A `TimeSpan`-returning difference can be added later when that
+   sub-family exists.
+3. **Types:** two `DateTime`, two `DateTimeOffset` (compared as instants) or two `DateOnly` (whole days through
+   `DayNumber`, times 24, 1,440 or 86,400 for the other units). One overload per type, so mixing types (a `DateTime`
+   with a `DateTimeOffset`) is rejected when parsed. `TimeOnly` isn't accepted, since a time of day has no direction
+   across midnight.
+4. **`DT_NOWOFFSET` and `DT_UTCNOWOFFSET`**, `DateTimeOffset.Now` and `UtcNow`, for an age on a `DateTimeOffset`
+   column. They're new tokens, since a function without arguments can't overload on its result type.
+5. **The core builds the .NET expression** (`(end - start).TotalDays`), which runs in memory and on PostgreSQL. The EF
+   add-on gets **`UseDateDifferenceTranslation()`**, an opt-in query interceptor like 024's and 056's: on SQL Server
+   `DATEDIFF(minute)` × 60 plus `DATEDIFF(microsecond)` over the remainder, and `DATEDIFF(day)` for `DateOnly`; on
+   SQLite, `Ticks` for `DateTime`. It does nothing elsewhere. The add-on doesn't reference the SQL Server provider, so
+   it finds `EF.Functions.DateDiff*` by reflection, only when the context's provider is SQL Server.
+6. **The arithmetic error for `End - Start`** on two dates names the function (027's consequence).
+**Considered:**
+- **One `DT_DIFF(unit, a, b)`** with a unit argument: one token, but the unit is a string literal that `FunctionCatalog`
+  can't describe, and the type of the answer would depend on a value.
+- **Boundary counts like SQL Server's `DATEDIFF`** (23:59 to 00:01 is 1 day): what SQL users sometimes expect, but not
+  what .NET or PostgreSQL compute, and it can't be made to agree across providers. `DT_DIFFDAYS` on two `DateOnly` is
+  that count already, and `End.Date|$FN_DT_DIFFDAYS(Start.Date)` gives it for a `DateTime`.
+- **A marker method translated by an EF plugin** (`IMethodCallTranslatorPlugin`), which could emit `julianday()` for
+  `DateTimeOffset` on SQLite: more machinery (an options extension and SQL expression factories per provider), and an
+  app without the add-on would then fail on every provider, PostgreSQL included.
+**Consequence:** additive; package validation passes for all three packages. Not done from finding 6: the extension API
+notes (a one-call registration, and a custom-function example written only against public API), left on the roadmap.
+SQLite still can't compute a difference on `DateTimeOffset` or `DateOnly`; it joins the SQLite `DateTimeOffset` guard
+follow-up from finding 3. On PostgreSQL, `DT_NOW` against a UTC column and `DT_NOWOFFSET` fail (pinned; use the
+`UTC` forms). Tests: 100 in `DateDifferenceSelectorTests`, 192 in `DateDifferenceProviderTests` (64 per provider, a new
+`Span` entity in the provider model).
+
+### 066: Weeks are elapsed; months and years are complete calendar units (2026-11-29)
+**Status:** accepted; implemented (2026-11-29).
+**Context:** 065 covered days to seconds. Weeks have a fixed length, but months and years don't, so .NET has no
+`TotalMonths` and "months between two dates" has more than one meaning: calendar boundaries crossed (SQL Server's
+`DATEDIFF(month)`: Jan 31 to Feb 1 is 1), complete units elapsed (an age or a tenure: Jan 31 to Feb 28 is 0), or a
+fraction with no standard definition. Filters like "customers 18 or older" or "subscriptions running 12+ months" need
+complete units.
+**Decision:**
+1. **`DT_DIFFWEEKS`** is the day difference / 7, a `double`, like 065's functions and through the same fallback.
+2. **`DT_DIFFMONTHS` and `DT_DIFFYEARS` count complete units, as an `int`** (`int?` with a nullable side, as 065):
+   `(end.Year − start.Year) × 12 + (end.Month − start.Month)`, less one while the end's day of the month and time of day
+   haven't reached the start's (for a negative span, plus one while the start's haven't reached the end's, so it
+   counts toward zero). Years are complete months / 12. Same piped form and types as 065.
+3. **The rule compares the day and time of day, not `start.AddMonths(n) ≤ end`.** So a Feb 29 start completes its
+   year on Mar 1 in a non-leap year, and Jan 31 to Feb 28 is 0 months; PostgreSQL's `age()` agrees. .NET's `AddMonths`
+   clamps to the month's last day (Feb 28), but SQLite's date modifiers overflow instead (Jan 31 + 1 month is Mar 3), so
+   an `AddMonths` form wouldn't agree across providers.
+4. **A `DateOnly` compares days only. A `DateTimeOffset` is read through `UtcDateTime`**, so two values in different
+   offsets are compared on one calendar.
+5. **Built from date parts** (`Year`, `Month`, `Day`, `TimeOfDay`), which PostgreSQL translates for all three types and
+   every provider translates for `DateOnly`. Two gaps go to `UseDateDifferenceTranslation()`: SQL Server has no
+   `UtcDateTime`, so the fallback reads a `DateTimeOffset`'s parts through `EF.Functions.AtTimeZone(x, "UTC")`; SQLite
+   doesn't translate `TimeOfDay`, so it compares two of them as ticks since midnight (`x.Ticks - x.Date.Ticks`).
+   SQLite still has nothing for `DateTimeOffset`.
+**Considered:**
+- **Calendar boundaries (`DATEDIFF` style).** Simpler, and one SQL function on SQL Server, but an age computed that way
+  is a year too high until the birthday. It can be added later under its own tokens if asked for.
+- **A fractional month** (days / 30.44, or the fraction of the end's month). No definition that users and databases
+  share.
+**Consequence:** additive; package validation passes for all three packages. Tests: 35 more in
+`DateDifferenceSelectorTests` (135), and `DateDifferenceProviderTests` now has 108 per provider (324), with five more
+`Span` rows for the calendar cases (Jan 31 to Feb 28, Feb 29 to Feb 28 and Mar 1, an hour short of two months, a
+negative span), offsets that differ between start and end, and months/years with and without the fallback.

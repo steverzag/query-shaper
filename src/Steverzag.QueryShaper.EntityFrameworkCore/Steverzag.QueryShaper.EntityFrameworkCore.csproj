@@ -2,7 +2,7 @@
 
   <PropertyGroup>
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
-    <Description>EF Core add-on for Steverzag.QueryShaper: async pagination (ApplyPagedAsync, PaginateAsync), provider member filters, and decimal math on SQLite.</Description>
+    <Description>EF Core add-on for Steverzag.QueryShaper: async pagination (ApplyPagedAsync, PaginateAsync), provider member filters, and fallbacks for math and date differences the providers don't translate.</Description>
     <PackageTags>linq;iqueryable;filtering;sorting;pagination;entity-framework-core;efcore</PackageTags>
   </PropertyGroup>
 

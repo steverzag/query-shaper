@@ -27,11 +27,13 @@ namespace Steverzag.ProviderTests.Infrastructure
 	{
 		public DbSet<Moment> Moments => Set<Moment>();
 		public DbSet<Scalar> Scalars => Set<Scalar>();
+		public DbSet<Span> Spans => Set<Span>();
 
 		protected override void OnModelCreating(ModelBuilder modelBuilder)
 		{
 			modelBuilder.Entity<Moment>().Property(m => m.Id).ValueGeneratedNever();
 			modelBuilder.Entity<Scalar>().Property(s => s.Id).ValueGeneratedNever();
+			modelBuilder.Entity<Span>().Property(s => s.Id).ValueGeneratedNever();
 		}
 	}
 

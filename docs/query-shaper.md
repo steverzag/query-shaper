@@ -869,6 +869,48 @@ happens in `REAL`, so on SQLite it has `double` precision (`0.5015` rounds to `0
 providers: there it would turn exact SQL into `float` SQL. Ordering by a `decimal` is a separate EF limitation on
 SQLite, and the fallback doesn't change it.
 
+## Date differences per provider
+
+`$FN_DT_DIFFDAYS`, `DIFFHOURS`, `DIFFMINUTES`, `DIFFSECONDS` and `DIFFWEEKS` build `(end - start).TotalDays` and
+friends, and `(end.DayNumber - start.DayNumber)` on a `DateOnly` (decision 065). `DIFFMONTHS` and `DIFFYEARS` are built
+from `Year`, `Month`, `Day` and `TimeOfDay`, with a `DateTimeOffset` read through `UtcDateTime` (decision 066).
+Measured on EF Core 9 with SQLite, SQL Server 2022 and PostgreSQL 17, with each function filtered and ordered against
+the same values computed in memory (`DateDifferenceProviderTests`):
+
+| | SQLite | SQL Server | PostgreSQL |
+|---|---|---|---|
+| Weeks to seconds, two `DateTime` | **no**; with `UseDateDifferenceTranslation()`, yes, to about a millisecond | **no**; with the fallback, yes, exact | yes, exact |
+| Weeks to seconds, two `DateTimeOffset` | **no**, with or without the fallback | **no**; with the fallback, yes, exact | yes, exact |
+| Weeks to seconds, two `DateOnly` | **no**, with or without the fallback | **no**; with the fallback, yes | yes |
+| Months and years, two `DateTime` | **no**; with the fallback, yes | yes | yes |
+| Months and years, two `DateTimeOffset` | **no**, with or without the fallback | **no**; with the fallback, yes (`AT TIME ZONE 'UTC'`) | yes |
+| Months and years, two `DateOnly` | yes | yes | yes |
+| `$FN_DT_NOW` against a column | as `DateTime` | as `DateTime` | **no**: `DateTime.Now` is a `timestamp`, a UTC column a `timestamptz`; use `$FN_DT_UTCNOW` |
+| `$FN_DT_NOWOFFSET` against a column | **no** (`DateTimeOffset`) | as `DateTimeOffset` | **no**: "Cannot translate DateTimeOffset.Now - use UtcNow."; use `$FN_DT_UTCNOWOFFSET` |
+
+Register the fallback on any provider; it does nothing on PostgreSQL and on providers it doesn't know:
+
+```csharp
+options.UseSqlServer(connectionString).UseDateDifferenceTranslation();
+```
+
+On SQL Server it rewrites a `DateTime` or `DateTimeOffset` difference to `DATEDIFF(minute, start, end) * 60` plus
+`DATEDIFF(microsecond, …)` over the remainder: exact to the microsecond, and without the overflow that
+`DATEDIFF(second, …)` hits past 68 years. A `DateOnly` difference becomes `DATEDIFF(day, start, end)`. For months and
+years, SQL Server has no `UtcDateTime`, so it reads a `DateTimeOffset`'s parts `AT TIME ZONE 'UTC'`.
+
+On SQLite it rewrites a `DateTime` difference through `Ticks`, which EF reads with `julianday()`, so it's accurate to
+about a millisecond, and compares two times of day (for months and years) as ticks since midnight. SQLite stores a
+`DateTimeOffset` and a `DateOnly` as text that EF can't do this arithmetic on, so those still fail there, as
+`DateTimeOffset` comparisons do (see "Filter values"); months and years on a `DateOnly` need only its parts, which
+SQLite translates.
+
+The rewrites apply to every matching expression in a query, written by a selector or not. EF caches a query by its
+original expression, so register the fallback for every context of a type.
+
+Without the fallback, a "no" cell fails when the query runs with "could not be translated", which a server reports as
+a 500.
+
 ## Status
 
 This is a prototype. Every feature (filtering, base search, ordering, paging, grouping, select and mapping) is

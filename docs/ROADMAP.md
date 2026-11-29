@@ -229,11 +229,11 @@ Each phase ends in a state where everything compiles, all tests are green, and t
     - Tests: 66 in `GroupPipeTests`. Both forms, with declared = built type and values for 15 selectors: functions after a group, arguments resolved against the root, precedence against `+` and unary `-`, nesting, a group inside arithmetic and as a function argument, `COALESCE` after a nullable group, members after a group, whitespace around `|`. Also: the piped group builds the same tree as the static form; `ToString()` keeps the group and round-trips; errors for a group after `|`, nothing after `|`, an unknown member (with its position), and a non-numeric group.
   - [ ] **`TimeOnly` parts don't translate on SQLite** (found 2026-11-25). `OpensAt.Hour` and `OpensAt.Minute` work in memory, but EF's SQLite provider can't translate them ("could not be translated"). `DateTime` and `DateOnly` parts do translate. This is a provider gap, not a selector bug; document it, and check SQL Server before promising `TimeOnly` parts. Pinned by `DatePartFilterTests.TimeOnlyPart_DoesNotTranslateOnSqlite`.
   - [ ] Convert: `DT_TODATEONLY`, `DT_TOTIMEONLY` (`DateOnly.FromDateTime`, `TimeOnly.FromDateTime`). These are static methods, so member access can't reach them and they stay functions.
-  - [ ] Differences between two dates (days, hours, …). Check how each provider translates them first, since the core can't use `EF.Functions` (006). The natural result type is `TimeSpan` (see below).
+  - [x] Differences between two dates (days, hours, …). Check how each provider translates them first, since the core can't use `EF.Functions` (006). The natural result type is `TimeSpan` (see below). **Done 2026-11-29 (decision 065, Shapely Shop finding 6):** `DT_DIFFDAYS`/`HOURS`/`MINUTES`/`SECONDS` return a `double`, not a `TimeSpan`, since SQL Server and SQLite translate no `TimeSpan` arithmetic; SQL Server and SQLite go through the EF add-on's `UseDateDifferenceTranslation()`.
   - [ ] `DateOnly` and `TimeOnly` support for each function where .NET has the member.
   - [ ] **`DateTimeOffset` as a full member of the family** (checked 2026-11-24). What works today does so by accident: `DateTimeOffset` is in `SupportedDateTypes`, so `DT_ADD*` finds `AddDays`/`AddHours` by name and keeps the offset, and `AGGR_MIN`/`MAX` and `COALESCE` work through their generic paths. Not a single test covers it. Missing:
     - a literal, `$FN_DT_DATETIMEOFFSET("2024-03-15T10:00:00+02:00")` (round-trip format, offset kept), plus support in `SelectorLiteral.Format`, which rejects the type today;
-    - current time: `DT_NOW`/`DT_UTCNOW` are hardcoded to `DateTime` (`CreateDateTimeStaticAccess`), so it needs `DateTimeOffset.Now`/`UtcNow` variants;
+    - ~~current time: `DT_NOW`/`DT_UTCNOW` are hardcoded to `DateTime` (`CreateDateTimeStaticAccess`), so it needs `DateTimeOffset.Now`/`UtcNow` variants;~~ done 2026-11-29 (decision 065): `DT_NOWOFFSET`, `DT_UTCNOWOFFSET`;
     - the same parts and add functions as `DateTime`, with tests.
   - [ ] **`TimeSpan` as its own sub-family** (checked 2026-11-24). Nothing supports it today. `DT_ADD*` rejects it ("The first parameter must be a date or time type"), arithmetic rejects it ("Type TimeSpan is not numeric"), and `AGGR_SUM`/`AVG` don't support it. Only `AGGR_MIN`/`MAX` work. To add: a literal (`$FN_DT_TIMESPAN("01:30:00")`, also in `SelectorLiteral.Format`), parts (`Days`, `Hours`, `Minutes`, `TotalHours`, `TotalMinutes`, …), and `TimeSpan` as the result of date differences. `CreateDateComponentAccess` in `DateSelectors/Implementations.cs` is an unused stub that the part functions can build on.
   - [x] **Decided 2026-11-25 (decision 027): function-only for `0.1.0-preview`.** Arithmetic stays numeric; date math comes from `DT_DIFF*` and a `TimeSpan` add. Allowing operators later is additive. Original item: **Decide: arithmetic on dates and durations** (`End - Start` → `TimeSpan`, `Start + Duration`, `Duration * 2`). Today arithmetic accepts only numeric operands (`GetWiderNumericType` throws "Type DateTime is not numeric"). The options are to keep it function-only (`DT_DIFF*`, an add that takes a `TimeSpan`) or to let arithmetic accept date and duration operands with .NET's operator rules. This is a grammar question, so decide it with D7 before the Phase 4 freeze.
@@ -403,6 +403,10 @@ findings' numbers.
     runs: complex types are never null and the comparison doesn't translate. `MappedOnly` can't hide the property
     without hiding its members. Pinned in `MappedOnlyTests` and documented. A guard here would be model-aware (EF
     add-on), e.g. a model-based `FilterConditions` that drops emptiness for complex types. Decide with the guard above.
+  - Same family (found 2026-11-29 with 6): on SQLite, `DT_DIFF*` on a `DateTimeOffset` or a `DateOnly` fails when the
+    query runs, even with `UseDateDifferenceTranslation()`. On PostgreSQL, `DT_NOW` against a UTC column
+    (`timestamp` vs `timestamptz`, a `NotSupportedException`) and `DT_NOWOFFSET` ("use UtcNow") fail. Pinned in
+    `DateDifferenceProviderTests`. A guard here is per provider and per function overload.
 - [x] **A per-caller search (from 7).** Named searches chosen per request, or lookups checked against a per-request
   `MemberFilter`. Finding 9 is done, so a shaper from `IQueryShaperFactory` could check its search lookups against
   its own filter (skip or refuse hidden ones). **Done 2026-11-29 (decision 060):** a search configured from lookups
@@ -418,12 +422,24 @@ findings' numbers.
   `MathTranslationProviderTests` and documented in `query-shaper.md` → "Math functions per provider", and
   `property-selectors.md` no longer overstates. The cast function and the guard were considered and set aside
   (decision 056).
-- [ ] **6. No date difference function.** The demo added `$FN_SHOP_DT_DIFFDAYS` through the extension API. Same item
+- [x] **6. No date difference function.** The demo added `$FN_SHOP_DT_DIFFDAYS` through the extension API. Same item
   as "Differences between two dates" in Phase 3; the demo's translation on Npgsql is
   `date_part('epoch', a - b) / 86400.0`. Decide the result type (`double` days vs `TimeSpan`, see decision 027) and the
-  provider matrix. Also from 6: a `DateTimeOffset` "now" (Phase 3's "`DateTimeOffset` as a full member" item), and
-  the extension API notes (a one-call `Register(token, table)`, and a custom-function doc example that uses only
-  public API, since `ResultTypes.Fixed` and `Implementations.*` are internal).
+  provider matrix. Also from 6: a `DateTimeOffset` "now" (Phase 3's "`DateTimeOffset` as a full member" item).
+  **Done 2026-11-29 (decision 065):** `DT_DIFFDAYS`, `DIFFHOURS`, `DIFFMINUTES`, `DIFFSECONDS` (`End|$FN_DT_DIFFDAYS(Start)`),
+  the elapsed time as a `double` (`double?` with a nullable side) on two `DateTime`, `DateTimeOffset` or `DateOnly`;
+  and `DT_NOWOFFSET` / `DT_UTCNOWOFFSET`. A probe showed only PostgreSQL translates a date subtraction, so the EF add-on
+  has `UseDateDifferenceTranslation()`: `DATEDIFF` minute + microsecond on SQL Server (exact, no 68-year overflow),
+  `julianday()` ticks on SQLite (`DateTime` only). `End - Start` on two dates now names the function. Additive, package
+  validation passes. 100 tests in `DateDifferenceSelectorTests`, 192 in `DateDifferenceProviderTests` (3 providers).
+  Documented in `property-selectors.md` → "Date differences" and `query-shaper.md` → "Date differences per provider".
+  - [x] Weeks, complete months and years (asked 2026-11-29, **decision 066**): `DT_DIFFWEEKS` (days / 7), and
+    `DT_DIFFMONTHS` / `DT_DIFFYEARS` as an `int` that counts once the end's day and time reach the start's (an age).
+    Built from date parts, so PostgreSQL and `DateOnly` need no fallback; `UseDateDifferenceTranslation()` covers SQL
+    Server offsets (`AT TIME ZONE 'UTC'`) and SQLite `DateTime` (time of day as ticks). 35 unit tests, 132 more
+    provider cases. Calendar boundaries (`DATEDIFF(month)` style) were set aside.
+  - [ ] Left from 6: the extension API notes (a one-call `Register(token, table)`, and a custom-function doc example
+    that uses only public API, since `ResultTypes.Fixed` and `Implementations.*` are internal).
 - [ ] **8. Search ignores case but not accents** (`jose` doesn't find `José`). Decide: an accent-insensitive option
   on `ConfigureSearch<T>(lookups, …)` with a provider matrix (Npgsql `unaccent`, SQL Server `_AI_` collations,
   nothing on SQLite), which needs `EF.Functions` and so the EF add-on (006); or document the expression form the demo
