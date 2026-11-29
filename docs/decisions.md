@@ -2443,3 +2443,31 @@ query interceptor runs, so only the column reaches the database as a call.
 accent overload (call `ApplyBaseFilter` then `ApplyFilters`). An index on the column isn't used (it wasn't for
 `LIKE '%x%'` either). Tests: 37 in `AccentInsensitiveSearchTests` (in memory, the configured search, `IQueryShaper` and
 a factory filter), 36 in `AccentSearchProviderTests` (12 per provider, a new `Word` entity in the provider model).
+
+### 068: A custom function can be registered from its table alone (2026-11-29)
+**Status:** accepted; implemented (2026-11-29).
+**Context:** a custom function took one signature table and two records that differ only by genericity, each with
+`[SelectorToken]`, `IFunctionSignatures` and two constructors (019, 034). The Shapely Shop demo found that boilerplate
+(finding 6) and that the docs' `$FN_ACME_CLAMP` example used internal helpers (`ResultTypes.Fixed`,
+`Implementations.*`) a consumer can't call.
+**Decision:**
+1. **`SelectorRegistry.Register(token, signatures, options)`**, beside the type-based `Register` and `RegisterAssembly`.
+   The table is copied. The function parses in both forms through internal `TableFunctionSelector<T>` /
+   `TableFunctionSelector` records that carry the token and the table; nothing else about parsing, overload
+   resolution, errors or `ToString` changes.
+2. **`FunctionOptions`**, a record with the attribute's settings (`Piped`, `PipedHint`, `Arguments`, `Category`), so
+   options can be added later without breaking callers, which an optional parameter list wouldn't allow.
+3. **Registering again** with equal signatures (the same `FunctionSignature` instances) and equal options does nothing.
+   A different table, a token already held by selector types, or selector types for a token held by a table throws
+   `InvalidOperationException`, as a type conflict does.
+4. `FunctionCatalog` describes a table function from its options, with both forms available.
+5. The docs' example is rewritten against public API only (`$FN_ACME_PERCENT`), and `TableRegistrationTests` registers
+   the same function.
+**Considered:**
+- **A source generator** for the two records: no runtime change, but a second package to ship and maintain before
+  0.1, and the records would still exist. Phase 6 already has a generator for discovery.
+- **Making `ResultTypes` public:** a one-line lambda (`(_, _) => typeof(double)`) says the same, so the example uses
+  that.
+**Consequence:** additive; package validation passes. A table function's selectors are all one internal type, so code
+that told functions apart by `GetType()` can't; use the token (`FunctionCatalog`, `PlainValue`). 21 tests in
+`TableRegistrationTests`.

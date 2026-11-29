@@ -438,8 +438,11 @@ findings' numbers.
     Built from date parts, so PostgreSQL and `DateOnly` need no fallback; `UseDateDifferenceTranslation()` covers SQL
     Server offsets (`AT TIME ZONE 'UTC'`) and SQLite `DateTime` (time of day as ticks). 35 unit tests, 132 more
     provider cases. Calendar boundaries (`DATEDIFF(month)` style) were set aside.
-  - [ ] Left from 6: the extension API notes (a one-call `Register(token, table)`, and a custom-function doc example
-    that uses only public API, since `ResultTypes.Fixed` and `Implementations.*` are internal).
+  - [x] Left from 6: the extension API notes (a one-call `Register(token, table)`, and a custom-function doc example
+    that uses only public API, since `ResultTypes.Fixed` and `Implementations.*` are internal). **Done 2026-11-29
+    (decision 068):** `SelectorRegistry.Register(token, signatures, options)` with a `FunctionOptions` record; the
+    function parses in both forms and shows in `FunctionCatalog`. The docs' example is now `$FN_ACME_PERCENT`, public
+    API only. Additive, package validation passes. 21 tests in `TableRegistrationTests`.
 - [x] **8. Search ignores case but not accents** (`jose` doesn't find `José`). Decide: an accent-insensitive option
   on `ConfigureSearch<T>(lookups, …)` with a provider matrix (Npgsql `unaccent`, SQL Server `_AI_` collations,
   nothing on SQLite), which needs `EF.Functions` and so the EF add-on (006); or document the expression form the demo
