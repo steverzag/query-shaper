@@ -9,6 +9,13 @@ range it depends on. Releases are tagged `queryshaper-v<version>`.
 
 ## [Unreleased]
 
+### Added
+
+- Single-value filters on `DateTimeOffset` and `DateTimeOffset?`: the comparisons, `Equals`, `NotEquals`, and
+  `IsEmpty` / `IsNotEmpty` on the nullable form. Values compare as instants and are sent as UTC, which Npgsql requires
+  for `timestamptz`. Before, every one of these was a 400 (Shapely Shop finding 3). SQLite translates only `Equals` /
+  `NotEquals` on this type.
+
 ### Fixed
 
 - `ForMember` on a destination property declared on a base class was silently ignored, and the same-name rule was

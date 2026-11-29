@@ -291,6 +291,25 @@ namespace Steverzag.QueryShaper.Filtering
 					_ => throw new FilterNotSupportedException(filter.Condition, propertyExpression.Type)
 				};
 			}
+			else if (propertyType == typeof(DateTimeOffset) && !isInOrNotInCondition)
+			{
+				Expression Value() => ParameterHolder.Parameter(
+					ReadTemporal(filter, propertyType, v => (DateTimeOffset)v).ToUniversalTime(), propertyExpression.Type);
+				return filter.Condition switch
+				{
+					FilterCondition.GreaterThan => Expression.GreaterThan(propertyExpression, Value()),
+					FilterCondition.GreaterThanOrEqual => Expression.GreaterThanOrEqual(propertyExpression, Value()),
+					FilterCondition.LessThan => Expression.LessThan(propertyExpression, Value()),
+					FilterCondition.LessThanOrEqual => Expression.LessThanOrEqual(propertyExpression, Value()),
+					FilterCondition.Equals => Expression.Equal(propertyExpression, Value()),
+					FilterCondition.NotEquals => Expression.Not(Expression.Equal(propertyExpression, Value())),
+					FilterCondition.IsEmpty when isNullableType => Expression.Equal(propertyExpression, Expression.Constant(null, typeof(DateTimeOffset?))),
+					FilterCondition.IsNotEmpty when isNullableType => Expression.Not(Expression.Equal(propertyExpression, Expression.Constant(null, typeof(DateTimeOffset?)))),
+					FilterCondition.IsEmpty => throw new FilterConditionAndValueNotSupportedException($"Non-nullable DateTimeOffset filtering is not supported for {nameof(FilterCondition.IsEmpty)} condition."),
+					FilterCondition.IsNotEmpty => throw new FilterConditionAndValueNotSupportedException($"Non-nullable DateTimeOffset filtering is not supported for {nameof(FilterCondition.IsNotEmpty)} condition."),
+					_ => throw new FilterNotSupportedException(filter.Condition, propertyExpression.Type)
+				};
+			}
 			else if (propertyType!.IsEnum && !isInOrNotInCondition)
 			{
 

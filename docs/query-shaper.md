@@ -288,8 +288,18 @@ culture-invariant:
 
 Anything else (`15/03/2024`, a space instead of `T`, `9:30`, `24:00`) throws
 `FilterConditionAndValueNotSupportedException` naming the field and the expected format. A value typed in code
-(`DateTime`, …) is used as before. `TimeSpan`, `DateTimeOffset` and `char` have no single-value filter branch yet,
-so for them this only applies inside lists (`In`, `NotIn`, the collection conditions).
+(`DateTime`, …) is used as before. `TimeSpan` and `char` have no single-value filter branch yet, so for them this
+only applies inside lists (`In`, `NotIn`, the collection conditions).
+
+**`DateTimeOffset`** takes the same conditions as `DateTime`: the comparisons, `Equals`, `NotEquals`, and on
+`DateTimeOffset?` also `IsEmpty` / `IsNotEmpty`. Values compare as instants, so `2026-11-01T00:00:00Z` and
+`2026-11-01T02:00:00+02:00` give the same rows. The value is converted to UTC before it is sent, because Npgsql
+accepts only UTC for `timestamptz`. Per provider:
+
+| Provider | Comparisons (`GreaterThan`, …) | `Equals` / `NotEquals` |
+|---|---|---|
+| SQL Server, PostgreSQL | yes | yes, as instants |
+| SQLite | no: EF Core throws `InvalidOperationException` when the query runs | compares the stored text, so it only matches rows stored at UTC |
 
 **A missing value** (`Value = null`, or a `FilterValue` that holds null) works only with `IsEmpty` and
 `IsNotEmpty`. With `Equals`, `NotEquals` or a comparison it throws `FilterConditionAndValueNotSupportedException`,
