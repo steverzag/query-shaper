@@ -608,7 +608,7 @@ namespace Steverzag.QueryShaper.Filtering
 					$"The value '{value}' of type {value.GetType().Name} cannot be used for type {numberType.Name}.");
 		}
 
-		private static bool IsComparableNumberType(Type type) =>
+		internal static bool IsComparableNumberType(Type type) =>
 			type == typeof(byte) || type == typeof(short) || type == typeof(int) || type == typeof(long)
 			|| type == typeof(float) || type == typeof(double) || type == typeof(decimal);
 
@@ -621,7 +621,7 @@ namespace Steverzag.QueryShaper.Filtering
 		private static bool IsNumericType(Type type) =>
 			IsIntegralType(type) || type == typeof(float) || type == typeof(double) || type == typeof(decimal);
 
-		private static bool IsScalarType(Type type) =>
+		internal static bool IsScalarType(Type type) =>
 			type.IsPrimitive
 			|| type.IsEnum
 			|| type == typeof(string)

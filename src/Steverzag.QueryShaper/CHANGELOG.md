@@ -19,6 +19,9 @@ range it depends on. Releases are tagged `queryshaper-v<version>`.
 
 ### Added
 
+- `FilterConditions.For(Type)`: the filter conditions a field of that type accepts, from the same rules the filter
+  builder uses, and `MappedMember.Conditions` for a mapped column. A UI can offer only conditions that work instead of
+  keeping its own table (decision 054, Shapely Shop design note A).
 - `IMapper.Describe<TIn, TOut>()` returns a `MapDescription`: each destination property a map fills, the source
   selector that fills it (as text a client can send as a `field`), its types, and whether `ForMember` or the
   same-name rule fills it. A UI can read the column → selector table from the map instead of repeating it

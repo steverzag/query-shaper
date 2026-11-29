@@ -320,6 +320,24 @@ These rules are pinned by `tests/Steverzag.QueryShaper.Tests/Filtering/FilterNod
 A `ConditionNode.Value` (a `FilterValue`) is converted to the property's type when the filter is built (decision 008). Every
 rejection below happens before the query runs.
 
+**Which conditions each type accepts** (decision 054). `FilterConditions.For(type)` answers it in code, from the same
+rules the filter builder uses (a test checks the two agree for every type and condition), so a UI can offer only the
+conditions that work. The type is the one the field's selector produces: `double?` for `Reviews.Stars|$FN_AGGR_AVG`.
+
+| Field type | Conditions |
+|---|---|
+| `string` | `Equals`, `NotEquals`, `StartsWith`, `DoesNotStartWith`, `EndsWith`, `DoesNotEndWith`, `Contains`, `DoesNotContain`, `IsEmpty`, `IsNotEmpty`, `In`, `NotIn` |
+| `byte`, `short`, `int`, `long`, `float`, `double`, `decimal` (and nullable) | `Equals`, `NotEquals`, the four comparisons, `IsEmpty`, `IsNotEmpty`, `In`, `NotIn` |
+| `DateTime`, `DateOnly`, `TimeOnly`, `DateTimeOffset` | `Equals`, `NotEquals`, the four comparisons, `In`, `NotIn`; `IsEmpty` / `IsNotEmpty` on the nullable form only |
+| `Guid`, `bool`, an enum | `Equals`, `NotEquals`, `In`, `NotIn`; `IsEmpty` / `IsNotEmpty` on the nullable form only |
+| `sbyte`, `ushort`, `uint`, `ulong`, `char`, `TimeSpan` (and nullable) | `In`, `NotIn` |
+| a collection of scalars (`List<int>`, `Guid[]`, …) | `IsEmpty`, `IsNotEmpty`, `ContainsAny`, `DoesNotContainAny`, `ContainsAll`, `DoesNotContainAll`; with `string` elements also `Contains`, `DoesNotContain` |
+| an entity, or a collection of entities | `IsEmpty`, `IsNotEmpty` |
+
+It says what the library builds, not what every database runs: on SQLite a `DateTimeOffset` comparison builds but
+fails when the query runs (see `DateTimeOffset` below). `MappedMember.Conditions` gives the same list for a mapped
+column (see "Describing a map").
+
 **Numbers.** Single values and lists (`In`, `NotIn`, `ContainsAny`, `ContainsAll`) follow the same rules
 (decision 013):
 - Any number converts to the property's type if it fits: `50L` or `50.0` for an `int`, `1` for a `double` or `decimal`.
@@ -612,8 +630,9 @@ app.MapGet("/grids/products/columns", (IMapper mapper) =>
 Each `MappedMember` has the destination `Name`, `Property` and `Type`; the `Selector` text a client can send as a
 `field` (a `ForMember` selector written canonically, or the property name for the same-name rule); the
 `SourceValueType` that selector produces, which is what a filter on it compares (`int` for an `int` mapped into a
-`long`); and `MappedBy` (`ForMember` or `SameName`). A destination property the map leaves at its default isn't
-listed. The description is server configuration and isn't member-filtered: a listed selector that reaches a member
+`long`); `MappedBy` (`ForMember` or `SameName`); and `Conditions`, the filter conditions that selector accepts
+(`FilterConditions.For(SourceValueType)`, see "Filter values"). A destination property the map leaves at its default
+isn't listed. The description is server configuration and isn't member-filtered: a listed selector that reaches a member
 hidden from a client is still rejected when that client sends it. A `field` can't name the DTO member itself
 (`"field": "ReviewCount"`); that's a possible later addition.
 

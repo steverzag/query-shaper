@@ -12,7 +12,7 @@
 | **Audience** | Library authors and anyone who builds dynamic expressions. | Application developers writing data-access APIs (mainly EF Core). |
 | **Dependencies** | **None** (BCL only). This must stay true. | Core: PropertySelectors + `Microsoft.Extensions.DependencyInjection.Abstractions`. `.EntityFrameworkCore` add-on: EF Core (async pagination). |
 | **Project** | `src/Steverzag.PropertySelectors/` | `src/Steverzag.QueryShaper/` + `src/Steverzag.QueryShaper.EntityFrameworkCore/` |
-| **Tests** | `tests/Steverzag.PropertySelectors.Tests/` (2038 tests, all passing) | `tests/Steverzag.QueryShaper.Tests/` on SQLite (1006 tests covering every feature, all passing); `tests/Steverzag.ProviderTests/` on SQLite, SQL Server and PostgreSQL in containers |
+| **Tests** | `tests/Steverzag.PropertySelectors.Tests/` (2038 tests, all passing) | `tests/Steverzag.QueryShaper.Tests/` on SQLite (1069 tests covering every feature, all passing); `tests/Steverzag.ProviderTests/` on SQLite, SQL Server and PostgreSQL in containers |
 
 **The dependency rule:** QueryShaper depends on PropertySelectors, never the other way round.
 PropertySelectors knows nothing about filtering, EF Core or DI.
@@ -464,6 +464,10 @@ findings' numbers.
   functions, limits); the app keeps labels, order, visibility and routes; an endpoint helper only in an optional
   `QueryShaper.AspNetCore` package. Costs: the description becomes public contract at 0.1, and it depends on 9.
   Suggested order: 14, then conditions per type, then 18, then the optional package.
+  - [x] 9 (per-request filter, decision 052) and 14 (`IMapper.Describe`, decision 053) done 2026-11-28.
+  - [x] **Conditions per type** done 2026-11-28 (decision 054): `FilterConditions.For(Type)` and
+    `MappedMember.Conditions`, kept in agreement with the filter builder by a test over about 60 types. 63 tests in
+    `FilterConditionsTests`. Next in this order: 18.
 - [ ] **Display names for functions** (an idea from the demo's UI, possibly a future design note). The demo shows
   `Reviews|$FN_ORDER_DESC(CreatedAt)|$FN_ELM_FIRST|Stars` as `Reviews.OrderByDescending(CreatedAt).First().Stars`
   and converts both ways without types (a function always has parentheses, a member never does; the only clash is

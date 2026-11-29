@@ -1859,3 +1859,28 @@ repeated every grid's column selectors in a catalog, kept in sync with the maps 
 **Consequence:** breaking for a class that implements `IMapper` itself (listed under Breaking; package validation
 suppresses CP0006 for `IMapper.Describe` in `src/Steverzag.QueryShaper/CompatibilitySuppressions.xml`). Tests: 8 in
 `MapperTests`, including a check that a member's selector orders the source the same way as its DTO column.
+
+### 054: The filter conditions each type accepts, as public API (2026-11-28)
+**Status:** accepted; implemented (2026-11-28).
+**Context:** a UI that builds filters has to know which conditions each field accepts. The Shapely Shop demo kept its
+own `ConditionsByKind` table, and finding 3 showed how a hand-written table goes wrong: it offered comparisons on
+`DateTimeOffset`, which the library rejected. Only the filter builder knows the answer, and it was locked inside one
+long chain of type checks. This is the second step of design note A, after `IMapper.Describe` (053).
+**Decision:**
+1. **`FilterConditions.For(Type)`** (static, `Steverzag.QueryShaper.Filtering`) returns the conditions a field of that
+   type accepts, in the enum's order, cached per type. The type is the one the field's selector produces.
+2. **`MappedMember.Conditions`** returns `FilterConditions.For(SourceValueType)`, so `Describe` gives a grid the
+   selector and the conditions for each column in one call.
+3. **The rules sit next to the builder and share its type checks** (`IsScalarType`, `IsComparableNumberType`).
+   A test builds every condition on about 60 types (scalars and their nullable forms, enums, collections, entities)
+   and checks that a condition builds exactly when it's listed. Breaking one rule on purpose failed 14 of its cases.
+4. **"Accepts" means the library builds it**, not that every provider runs it. A `DateTimeOffset` comparison on SQLite
+   builds but fails when the query runs; a provider guard for that stays a separate follow-up.
+**Considered:**
+- **On `IQueryShaper`**, so options could narrow the answer later (a provider guard). Adding a member is breaking, and
+  nothing in the options affects conditions today. A provider-aware overload can be added later without a break.
+- **Static only, without `MappedMember.Conditions`.** Smaller, but every grid would call `For(m.SourceValueType)`
+  itself.
+- **Moving the builder onto a table of rules**, so the two can't differ by construction. A bigger change to code that
+  is well covered; the agreement test gives the same guarantee.
+**Consequence:** additive. Tests: 63 in `FilterConditionsTests`.

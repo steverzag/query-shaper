@@ -1,4 +1,5 @@
 using System.Reflection;
+using Steverzag.QueryShaper.Filtering;
 
 namespace Steverzag.QueryShaper.Configuration.Mapping;
 
@@ -69,6 +70,12 @@ public sealed class MappedMember
 
 	/// <summary>Whether a <c>ForMember</c> or the same-name rule fills the property.</summary>
 	public MemberSource MappedBy { get; }
+
+	/// <summary>
+	/// The conditions a filter on <see cref="Selector"/> accepts: <see cref="FilterConditions.For"/> of
+	/// <see cref="SourceValueType"/>.
+	/// </summary>
+	public IReadOnlyList<FilterCondition> Conditions => FilterConditions.For(SourceValueType);
 }
 
 /// <summary>How a map fills a destination property.</summary>
