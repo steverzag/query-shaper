@@ -1946,3 +1946,76 @@ ROUND translated exactly on PostgreSQL, which held for `decimal` only. A probe o
 context that shares EF's internal service provider. The provider tests give a context with an interceptor its own
 service provider for that reason; an app should register a fallback for every context of a type.
 **Consequence:** additive. Tests: 5 per provider in `MathTranslationProviderTests` (15 in all).
+
+### 057: `filter.Next` answers "what can follow this selector?" (2026-11-28)
+**Status:** accepted; implemented (2026-11-29).
+**Context:** a UI that autocompletes selectors combines `PropertiesExplorer<T>` (paths from the root) with
+`FunctionCatalog.After(Type)` (functions after a `|`). That covers `Reviews.Stars|$FN_AGGR_AVG|$FN_MATH_ROUND(2)`,
+but nothing lists the members that can follow a function whose result is an object: after `Reviews|$FN_ELM_FIRST|`
+the grammar accepts `Stars` and `Customer.Name`, and `FunctionCatalog.After(typeof(ProductReview))` lists only
+`$FN_COALESCE`. Exploring the result type needs a second `PropertiesExplorer<T>` made with `MakeGenericMethod`, and
+the member filter then sees another root, so it checks a different `MemberContext` than the parse does. The tree
+also ends early where a UI doesn't expect it: each level under a collection counts against `maxDepth`, and a type
+already on the way down is a leaf (`Order.Lines` has no children). The Shapely Shop demo (finding 18) matched result
+types by their display name and got nothing for a custom function whose `ResultType` returns `null`. Design note A
+puts this before a grid catalog; it needed a per-call filter, which 052 added.
+**Decision:**
+1. **One completion call on `MemberFilter`**, next to `filter.Parse<T>`: `filter.Next<T>(string prefix)` and
+   `filter.Next(Type root, string prefix)`, in the core (`Steverzag.PropertySelectors`). `MemberFilter.All.Next<T>(…)`
+   is the unfiltered form. It answers one level: what can be written next, not a tree. `FunctionCatalog` and
+   `PropertiesExplorer` point to it.
+2. **The prefix is split at its last top-level `|` or `.`** (outside parentheses and string literals). The part before
+   it is parsed under the filter. The part after it is returned as `Partial` and **doesn't narrow the lists**: the UI
+   matches it against the candidates' `Name` and replaces it with the chosen `Text` or token. An empty prefix, or one
+   with no separator, asks about the root. A prefix that doesn't parse throws the filtered parse's
+   `SelectorParseException`, so a hidden member in the prefix reads as "not found" (047).
+3. **The chain's type comes from the parse**, falling back to the built expression's type, never from a function's
+   declared result type. So after `Deleted|$FN_COALESCE(Created)|`, whose catalog `ResultType` is `null`, the members
+   of `DateTime` are offered, and no client matches type names as text.
+4. **What is listed:**
+   - after `|`: the members the parser accepts there, and `FunctionCatalog.After(chainType)` (generic form only);
+   - after `.`: members only (a function can't follow a `.`); after a function, `.` lists nothing;
+   - at the root: the root's members.
+   Members are those of the chain type's element (for a collection) or underlying type (for a nullable value), without
+   indexers, and a member is listed **exactly when `prefix + separator + member` parses under the filter**, so the
+   filter sees the same `MemberContext`, with the piped source, as a real request. `Separator` says which one was used.
+5. **Result shape** (`Steverzag.PropertySelectors.MetaData`):
+   - `SelectorContinuations(Prefix, Separator, Partial, ChainType, Members, Functions)`, with `ElementType` and
+     `IsCollection` for `ChainType`. `Prefix` and `Partial` are the text as written; `ChainType` is `null` at the root.
+   - `MemberContinuation(Name, Text, MemberType, ChainType)`, with `ElementType` and `IsCollection` for `ChainType`.
+     `Text` is escaped when the name reads as a literal (`@True`). `MemberType` is the property's own type (`Stars`
+     is `int`); `ChainType` is what the prefix with the member builds (`Reviews.Stars` is `IEnumerable<int>`). Both
+     are named for what they cover, so finding 16's `SelectorType`/`Type` mix-up isn't repeated, whatever 16 decides.
+   - `SelectorSeparator { None, Pipe, Dot }`.
+   - `FunctionMatch` is reused. It already carries the CLR `ResultType`, so the demo's ask for one was a docs point.
+6. **Agreement test.** A walk from the root, three levels deep through `|` and `.`, under a filter, parses every
+   listed member and every listed function that takes no arguments, checks each member's `ChainType` against the
+   parse, and checks that the hidden member never appears. Listing members without the filter's check failed 3 tests.
+**Considered:**
+- **Members in `FunctionCatalog.After(Type, filter)`, or a sibling `MembersAfter(Type, filter)`.** Smaller, but a type
+  alone can't give the filter the piped source (`Replacement|Price` vs `Price` on the root), so it would allow members
+  the parse rejects, and the client still has to know the chain's type.
+- **A static `SelectorCompletion.Next<T>(prefix, filter)`** beside `FunctionCatalog`. Easier to find there, but
+  `filter.Parse<T>` sets the pattern, and the filter is required anyway.
+- **Narrowing by `Partial` in the library.** Saves the UI a filter, but matching rules (prefix vs fuzzy, case) are UI
+  choices; matching on `Name` avoids redoing the escaping rules.
+- **A non-generic `PropertiesExplorer.Explore(Type root, depth, filter)`.** Removes `MakeGenericMethod` but keeps the
+  wrong `MemberContext` and the depth and visited-type limits; `Next` makes it unnecessary. It stays possible later.
+- **Fixing the tree** (not counting levels under a collection, expanding visited types). A UI that completes step by
+  step doesn't need a deep tree, and changing what the tree returns is a behaviour change at 0.1. Left for
+  `Describe<T>`, which has to settle depth anyway.
+- **On `IQueryShaper`**, so a factory-created shaper (052) applies its own filter. Breaking for implementers, and the
+  filter is a `PropertySelectors` concept. The QueryShaper side belongs to `Describe<T>`.
+**Not in this decision:**
+- **Completion inside function arguments** (`$FN_ORDER_DESC(Cre`), inside a string literal, and in arithmetic
+  (`Price * Pri`). Arguments resolve against the root (031.1) or the element (`ArgumentScope.TargetElement`), so the
+  same split can cover them later. Such a prefix throws `ArgumentException` (`ParamName` `prefix`) for now; additive.
+- **`shaper.Describe<T>(filter)`** (the map-free description, with conditions per field from `FilterConditions`,
+  which lives in QueryShaper). It can be built on `Next` and decides depth and the collection-node question there.
+- **Getting the effective filter of a factory-created shaper.** A server passes its own composed filter
+  (`globalFilter.Only(c => roleFilter.Allows(c))`, as 052 composes it). If that proves error-prone, `Describe<T>`
+  carries the filter instead.
+- **Display names for functions** (the roadmap's idea from the demo's UI).
+**Consequence:** additive; package validation passes. A call parses the prefix once and each candidate member once;
+no cache, since filters have no identity to key by. Tests: 21 in `SelectorCompletionTests`. Documented in
+`property-selectors.md` → "Metadata for UIs".

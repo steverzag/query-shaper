@@ -461,12 +461,17 @@ findings' numbers.
 - [ ] **17. Two path formats for the same selector error.** A filter `field` is parsed by the JSON converter
   (`$.filters[0]` + "(at 'field' in this filter)"), an order `field` by the shaper (`order[0].field`). Decide: keep a
   filter's `field` as text at binding and parse it in `IQueryShaper`, or give both exceptions one structured path.
-- [ ] **18. The UI metadata can't say what follows a function** (`Reviews|$FN_ELM_FIRST|Stars`).
+- [x] **18. The UI metadata can't say what follows a function** (`Reviews|$FN_ELM_FIRST|Stars`).
   `FunctionCatalog.After` lists functions only, `PropertiesExplorer<T>` explores only from `T`, `ResultTypeName` is a
   display string (null for custom functions), and each level under a collection counts against `maxDepth`. Decide:
   one completion call (`filter.Next<Product>("Reviews|$FN_ELM_FIRST|")`), or the smaller pieces (members in
   `FunctionCatalog.After`, a non-generic `PropertiesExplorer.Explore(Type, depth, filter)`, a CLR `ResultType`).
-  Needs a per-call filter (9).
+  Needs a per-call filter (9). **Done 2026-11-29 (decision 057):** `filter.Next<T>(prefix)` /
+  `Next(Type, prefix)` lists the members and functions that can follow, a member only when the prefix with it parses
+  under the filter; the chain's type comes from the parse. `Partial` is returned, not used to narrow. Additive, package
+  validation passes. 21 tests in `SelectorCompletionTests`. Documented in `property-selectors.md` → "Completing a
+  selector as it's typed".
+  - [ ] Follow-up: completion inside function arguments, string literals and arithmetic (an `ArgumentException` today).
 
 **Design notes (to evaluate, not requests):**
 - [ ] **A. A grid catalog in the package?** Split proposed by the demo: the library describes what a map and a
@@ -478,6 +483,8 @@ findings' numbers.
   - [x] **Conditions per type** done 2026-11-28 (decision 054): `FilterConditions.For(Type)` and
     `MappedMember.Conditions`, kept in agreement with the filter builder by a test over about 60 types. 63 tests in
     `FilterConditionsTests`. Next in this order: 18.
+  - [x] **18** done 2026-11-29 (decision 057): `filter.Next<T>(prefix)`. Next in this order: `Describe<T>` (below),
+    then the optional package.
   - [ ] **A description without a map: `shaper.Describe<T>(filter)`** (raised 2026-11-28). `IMapper.Describe` and
     `MappedMember.Conditions` only cover an entity that has a DTO map. An app that filters an entity directly has to
     combine the pieces itself: `PropertiesExplorer<T>` (each node's `SelectorType` is the whole path's type) or
