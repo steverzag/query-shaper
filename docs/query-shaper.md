@@ -115,7 +115,8 @@ Invalid options (a page size or any `Max…` cap below 1, a default above the ma
 
 **Provider presets** (`ProviderMemberFilters` in `Steverzag.QueryShaper.EntityFrameworkCore`, decision 044) allow the
 date and time members that filter correctly on one provider. Each preset is one date/time member deep, like `Portable`,
-and leaves your own types alone. Combine a preset with your own rules as usual:
+hides the members of `Guid` and `decimal` (`Variant`, `Version`, `Scale`), which no provider translates, and leaves your
+own types alone. Combine a preset with your own rules as usual:
 `ProviderMemberFilters.SqlServer.ApplyFromAssembly(…)`. `For(context)` or `For(providerName)` picks the preset from
 `Database.ProviderName`, and throws `NotSupportedException` for any other provider.
 
@@ -252,8 +253,7 @@ app.MapGet("/products/fields", (string? from, IQueryShaperFactory shapers, Claim
   describes the sum (`ChainType` `int`, sortable, comparisons).
 - **`Sortable`** is a single value (not a collection or an object) whose type isn't in `UnsortableTypes`.
 - **What it doesn't promise:** like `FilterConditions` (decision 054), a listed condition or order builds; whether the
-  provider translates it is the provider presets' job. On SQLite, `Guid.Variant`, `Guid.Version` and `decimal.Scale`
-  are listed under `ProviderMemberFilters.Sqlite` but don't translate.
+  provider translates it is the provider presets' job.
 - **For a grid over a DTO**, `shaper.DescribeColumns<TIn, TOut>()` lists every column the map fills (a property of
   `TOut`, not a database column; it works the same over in-memory data) with its `Selector`, and
   whether this shaper accepts it: `Queryable`, then `Conditions` and `Sortable` (decision 059). A column whose

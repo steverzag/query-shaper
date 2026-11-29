@@ -501,9 +501,13 @@ findings' numbers.
     and functions, the caps and `Searchable`; the tree loads lazily through `from`, also after a function. 15 tests
     in `QueryDescriptionTests`. Documented in `query-shaper.md` → "Describing what a client may send". Next in
     design note A's order: the map-based `DescribeColumns<TIn, TOut>()`, then the optional package.
-    - [ ] Follow-up (found by 058's agreement test): `Guid.Variant`, `Guid.Version` and `decimal.Scale` pass
-      `ProviderMemberFilters.Sqlite` but don't translate (a 500 in an order or a filter). Hide them in the presets;
-      check SQL Server and PostgreSQL.
+    - [x] Follow-up (found by 058's agreement test): `Guid.Variant`, `Guid.Version` and `decimal.Scale` pass
+      `ProviderMemberFilters.Sqlite` but don't translate (a 500 in an order or a filter). **Fixed 2026-11-29:** none
+      of the three providers translates them, so `MemberFilter.Portable` and all three presets hide them (by declaring
+      type: the `Guid`/`decimal` property itself stays). `string.Length` translates everywhere; `byte[]` members don't
+      parse (a `byte[]` is read as a collection). 9 tests in `ScalarMemberProviderTests` (3 per provider);
+      `Portable_AllowsExactlyTheProbedMembers` extended; the 058 agreement test's pinned list is down to the primitive
+      collections.
     - [ ] Follow-up: `ApplyOrder` accepts an order on a collection (SQLite sorts a primitive collection by its JSON
       text; a navigation collection fails in EF). Decide whether it should be a 400, as `DescribeFields` already reports it
       as not sortable.

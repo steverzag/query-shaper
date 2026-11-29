@@ -6,7 +6,8 @@ namespace Steverzag.QueryShaper.EntityFrameworkCore
 	/// <summary>
 	/// Member filters that allow the date and time members that filter correctly on one provider, for
 	/// <see cref="QueryShaperOptions.MemberFilter"/>. Each is one date or time member deep, like
-	/// <see cref="MemberFilter.Portable"/>, and leaves your own types alone.
+	/// <see cref="MemberFilter.Portable"/>, hides the members of <see cref="Guid"/> and <see cref="decimal"/>, which no
+	/// provider translates, and leaves your own types alone.
 	/// </summary>
 	/// <remarks>
 	/// The lists were measured on EF Core 9 with SQLite, SQL Server 2022 and PostgreSQL 17; the table is in
@@ -16,8 +17,9 @@ namespace Steverzag.QueryShaper.EntityFrameworkCore
 	{
 		private static readonly HashSet<Type> DateTimeTypes = [typeof(DateTime), typeof(DateTimeOffset), typeof(DateOnly), typeof(TimeOnly), typeof(TimeSpan)];
 
-		private static MemberFilter OneDateTimeMemberDeep { get; } = MemberFilter.All.Except(context =>
-			context.SourceType is { } source && DateTimeTypes.Contains(source) && DateTimeTypes.Contains(context.Type));
+		private static MemberFilter OneDateTimeMemberDeep { get; } = MemberFilter.All
+			.Except(context => context.SourceType is { } source && DateTimeTypes.Contains(source) && DateTimeTypes.Contains(context.Type))
+			.Except((type, _) => type == typeof(Guid) || type == typeof(decimal));
 
 		/// <summary>
 		/// The preset for SQLite. It allows more <see cref="DateTime"/> and <see cref="DateOnly"/> members than

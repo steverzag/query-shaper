@@ -241,11 +241,8 @@ namespace Steverzag.QueryShaper.Tests.Requests
 					disagreements.Add(field.Selector);
 			}
 
-			// Pinned. Scalar members the SQLite preset doesn't hide and EF can't translate (they fail in a filter too),
-			// and primitive collections, which SQLite orders by their JSON text: not a value a client can sort by.
-			Assert.Equal(
-				["Code.Variant", "Code.Version", "Measurements", "OptionalCode.Variant", "OptionalCode.Version", "Price.Scale", "StatusHistory", "Tags"],
-				disagreements.Order());
+			// Pinned. Primitive collections, which SQLite orders by their JSON text: not a value a client can sort by.
+			Assert.Equal(["Measurements", "StatusHistory", "Tags"], disagreements.Order());
 		}
 
 		// ---- DescribeColumns<TIn, TOut> (decision 059)

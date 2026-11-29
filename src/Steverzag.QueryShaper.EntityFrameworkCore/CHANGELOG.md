@@ -21,6 +21,12 @@ against and the Steverzag.QueryShaper range it depends on. Releases are tagged
   the members of a value-converted property are rejected as a missing member instead of failing in EF as a 500
   (decision 055, Shapely Shop finding 15).
 
+### Fixed
+
+- The `ProviderMemberFilters` presets hide `Guid.Variant`, `Guid.Version` and `decimal.Scale`, which SQLite, SQL
+  Server and PostgreSQL don't translate: a filter or an order on one was a 500, and is now a 400 for a hidden member.
+  Pinned per provider in `ScalarMemberProviderTests`.
+
 ## [0.1.0-preview] - 2026-11-27
 
 First preview. Built against EF Core 9 (`Microsoft.EntityFrameworkCore` 9.0.10) on `net9.0`.
