@@ -10,7 +10,24 @@ namespace Steverzag.QueryShaper.Filtering
 
 	internal static class ParameterHolder
 	{
-		private static readonly HashSet<Type> InlinedListElementTypes = [typeof(TimeOnly), typeof(TimeSpan), typeof(DateTimeOffset)];
+		private static readonly HashSet<Type> InlinedListElementTypes = [typeof(TimeOnly), typeof(DateTimeOffset)];
+
+		private static readonly HashSet<Type> ScalarParameterListElementTypes = [typeof(TimeSpan)];
+
+		public static bool UsesScalarParameters(Type elementType)
+			=> ScalarParameterListElementTypes.Contains(Nullable.GetUnderlyingType(elementType) ?? elementType);
+
+		public static Expression AnyEquals(IList list, Expression value)
+		{
+			var elementType = list.GetType().GetGenericArguments()[0];
+			Expression? any = null;
+			foreach (var item in list)
+			{
+				var equal = Expression.Equal(value, Parameter(item, elementType));
+				any = any is null ? equal : Expression.OrElse(any, equal);
+			}
+			return any ?? Expression.Constant(false);
+		}
 
 		public static Expression Parameter(object? value, Type type)
 		{

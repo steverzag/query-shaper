@@ -88,17 +88,27 @@ namespace Steverzag.QueryShaper.Tests.Filtering
 		}
 
 		[Fact]
-		public void TimeListValues_StayInlined()
+		public void TimeOnlyListValues_StayInlined()
 		{
-			// EF Core's SQLite provider writes TimeOnly and TimeSpan elements of a JSON list parameter in a text
-			// format the column doesn't use, so a parameterized In silently matches nothing.
+			// EF Core's SQLite provider writes TimeOnly elements of a JSON list parameter in a text format the column
+			// doesn't use, so a parameterized In silently matches nothing.
 			var timeOnly = SqlBody(Node(nameof(Product.OpensAt), FilterCondition.In, new List<object> { new TimeOnly(13, 57, 31) }));
-			var timeSpan = SqlBody(Node(nameof(Product.Warranty), FilterCondition.In, new List<object> { TimeSpan.FromDays(123) }));
 
 			Assert.Contains("13:57:31", timeOnly);
 			Assert.DoesNotContain("json_each", timeOnly);
-			Assert.Contains("123.00:00:00", timeSpan);
+		}
+
+		[Fact]
+		public void TimeSpanListValues_AreOneScalarParameterEach()
+		{
+			// A JSON list parameter has SQLite's text-format problem, and an inlined literal has Npgsql's: it writes a
+			// negative interval as '-2 06:07:08.5', which PostgreSQL reads as -2 days plus 6 hours (decision 072).
+			var timeSpan = SqlBody(Node(nameof(Product.Warranty), FilterCondition.In,
+				new List<object> { TimeSpan.FromDays(123), TimeSpan.FromDays(-2) }));
+
+			Assert.DoesNotContain("123.00:00:00", timeSpan);
 			Assert.DoesNotContain("json_each", timeSpan);
+			Assert.Equal(2, System.Text.RegularExpressions.Regex.Matches(timeSpan, @"@\w+").Select(m => m.Value).Distinct().Count());
 		}
 
 		[Fact]

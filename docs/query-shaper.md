@@ -617,9 +617,10 @@ is null as "not in" the list. A `null` in the list for a non-nullable property t
 
 **Values are SQL parameters** (decision 028). A filter value, a value list and the base search text reach the
 database as parameters (`@__Value_0`), not as literals. So the same filter with another value reuses the query EF
-Core already compiled, and a list is one JSON parameter whatever its length. Lists of `TimeOnly`, `TimeSpan` and
-`DateTimeOffset` are the exception: they're inlined, because EF Core's SQLite provider compares those JSON elements
-in the wrong text format.
+Core already compiled, and a list is one JSON parameter whatever its length. Two exceptions: lists of `TimeOnly` and `DateTimeOffset` are
+inlined, because EF Core's SQLite provider compares those JSON elements in the wrong text format; a list of `TimeSpan`
+is one scalar parameter per value (`x = @p0 OR x = @p1 …`), since it has the same JSON problem and Npgsql writes a
+negative inlined interval wrongly (decision 072).
 
 ## What "empty" means
 

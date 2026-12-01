@@ -388,7 +388,7 @@ namespace Steverzag.QueryShaper.Filtering
 			}
 		}
 
-		private static MethodCallExpression CreateContainsAnyExpression(Expression propertyExpression, Type? elementType, List<object> valuesList, ConditionNode filter)
+		private static Expression CreateContainsAnyExpression(Expression propertyExpression, Type? elementType, List<object> valuesList, ConditionNode filter)
 		{
 			ArgumentNullException.ThrowIfNull(elementType, nameof(elementType));
 			ArgumentNullException.ThrowIfNull(valuesList, nameof(valuesList));
@@ -401,15 +401,16 @@ namespace Steverzag.QueryShaper.Filtering
 			var list = CreateTypedValueList(elementType, valuesList, filter);
 			ParameterExpression parameter = Expression.Parameter(elementType, "y");
 
-			var containsMethod = ContainsMethodInfo.MakeGenericMethod(elementType);
-			var containsCall = Expression.Call(containsMethod, ParameterHolder.List(list), parameter);
+			Expression containsCall = ParameterHolder.UsesScalarParameters(elementType)
+				? ParameterHolder.AnyEquals(list, parameter)
+				: Expression.Call(ContainsMethodInfo.MakeGenericMethod(elementType), ParameterHolder.List(list), parameter);
 
 			var anyMethod = AnyMethodInfo.MakeGenericMethod(elementType);
 			var lambda = Expression.Lambda(containsCall, parameter);
 			return Expression.Call(anyMethod, propertyExpression, lambda);
 		}
 
-		private static MethodCallExpression CreateContainsAllExpression(Expression propertyExpression, Type? elementType, List<object> valuesList, ConditionNode filter)
+		private static Expression CreateContainsAllExpression(Expression propertyExpression, Type? elementType, List<object> valuesList, ConditionNode filter)
 		{
 			ArgumentNullException.ThrowIfNull(elementType, nameof(elementType));
 			ArgumentNullException.ThrowIfNull(valuesList, nameof(valuesList));
@@ -426,6 +427,18 @@ namespace Steverzag.QueryShaper.Filtering
 			var allMethod = AllMethodInfo.MakeGenericMethod(elementType);
 			var anyMethod = AnyMethodInfo.MakeGenericMethod(elementType);
 
+			if (ParameterHolder.UsesScalarParameters(elementType))
+			{
+				Expression? all = null;
+				foreach (var item in list)
+				{
+					var contains = Expression.Call(anyMethod, propertyExpression,
+						Expression.Lambda(Expression.Equal(parameter2, ParameterHolder.Parameter(item, elementType)), parameter2));
+					all = all is null ? contains : Expression.AndAlso(all, contains);
+				}
+				return all!;
+			}
+
 			var anyLambda = Expression.Lambda(Expression.Equal(parameter, parameter2), parameter2);
 			var anyMethodCall = Expression.Call(anyMethod, propertyExpression, anyLambda);
 
@@ -435,7 +448,7 @@ namespace Steverzag.QueryShaper.Filtering
 			return allMethodCall;
 		}
 
-		private static MethodCallExpression CreateInExpression(Expression propertyExpression, List<object> valuesList, ConditionNode filter)
+		private static Expression CreateInExpression(Expression propertyExpression, List<object> valuesList, ConditionNode filter)
 		{
 			ArgumentNullException.ThrowIfNull(valuesList, nameof(valuesList));
 			if (valuesList.Count == 0)
@@ -448,10 +461,11 @@ namespace Steverzag.QueryShaper.Filtering
 			var itemType = propertyExpression.Type;
 			var list = CreateTypedValueList(itemType, valuesList, filter);
 
-			var containsMethod = ContainsMethodInfo.MakeGenericMethod(itemType);
-			var containsMethodCall = Expression.Call(containsMethod, ParameterHolder.List(list), propertyExpression);
+			if (ParameterHolder.UsesScalarParameters(itemType))
+				return ParameterHolder.AnyEquals(list, propertyExpression);
 
-			return containsMethodCall;
+			var containsMethod = ContainsMethodInfo.MakeGenericMethod(itemType);
+			return Expression.Call(containsMethod, ParameterHolder.List(list), propertyExpression);
 		}
 
 		private static IList CreateTypedValueList(Type itemType, List<object> values, ConditionNode filter)

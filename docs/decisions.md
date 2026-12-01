@@ -2549,7 +2549,7 @@ offset (Shapely Shop finding 3 follow-up). `UnsortableTypes` (045) already turns
    every probed type through the filter builder and compares the rows with the same filter in memory.
    `ConditionGuardProviderTests` pins each set to exactly what fails. SQLite: the comparisons and `Equals` /
    `NotEquals` on `DateTimeOffset`; `In` / `NotIn` on `ulong` (values above `long.MaxValue` are missed). SQL Server
-   and PostgreSQL: empty, pending a run of the probe with Docker.
+   and PostgreSQL: empty, confirmed by the probe on 2026-12-01 after 072.
 4. **Descriptions agree:** `DescribeFields` and `DescribeColumns` leave the pairs out of `Conditions`.
    `FilterConditions.For` and `MappedMember.Conditions` stay provider-independent.
 **Considered:**
@@ -2560,3 +2560,25 @@ offset (Shapely Shop finding 3 follow-up). `UnsortableTypes` (045) already turns
   provider and overload): they need the EF model or a per-function matrix. Left documented.
 **Consequence:** additive; package validation passes for both packages. 8 tests in `UnsupportedConditionTests`, 2 in
 `QueryDescriptionTests`, 2 × 3 providers in `ConditionGuardProviderTests`.
+
+### 072: `TimeSpan` lists are one scalar parameter per value (2026-12-01)
+**Status:** accepted; implemented (2026-12-01).
+**Context:** 028 inlined lists of `TimeOnly`, `TimeSpan` and `DateTimeOffset`, because SQLite compares those elements
+of a JSON list parameter in the wrong text format. The condition probe of 071, run on PostgreSQL, found `In` / `NotIn`
+on a `TimeSpan` missing rows: Npgsql writes a negative inlined `TimeSpan` such as `-2.06:07:08.5` as
+`INTERVAL '-2 06:07:08.5'`, which PostgreSQL reads as minus two days plus six hours. The same value as a parameter
+matches.
+**Decision:**
+1. A `TimeSpan` list (`In`, `NotIn`, `ContainsAny`, `ContainsAll`) is built as one equality per value, each value a
+   scalar parameter: `x = @p0 OR x = @p1 …`, and for `ContainsAll` one `Any` per value joined with `AND`. No JSON and
+   no literal, so it runs on every provider.
+2. `TimeOnly` and `DateTimeOffset` lists stay inlined: they pass the probe on all three providers, and a scalar
+   `DateTimeOffset` equality on SQLite compares the stored text (071).
+**Considered:**
+- **`(TimeSpan, In / NotIn)` in `ProviderUnsupportedConditions.PostgreSql`:** rejects every `TimeSpan` list on
+  PostgreSQL over a literal bug that only negative values hit.
+**Consequence:** a fix, no API change. The SQL for a `TimeSpan` list grows with the list (at most `MaxListValues`
+parameters) and EF caches one shape per list length, still better than inlining, which cached one per value. All 519
+provider tests pass on SQLite, SQL Server and PostgreSQL; `ConditionGuardProviderTests` confirms the SQL Server and
+PostgreSQL sets of 071 are empty. `TimeListValues_StayInlined` is split into a `TimeOnly` test and
+`TimeSpanListValues_AreOneScalarParameterEach`.

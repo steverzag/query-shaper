@@ -403,8 +403,10 @@ findings' numbers.
   `DescribeFields` / `DescribeColumns` leave it out. Pairs, not types: a new `ConditionProbe` showed `In` / `NotIn` on a
   `DateTimeOffset` work on SQLite, and found `In` / `NotIn` on `ulong` miss values above `long.MaxValue`. 8 tests in
   `UnsupportedConditionTests`, 2 in `QueryDescriptionTests`, `ConditionGuardProviderTests` (3 providers).
-  - [ ] Run `ConditionGuardProviderTests` on SQL Server and PostgreSQL (Docker was down): their sets are empty on the
-    strength of the earlier `DateTimeOffset` filter tests, not this probe.
+  - [x] Run `ConditionGuardProviderTests` on SQL Server and PostgreSQL (Docker was down): their sets are empty on the
+    strength of the earlier `DateTimeOffset` filter tests, not this probe. **Done 2026-12-01:** the run found Npgsql
+    writing a negative inlined `TimeSpan` wrongly; fixed by sending `TimeSpan` lists as scalar parameters (decision
+    072), after which both sets are confirmed empty.
   - Same family (found 2026-11-28 while testing 15): `IsEmpty` / `IsNotEmpty` on an EF Core 9 complex property itself
     (`Customer.Contact`) builds, since `FilterConditions` offers them for any reference type, but fails when the query
     runs: complex types are never null and the comparison doesn't translate. `MappedOnly` can't hide the property
@@ -501,7 +503,7 @@ findings' numbers.
   array per group. Additive, package validation passes. 39 tests in `GroupedRequestTests`, 24 in
   `GroupedRequestProviderTests` (3 providers). Documented in `query-shaper.md` → "Grouped requests". Also a
   trusted-code `ApplyHaving(filters)` on a grouped query (064.9), 9 tests in `HavingTests`.
-  - [ ] Follow-up: `QueryLimits` (058) doesn't report `MaxGroupKeys` / `MaxAggregates` (adding to the positional
+  - [x] Follow-up: `QueryLimits` (058) doesn't report `MaxGroupKeys` / `MaxAggregates` (adding to the positional
     record is breaking), and nothing describes a grouped request's accepted parts. Decide on its own, as core
     description API (decision 070 dropped design note A's package it was tied to).
     **Mostly done 2026-12-01:** `QueryLimits` was added after the `0.1.0-preview` tag (058), so adding to it isn't
@@ -520,6 +522,11 @@ findings' numbers.
 - [ ] **A `field` that names a DTO member (from 14, deferred by decision 053.5).** `"field": "Total"` resolved through
   the map to its selector, for example in `IQueryShaper.Apply<TIn, TOut>`. Decide: opt-in or default, which name
   wins when a DTO member and a source property share one, and how the error path and message read.
+  - **Pinned, still deferred (2026-12-01):** less needed since `DescribeColumns` (059) gives a UI each column's
+    selector; what's left is hand-written clients and hiding the entity model. Also open: exact names or chains
+    (`Total|$FN_MATH_ROUND(0)`), casing (`total` vs `Total`), errors that don't reveal a hidden source selector, and
+    calls without a DTO (`ApplyFilters<T>`, grouped requests). The lean, if pursued: an exclusive opt-in mode, DTO
+    member names only, case-insensitive, no chains, so there's no clash rule and errors only name the DTO.
 - [x] **15. Unmapped CLR properties are reachable and fail as 500s** (`Entity.DomainEvents`, `[NotMapped]`,
   computed getters). **Done 2026-11-28 (decision 055):** `filter.MappedOnly(model)` / `.MappedOnly(dbContext)` in the
   EF add-on narrows any filter to what the model maps: on entity, owned and complex types only mapped properties,
@@ -614,6 +621,9 @@ findings' numbers.
   `Max`/`Min`, settled by argument count). If `FunctionCatalog` gave each function a display name, custom functions
   declaring their own, every UI would agree. Relates to "Readability of the `$FN_` token syntax" in section 6. The
   demo's name table: `ShapelyShop.UI/src/grid/friendlySelectors.ts`.
+  - **Pinned for discussion (2026-12-01):** instead of adding display names on top of the `$FN_` tokens, make the
+    readable form the default selector syntax for functions (`Reviews.OrderByDescending(CreatedAt).First().Stars` is
+    what a client sends and what `ToString()` writes). Discuss the implications before deciding either way.
 
 ### Phase 6: Later
 - Source generator for selector discovery (trimming/AOT).

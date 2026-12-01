@@ -86,6 +86,9 @@ range it depends on. Releases are tagged `queryshaper-v<version>`.
 
 ### Fixed
 
+- `In`, `NotIn`, `ContainsAny` and `ContainsAll` on a `TimeSpan` missed negative values on PostgreSQL: the list was
+  inlined, and Npgsql writes `-2.06:07:08.5` as `INTERVAL '-2 06:07:08.5'` (minus two days plus six hours). A
+  `TimeSpan` list is now one scalar parameter per value, on every provider (decision 072).
 - `ForMember` on a destination property declared on a base class was silently ignored, and the same-name rule was
   applied instead (Shapely Shop finding 1). A map that can't convert a member now names the map, the member and the
   source in the error.
