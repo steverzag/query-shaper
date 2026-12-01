@@ -747,8 +747,30 @@ no changes and stays at `0.2.0-preview` (not republished), so the packages' vers
   own baseline (`0.2.0-preview`) set in its project at the same time. **Done 2026-12-01:** the shared baseline is
   `0.3.0-preview` and `Steverzag.PropertySelectors.csproj` sets `0.2.0-preview`; all three packs validate. When
   PropertySelectors next releases, raise its own baseline (or drop the override if the versions line up again).
-- [ ] Move the Shapely Shop demo to QueryShaper `0.3.0-preview`: drop its filter recombination (N2) and its
-  `Take(5000)` (N3), set `OrderNulls` (N5), and recheck N1's error path.
+- [x] Move the Shapely Shop demo to QueryShaper `0.3.0-preview`: drop its filter recombination (N2) and its
+  `Take(5000)` (N3), set `OrderNulls` (N5), and recheck N1's error path. **Done 2026-12-01:** all held up; new N6.
+
+### Release PropertySelectors `0.3.0-preview`, QueryShaper `0.4.0-preview` (2026-12-01)
+
+Null propagation (decision 076, Shapely Shop findings N4 and N6). It changes declared and built types, a grammar change
+under decision 032, so PropertySelectors' minor moves (grammar 0.3), and QueryShaper, which pins that minor, moves
+too; the EF add-on's range follows QueryShaper. The packages' versions stay apart: PropertySelectors 0.3, the
+QueryShaper packages 0.4.
+- [x] Shared `VersionPrefix` `0.4.0`; `Steverzag.PropertySelectors.csproj` overrides it to `0.3.0`. QueryShaper pins
+  PropertySelectors `[0.3.0-preview, 0.4.0-a)`; the EF add-on pins QueryShaper `[0.4.0-preview, 0.5.0-a)`.
+- [x] Changelogs dated 2026-12-01: PropertySelectors `[0.3.0-preview]` (Breaking, Grammar 0.3, API, Fixed),
+  QueryShaper `[0.4.0-preview]`, and an EF add-on entry for the new range. `property-selectors.md` specifies grammar
+  0.3.
+- [x] Packed against the current baselines (PropertySelectors `0.2.0-preview`, the others `0.3.0-preview`) with no
+  suppressions: the API only gains members; the type changes are behavioural. 4185 tests passing (2328
+  PropertySelectors, 1299 QueryShaper, 558 provider).
+- [ ] Publish PropertySelectors, then QueryShaper, then the EF add-on, and tag `propertyselectors-v0.3.0-preview`,
+  `queryshaper-v0.4.0-preview` and `queryshaper-entityframeworkcore-v0.4.0-preview`.
+- [ ] Once nuget.org serves them, raise the baselines: the shared one to `0.4.0-preview`, PropertySelectors' own to
+  `0.3.0-preview`.
+- [ ] Move the Shapely Shop demo to these versions: round its five nullable columns in SQL again (N6), check that its
+  optional navigations are declared nullable (`Shipment? Shipment`) so N4 applies, and recheck its maps for
+  "Make the destination nullable".
 
 ### Phase 6: Later
 - Source generator for selector discovery (trimming/AOT).

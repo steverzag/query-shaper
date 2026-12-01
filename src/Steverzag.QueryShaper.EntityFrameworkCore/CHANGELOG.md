@@ -9,6 +9,13 @@ Every break is listed under **Breaking**, whatever the version. Each release nam
 against and the Steverzag.QueryShaper range it depends on. Releases are tagged
 `queryshaper-entityframeworkcore-v<version>`.
 
+## [0.4.0-preview] - 2026-12-01
+
+Built against EF Core 9 (`Microsoft.EntityFrameworkCore` 9.0.10) on `net9.0`.
+Depends on Steverzag.QueryShaper `[0.4.0-preview, 0.5.0-a)`: QueryShaper 0.4 is a breaking release (PropertySelectors
+null propagation), so this range moves with it (decision 032). No changes of its own. The null checks PropertySelectors
+now builds (`x.P == null ? null : …`) translate on SQLite, SQL Server and PostgreSQL (`NullOrderProviderTests`).
+
 ## [0.3.0-preview] - 2026-12-01
 
 Built against EF Core 9 (`Microsoft.EntityFrameworkCore` 9.0.10) on `net9.0`.
