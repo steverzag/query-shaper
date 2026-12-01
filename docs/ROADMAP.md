@@ -1,6 +1,6 @@
 # Roadmap
 
-> Last reviewed: 2026-11-28. This repository is the **lab** for two products that will each ship
+> Last reviewed: 2026-12-01. This repository is the **lab** for two products that will each ship
 > as their own library. This file explains where things stand and the order of work to get there.
 
 ## 1. The two products
@@ -365,9 +365,10 @@ Each phase ends in a state where everything compiles, all tests are green, and t
 A demo app (Shapely Shop: .NET 10, EF Core 10.0.14, Npgsql 10.0.3, PostgreSQL 18.3) built against the published
 `0.1.0-preview` packages reported 18 findings and one design note. The full write-up, with a repro and the demo's
 workaround for each, is in the demo repository: `ShapelyShop/docs/FINDINGS.md`. The numbers below are the
-findings' numbers.
+findings' numbers. Everything marked done below shipped in `0.2.0-preview` (2026-12-01); the open items are
+post-`0.2.0-preview` work.
 
-**Done (2026-11-28, in `[Unreleased]` of the QueryShaper changelog):**
+**Done (2026-11-28, shipped in `0.2.0-preview`):**
 - [x] **1. `ForMember` ignored on an inherited destination property** (bug). `MappingConfiguration.Mappings` was
   keyed by `PropertyInfo`, and the lambda's `PropertyInfo` for a base-class property has another `ReflectedType`
   than the one `typeof(TOut).GetProperties()` returns, so the lookup missed and the same-name rule ran instead. It
@@ -624,6 +625,54 @@ findings' numbers.
   - **Pinned for discussion (2026-12-01):** instead of adding display names on top of the `$FN_` tokens, make the
     readable form the default selector syntax for functions (`Reviews.OrderByDescending(CreatedAt).First().Stars` is
     what a client sends and what `ToString()` writes). Discuss the implications before deciding either way.
+
+**Against `0.2.0-preview` (2026-12-01).** The demo moved to `0.2.0-preview`. All 18 fixes held up on PostgreSQL (counts
+checked against direct SQL on 200k orders), nothing regressed, and its workarounds are gone. It reported five new
+findings, N1–N5; repros are in `ShapelyShop/docs/FINDINGS.md` → "New findings against 0.2.0-preview".
+- [x] **N1. `IsEmpty` / `IsNotEmpty` on a non-nullable value type is reported at `value`** (error message). The request
+  has no value, and the message has three wordings ("Non-nullable DateTimeOffset filtering is not supported for IsEmpty
+  condition.", the same for `Guid`, and an enum-specific one). Every other unsupported pair is at `filters[i].condition`
+  with "Filter condition 'X' is not supported for type 'T'." Suggested: report it there with the common message.
+  `DescribeFields` and `FilterConditions.For` already leave it out, so only hand-written clients see this.
+  **Done 2026-12-01:** the non-nullable `Guid`, `bool`, date/time and enum branches throw `FilterNotSupportedException`
+  for these conditions, so the error is at `filters[i].condition` with the common message. Listed under Breaking in
+  `[Unreleased]` (the exception type changes for code that calls `ApplyFilters` directly). Non-nullable numbers keep
+  `IsEmpty` as "equals 0" (decision 008). Tests: the four emptiness tests now check the type and message, and
+  `Apply_ReportsWhereTheRequestIsWrong` has three new cases (`CreatedAt`, `Code`, `Status`).
+- [ ] **N2. `MemberFilter.Next` has no shaper form** (missing feature). To complete under a factory-created shaper's
+  filter, the app rebuilds the factory's combination (`options.MemberFilter.Only(c => role.Allows(c))`), which would
+  drift if the factory changed. Suggested: `IQueryShaper.Next<T>(prefix)` as a default interface member like
+  `DescribeFields`, or expose the shaper's effective `MemberFilter`.
+- [ ] **N3. Grouped requests share `MaxPageSize` with grids** (rough edge). A report is often a full breakdown
+  (12 months × 24 categories = 288 groups), so the demo uses `ApplyGrouped` + its own `Take(5000)` instead of
+  `ApplyGroupedPagedAsync`. Suggested: `MaxGroupPageSize` (and `DefaultGroupPageSize`), reported in `QueryLimits`.
+- [ ] **N4. A value behind an optional navigation is treated as non-nullable** (rough edge). `Order.Shipment.ShippedAt`
+  is `DateTimeOffset`, so it gets no `IsEmpty` (a 400 if sent), and `DescribeColumns` gives `SourceValueType`
+  `DateTimeOffset` for a `DateTimeOffset?` DTO member. Decide: describe and filter such a value as nullable ("the
+  navigation or the value is null"), or document `Shipment IsEmpty` as the way to say it.
+- [ ] **N5. Null placement in a descending order differs by provider** (doc gap / missing feature). PostgreSQL sorts
+  nulls first in `DESC`, SQL Server and SQLite last, so "best rated" on PostgreSQL starts with unrated products.
+  Document it next to ordering, and consider an optional `"nulls": "First" | "Last"` on `OrderParameters`.
+
+### Release `0.2.0-preview` ✅ (2026-12-01)
+
+The Shapely Shop fixes, released as one minor bump for all three packages. PropertySelectors and QueryShaper both had
+breaks (the `SelectorType` → `PartType` rename, selector errors as `QueryRequestException`, search respecting the
+member filter, and the rest listed under **Breaking** in their changelogs), so decision 032 bumps the minor. A
+`0.1.0-preview.N` was ruled out: the published QueryShaper's `[0.1.0-preview, 0.2.0-a)` range would have accepted a
+breaking PropertySelectors.
+- [x] Version `0.2.0` in `src/Directory.Build.props`, shared by the three packages. QueryShaper pins PropertySelectors
+  `[0.2.0-preview, 0.3.0-a)`, and the EF add-on pins QueryShaper over the same range.
+- [x] Changelogs dated 2026-12-01, each naming its dependency range (and EF Core 9.0.10 for the add-on).
+  PropertySelectors' grammar section is "Grammar 0.2", and `property-selectors.md` specifies grammar 0.2.
+- [x] Packed against the `0.1.0-preview` baseline with the intended breaks suppressed; 4043 tests passing (2270
+  PropertySelectors, 1254 QueryShaper, 519 provider).
+- [x] Published to nuget.org in dependency order and tagged at `bedaa04`: `propertyselectors-v0.2.0-preview`,
+  `queryshaper-v0.2.0-preview` and `queryshaper-entityframeworkcore-v0.2.0-preview`.
+- [x] Package validation baseline raised to `0.2.0-preview` once nuget.org served it, and the `0.1.0-preview`
+  `CompatibilitySuppressions.xml` files removed.
+- [x] Move the Shapely Shop demo to `0.2.0-preview`, the first consumer of the breaks. **Done 2026-12-01:** all fixes
+  held on PostgreSQL with no regressions; new findings N1–N5 are logged under the Shapely Shop section.
 
 ### Phase 6: Later
 - Source generator for selector discovery (trimming/AOT).

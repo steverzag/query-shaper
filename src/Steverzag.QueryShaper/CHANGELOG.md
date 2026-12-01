@@ -7,6 +7,17 @@ minor and an additive or fix-only release bumps the patch. Pre-releases (`0.1.0-
 Every break is listed under **Breaking**, whatever the version. Each release names the Steverzag.PropertySelectors
 range it depends on. Releases are tagged `queryshaper-v<version>`.
 
+## [Unreleased]
+
+### Breaking
+
+- `IsEmpty` / `IsNotEmpty` on a non-nullable `Guid`, `bool`, date, time or enum field is now rejected like any other
+  condition the type doesn't support: a `FilterNotSupportedException` with "Filter condition 'IsEmpty' is not
+  supported for type 'DateTimeOffset'.", which a client request reports at `filters[i].condition` (and
+  `having[i].condition`). It used to be a `FilterConditionAndValueNotSupportedException` at `filters[i].value`,
+  although the request sends no value, with a different message per type (Shapely Shop finding N1). A missing value
+  for `Equals` on a non-nullable enum is still reported at `value`.
+
 ## [0.2.0-preview] - 2026-12-01
 
 Depends on Steverzag.PropertySelectors `[0.2.0-preview, 0.3.0-a)`.
