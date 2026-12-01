@@ -707,10 +707,12 @@ no changes and stays at `0.2.0-preview` (not republished), so the packages' vers
   the EF add-on (the grouped page caps through `ResolveGroupPage`, and the new range).
 - [x] Packed against the `0.2.0-preview` baseline with no suppressions needed (N1's break is behavioural, not API);
   4111 tests passing (2270 PropertySelectors, 1292 QueryShaper, 549 provider).
-- [ ] Publish QueryShaper, then the EF add-on, and tag `queryshaper-v0.3.0-preview` and
-  `queryshaper-entityframeworkcore-v0.3.0-preview`. No PropertySelectors tag.
-- [ ] Raise `PackageValidationBaselineVersion` once nuget.org serves them. It's shared, so PropertySelectors needs its
-  own baseline (`0.2.0-preview`) set in its project at the same time.
+- [x] Publish QueryShaper, then the EF add-on, and tag `queryshaper-v0.3.0-preview` and
+  `queryshaper-entityframeworkcore-v0.3.0-preview`. No PropertySelectors tag. **Done 2026-12-01**, tags at `4728ba5`.
+- [x] Raise `PackageValidationBaselineVersion` once nuget.org serves them. It's shared, so PropertySelectors needs its
+  own baseline (`0.2.0-preview`) set in its project at the same time. **Done 2026-12-01:** the shared baseline is
+  `0.3.0-preview` and `Steverzag.PropertySelectors.csproj` sets `0.2.0-preview`; all three packs validate. When
+  PropertySelectors next releases, raise its own baseline (or drop the override if the versions line up again).
 - [ ] Move the Shapely Shop demo to QueryShaper `0.3.0-preview`: drop its filter recombination (N2) and its
   `Take(5000)` (N3), set `OrderNulls` (N5), and recheck N1's error path.
 
