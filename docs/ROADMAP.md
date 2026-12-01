@@ -652,11 +652,15 @@ findings, N1–N5; repros are in `ShapelyShop/docs/FINDINGS.md` → "New finding
   **Done 2026-12-01 (decision 074):** both options as `int?` (unset: the grid caps, so nothing changes), checked at
   startup; `IQueryShaper.ResolveGroupPage` (default interface member) is used by `ApplyGroupedPaged` and
   `ApplyGroupedPagedAsync`; `QueryLimits` reports them as `init` properties. Tests: 11 in `GroupPageSizeTests`.
-- [ ] **N4. A value behind an optional navigation is treated as non-nullable** (rough edge). `Order.Shipment.ShippedAt`
+- [x] **N4. A value behind an optional navigation is treated as non-nullable** (rough edge). `Order.Shipment.ShippedAt`
   is `DateTimeOffset`, so it gets no `IsEmpty` (a 400 if sent), and `DescribeColumns` gives `SourceValueType`
   `DateTimeOffset` for a `DateTimeOffset?` DTO member. Decide: describe and filter such a value as nullable ("the
   navigation or the value is null"), or document `Shipment IsEmpty` as the way to say it.
-- [ ] **N5. Null placement in a descending order differs by provider** (doc gap / missing feature). PostgreSQL sorts
+  **Done 2026-12-01 with N6 (decision 076):** null propagation in PropertySelectors. A value behind a navigation
+  declared nullable (`Shipment? Shipment`) is nullable (`Shipment.ShippedAt` is `DateTimeOffset?`), so `IsEmpty`,
+  `OrderNulls` and the descriptions work on it, and it no longer throws in memory. It relies on the C# annotation: an
+  unannotated navigation keeps the old type.
+- [x] **N5. Null placement in a descending order differs by provider** (doc gap / missing feature). PostgreSQL sorts
   nulls first in `DESC`, SQL Server and SQLite last, so "best rated" on PostgreSQL starts with unrated products.
   Document it next to ordering, and consider an optional `"nulls": "First" | "Last"` on `OrderParameters`.
   - [x] **Documented 2026-12-01:** `query-shaper.md` → "Empty values in an order": where each provider puts nulls,
@@ -674,6 +678,36 @@ findings, N1–N5; repros are in `ShapelyShop/docs/FINDINGS.md` → "New finding
     covered). Documented in `query-shaper.md` → "Empty values in an order" and the options table. Tests: 17 in
     `NullsPositionTests`, and `NullOrderProviderTests` checks it on all three providers, `DateTimeOffset` included on
     SQL Server and PostgreSQL.
+
+**Against `0.3.0-preview` (2026-12-01).** The demo moved QueryShaper and the EF add-on to `0.3.0-preview`
+(PropertySelectors `0.2.0-preview`), with `MaxGroupPageSize = DefaultGroupPageSize = 5000` and `OrderNulls = Last`.
+All 99 `.http` requests and its test suites pass on PostgreSQL. N1, N2 (14 prefixes identical to the old hand-built
+filter) and N3 (600 groups, matching SQL) hold up; its workarounds are removed. N5 works on nullable columns (the 1,174
+unrated products sort last, matching SQL). One new finding, N6:
+- [x] **N6. A function on a nullable value returns the non-nullable type** (bug, PropertySelectors; sibling of N4).
+  `Reviews.Stars|$FN_AGGR_AVG` is `double?`, but adding `|$FN_MATH_ROUND(2)` (or `ROUND`, `FLOOR`, `CEILING`,
+  `TRUNCATE`, `SQRT`, `POW(2)`) gives `double`; `Orders.Subtotal|$FN_AGGR_AVG|$FN_MATH_ROUND(2)` gives `decimal`;
+  `PaidAt|$FN_DT_ADDDAYS(1)` gives `DateTimeOffset`. The math result type is the input's with nullable removed
+  (`Implementations.MathResultType`). In SQL the value is still `NULL`, so:
+  - `OrderNulls` skips these values: `Reviews.Stars|$FN_AGGR_AVG|$FN_MATH_ROUND(2)` descending still starts with the
+    unrated products on PostgreSQL, and customers by `Orders.Subtotal|$FN_AGGR_AVG|$FN_MATH_ROUND(2)` start with the
+    6,999 without orders. The same happens with `$FN_DT_DIFFDAYS(…)|$FN_MATH_ROUND(1)` on a nullable end date.
+  - `DescribeFields` / `DescribeColumns` report the non-nullable type, so no `IsEmpty` is offered, and a numeric
+    `IsEmpty` there would mean "equals 0" and miss the nulls.
+  - Not a regression: the types are the same in 0.2; `OrderNulls` is the first feature that depends on them.
+  - Suggested: lift the result to nullable when the piped value or an argument is nullable, as `$FN_DT_DIFF*` already
+    do (`double?` if either side is). This changes built types, which decision 032 counts as grammar contract, so
+    it's a PropertySelectors minor (0.3.0). Decide with N4, which is the same question for a value behind an optional
+    navigation. To check while at it: in memory, the `double?` → `double` conversion likely throws on null.
+  - Demo workaround: its five nullable rounded columns aren't rounded in SQL (`ShopSelectors.cs`); the UI rounds for
+    display.
+  - **Done 2026-12-01 with N4 (decision 076):** a probe of 35 selectors (SQLite and in memory) found the same in string
+    functions on a nullable string, members after `ELM_FIRST` on objects and nullable math / date-add arguments, all
+    of which also threw in memory. Null now propagates like `?.`: the step gives null and a value result is nullable,
+    in the declared type, the built type and in memory; functions that handle null themselves are marked `HandlesNull`
+    (also an option for custom functions). `FunctionCatalog.After`, `Next` and the descriptions follow. A grammar
+    change, so PropertySelectors 0.3 and QueryShaper 0.4 at the next release. Not covered: a nullable argument to a
+    string function. Tests: 58 in `NullPropagationTests`, 7 in `NullPropagationRequestTests`, 9 more provider cases.
 
 ### Release `0.2.0-preview` ✅ (2026-12-01)
 

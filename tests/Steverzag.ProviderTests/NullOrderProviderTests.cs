@@ -34,9 +34,12 @@ namespace Steverzag.ProviderTests
 		[InlineData(nameof(Moment.MaybeAt), OrderDirection.Ascending, NullsPosition.First, new[] { 4, 1, 2, 3 })]
 		[InlineData(nameof(Moment.MaybeAtOffset), OrderDirection.Descending, NullsPosition.Last, new[] { 3, 2, 1, 4 })]
 		[InlineData(nameof(Moment.MaybeAtOffset), OrderDirection.Ascending, NullsPosition.First, new[] { 4, 1, 2, 3 })]
+		[InlineData("MaybeAt|$FN_DT_ADDDAYS(1)", OrderDirection.Descending, NullsPosition.Last, new[] { 3, 2, 1, 4 })]
+		[InlineData("MaybeAt|$FN_DT_ADDDAYS(1)", OrderDirection.Ascending, NullsPosition.First, new[] { 4, 1, 2, 3 })]
+		[InlineData("MaybeDay|$FN_DT_ADDMONTHS(1)", OrderDirection.Descending, NullsPosition.Last, new[] { 3, 2, 1, 4 })]
 		public async Task OrderNulls_PutsNullsInTheSamePlace_OnEveryProvider(string field, OrderDirection direction, NullsPosition nulls, int[] expected)
 		{
-			if (field == nameof(Moment.MaybeAtOffset) && fixture.Provider == Provider.Sqlite)
+			if (field.StartsWith(nameof(Moment.MaybeAtOffset)) && fixture.Provider == Provider.Sqlite)
 			{
 				return; // SQLite can't order a DateTimeOffset at all (ProviderUnsortableTypes.Sqlite).
 			}

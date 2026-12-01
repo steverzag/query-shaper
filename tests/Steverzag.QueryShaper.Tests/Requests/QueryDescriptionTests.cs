@@ -112,7 +112,8 @@ namespace Steverzag.QueryShaper.Tests.Requests
 			Assert.Equal(typeof(Review), description.ChainType);
 			var stars = Field(description.Fields, "Stars");
 			Assert.Equal("Reviews|$FN_ELM_FIRST|Stars", stars.Selector);
-			Assert.Equal(typeof(int), stars.ChainType);
+			Assert.Equal(typeof(int?), stars.ChainType);
+			Assert.Contains(FilterCondition.IsEmpty, stars.Conditions);
 			Assert.True(stars.Sortable);
 		}
 

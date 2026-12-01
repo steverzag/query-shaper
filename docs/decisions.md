@@ -2652,3 +2652,40 @@ silently if the factory changed.
   public API that has to stay stable, and every other description already answers from the shaper.
 **Consequence:** additive; package validation passes. 7 tests in `ShaperNextTests`, including one that the shaper's
 answer equals the hand-combined filter's for several prefixes.
+
+### 076: Null propagates through a selector chain (2026-12-01)
+**Status:** accepted; implemented (2026-12-01).
+**Context:** Shapely Shop findings N4 and N6. A selector's type said "never null" where SQL returned NULL: a math or
+`DT_ADD*` function on a nullable value (`…|$FN_AGGR_AVG|$FN_MATH_ROUND(2)` was `double`), a value behind an optional
+navigation (`Shipment.ShippedAt`). So `OrderNulls` (073) skipped them, `IsEmpty` wasn't offered or meant "equals 0", and
+the descriptions reported the wrong type. A probe of 35 selectors on SQLite and in memory showed the same in more
+places: string functions on a nullable string, a member after `ELM_FIRST` on objects, nullable math and date-add
+arguments. SQL gave NULL every time; in memory each one threw (`InvalidOperationException` or
+`NullReferenceException`). Arithmetic, date parts on a nullable struct (`Deleted.Year`) and `DT_DIFF*` already lifted.
+**Decision:**
+1. Null propagates like C#'s `?.`: a step whose input can be null gives null, and a value result becomes nullable. The
+   declared type (parse), the built type and the value agree, and match SQL.
+2. "Can be null" is: a `Nullable<T>`; a property whose C# nullable annotation says so (`Category? Parent`,
+   `string? Description`), read with `NullabilityInfoContext`; anything read through one; and `ELM_FIRST` / `ELM_LAST` /
+   `ELM_AT` on a collection of objects. Unannotated code counts as not null, so it keeps today's types. Collections
+   aren't lifted; a value read inside a collection's elements is lifted only by its own path (`Parts.Next.Id` is
+   `IEnumerable<int?>`).
+3. A function that handles null itself says so (`HandlesNull` on `SelectorTokenAttribute` / `FunctionOptions`) and is
+   called with the null: `COALESCE`, `STR_ISNULLOREMPTY`, `STR_ISNULLORWHITESPACE`, `STR_CONCAT`, `STR_COMPARE`,
+   `MATH_MAX`, `MATH_MIN`, `DT_DIFF*`. Any other function, custom ones included, is resolved against the non-null type
+   of a null-able piped value and its result is lifted.
+4. Math functions and `DT_ADD*` also lift on a nullable argument, in their builders and declared types.
+5. Built as a null check in front of the step (`x.P == null ? null : (int?)x.P.Id`); EF Core translates it on SQLite,
+   SQL Server and PostgreSQL (`NullOrderProviderTests`).
+**Considered:**
+- **Fixing N6 alone (math functions):** the probe found the same bug in five more places; a second breaking release
+  would follow.
+- **Treating every reference as nullable:** would make every value behind a required navigation nullable. The
+  annotations are what the model's author already wrote.
+- **Lifting only in QueryShaper** (an `IsEmpty` that also tests the navigation): leaves the types wrong for
+  descriptions, maps and in-memory evaluation.
+**Consequence:** a grammar change under 032 (declared and built types), so PropertySelectors 0.3 and QueryShaper 0.4,
+which pins its minor. Package validation passes (only additions to the API). Not covered: a nullable argument to a
+string function (`STR_SUBSTRING(MaybeIndex)`) still throws in memory. Tests: 58 in `NullPropagationTests`, 7 in
+`NullPropagationRequestTests`, 3 × 3 more in `NullOrderProviderTests`; six existing tests now expect the nullable
+types.

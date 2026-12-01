@@ -7,6 +7,23 @@ minor and an additive or fix-only release bumps the patch. Pre-releases (`0.1.0-
 Every break is listed under **Breaking**, whatever the version. Each release names the Steverzag.PropertySelectors
 range it depends on. Releases are tagged `queryshaper-v<version>`.
 
+## [Unreleased]
+
+Needs PropertySelectors 0.3 (null propagation, its decision 076).
+
+### Breaking
+
+- A selector whose value can be null is now typed nullable (PropertySelectors decision 076, Shapely Shop findings N4
+  and N6), which QueryShaper follows everywhere:
+  - `OrderNulls` moves these values: `Reviews.Stars|$FN_AGGR_AVG|$FN_MATH_ROUND(2)` and `Category.Parent.Id` sort their
+    nulls where it says, where they used to keep the database's order.
+  - `IsEmpty` / `IsNotEmpty` work on them, as "is null" (and, for a number, "is null or 0", decision 008), where they
+    used to be rejected or mean "equals 0" and miss the nulls. `DescribeFields` and `DescribeColumns` report the
+    nullable type and offer `IsEmpty`.
+  - A map that fills a non-nullable DTO member from such a selector (`ForMember(d => d.ParentId, "Category.Parent.Id")`
+    into an `int`) is rejected when the map is built: "the source can be null and the destination can't. Make the
+    destination nullable (int?)." Before, the map was accepted, and a row with a null failed when it was read.
+
 ## [0.3.0-preview] - 2026-12-01
 
 Depends on Steverzag.PropertySelectors `[0.2.0-preview, 0.3.0-a)` (unchanged; PropertySelectors has no new release).
