@@ -1,6 +1,7 @@
 using System.Linq.Expressions;
 using Steverzag.PropertySelectors;
 using Steverzag.PropertySelectors.MetaData;
+using Steverzag.QueryShaper.Aggregating;
 using Steverzag.QueryShaper.Configuration.Mapping;
 using Steverzag.QueryShaper.Exceptions;
 using Steverzag.QueryShaper.Ordering;
@@ -20,7 +21,7 @@ namespace Steverzag.QueryShaper.Describing
 			{
 				var visitedRoot = new HashSet<Type> { typeof(T) };
 				var rootFields = Fields<T>(filter, options, filter.Next<T>(string.Empty), depth, visitedRoot);
-				return new QueryDescription(typeof(T), from, null, false, [], rootFields, searchable, limits);
+				return new QueryDescription(typeof(T), from, null, false, false, [], rootFields, searchable, limits);
 			}
 
 			Type chainType;
@@ -39,7 +40,7 @@ namespace Steverzag.QueryShaper.Describing
 
 			var visited = new HashSet<Type> { MembersType(chainType) };
 			var fields = next is null ? [] : Fields<T>(filter, options, next, depth, visited);
-			return new QueryDescription(typeof(T), from, chainType, IsSortable(chainType, options), FunctionsAfter(chainType), fields, searchable, limits);
+			return new QueryDescription(typeof(T), from, chainType, IsSortable(chainType, options), GroupedRequests.IsGroupable(chainType), FunctionsAfter(chainType), fields, searchable, limits);
 		}
 
 		internal static ColumnsDescription DescribeColumns<TIn>(MemberFilter filter, QueryShaperOptions options, bool searchable, MapDescription map)
@@ -65,7 +66,7 @@ namespace Steverzag.QueryShaper.Describing
 		}
 
 		private static QueryLimits Limits(QueryShaperOptions options) =>
-			new(options.MaxFilters, options.MaxOrders, options.MaxListValues, options.MaxSearchLength, options.MaxPageSize, options.DefaultPageSize);
+			new(options.MaxFilters, options.MaxOrders, options.MaxListValues, options.MaxSearchLength, options.MaxPageSize, options.DefaultPageSize, options.MaxGroupKeys, options.MaxAggregates);
 
 		private static List<FieldDescription> Fields<T>(MemberFilter filter, QueryShaperOptions options, SelectorContinuations next, int depth, HashSet<Type> visited)
 		{
@@ -96,7 +97,7 @@ namespace Steverzag.QueryShaper.Describing
 				}
 
 				fields.Add(new FieldDescription(
-					member.Name, selector, member.MemberType, member.ChainType, IsSortable(member.ChainType, options),
+					member.Name, selector, member.MemberType, member.ChainType, IsSortable(member.ChainType, options), GroupedRequests.IsGroupable(member.ChainType),
 					FunctionsAfter(member.ChainType), children, hasMore));
 			}
 

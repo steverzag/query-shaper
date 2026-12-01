@@ -15,6 +15,7 @@ namespace Steverzag.QueryShaper.Describing
 			string from,
 			Type? chainType,
 			bool sortable,
+			bool groupable,
 			IReadOnlyList<FunctionMatch> functions,
 			IReadOnlyList<FieldDescription> fields,
 			bool searchable,
@@ -24,6 +25,7 @@ namespace Steverzag.QueryShaper.Describing
 			From = from;
 			ChainType = chainType;
 			Sortable = sortable;
+			Groupable = groupable;
 			Functions = functions;
 			Fields = fields;
 			Searchable = searchable;
@@ -51,6 +53,12 @@ namespace Steverzag.QueryShaper.Describing
 		/// <summary>Whether an order on <see cref="From"/> is accepted; <see langword="false"/> when it's empty.</summary>
 		public bool Sortable { get; }
 
+		/// <summary>
+		/// Whether <see cref="From"/> is accepted as a key in a grouped request's <c>groupBy</c>; <see langword="false"/> when
+		/// it's empty.
+		/// </summary>
+		public bool Groupable { get; }
+
 		/// <summary>The functions that can follow <see cref="From"/> after a <c>|</c>; empty when it's empty.</summary>
 		public IReadOnlyList<FunctionMatch> Functions { get; }
 
@@ -73,6 +81,7 @@ namespace Steverzag.QueryShaper.Describing
 			Type memberType,
 			Type chainType,
 			bool sortable,
+			bool groupable,
 			IReadOnlyList<FunctionMatch> functions,
 			IReadOnlyList<FieldDescription> fields,
 			bool hasMore)
@@ -82,6 +91,7 @@ namespace Steverzag.QueryShaper.Describing
 			MemberType = memberType;
 			ChainType = chainType;
 			Sortable = sortable;
+			Groupable = groupable;
 			Functions = functions;
 			Fields = fields;
 			HasMore = hasMore;
@@ -111,6 +121,12 @@ namespace Steverzag.QueryShaper.Describing
 		/// <summary>Whether an order on <see cref="Selector"/> is accepted: a single value whose type the database can sort.</summary>
 		public bool Sortable { get; }
 
+		/// <summary>
+		/// Whether <see cref="Selector"/> is accepted as a key in a grouped request's <c>groupBy</c>: a single value. Unlike
+		/// <see cref="Sortable"/>, a type in <see cref="QueryShaperOptions.UnsortableTypes"/> can still be a key.
+		/// </summary>
+		public bool Groupable { get; }
+
 		/// <summary>The functions that can follow <see cref="Selector"/> after a <c>|</c>, such as the aggregates on a collection.</summary>
 		public IReadOnlyList<FunctionMatch> Functions { get; }
 
@@ -135,5 +151,7 @@ namespace Steverzag.QueryShaper.Describing
 	/// <param name="MaxSearchLength">See <see cref="QueryShaperOptions.MaxSearchLength"/>.</param>
 	/// <param name="MaxPageSize">See <see cref="QueryShaperOptions.MaxPageSize"/>.</param>
 	/// <param name="DefaultPageSize">See <see cref="QueryShaperOptions.DefaultPageSize"/>.</param>
-	public sealed record QueryLimits(int MaxFilters, int MaxOrders, int MaxListValues, int MaxSearchLength, int MaxPageSize, int DefaultPageSize);
+	/// <param name="MaxGroupKeys">See <see cref="QueryShaperOptions.MaxGroupKeys"/>.</param>
+	/// <param name="MaxAggregates">See <see cref="QueryShaperOptions.MaxAggregates"/>.</param>
+	public sealed record QueryLimits(int MaxFilters, int MaxOrders, int MaxListValues, int MaxSearchLength, int MaxPageSize, int DefaultPageSize, int MaxGroupKeys, int MaxAggregates);
 }

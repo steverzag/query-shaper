@@ -54,8 +54,9 @@ range it depends on. Releases are tagged `queryshaper-v<version>`.
 - `ApplyHaving(filters)` on a grouped query, for trusted code: keeps the groups whose aggregates pass the filters, as
   SQL `HAVING`, between `ApplyGrouping` and `ApplySelect` (decision 064.9).
 - `IQueryShaper.DescribeFields<T>(from, depth)` returns a `QueryDescription`: the fields a client may send for `T` under the
-  shaper's member filter, each with its selector, types, conditions, whether it can be ordered and the functions that
-  can follow, plus the request caps and whether a search is configured. A factory-created shaper describes under its
+  shaper's member filter, each with its selector, types, conditions, whether it can be ordered, whether it can be a
+  grouped request's key (`Groupable`) and the functions that can follow, plus the request caps (`QueryLimits`, grouped
+  requests' `MaxGroupKeys` and `MaxAggregates` included) and whether a search is configured. A factory-created shaper describes under its
   own filter; `from` loads the tree further, also after a function. A default interface member, so a hand-written
   `IQueryShaper` still compiles and throws `NotSupportedException` (decision 058, Shapely Shop design note A).
 - `IQueryShaper.DescribeColumns<TIn, TOut>()` returns a `ColumnsDescription`: every column a map fills, with its selector

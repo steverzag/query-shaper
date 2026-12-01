@@ -495,6 +495,14 @@ findings' numbers.
   - [ ] Follow-up: `QueryLimits` (058) doesn't report `MaxGroupKeys` / `MaxAggregates` (adding to the positional
     record is breaking), and nothing describes a grouped request's accepted parts. Decide on its own, as core
     description API (decision 070 dropped design note A's package it was tied to).
+    **Mostly done 2026-12-01:** `QueryLimits` was added after the `0.1.0-preview` tag (058), so adding to it isn't
+    breaking yet; it now has `MaxGroupKeys` and `MaxAggregates`. `FieldDescription.Groupable` and
+    `QueryDescription.Groupable` use `groupBy`'s own rule (one value per row, `UnsortableTypes` ignored), and the SQLite
+    agreement test in `QueryDescriptionTests` now also groups by every listed field (no disagreements); 1 new test.
+  - [ ] Left: describing a group's scope, the aggregates a report can ask for (`$FN_AGGR_COUNT`, `Price|$FN_AGGR_AVG`,
+    `$FN_AGGR_SUM(Quantity * UnitPrice)`, read on the group's rows, where `DescribeFields<T>` reads one row). Options:
+    a `DescribeGroup<T>(from)` whose fields are collections, or a list of functions on the rows. Wait until a report UI
+    needs it; the demo's workaround is `FunctionCatalog.After(typeof(IEnumerable<T>))`.
 - [x] **14. A client can't learn which selector fills a DTO column.** **Done 2026-11-28 (decision 053):**
   `IMapper.Describe<TIn, TOut>()` returns each member the map fills, with its `Selector` (text a client can send as
   `field`), destination `Type`, `SourceValueType` and `MappedBy`. Built with the expression at registration. Not

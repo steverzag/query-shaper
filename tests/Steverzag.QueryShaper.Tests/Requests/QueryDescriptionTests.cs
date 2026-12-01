@@ -172,11 +172,11 @@ namespace Steverzag.QueryShaper.Tests.Requests
 		[Fact]
 		public void Limits_AndSearchable_ComeFromTheOptions()
 		{
-			var shaper = Shaper(o => { o.MaxFilters = 7; o.MaxOrders = 3; o.MaxListValues = 9; o.MaxSearchLength = 20; o.MaxPageSize = 40; o.DefaultPageSize = 5; });
+			var shaper = Shaper(o => { o.MaxFilters = 7; o.MaxOrders = 3; o.MaxListValues = 9; o.MaxSearchLength = 20; o.MaxPageSize = 40; o.DefaultPageSize = 5; o.MaxGroupKeys = 2; o.MaxAggregates = 4; });
 
 			var product = shaper.DescribeFields<Product>(depth: 1);
 
-			Assert.Equal(new QueryLimits(7, 3, 9, 20, 40, 5), product.Limits);
+			Assert.Equal(new QueryLimits(7, 3, 9, 20, 40, 5, 2, 4), product.Limits);
 			Assert.True(product.Searchable);
 			Assert.False(shaper.DescribeFields<Category>(depth: 1).Searchable);
 		}
@@ -188,6 +188,26 @@ namespace Steverzag.QueryShaper.Tests.Requests
 
 			Assert.False(Field(fields, "Price").Sortable);
 			Assert.True(Field(fields, "Score").Sortable);
+		}
+
+		[Fact]
+		public void Groupable_IsOneValuePerRow_WhateverUnsortableTypes()
+		{
+			var shaper = Shaper(o => o.UnsortableTypes.Add(typeof(decimal)));
+			var fields = shaper.DescribeFields<Product>().Fields;
+
+			var price = Field(fields, "Price");
+			Assert.False(price.Sortable);
+			Assert.True(price.Groupable);
+			Assert.True(Field(fields, "Name").Groupable);
+			Assert.False(Field(fields, "Category").Groupable);
+			Assert.True(Field(Field(fields, "Category").Fields, "Name").Groupable);
+			Assert.False(Field(fields, "Reviews").Groupable);
+			Assert.False(Field(Field(fields, "Reviews").Fields, "Stars").Groupable);
+
+			Assert.False(shaper.DescribeFields<Product>().Groupable);
+			Assert.True(shaper.DescribeFields<Product>("Reviews.Stars|$FN_AGGR_SUM").Groupable);
+			Assert.False(shaper.DescribeFields<Product>("Reviews|$FN_ELM_FIRST").Groupable);
 		}
 
 		[Fact]
@@ -239,6 +259,20 @@ namespace Steverzag.QueryShaper.Tests.Requests
 
 				if (field.Sortable != ordered)
 					disagreements.Add(field.Selector);
+
+				bool grouped;
+				try
+				{
+					_ = shaper.ApplyGrouped(context.Products, new GroupRequest { GroupBy = [field.Selector], Aggregates = ["$FN_AGGR_COUNT"] }).Rows.Take(2).ToList();
+					grouped = true;
+				}
+				catch (Exception ex) when (ex is QueryRequestException or InvalidOperationException)
+				{
+					grouped = false;
+				}
+
+				if (field.Groupable != grouped)
+					disagreements.Add($"groupBy {field.Selector}");
 			}
 
 			Assert.Empty(disagreements);

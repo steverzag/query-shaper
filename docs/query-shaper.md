@@ -333,6 +333,10 @@ app.MapGet("/products/fields", (string? from, IQueryShaperFactory shapers, Claim
   isn't sortable, and lists the aggregates in `Functions`; `DescribeFields<Product>("Reviews.Stars|$FN_AGGR_SUM")`
   describes the sum (`ChainType` `int`, sortable, comparisons).
 - **`Sortable`** is a single value (not a collection or an object; a `byte[]` counts as one value) whose type isn't in `UnsortableTypes`: exactly what `ApplyOrder` accepts.
+- **`Groupable`** is a single value, whatever `UnsortableTypes` holds: exactly what a [grouped request](#grouped-requests)
+  accepts in `groupBy`. A `decimal` on SQLite is a key but not `Sortable`.
+- **`Limits`** has the caps a request is checked against, a grouped request's `MaxGroupKeys` and `MaxAggregates`
+  included.
 - **What it doesn't promise:** like `FilterConditions` (decision 054), a listed condition or order builds; whether the
   provider translates it is the provider presets' job.
 - **For a grid over a DTO**, `shaper.DescribeColumns<TIn, TOut>()` lists every column the map fills (a property of

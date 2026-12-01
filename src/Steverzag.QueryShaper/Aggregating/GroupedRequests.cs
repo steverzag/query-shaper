@@ -160,6 +160,8 @@ namespace Steverzag.QueryShaper.Aggregating
 			}
 		}
 
+		internal static bool IsGroupable(Type type) => KeyProblem(type) is null;
+
 		private static string? KeyProblem(Type type)
 		{
 			if (type != typeof(byte[]) && SelectorExpressions.TryGetEnumerableElementType(type, out var element) && element is not null)
