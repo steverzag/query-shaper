@@ -2633,3 +2633,22 @@ every grid too.
 - **No cap for grouped requests:** a report's size depends on the data (keys with many values), so it still needs one.
 **Consequence:** additive; package validation passes. 11 tests in `GroupPageSizeTests` (core and EF paging, startup
 checks, the description).
+
+### 075: Selector completion on the shaper (2026-12-01)
+**Status:** accepted; implemented (2026-12-01).
+**Context:** Shapely Shop finding N2. `DescribeFields` and `DescribeColumns` are on `IQueryShaper`, so a
+factory-created shaper describes under its own filter (058, 059). Completion (`Next`, 057) is only on `MemberFilter`.
+To complete under what a caller's requests are checked against, the demo rebuilt the factory's combination
+(`options.MemberFilter.Only(c => role.Allows(c))`), reading the options directly and repeating a rule that would drift
+silently if the factory changed.
+**Decision:**
+1. `IQueryShaper.Next<T>(prefix)` and `Next(Type root, prefix)`, answering with `MemberFilter.Next` under the
+   shaper's own filter: the global one, or a factory-created shaper's combination.
+2. A prefix that doesn't parse is a `QueryRequestException` at `prefix`, like `DescribeFields`'s `from`, so the
+   app's one 400 handler covers it.
+3. Default interface members that throw `NotSupportedException`, as `DescribeFields` and `DescribeColumns` do.
+**Considered:**
+- **Exposing the shaper's effective `MemberFilter`:** more general, but it makes how the factory combines filters
+  public API that has to stay stable, and every other description already answers from the shaper.
+**Consequence:** additive; package validation passes. 7 tests in `ShaperNextTests`, including one that the shaper's
+answer equals the hand-combined filter's for several prefixes.

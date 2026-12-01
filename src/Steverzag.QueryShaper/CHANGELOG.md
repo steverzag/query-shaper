@@ -31,6 +31,11 @@ range it depends on. Releases are tagged `queryshaper-v<version>`.
   add-on's `ApplyGroupedPagedAsync` use them through the new `IQueryShaper.ResolveGroupPage`, a default interface
   member that falls back to `ResolvePage`. `QueryLimits` reports both, as `init` properties so its constructor is
   unchanged (decision 074).
+- `IQueryShaper.Next<T>(prefix)` and `Next(Type, prefix)`: selector completion, what `MemberFilter.Next` returns,
+  under the shaper's own member filter. A shaper from `IQueryShaperFactory.Create` answers under the filter its
+  requests are checked against, so an app no longer recombines the global and per-caller filters itself. A prefix that
+  doesn't parse is a `QueryRequestException` at `prefix`. Default interface members, like `DescribeFields`
+  (decision 075, Shapely Shop finding N2).
 
 ## [0.2.0-preview] - 2026-12-01
 

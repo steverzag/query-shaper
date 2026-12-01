@@ -639,10 +639,13 @@ findings, N1–N5; repros are in `ShapelyShop/docs/FINDINGS.md` → "New finding
   `[Unreleased]` (the exception type changes for code that calls `ApplyFilters` directly). Non-nullable numbers keep
   `IsEmpty` as "equals 0" (decision 008). Tests: the four emptiness tests now check the type and message, and
   `Apply_ReportsWhereTheRequestIsWrong` has three new cases (`CreatedAt`, `Code`, `Status`).
-- [ ] **N2. `MemberFilter.Next` has no shaper form** (missing feature). To complete under a factory-created shaper's
+- [x] **N2. `MemberFilter.Next` has no shaper form** (missing feature). To complete under a factory-created shaper's
   filter, the app rebuilds the factory's combination (`options.MemberFilter.Only(c => role.Allows(c))`), which would
   drift if the factory changed. Suggested: `IQueryShaper.Next<T>(prefix)` as a default interface member like
   `DescribeFields`, or expose the shaper's effective `MemberFilter`.
+  **Done 2026-12-01 (decision 075):** `IQueryShaper.Next<T>(prefix)` and `Next(Type, prefix)`, under the shaper's own
+  filter; a prefix that doesn't parse is a `QueryRequestException` at `prefix`. Documented in `query-shaper.md` →
+  "Describing what a client may send". Tests: 7 in `ShaperNextTests`, one comparing with the hand-combined filter.
 - [x] **N3. Grouped requests share `MaxPageSize` with grids** (rough edge). A report is often a full breakdown
   (12 months × 24 categories = 288 groups), so the demo uses `ApplyGrouped` + its own `Take(5000)` instead of
   `ApplyGroupedPagedAsync`. Suggested: `MaxGroupPageSize` (and `DefaultGroupPageSize`), reported in `QueryLimits`.

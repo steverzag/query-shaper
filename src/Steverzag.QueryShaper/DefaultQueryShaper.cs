@@ -35,6 +35,31 @@ namespace Steverzag.QueryShaper
 		public Describing.ColumnsDescription DescribeColumns<TIn, TOut>() =>
 			Describing.QueryDescriber.DescribeColumns<TIn>(_memberFilter, _options, IsSearchable<TIn>(), _mapper.Describe<TIn, TOut>());
 
+		public SelectorContinuations Next<T>(string prefix)
+		{
+			ArgumentNullException.ThrowIfNull(prefix);
+			return AtPrefix(() => _memberFilter.Next<T>(prefix));
+		}
+
+		public SelectorContinuations Next(Type root, string prefix)
+		{
+			ArgumentNullException.ThrowIfNull(root);
+			ArgumentNullException.ThrowIfNull(prefix);
+			return AtPrefix(() => _memberFilter.Next(root, prefix));
+		}
+
+		private static SelectorContinuations AtPrefix(Func<SelectorContinuations> next)
+		{
+			try
+			{
+				return next();
+			}
+			catch (SelectorParseException ex)
+			{
+				throw new QueryRequestException("prefix", ex.Message, ex);
+			}
+		}
+
 		private bool IsSearchable<T>() => _search is BaseSearchConfiguration configured ? configured.IsSearchable<T>(_memberFilter) : _search.HasConfiguration<T>();
 
 		internal DefaultQueryShaper WithMemberFilter(MemberFilter memberFilter)

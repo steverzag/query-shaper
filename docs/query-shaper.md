@@ -361,7 +361,15 @@ app.MapGet("/products/fields", (string? from, IQueryShaperFactory shapers, Claim
   selector reaches a hidden member is still listed, since the map's output isn't filtered, with `Queryable` unset;
   map each role to its own DTO to drop it from the output. `IMapper.Describe<TIn, TOut>()` is the same list without
   the filter. A column's own fields or functions: `shaper.DescribeFields<TIn>(column.Selector)`.
-- Both are default interface members: a hand-written `IQueryShaper` throws `NotSupportedException`.
+- **Completing a selector as it's typed:** `shaper.Next<T>(prefix)` (or `shaper.Next(type, prefix)`) returns what
+  `MemberFilter.Next` returns, the members and functions that can follow, under this shaper's filter (decision 075,
+  Shapely Shop finding N2). A factory-created shaper suggests exactly what its requests accept, so the app doesn't
+  rebuild the factory's "must pass both filters" rule. A prefix that doesn't parse under the filter, hidden members
+  included, is a `QueryRequestException` with path `prefix`:
+  ```csharp
+  var next = shapers.Create(Vendor).Next<Product>("Category.");   // Category's members a vendor may use
+  ```
+- All three are default interface members: a hand-written `IQueryShaper` throws `NotSupportedException`.
 
 ### Serving the description to a UI
 

@@ -164,6 +164,38 @@ namespace Steverzag.QueryShaper
 			throw new NotSupportedException($"{GetType().Name} doesn't implement {nameof(DescribeColumns)}.");
 
 		/// <summary>
+		/// What can be written next in a selector being typed, under this shaper's member filter: the members, and after a
+		/// <c>|</c> the functions, as <see cref="PropertySelectors.MemberFilter.Next{T}(string)"/> lists them.
+		/// </summary>
+		/// <remarks>
+		/// A shaper from <see cref="IQueryShaperFactory.Create"/> answers under its own filter, the one its requests are
+		/// checked against, so a selector built from the suggestions passes the same checks. An app doesn't recombine the
+		/// filters itself.
+		/// </remarks>
+		/// <typeparam name="T">The type the selector starts from.</typeparam>
+		/// <param name="prefix">The text typed so far, such as <c>Reviews|$FN_ELM_FIRST|</c>.</param>
+		/// <returns>What can follow the prefix.</returns>
+		/// <exception cref="Exceptions.QueryRequestException">The text before the part being typed doesn't parse under the filter. The path is <c>prefix</c>.</exception>
+		/// <exception cref="NotSupportedException">The implementation doesn't describe its requests.</exception>
+		/// <example>
+		/// <code>
+		/// var next = shapers.Create(VendorFilter).Next&lt;Product&gt;("Category.");
+		/// // the members of Category that a vendor's requests may use
+		/// </code>
+		/// </example>
+		PropertySelectors.MetaData.SelectorContinuations Next<T>(string prefix) =>
+			throw new NotSupportedException($"{GetType().Name} doesn't implement {nameof(Next)}.");
+
+		/// <summary>The non-generic form of <see cref="Next{T}(string)"/>, for a root type known only at run time.</summary>
+		/// <param name="root">The type the selector starts from.</param>
+		/// <param name="prefix">The text typed so far.</param>
+		/// <returns>What can follow the prefix.</returns>
+		/// <exception cref="Exceptions.QueryRequestException">The text before the part being typed doesn't parse under the filter. The path is <c>prefix</c>.</exception>
+		/// <exception cref="NotSupportedException">The implementation doesn't describe its requests.</exception>
+		PropertySelectors.MetaData.SelectorContinuations Next(Type root, string prefix) =>
+			throw new NotSupportedException($"{GetType().Name} doesn't implement {nameof(Next)}.");
+
+		/// <summary>
 		/// Applies a grouped request: its search and filters on the rows, the grouping, its filters on the groups, and its
 		/// order, with the keys as tie-breakers so pages are stable. The page isn't applied; use <c>ApplyGroupedPaged</c>
 		/// or, on EF Core, <c>ApplyGroupedPagedAsync</c> for that.
