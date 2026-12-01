@@ -764,10 +764,11 @@ QueryShaper packages 0.4.
 - [x] Packed against the current baselines (PropertySelectors `0.2.0-preview`, the others `0.3.0-preview`) with no
   suppressions: the API only gains members; the type changes are behavioural. 4185 tests passing (2328
   PropertySelectors, 1299 QueryShaper, 558 provider).
-- [ ] Publish PropertySelectors, then QueryShaper, then the EF add-on, and tag `propertyselectors-v0.3.0-preview`,
-  `queryshaper-v0.4.0-preview` and `queryshaper-entityframeworkcore-v0.4.0-preview`.
-- [ ] Once nuget.org serves them, raise the baselines: the shared one to `0.4.0-preview`, PropertySelectors' own to
-  `0.3.0-preview`.
+- [x] Publish PropertySelectors, then QueryShaper, then the EF add-on, and tag `propertyselectors-v0.3.0-preview`,
+  `queryshaper-v0.4.0-preview` and `queryshaper-entityframeworkcore-v0.4.0-preview`. **Done 2026-12-01**, tags at
+  `268d82b`.
+- [x] Once nuget.org serves them, raise the baselines: the shared one to `0.4.0-preview`, PropertySelectors' own to
+  `0.3.0-preview`. **Done 2026-12-01:** all three packs validate.
 - [ ] Move the Shapely Shop demo to these versions: round its five nullable columns in SQL again (N6), check that its
   optional navigations are declared nullable (`Shipment? Shipment`) so N4 applies, and recheck its maps for
   "Make the destination nullable".
