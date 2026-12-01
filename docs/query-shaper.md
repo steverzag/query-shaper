@@ -343,6 +343,47 @@ app.MapGet("/products/fields", (string? from, IQueryShaperFactory shapers, Claim
   the filter. A column's own fields or functions: `shaper.DescribeFields<TIn>(column.Selector)`.
 - Both are default interface members: a hand-written `IQueryShaper` throws `NotSupportedException`.
 
+### Serving the description to a UI
+
+The library describes; the app serves. There's no endpoint package (decision 070): grid names, routes, how the
+caller's filter is chosen, labels and column order are the app's, and the endpoint that joins them is a few lines:
+
+```csharp
+// the app's grids: a name per map
+static readonly Dictionary<string, Func<IQueryShaper, ColumnsDescription>> Grids = new()
+{
+    ["products"] = s => s.DescribeColumns<Product, ProductRow>(),
+    ["orders"]   = s => s.DescribeColumns<Order, OrderRow>(),
+};
+
+app.MapGet("/grids/{grid}", (string grid, IQueryShaperFactory shapers, ClaimsPrincipal user) =>
+{
+    if (!Grids.TryGetValue(grid, out var describe)) return Results.NotFound();
+    var d = describe(shapers.Create(user.IsInRole("admin") ? MemberFilter.All : Vendor));
+    return Results.Ok(new
+    {
+        d.Limits, d.Searchable,
+        columns = d.Columns.Select(c => new { c.Name, c.Selector, c.Queryable, c.Conditions, c.Sortable,
+                                              type = TypeDisplay.Name(c.Member.SourceValueType) }),
+    });
+});
+
+// every request error is a QueryRequestException: one handler turns it into a 400
+app.UseExceptionHandler(e => e.Run(async http =>
+{
+    var error = http.Features.Get<IExceptionHandlerFeature>()?.Error;
+    if (error is not QueryRequestException q) { http.Response.StatusCode = 500; return; }
+    await Results.Problem(q.Detail, statusCode: 400, extensions: new Dictionary<string, object?> { ["path"] = q.Path })
+        .ExecuteAsync(http);
+}));
+```
+
+- **Project before serializing.** The descriptions hold `Type`s and `PropertyInfo`s, which `System.Text.Json` can't
+  write; pick the members the UI needs and name types with `TypeDisplay.Name`. `FilterCondition` is written by name.
+- **The JSON shape is the app's contract**, not the library's: rename, add labels or hide columns there.
+- A column's fields and functions come from a second call, `shaper.DescribeFields<TIn>(column.Selector)`, served the
+  same way (see the `/products/fields` example above).
+
 ## Security
 
 A `QueryRequest` comes from a client, so treat everything in it as untrusted. A client controls which fields are

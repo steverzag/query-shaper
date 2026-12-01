@@ -2508,3 +2508,25 @@ expression editor spends most of its time, and per-element aggregate arguments (
   `Age`), so only literal-only positions are emptied; the constraints are returned for the UI to use.
 **Consequence:** additive: those inputs threw before, and package validation passes. The old "not supported yet" test
 is replaced by 21 tests in `NestedSelectorCompletionTests`.
+
+### 070: No ASP.NET endpoint package; the app serves the description (2026-12-01)
+**Status:** accepted.
+**Context:** design note A (Shapely Shop) split a grid catalog into what the library knows and what the app decides,
+and left an optional `QueryShaper.AspNetCore` package (an endpoint helper such as `MapQueryMetadata()`, a grid
+registry, `QueryRequestException` → 400) as the last step. The library's part is done: `IMapper.Describe` (053),
+`FilterConditions.For` (054), `filter.Next` (057), `DescribeFields` (058), `DescribeColumns` (059).
+**Decision:**
+1. **No endpoint package.** The descriptions are the library's contract, as typed C# models; serving them is the app's.
+2. **A documented example instead:** `query-shaper.md` → "Serving the description to a UI", a minimal API endpoint
+   over `DescribeColumns` with a per-caller shaper, and one exception handler that maps `QueryRequestException` to a
+   400 with its `path`.
+3. **Grouped-request metadata** (`QueryLimits` without `MaxGroupKeys` / `MaxAggregates`, no description of what a
+   grouped request accepts), which the roadmap tied to the package, is decided on its own, as core description API.
+**Considered:**
+- **The package:** with 058 and 059 the endpoint it would replace is about 15–20 lines, and what remains is
+  app-specific (how the caller's filter is chosen, grid names, auth, labels), so a helper would need hooks for all of
+  it or impose one way. It would also make a route and a JSON shape public contract at `0.1.0-preview`, add an ASP.NET
+  dependency, and give users a third package to choose.
+- **Serializable descriptions** (`[JsonIgnore]` on `Type` / `PropertyInfo`, type names as strings) so an app could
+  return them as-is: that makes the library's JSON a contract by another route. Left for later if apps ask.
+**Consequence:** design note A is closed. Revisit only if several apps write the same endpoint and its shape settles.

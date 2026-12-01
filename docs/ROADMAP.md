@@ -493,7 +493,8 @@ findings' numbers.
   `GroupedRequestProviderTests` (3 providers). Documented in `query-shaper.md` → "Grouped requests". Also a
   trusted-code `ApplyHaving(filters)` on a grouped query (064.9), 9 tests in `HavingTests`.
   - [ ] Follow-up: `QueryLimits` (058) doesn't report `MaxGroupKeys` / `MaxAggregates` (adding to the positional
-    record is breaking), and nothing describes a grouped request's accepted parts. Decide with design note A's package.
+    record is breaking), and nothing describes a grouped request's accepted parts. Decide on its own, as core
+    description API (decision 070 dropped design note A's package it was tied to).
 - [x] **14. A client can't learn which selector fills a DTO column.** **Done 2026-11-28 (decision 053):**
   `IMapper.Describe<TIn, TOut>()` returns each member the map fills, with its `Selector` (text a client can send as
   `field`), destination `Type`, `SourceValueType` and `MappedBy`. Built with the expression at registration. Not
@@ -539,7 +540,7 @@ findings' numbers.
     `NestedSelectorCompletionTests`.
 
 **Design notes (to evaluate, not requests):**
-- [ ] **A. A grid catalog in the package?** Split proposed by the demo: the library describes what a map and a
+- [x] **A. A grid catalog in the package?** Split proposed by the demo: the library describes what a map and a
   filter allow (`shaper.Describe<TIn, TOut>(filter)`: members with their selector and conditions, the field tree,
   functions, limits); the app keeps labels, order, visibility and routes; an endpoint helper only in an optional
   `QueryShaper.AspNetCore` package. Costs: the description becomes public contract at 0.1, and it depends on 9.
@@ -585,6 +586,11 @@ findings' numbers.
     listed as not queryable (a change from 058.5, since the output still carries it). 6 tests in
     `QueryDescriptionTests`. Next in this order: the optional `QueryShaper.AspNetCore` package, which needs its own
     decision (what it exposes, and whether it's worth a package before 0.1 ships).
+  - [x] **The optional `QueryShaper.AspNetCore` package: not built** (2026-12-01, decision 070). With 058 and 059 the
+    endpoint it would replace is about 15–20 lines, and what's left is app-specific (the caller's filter, grid names,
+    auth, labels); it would add a public route and JSON shape and a third package to choose. Instead, `query-shaper.md`
+    → "Serving the description to a UI" shows the endpoint and the `QueryRequestException` → 400 handler. Design note A
+    is closed.
 - [ ] **Display names for functions** (an idea from the demo's UI, possibly a future design note). The demo shows
   `Reviews|$FN_ORDER_DESC(CreatedAt)|$FN_ELM_FIRST|Stars` as `Reviews.OrderByDescending(CreatedAt).First().Stars`
   and converts both ways without types (a function always has parentheses, a member never does; the only clash is
