@@ -42,10 +42,11 @@ namespace Steverzag.QueryShaper.Describing
 	/// </summary>
 	public sealed class ColumnDescription
 	{
-		internal ColumnDescription(MappedMember member, bool queryable, bool sortable)
+		internal ColumnDescription(MappedMember member, bool queryable, IReadOnlyList<FilterCondition> conditions, bool sortable)
 		{
 			Member = member;
 			Queryable = queryable;
+			Conditions = conditions;
 			Sortable = sortable;
 		}
 
@@ -64,8 +65,11 @@ namespace Steverzag.QueryShaper.Describing
 		/// </summary>
 		public bool Queryable { get; }
 
-		/// <summary>The conditions a filter on the column accepts; empty when it isn't <see cref="Queryable"/>.</summary>
-		public IReadOnlyList<FilterCondition> Conditions => Queryable ? Member.Conditions : [];
+		/// <summary>
+		/// The conditions a filter on the column accepts, without <see cref="QueryShaperOptions.UnsupportedConditions"/>; empty when
+		/// it isn't <see cref="Queryable"/>.
+		/// </summary>
+		public IReadOnlyList<FilterCondition> Conditions { get; }
 
 		/// <summary>Whether an order on the column is accepted; <see langword="false"/> when it isn't <see cref="Queryable"/>.</summary>
 		public bool Sortable { get; }

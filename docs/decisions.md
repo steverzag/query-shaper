@@ -2530,3 +2530,33 @@ registry, `QueryRequestException` → 400) as the last step. The library's part 
 - **Serializable descriptions** (`[JsonIgnore]` on `Type` / `PropertyInfo`, type names as strings) so an app could
   return them as-is: that makes the library's JSON a contract by another route. Left for later if apps ask.
 **Consequence:** design note A is closed. Revisit only if several apps write the same endpoint and its shape settles.
+
+### 071: Filter conditions a provider can't run are a request error (2026-12-01)
+**Status:** accepted; implemented (2026-12-01).
+**Context:** on SQLite a `DateTimeOffset` comparison builds but fails when the query runs (a 500 through
+`IQueryShaper`), and `Equals` compares the stored text, so it silently misses the same instant stored at another
+offset (Shapely Shop finding 3 follow-up). `UnsortableTypes` (045) already turns orders a provider can't run into a
+400; filters had no equivalent.
+**Decision:**
+1. **`QueryShaperOptions.UnsupportedConditions`**, an `ISet<UnsupportedCondition>`, where `UnsupportedCondition` is a
+   public `record struct (Type Type, FilterCondition Condition)`. Pairs, not types: a probe showed `In` / `NotIn` and
+   emptiness on a `DateTimeOffset` run correctly on SQLite, so rejecting the type would drop working filters.
+2. **The check** runs in `IQueryShaper`'s filter validation (`filters`, and a grouped request's `having`): the field's
+   built type, nullable unwrapped, with the condition. A match is a `QueryRequestException` at `[i].condition`. A
+   collection's element conditions aren't checked. The trusted extension methods aren't guarded, as with 045.
+3. **`ProviderUnsupportedConditions`** in the EF add-on, shaped like `ProviderUnsortableTypes`. Its contents come from
+   `ConditionProbe`, which runs every value condition (`Equals`, `NotEquals`, the four comparisons, `In`, `NotIn`) on
+   every probed type through the filter builder and compares the rows with the same filter in memory.
+   `ConditionGuardProviderTests` pins each set to exactly what fails. SQLite: the comparisons and `Equals` /
+   `NotEquals` on `DateTimeOffset`; `In` / `NotIn` on `ulong` (values above `long.MaxValue` are missed). SQL Server
+   and PostgreSQL: empty, pending a run of the probe with Docker.
+4. **Descriptions agree:** `DescribeFields` and `DescribeColumns` leave the pairs out of `Conditions`.
+   `FilterConditions.For` and `MappedMember.Conditions` stay provider-independent.
+**Considered:**
+- **A set of types (`UncomparableTypes`)**, the first proposal: simpler, but it would reject `In` on a
+  `DateTimeOffset`, which works.
+- **Leaving it documented:** the wrong-rows case gives no error at all, so documentation alone doesn't protect a caller.
+- **Guarding the other cases in the same family** (emptiness on an EF complex property, `DT_DIFF*` / `DT_NOW` per
+  provider and overload): they need the EF model or a per-function matrix. Left documented.
+**Consequence:** additive; package validation passes for both packages. 8 tests in `UnsupportedConditionTests`, 2 in
+`QueryDescriptionTests`, 2 × 3 providers in `ConditionGuardProviderTests`.

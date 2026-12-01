@@ -89,6 +89,10 @@ namespace Steverzag.QueryShaper
 			{
 				throw new InvalidOperationException($"{nameof(QueryShaperOptions)}: {nameof(QueryShaperOptions.UnsortableTypes)} can't be null.");
 			}
+			if (_options.UnsupportedConditions is null)
+			{
+				throw new InvalidOperationException($"{nameof(QueryShaperOptions)}: {nameof(QueryShaperOptions.UnsupportedConditions)} can't be null.");
+			}
 			_memberFilter = _options.MemberFilter;
 		}
 
@@ -323,7 +327,7 @@ namespace Steverzag.QueryShaper
 			}
 		}
 
-		private static void ValidateNodes<T>(IReadOnlyList<FilterNode> nodes, string path, MemberFilter filter, int maxListValues)
+		private void ValidateNodes<T>(IReadOnlyList<FilterNode> nodes, string path, MemberFilter filter, int maxListValues)
 		{
 			for (var i = 0; i < nodes.Count; i++)
 			{
@@ -336,13 +340,22 @@ namespace Steverzag.QueryShaper
 						ValidateNodes<T>(group.Filters, nodePath + ".filters", filter, maxListValues);
 						break;
 					case ConditionNode condition:
+						PropertySelector<T> field;
 						try
 						{
-							_ = filter.Parse<T>(condition.FieldText);
+							field = filter.Parse<T>(condition.FieldText);
 						}
 						catch (SelectorParseException ex)
 						{
 							throw new QueryRequestException(nodePath + ".field", ex.Message, ex);
+						}
+						if (_options.UnsupportedConditions.Count > 0)
+						{
+							var type = field.Type ?? SelectorExpressions.CreateMemberAccess(Expression.Parameter(typeof(T), "x"), field).Type;
+							if (UnsupportedCondition.Problem(type, condition.Condition, _options.UnsupportedConditions, condition.FieldText) is { } problem)
+							{
+								throw new QueryRequestException(nodePath + ".condition", problem);
+							}
 						}
 						if (condition.Value is { } value && value.GetKind() is FilterValueKind.Enumerable && ((List<object>)value).Count is var count && count > maxListValues)
 						{

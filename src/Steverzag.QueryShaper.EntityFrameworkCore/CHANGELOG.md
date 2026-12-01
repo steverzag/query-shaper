@@ -13,6 +13,10 @@ against and the Steverzag.QueryShaper range it depends on. Releases are tagged
 
 ### Added
 
+- `ProviderUnsupportedConditions` (`Sqlite`, `SqlServer`, `PostgreSql`, `For(providerName)`, `For(context)`), for
+  `QueryShaperOptions.UnsupportedConditions`. SQLite's set: the four comparisons and `Equals` / `NotEquals` on
+  `DateTimeOffset`, and `In` / `NotIn` on `ulong`, found by a probe of every value condition on every type; the other
+  two are empty (decision 071, Shapely Shop finding 3 follow-up).
 - `UseAccentInsensitiveSearch()`, a query interceptor that runs a search configured with `ignoreAccents: true`: the
   column becomes `unaccent(x)` on PostgreSQL (install the `unaccent` extension) and `x COLLATE
   Latin1_General_100_CS_AI` on SQL Server, where `caseSensitive: true` then compares case. On SQLite such a query

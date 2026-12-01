@@ -211,6 +211,18 @@ namespace Steverzag.QueryShaper.Tests.Requests
 		}
 
 		[Fact]
+		public void Conditions_LeaveOutUnsupportedConditions()
+		{
+			var shaper = Shaper(o => o.UnsupportedConditions.Add(new(typeof(decimal), FilterCondition.GreaterThan)));
+
+			var price = Field(shaper.DescribeFields<Product>(depth: 1).Fields, "Price");
+			Assert.DoesNotContain(FilterCondition.GreaterThan, price.Conditions);
+			Assert.Contains(FilterCondition.GreaterThanOrEqual, price.Conditions);
+			Assert.Contains(FilterCondition.GreaterThan, Field(shaper.DescribeFields<Product>(depth: 1).Fields, "Score").Conditions);
+			Assert.DoesNotContain(FilterCondition.GreaterThan, shaper.DescribeFields<Product>("Price|$FN_MATH_ROUND").Conditions);
+		}
+
+		[Fact]
 		public void Depth_BelowOne_Throws()
 		{
 			Assert.Throws<ArgumentOutOfRangeException>(() => Shaper().DescribeFields<Product>(depth: 0));
@@ -330,6 +342,18 @@ namespace Steverzag.QueryShaper.Tests.Requests
 			var average = Column(description, "AverageStars");
 			Assert.True(average.Queryable);
 			Assert.False(average.Sortable);
+		}
+
+		[Fact]
+		public void Map_Conditions_LeaveOutUnsupportedConditions()
+		{
+			var description = MapProvider(o => o.UnsupportedConditions.Add(new(typeof(double), FilterCondition.GreaterThan)))
+				.GetRequiredService<IQueryShaper>().DescribeColumns<Product, ProductSummary>();
+
+			var average = Column(description, "AverageStars");
+			Assert.DoesNotContain(FilterCondition.GreaterThan, average.Conditions);
+			Assert.Contains(FilterCondition.LessThan, average.Conditions);
+			Assert.Contains(FilterCondition.GreaterThan, average.Member.Conditions);
 		}
 
 		[Fact]

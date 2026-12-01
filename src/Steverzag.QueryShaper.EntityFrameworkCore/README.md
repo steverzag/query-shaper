@@ -14,8 +14,9 @@ works on any `IQueryable`; this package adds what needs EF Core.
       return new { items = page, page.PageIndex, page.PageSize, page.TotalCount, page.TotalPages };
   });
   ```
-- **Provider presets:** `ProviderMemberFilters.For(dbContext)` and `ProviderUnsortableTypes.For(dbContext)` give
-  the members and types that translate on SQLite, SQL Server and PostgreSQL, for `QueryShaperOptions`.
+- **Provider presets:** `ProviderMemberFilters.For(dbContext)`, `ProviderUnsortableTypes.For(dbContext)` and
+  `ProviderUnsupportedConditions.For(dbContext)` give the members, types and filter conditions that work on SQLite,
+  SQL Server and PostgreSQL, for `QueryShaperOptions`.
 - **Only mapped members:** `ProviderMemberFilters.For(db).MappedOnly(db.Model)` also hides every CLR property the EF
   model doesn't map (domain events, computed getters, `[NotMapped]`), so a request naming one is a 400, not a 500.
 - **Decimal math on SQLite:** `options.UseSqlite(connection).UseDecimalMathAsDouble()` lets `ROUND`, `CEILING`,

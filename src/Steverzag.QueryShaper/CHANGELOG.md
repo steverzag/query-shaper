@@ -38,6 +38,11 @@ range it depends on. Releases are tagged `queryshaper-v<version>`.
 
 ### Added
 
+- `QueryShaperOptions.UnsupportedConditions`, a set of `UnsupportedCondition(Type, FilterCondition)`: a filter whose
+  field type and condition are in it is a `QueryRequestException` at `filters[i].condition` (also in a grouped
+  request's `having`), instead of a 500 or the wrong rows when the query runs. Empty by default; the EF add-on's
+  `ProviderUnsupportedConditions` fills it. `DescribeFields` and `DescribeColumns` leave those conditions out
+  (decision 071).
 - An accent-insensitive search, opt-in: `ConfigureSearch<T>(lookups, caseSensitive, ignoreAccents: true)`, and the
   same overload on `BaseSearchConfiguration.Configure<T>`, `ApplyBaseFilter` and `CreateBaseSearchLambdaExpression`.
   `jose` finds `José`, `muller` finds `Müller`, `lodz` finds `Łódź`. Each lookup and the text are wrapped in the new

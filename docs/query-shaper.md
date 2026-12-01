@@ -116,8 +116,9 @@ its position is in the whole selector. A non-blank `search` on a type with no se
 | `MaxAggregates` | 20. The most `aggregates` in a grouped request. One more is a `QueryRequestException` at `aggregates`. |
 | `MemberFilter` | `MemberFilter.All`. Every `field` in `filters` and `order` is parsed through it, so a selector that reaches a hidden member is a `QueryRequestException` at that field's path. Use `MemberFilter.Portable` to accept only date and time members that translate on SQLite, SQL Server and PostgreSQL, or the EF add-on's preset for your provider (below), and `Hide<T>`, `For<T>` or per-entity `MemberRules<T>` classes to hide your own members (see PropertySelectors → "Member filters"). A search configured from lookups skips the lookups it hides; a search written as an expression and the mapper are server configuration and aren't filtered (see [Security](#security)). For a filter per role or tenant, see [A member filter per request](#a-member-filter-per-request). |
 | `UnsortableTypes` | Empty. An `order` field whose built type (nullable unwrapped) is in the set is a `QueryRequestException` at `order[i].field`: "'Price' can't be ordered: the database can't sort decimal values." Without it, the database throws when the query runs, which a server reports as a 500. Fill it from the EF add-on: `o.UnsortableTypes.UnionWith(ProviderUnsortableTypes.Sqlite)`. Filters on those types aren't affected. Whatever the set, an order on a collection (`Tags`, `Reviews.Stars`) or an object (`Category`) is rejected the same way, with a hint: "'Tags' can't be ordered: it's a collection of string values. Order by one value per row, such as 'Tags\|$FN_AGGR_COUNT'." A `byte[]` counts as one value. |
+| `UnsupportedConditions` | Empty. A filter (in `filters` or a grouped request's `having`) whose field's built type (nullable unwrapped) and condition are in the set is a `QueryRequestException` at `filters[i].condition`: "'CreatedAt' can't use GreaterThan: the database can't run it on DateTimeOffset values." Without it, the database throws when the query runs (a 500) or returns the wrong rows. Fill it from the EF add-on: `o.UnsupportedConditions.UnionWith(ProviderUnsupportedConditions.Sqlite)`. A collection's element conditions (`ContainsAny`, …) aren't checked. |
 
-Invalid options (a page size or any `Max…` cap below 1, a default above the maximum, `MaxGroupKeys` above 21, or a null `MemberFilter` or `UnsortableTypes`) fail when `IQueryShaper` is first resolved.
+Invalid options (a page size or any `Max…` cap below 1, a default above the maximum, `MaxGroupKeys` above 21, or a null `MemberFilter`, `UnsortableTypes` or `UnsupportedConditions`) fail when `IQueryShaper` is first resolved.
 
 **Provider presets** (`ProviderMemberFilters` in `Steverzag.QueryShaper.EntityFrameworkCore`, decision 044) allow the
 date and time members that filter correctly on one provider. Each preset is one date/time member deep, like `Portable`,
@@ -186,12 +187,23 @@ Some types sort, but not in .NET's order, so the guard doesn't block them:
 - SQL Server orders `Guid` by its own `uniqueidentifier` byte order.
 - PostgreSQL puts nulls last in ascending order; .NET and SQL Server put them first.
 
+**Unsupported conditions per provider** (`ProviderUnsupportedConditions`, decision 071). These are the filter
+conditions each provider can't run correctly on a type, found by running every value condition on every probed type
+through the filter builder and comparing the rows with the same filter in memory.
+
+| `Sqlite` | `SqlServer` | `PostgreSql` |
+|---|---|---|
+| `DateTimeOffset`: the four comparisons (don't translate) and `Equals` / `NotEquals` (compare the stored text, so they miss the same instant stored at another offset). `ulong`: `In` / `NotIn` (miss values above `long.MaxValue`) | none | none |
+
+`In` / `NotIn` on a `DateTimeOffset` and `IsEmpty` / `IsNotEmpty` run correctly on SQLite and aren't in the set.
+
 A typical setup:
 ```csharp
 builder.Services.AddQueryShaper<AppQueryShaperConfig>(o =>
 {
     o.MemberFilter = ProviderMemberFilters.Sqlite.ApplyFromAssembly(typeof(Program).Assembly);
     o.UnsortableTypes.UnionWith(ProviderUnsortableTypes.Sqlite);
+    o.UnsupportedConditions.UnionWith(ProviderUnsupportedConditions.Sqlite);
 });
 ```
 
@@ -408,6 +420,7 @@ still yours to do.
 | Reports that read whole tables | A grouped request pages its groups like rows, caps `MaxGroupKeys` (5) and `MaxAggregates` (20), and rejects an aggregate that isn't one value per group. |
 | Reading members a client shouldn't see | `MemberFilter`. Off by default: see below. |
 | A 500 from an order the database can't run | `UnsortableTypes`. Empty by default: fill it from `ProviderUnsortableTypes`. |
+| A 500 or wrong rows from a filter the database can't run | `UnsupportedConditions`. Empty by default: fill it from `ProviderUnsupportedConditions`. |
 
 These guards apply only through `IQueryShaper`. The extension methods have none (see
 [Two layers](#two-layers-client-requests-and-trusted-code)).
@@ -539,7 +552,8 @@ conditions that work. The type is the one the field's selector produces: `double
 
 It says what the library builds, not what every database runs: on SQLite a `DateTimeOffset` comparison builds but
 fails when the query runs (see `DateTimeOffset` below). `MappedMember.Conditions` gives the same list for a mapped
-column (see "Describing a map").
+column (see "Describing a map"). `DescribeFields` and `DescribeColumns` list the same conditions without the
+shaper's `UnsupportedConditions`.
 
 **Numbers.** Single values and lists (`In`, `NotIn`, `ContainsAny`, `ContainsAll`) follow the same rules
 (decision 013):
@@ -584,6 +598,8 @@ accepts only UTC for `timestamptz`. Per provider:
 |---|---|---|
 | SQL Server, PostgreSQL | yes | yes, as instants |
 | SQLite | no: EF Core throws `InvalidOperationException` when the query runs | compares the stored text, so it only matches rows stored at UTC |
+
+On SQLite, `ProviderUnsupportedConditions.Sqlite` turns both into a 400 at `filters[i].condition`. `In`, `NotIn`, `IsEmpty` and `IsNotEmpty` run correctly there.
 
 **A missing value** (`Value = null`, or a `FilterValue` that holds null) works only with `IsEmpty` and
 `IsNotEmpty`. With `Equals`, `NotEquals` or a comparison it throws `FilterConditionAndValueNotSupportedException`,

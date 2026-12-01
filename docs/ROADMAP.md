@@ -237,7 +237,7 @@ Each phase ends in a state where everything compiles, all tests are green, and t
     - the same parts and add functions as `DateTime`, with tests.
   - [ ] **`TimeSpan` as its own sub-family** (checked 2026-11-24). Nothing supports it today. `DT_ADD*` rejects it ("The first parameter must be a date or time type"), arithmetic rejects it ("Type TimeSpan is not numeric"), and `AGGR_SUM`/`AVG` don't support it. Only `AGGR_MIN`/`MAX` work. To add: a literal (`$FN_DT_TIMESPAN("01:30:00")`, also in `SelectorLiteral.Format`), parts (`Days`, `Hours`, `Minutes`, `TotalHours`, `TotalMinutes`, …), and `TimeSpan` as the result of date differences. `CreateDateComponentAccess` in `DateSelectors/Implementations.cs` is an unused stub that the part functions can build on.
   - [x] **Decided 2026-11-25 (decision 027): function-only for `0.1.0-preview`.** Arithmetic stays numeric; date math comes from `DT_DIFF*` and a `TimeSpan` add. Allowing operators later is additive. Original item: **Decide: arithmetic on dates and durations** (`End - Start` → `TimeSpan`, `Start + Duration`, `Duration * 2`). Today arithmetic accepts only numeric operands (`GetWiderNumericType` throws "Type DateTime is not numeric"). The options are to keep it function-only (`DT_DIFF*`, an add that takes a `TimeSpan`) or to let arithmetic accept date and duration operands with .NET's operator rules. This is a grammar question, so decide it with D7 before the Phase 4 freeze.
-  - [ ] **Check provider translation for `DateTimeOffset` and `TimeSpan` before promising support.** EF Core's SQLite provider has known gaps with both, such as comparing and ordering `DateTimeOffset`. Establish what translates before writing tests, and consider SQL Server as the reference provider for these two types. *(Filters on `DateTimeOffset` measured 2026-11-28, Shapely Shop finding 3: comparisons translate on SQL Server and PostgreSQL, SQLite has `==` only and compares the stored text. Functions and `TimeSpan` are still unchecked.)*
+  - [ ] **Check provider translation for `DateTimeOffset` and `TimeSpan` before promising support.** EF Core's SQLite provider has known gaps with both, such as comparing and ordering `DateTimeOffset`. Establish what translates before writing tests, and consider SQL Server as the reference provider for these two types. *(Filters on `DateTimeOffset` measured 2026-11-28, Shapely Shop finding 3: comparisons translate on SQL Server and PostgreSQL, SQLite has `==` only and compares the stored text. Functions and `TimeSpan` are still unchecked.) Every value filter condition on both types probed 2026-12-01 on SQLite (decision 071): `TimeSpan` filters all run correctly; the `DateTimeOffset` ones that don't are in `ProviderUnsupportedConditions.Sqlite`.*
   - [x] `AGGR_AVG` on a type it doesn't support reports the lifted type in its error ("Average is not supported for elements of type Nullable`1" for `TimeSpan`). The message should name the element type. Small fix, independent of the rest. Fixed 2026-11-25: the aggregate lookup reports the element type as written, through `TypeNames.Describe`. So it's "…of type TimeSpan." for `List<TimeSpan>`, "TimeSpan?" for `List<TimeSpan?>` and "DateTime" for `List<DateTime>`. The same applies to `MIN`/`MAX`, which lift too, and to `SUM`, which already named the element type. A failed lookup is cached as well, so it isn't repeated. Tests: 3 in `AggregationSelectorTests` (exact message in both forms; they failed on the old code), and 2 that pin `MIN`/`MAX` over `TimeSpan`/`TimeSpan?` as still working.
 - [x] `PropertySelector<T>` type resolution unwraps `IGrouping<K, T>` to `T`, so `PropertySelector<IGrouping<K, T>>` can't resolve `Key` or root-level aggregates (`$FN_AGGR_COUNT`) and fails with an arity error. QueryShaper works around it with the non-generic selector (grouped `ApplySelect`). Fixed 2026-11-25 (**decision 023**). Rechecked first: root-level aggregates already worked (since 019), so only `Key` failed ("Property 'Key' was not found on type 'Product'"). The same check found that `Names|Length` on a `string[]` declared `IEnumerable<int>` but built `int`, because the resolver projected while the builder read the array's own `Length`. This became reachable with 022.
   - Fixed: `TypesExtensions.GetPropertyType` follows the builder's rule. At the start of a part, it looks the member up on the collection itself first, and only then projects over the elements. Inside a dotted path it still projects (`Names.Length` unchanged). Grouped `ApplySelect` now parses with `PropertySelector<IGrouping<GroupByKeys, T>>`, so a bad selector fails when it's parsed, with its position in the whole selector. The workaround comment was removed.
@@ -393,20 +393,29 @@ findings' numbers.
   `GroupingTests`.
 
 **Follow-ups found while doing them:**
-- [ ] **SQLite and `DateTimeOffset` filters (from 3).** A comparison on SQLite fails when the query runs (EF's
+- [x] **SQLite and `DateTimeOffset` filters (from 3).** A comparison on SQLite fails when the query runs (EF's
   `InvalidOperationException`, a 500 through `IQueryShaper`), and `Equals` compares the stored text, so it matches
   only rows stored at UTC. Decide: a provider guard for filter conditions like `UnsortableTypes` (a set of types
   that can't be compared, filled from the EF add-on), or leave it documented. Relates to "Check provider translation
   for `DateTimeOffset` and `TimeSpan`" in Phase 3.
+  **Done 2026-12-01 (decision 071):** `QueryShaperOptions.UnsupportedConditions`, a set of (type, condition) pairs, and
+  the EF add-on's `ProviderUnsupportedConditions`: a filter in the set is a 400 at `filters[i].condition`, and
+  `DescribeFields` / `DescribeColumns` leave it out. Pairs, not types: a new `ConditionProbe` showed `In` / `NotIn` on a
+  `DateTimeOffset` work on SQLite, and found `In` / `NotIn` on `ulong` miss values above `long.MaxValue`. 8 tests in
+  `UnsupportedConditionTests`, 2 in `QueryDescriptionTests`, `ConditionGuardProviderTests` (3 providers).
+  - [ ] Run `ConditionGuardProviderTests` on SQL Server and PostgreSQL (Docker was down): their sets are empty on the
+    strength of the earlier `DateTimeOffset` filter tests, not this probe.
   - Same family (found 2026-11-28 while testing 15): `IsEmpty` / `IsNotEmpty` on an EF Core 9 complex property itself
     (`Customer.Contact`) builds, since `FilterConditions` offers them for any reference type, but fails when the query
     runs: complex types are never null and the comparison doesn't translate. `MappedOnly` can't hide the property
     without hiding its members. Pinned in `MappedOnlyTests` and documented. A guard here would be model-aware (EF
-    add-on), e.g. a model-based `FilterConditions` that drops emptiness for complex types. Decide with the guard above.
+    add-on), e.g. a model-based `FilterConditions` that drops emptiness for complex types. **Left documented
+    (decision 071).**
   - Same family (found 2026-11-29 with 6): on SQLite, `DT_DIFF*` on a `DateTimeOffset` or a `DateOnly` fails when the
     query runs, even with `UseDateDifferenceTranslation()`. On PostgreSQL, `DT_NOW` against a UTC column
     (`timestamp` vs `timestamptz`, a `NotSupportedException`) and `DT_NOWOFFSET` ("use UtcNow") fail. Pinned in
-    `DateDifferenceProviderTests`. A guard here is per provider and per function overload.
+    `DateDifferenceProviderTests`. A guard here is per provider and per function overload. **Left documented
+    (decision 071).**
 - [x] **A per-caller search (from 7).** Named searches chosen per request, or lookups checked against a per-request
   `MemberFilter`. Finding 9 is done, so a shaper from `IQueryShaperFactory` could check its search lookups against
   its own filter (skip or refuse hidden ones). **Done 2026-11-29 (decision 060):** a search configured from lookups

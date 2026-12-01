@@ -16,6 +16,7 @@ namespace Steverzag.QueryShaper.Describing
 			Type? chainType,
 			bool sortable,
 			bool groupable,
+			IReadOnlyList<FilterCondition> conditions,
 			IReadOnlyList<FunctionMatch> functions,
 			IReadOnlyList<FieldDescription> fields,
 			bool searchable,
@@ -26,6 +27,7 @@ namespace Steverzag.QueryShaper.Describing
 			ChainType = chainType;
 			Sortable = sortable;
 			Groupable = groupable;
+			Conditions = conditions;
 			Functions = functions;
 			Fields = fields;
 			Searchable = searchable;
@@ -47,8 +49,11 @@ namespace Steverzag.QueryShaper.Describing
 		/// <summary>Whether <see cref="ChainType"/> is a collection, which is where aggregates apply.</summary>
 		public bool IsCollection => ElementType is not null;
 
-		/// <summary>The conditions a filter on <see cref="From"/> accepts; empty when it's empty.</summary>
-		public IReadOnlyList<FilterCondition> Conditions => ChainType is null ? [] : FilterConditions.For(ChainType);
+		/// <summary>
+		/// The conditions a filter on <see cref="From"/> accepts: <see cref="FilterConditions.For"/> of <see cref="ChainType"/>,
+		/// without <see cref="QueryShaperOptions.UnsupportedConditions"/>; empty when it's empty.
+		/// </summary>
+		public IReadOnlyList<FilterCondition> Conditions { get; }
 
 		/// <summary>Whether an order on <see cref="From"/> is accepted; <see langword="false"/> when it's empty.</summary>
 		public bool Sortable { get; }
@@ -82,6 +87,7 @@ namespace Steverzag.QueryShaper.Describing
 			Type chainType,
 			bool sortable,
 			bool groupable,
+			IReadOnlyList<FilterCondition> conditions,
 			IReadOnlyList<FunctionMatch> functions,
 			IReadOnlyList<FieldDescription> fields,
 			bool hasMore)
@@ -92,6 +98,7 @@ namespace Steverzag.QueryShaper.Describing
 			ChainType = chainType;
 			Sortable = sortable;
 			Groupable = groupable;
+			Conditions = conditions;
 			Functions = functions;
 			Fields = fields;
 			HasMore = hasMore;
@@ -115,8 +122,11 @@ namespace Steverzag.QueryShaper.Describing
 		/// <summary>Whether <see cref="ChainType"/> is a collection, which is where aggregates apply.</summary>
 		public bool IsCollection => ElementType is not null;
 
-		/// <summary>The conditions a filter on <see cref="Selector"/> accepts: <see cref="FilterConditions.For"/> of <see cref="ChainType"/>.</summary>
-		public IReadOnlyList<FilterCondition> Conditions => FilterConditions.For(ChainType);
+		/// <summary>
+		/// The conditions a filter on <see cref="Selector"/> accepts: <see cref="FilterConditions.For"/> of <see cref="ChainType"/>,
+		/// without <see cref="QueryShaperOptions.UnsupportedConditions"/>.
+		/// </summary>
+		public IReadOnlyList<FilterCondition> Conditions { get; }
 
 		/// <summary>Whether an order on <see cref="Selector"/> is accepted: a single value whose type the database can sort.</summary>
 		public bool Sortable { get; }

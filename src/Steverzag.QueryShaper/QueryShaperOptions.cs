@@ -45,5 +45,12 @@ namespace Steverzag.QueryShaper
 		/// error instead of failing when the query runs. Empty by default; the EF Core add-on has a list per provider.
 		/// </summary>
 		public ISet<Type> UnsortableTypes { get; set; } = new HashSet<Type>();
+
+		/// <summary>
+		/// Filter conditions the database can't run correctly on a type, such as comparing <see cref="DateTimeOffset"/> values
+		/// on SQLite. A filter that uses one is rejected as a request error instead of failing when the query runs or
+		/// returning the wrong rows. Empty by default; the EF Core add-on has a list per provider.
+		/// </summary>
+		public ISet<Filtering.UnsupportedCondition> UnsupportedConditions { get; set; } = new HashSet<Filtering.UnsupportedCondition>();
 	}
 }
