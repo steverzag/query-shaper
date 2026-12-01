@@ -163,5 +163,12 @@ namespace Steverzag.QueryShaper.Describing
 	/// <param name="DefaultPageSize">See <see cref="QueryShaperOptions.DefaultPageSize"/>.</param>
 	/// <param name="MaxGroupKeys">See <see cref="QueryShaperOptions.MaxGroupKeys"/>.</param>
 	/// <param name="MaxAggregates">See <see cref="QueryShaperOptions.MaxAggregates"/>.</param>
-	public sealed record QueryLimits(int MaxFilters, int MaxOrders, int MaxListValues, int MaxSearchLength, int MaxPageSize, int DefaultPageSize, int MaxGroupKeys, int MaxAggregates);
+	public sealed record QueryLimits(int MaxFilters, int MaxOrders, int MaxListValues, int MaxSearchLength, int MaxPageSize, int DefaultPageSize, int MaxGroupKeys, int MaxAggregates)
+	{
+		/// <summary>The largest page of a grouped request: <see cref="QueryShaperOptions.MaxGroupPageSize"/>, or <see cref="MaxPageSize"/> when it isn't set.</summary>
+		public int MaxGroupPageSize { get; init; } = MaxPageSize;
+
+		/// <summary>The page size of a grouped request that doesn't give one, worked out as <see cref="QueryShaperOptions.DefaultGroupPageSize"/> describes.</summary>
+		public int DefaultGroupPageSize { get; init; } = Math.Min(DefaultPageSize, MaxPageSize);
+	}
 }

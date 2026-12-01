@@ -108,6 +108,8 @@ its position is in the whole selector. A non-blank `search` on a type with no se
 |---|---|
 | `DefaultPageSize` | 10 |
 | `MaxPageSize` | 100. A larger size is rejected, not clamped. |
+| `MaxGroupPageSize` | Not set: a grouped request uses `MaxPageSize`. Set it to let reports ask for more groups per page than grids ask for rows, such as `500` for a 12 months × 24 categories report, without raising the grids' cap. |
+| `DefaultGroupPageSize` | Not set: a grouped request uses `DefaultPageSize`, or `MaxGroupPageSize` if that's smaller. Can't be more than the grouped maximum (checked at startup). |
 | `MaxFilters` | 50. Every node of `filters` counts, groups included, so the cap also bounds how deep groups nest. One more is a `QueryRequestException` at `filters`: "A request can have at most 50 filters, groups included." The count is checked before any selector is parsed, and stops at the first node over the cap. |
 | `MaxListValues` | 100. The most values in one `In`, `NotIn`, `ContainsAny` or `ContainsAll` list; each list is counted on its own. One more is a `QueryRequestException` at that condition's value (`filters[1].filters[0].value`): "A list can have at most 100 values, not 101." |
 | `MaxOrders` | 10. One more is a `QueryRequestException` at `order`: "A request can have at most 10 orders, not 11." Checked before any field is parsed. |
@@ -240,7 +242,7 @@ The parts apply in this order, and all of it runs in the database:
 | `aggregates` | a group's rows | 0 to `MaxAggregates` selectors, each one value per group: `$FN_AGGR_COUNT`, `Price\|$FN_AGGR_AVG`, `$FN_AGGR_SUM(Quantity * UnitPrice)` |
 | `having` | a group's rows | filters on the groups, in the `filters` format, after grouping (SQL `HAVING`). They needn't be columns. `MaxFilters` counts them on their own |
 | `order` | the columns | by column number: the keys first, then the aggregates. The keys not ordered already follow, ascending, so pages are stable; with no order, the keys alone |
-| `page` | the groups | as in a `QueryRequest`: `DefaultPageSize`, `MaxPageSize` |
+| `page` | the groups | as in a `QueryRequest`, with its own caps when set: `DefaultGroupPageSize`, `MaxGroupPageSize` (otherwise `DefaultPageSize`, `MaxPageSize`) |
 
 The result is a `GroupedPage`: the columns once, then one array of values per group, and the counts of groups.
 
@@ -349,8 +351,8 @@ app.MapGet("/products/fields", (string? from, IQueryShaperFactory shapers, Claim
 - **`Sortable`** is a single value (not a collection or an object; a `byte[]` counts as one value) whose type isn't in `UnsortableTypes`: exactly what `ApplyOrder` accepts.
 - **`Groupable`** is a single value, whatever `UnsortableTypes` holds: exactly what a [grouped request](#grouped-requests)
   accepts in `groupBy`. A `decimal` on SQLite is a key but not `Sortable`.
-- **`Limits`** has the caps a request is checked against, a grouped request's `MaxGroupKeys` and `MaxAggregates`
-  included.
+- **`Limits`** has the caps a request is checked against, a grouped request's `MaxGroupKeys`, `MaxAggregates`,
+  `MaxGroupPageSize` and `DefaultGroupPageSize` included (the grid values when those aren't set).
 - **What it doesn't promise:** like `FilterConditions` (decision 054), a listed condition or order builds; whether the
   provider translates it is the provider presets' job.
 - **For a grid over a DTO**, `shaper.DescribeColumns<TIn, TOut>()` lists every column the map fills (a property of

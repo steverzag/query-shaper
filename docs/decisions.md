@@ -2611,3 +2611,25 @@ literal at all.
 **Consequence:** additive; package validation passes. 17 tests in `NullsPositionTests` (SQLite and in memory: request
 orders, a computed average, default order, grouped orders and key tie-breakers, the extensions unchanged) and
 6 × 3 providers in `NullOrderProviderTests`.
+
+### 074: A grouped request's page has its own caps (2026-12-01)
+**Status:** accepted; implemented (2026-12-01).
+**Context:** Shapely Shop finding N3. A grouped request's `page` was checked against `MaxPageSize` and defaulted to
+`DefaultPageSize`, the grids' caps. A report is often a full breakdown (12 months × 24 categories = 288 groups), so
+the demo skipped `ApplyGroupedPagedAsync` and capped the rows itself, since raising `MaxPageSize` would raise it for
+every grid too.
+**Decision:**
+1. `QueryShaperOptions.MaxGroupPageSize` and `DefaultGroupPageSize`, both `int?`. Not set, a grouped request uses
+   `MaxPageSize` and `DefaultPageSize` as before, so nothing changes until a server sets them. A default left unset
+   is capped by a smaller grouped maximum instead of failing startup.
+2. Checked at startup like the grid caps: each at least 1 when set, and the default no more than the maximum.
+3. `IQueryShaper.ResolveGroupPage(page)` resolves a grouped page, a default interface member that falls back to
+   `ResolvePage`, so a hand-written shaper still compiles. `ApplyGroupedPaged` and the EF add-on's
+   `ApplyGroupedPagedAsync` use it; errors keep their paths (`page.size`) and wording.
+4. `QueryLimits` reports the effective values as `init` properties, not new constructor parameters: it shipped in
+   `0.2.0-preview` as a positional record, so a new parameter would break its callers.
+**Considered:**
+- **Raising `MaxPageSize`:** what the demo would have had to do; it lets every grid return as many rows.
+- **No cap for grouped requests:** a report's size depends on the data (keys with many values), so it still needs one.
+**Consequence:** additive; package validation passes. 11 tests in `GroupPageSizeTests` (core and EF paging, startup
+checks, the description).

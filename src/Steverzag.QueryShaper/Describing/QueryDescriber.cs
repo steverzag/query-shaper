@@ -68,7 +68,11 @@ namespace Steverzag.QueryShaper.Describing
 		}
 
 		private static QueryLimits Limits(QueryShaperOptions options) =>
-			new(options.MaxFilters, options.MaxOrders, options.MaxListValues, options.MaxSearchLength, options.MaxPageSize, options.DefaultPageSize, options.MaxGroupKeys, options.MaxAggregates);
+			new(options.MaxFilters, options.MaxOrders, options.MaxListValues, options.MaxSearchLength, options.MaxPageSize, options.DefaultPageSize, options.MaxGroupKeys, options.MaxAggregates)
+			{
+				MaxGroupPageSize = options.EffectiveMaxGroupPageSize,
+				DefaultGroupPageSize = options.EffectiveDefaultGroupPageSize,
+			};
 
 		private static List<FieldDescription> Fields<T>(MemberFilter filter, QueryShaperOptions options, SelectorContinuations next, int depth, HashSet<Type> visited)
 		{

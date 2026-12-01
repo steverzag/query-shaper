@@ -63,7 +63,7 @@ namespace Steverzag.QueryShaper
 		{
 			ArgumentNullException.ThrowIfNull(shaper);
 			ArgumentNullException.ThrowIfNull(request);
-			var page = DefaultQueryShaper.Within("page", () => shaper.ResolvePage(request.Page));
+			var page = DefaultQueryShaper.Within("page", () => shaper.ResolveGroupPage(request.Page));
 			var grouped = shaper.ApplyGrouped(source, request);
 			return new Aggregating.GroupedPage(grouped.Columns, grouped.Rows.Paginate(page));
 		}

@@ -643,9 +643,12 @@ findings, N1–N5; repros are in `ShapelyShop/docs/FINDINGS.md` → "New finding
   filter, the app rebuilds the factory's combination (`options.MemberFilter.Only(c => role.Allows(c))`), which would
   drift if the factory changed. Suggested: `IQueryShaper.Next<T>(prefix)` as a default interface member like
   `DescribeFields`, or expose the shaper's effective `MemberFilter`.
-- [ ] **N3. Grouped requests share `MaxPageSize` with grids** (rough edge). A report is often a full breakdown
+- [x] **N3. Grouped requests share `MaxPageSize` with grids** (rough edge). A report is often a full breakdown
   (12 months × 24 categories = 288 groups), so the demo uses `ApplyGrouped` + its own `Take(5000)` instead of
   `ApplyGroupedPagedAsync`. Suggested: `MaxGroupPageSize` (and `DefaultGroupPageSize`), reported in `QueryLimits`.
+  **Done 2026-12-01 (decision 074):** both options as `int?` (unset: the grid caps, so nothing changes), checked at
+  startup; `IQueryShaper.ResolveGroupPage` (default interface member) is used by `ApplyGroupedPaged` and
+  `ApplyGroupedPagedAsync`; `QueryLimits` reports them as `init` properties. Tests: 11 in `GroupPageSizeTests`.
 - [ ] **N4. A value behind an optional navigation is treated as non-nullable** (rough edge). `Order.Shipment.ShippedAt`
   is `DateTimeOffset`, so it gets no `IsEmpty` (a 400 if sent), and `DescribeColumns` gives `SourceValueType`
   `DateTimeOffset` for a `DateTimeOffset?` DTO member. Decide: describe and filter such a value as nullable ("the

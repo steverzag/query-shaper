@@ -65,6 +65,17 @@ namespace Steverzag.QueryShaper
 		/// <exception cref="Exceptions.QueryRequestException">The index is below 1, or the size is below 1 or above <see cref="QueryShaperOptions.MaxPageSize"/>. The path is <c>index</c> or <c>size</c>.</exception>
 		PageRequest ResolvePage(PageRequest? page);
 
+		/// <summary>
+		/// Fills in the default page size of a grouped request, and checks the page against the options: as
+		/// <see cref="ResolvePage"/>, with <see cref="QueryShaperOptions.DefaultGroupPageSize"/> and
+		/// <see cref="QueryShaperOptions.MaxGroupPageSize"/>.
+		/// </summary>
+		/// <param name="page">The requested page, or <see langword="null"/> for page 1 at the default size.</param>
+		/// <returns>The page, with its size set.</returns>
+		/// <exception cref="Exceptions.QueryRequestException">The index is below 1, or the size is below 1 or above the grouped maximum. The path is <c>index</c> or <c>size</c>.</exception>
+		/// <remarks>A default interface member: a hand-written shaper that doesn't implement it uses <see cref="ResolvePage"/>.</remarks>
+		PageRequest ResolveGroupPage(PageRequest? page) => ResolvePage(page);
+
 		/// <summary>Applies a request's search, then its filters, then its order. The page isn't applied; use <c>ApplyPaged</c> for that.</summary>
 		/// <typeparam name="T">The source type.</typeparam>
 		/// <param name="source">The query.</param>

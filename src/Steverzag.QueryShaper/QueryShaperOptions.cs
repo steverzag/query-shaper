@@ -15,6 +15,22 @@ namespace Steverzag.QueryShaper
 		/// <summary>The largest page size a request may ask for. A larger size is rejected, not clamped. 100 by default.</summary>
 		public int MaxPageSize { get; set; } = 100;
 
+		/// <summary>
+		/// The largest page size a grouped request may ask for, apart from the grids' <see cref="MaxPageSize"/>, since a
+		/// report often needs every group on one page. <see langword="null"/> (the default) uses <see cref="MaxPageSize"/>.
+		/// </summary>
+		public int? MaxGroupPageSize { get; set; }
+
+		/// <summary>
+		/// The page size for a grouped request that doesn't give one. <see langword="null"/> (the default) uses
+		/// <see cref="DefaultPageSize"/>, or the grouped maximum if that's smaller.
+		/// </summary>
+		public int? DefaultGroupPageSize { get; set; }
+
+		internal int EffectiveMaxGroupPageSize => MaxGroupPageSize ?? MaxPageSize;
+
+		internal int EffectiveDefaultGroupPageSize => DefaultGroupPageSize ?? Math.Min(DefaultPageSize, EffectiveMaxGroupPageSize);
+
 		/// <summary>The most filter nodes a request may have, groups included, so it also bounds how deeply groups nest. 50 by default.</summary>
 		public int MaxFilters { get; set; } = 50;
 

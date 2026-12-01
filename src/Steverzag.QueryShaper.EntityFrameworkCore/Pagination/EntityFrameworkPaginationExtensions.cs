@@ -126,18 +126,18 @@ namespace Steverzag.QueryShaper.Pagination
 			ArgumentNullException.ThrowIfNull(shaper);
 			ArgumentNullException.ThrowIfNull(source);
 			ArgumentNullException.ThrowIfNull(request);
-			var page = ResolvePage(shaper, request.Page);
+			var page = ResolvePage(() => shaper.ResolveGroupPage(request.Page));
 			var grouped = shaper.ApplyGrouped(source, request);
 			return new Aggregating.GroupedPage(grouped.Columns, await grouped.Rows.PaginateAsync(page, cancellationToken));
 		}
 
-		private static PageRequest ResolvePage(IQueryShaper shaper, QueryRequest request) => ResolvePage(shaper, request.Page);
+		private static PageRequest ResolvePage(IQueryShaper shaper, QueryRequest request) => ResolvePage(() => shaper.ResolvePage(request.Page));
 
-		private static PageRequest ResolvePage(IQueryShaper shaper, PageRequest? requested)
+		private static PageRequest ResolvePage(Func<PageRequest> resolve)
 		{
 			try
 			{
-				return shaper.ResolvePage(requested);
+				return resolve();
 			}
 			catch (QueryRequestException ex)
 			{

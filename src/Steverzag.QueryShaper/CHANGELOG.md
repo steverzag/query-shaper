@@ -25,6 +25,12 @@ range it depends on. Releases are tagged `queryshaper-v<version>`.
   SQL Server and SQLite as the smallest (Shapely Shop finding N5). It covers a request's order, the default order and
   tie-breakers, and grouped requests. Built as a sort on "is null" before the value; a value that can't be null is
   ordered as before. `null`, the default, changes nothing, and the `ApplyOrder` extensions don't use it (decision 073).
+- `QueryShaperOptions.MaxGroupPageSize` and `DefaultGroupPageSize`: a grouped request's page caps, apart from the
+  grids', so a report can ask for every group (`"page": { "size": 500 }`) without raising `MaxPageSize` (Shapely Shop
+  finding N3). Not set, they use `MaxPageSize` and `DefaultPageSize` as before. `ApplyGroupedPaged` and the EF
+  add-on's `ApplyGroupedPagedAsync` use them through the new `IQueryShaper.ResolveGroupPage`, a default interface
+  member that falls back to `ResolvePage`. `QueryLimits` reports both, as `init` properties so its constructor is
+  unchanged (decision 074).
 
 ## [0.2.0-preview] - 2026-12-01
 

@@ -70,6 +70,16 @@ namespace Steverzag.QueryShaper
 				throw new InvalidOperationException(
 					$"{nameof(QueryShaperOptions)}: {nameof(QueryShaperOptions.DefaultPageSize)} ({_options.DefaultPageSize}) can't be more than {nameof(QueryShaperOptions.MaxPageSize)} ({_options.MaxPageSize}).");
 			}
+			if (_options.MaxGroupPageSize < 1 || _options.DefaultGroupPageSize < 1)
+			{
+				throw new InvalidOperationException(
+					$"{nameof(QueryShaperOptions)}: {nameof(QueryShaperOptions.DefaultGroupPageSize)} and {nameof(QueryShaperOptions.MaxGroupPageSize)} must be at least 1 when set.");
+			}
+			if (_options.EffectiveDefaultGroupPageSize > _options.EffectiveMaxGroupPageSize)
+			{
+				throw new InvalidOperationException(
+					$"{nameof(QueryShaperOptions)}: {nameof(QueryShaperOptions.DefaultGroupPageSize)} ({_options.EffectiveDefaultGroupPageSize}) can't be more than {nameof(QueryShaperOptions.MaxGroupPageSize)} ({_options.EffectiveMaxGroupPageSize}).");
+			}
 			RequireAtLeastOne(_options.MaxFilters, nameof(QueryShaperOptions.MaxFilters));
 			RequireAtLeastOne(_options.MaxListValues, nameof(QueryShaperOptions.MaxListValues));
 			RequireAtLeastOne(_options.MaxOrders, nameof(QueryShaperOptions.MaxOrders));
@@ -229,11 +239,16 @@ namespace Steverzag.QueryShaper
 			return source.ApplySelect<TIn, TOut>(_mapper);
 		}
 
-		public PageRequest ResolvePage(PageRequest? page)
+		public PageRequest ResolvePage(PageRequest? page) => ResolvePage(page, _options.DefaultPageSize, _options.MaxPageSize);
+
+		public PageRequest ResolveGroupPage(PageRequest? page)
+			=> ResolvePage(page, _options.EffectiveDefaultGroupPageSize, _options.EffectiveMaxGroupPageSize);
+
+		private static PageRequest ResolvePage(PageRequest? page, int defaultSize, int maxSize)
 		{
 			if (page is null)
 			{
-				return new PageRequest(1, _options.DefaultPageSize);
+				return new PageRequest(1, defaultSize);
 			}
 			if (page.Index < 1)
 			{
@@ -243,12 +258,12 @@ namespace Steverzag.QueryShaper
 			{
 				throw new QueryRequestException("size", $"The page size must be at least 1, not {size}.");
 			}
-			if (page.Size > _options.MaxPageSize)
+			if (page.Size > maxSize)
 			{
-				throw new QueryRequestException("size", $"The page size can't be more than {_options.MaxPageSize}, not {page.Size}.");
+				throw new QueryRequestException("size", $"The page size can't be more than {maxSize}, not {page.Size}.");
 			}
 
-			return page with { Size = page.Size ?? _options.DefaultPageSize };
+			return page with { Size = page.Size ?? defaultSize };
 		}
 
 		public IQueryable<T> Apply<T>(IQueryable<T> source, QueryRequest request)
