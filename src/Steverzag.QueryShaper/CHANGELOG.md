@@ -7,7 +7,9 @@ minor and an additive or fix-only release bumps the patch. Pre-releases (`0.1.0-
 Every break is listed under **Breaking**, whatever the version. Each release names the Steverzag.PropertySelectors
 range it depends on. Releases are tagged `queryshaper-v<version>`.
 
-## [Unreleased]
+## [0.3.0-preview] - 2026-12-01
+
+Depends on Steverzag.PropertySelectors `[0.2.0-preview, 0.3.0-a)` (unchanged; PropertySelectors has no new release).
 
 ### Breaking
 

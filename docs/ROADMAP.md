@@ -695,6 +695,25 @@ breaking PropertySelectors.
 - [x] Move the Shapely Shop demo to `0.2.0-preview`, the first consumer of the breaks. **Done 2026-12-01:** all fixes
   held on PostgreSQL with no regressions; new findings N1–N5 are logged under the Shapely Shop section.
 
+### Release QueryShaper `0.3.0-preview` (2026-12-01)
+
+N1, N2, N3 and N5 from the demo's run against `0.2.0-preview`. N1 changes the exception type for a non-nullable
+`IsEmpty`, so decision 032 bumps QueryShaper's minor; the EF add-on's range on it moves with it. PropertySelectors has
+no changes and stays at `0.2.0-preview` (not republished), so the packages' versions diverge for the first time.
+- [x] Shared `VersionPrefix` `0.3.0` in `src/Directory.Build.props`; `Steverzag.PropertySelectors.csproj` overrides it
+  back to `0.2.0`. QueryShaper still pins PropertySelectors `[0.2.0-preview, 0.3.0-a)`; the EF add-on pins
+  QueryShaper `[0.3.0-preview, 0.4.0-a)`.
+- [x] Changelogs: QueryShaper's `[Unreleased]` dated as `[0.3.0-preview] - 2026-12-01`; a `0.3.0-preview` entry for
+  the EF add-on (the grouped page caps through `ResolveGroupPage`, and the new range).
+- [x] Packed against the `0.2.0-preview` baseline with no suppressions needed (N1's break is behavioural, not API);
+  4111 tests passing (2270 PropertySelectors, 1292 QueryShaper, 549 provider).
+- [ ] Publish QueryShaper, then the EF add-on, and tag `queryshaper-v0.3.0-preview` and
+  `queryshaper-entityframeworkcore-v0.3.0-preview`. No PropertySelectors tag.
+- [ ] Raise `PackageValidationBaselineVersion` once nuget.org serves them. It's shared, so PropertySelectors needs its
+  own baseline (`0.2.0-preview`) set in its project at the same time.
+- [ ] Move the Shapely Shop demo to QueryShaper `0.3.0-preview`: drop its filter recombination (N2) and its
+  `Take(5000)` (N3), set `OrderNulls` (N5), and recheck N1's error path.
+
 ### Phase 6: Later
 - Source generator for selector discovery (trimming/AOT).
 - **Move to the 1.0 versioning model** (decision 037): align `Steverzag.QueryShaper.EntityFrameworkCore`'s major with EF Core's, multi-target PropertySelectors and QueryShaper core on every supported .NET, and record in the add-on's CHANGELOG which core versions each add-on major pins.
