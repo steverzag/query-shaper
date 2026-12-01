@@ -29,7 +29,8 @@ namespace Steverzag.QueryShaper.Aggregating
 
 			internal void AddAggregate(Expression value) => _aggregates.Add(value);
 
-			internal void AddOrder(int column, bool descending) => _order.Add((Column(column), descending));
+			internal void AddOrder(int column, OrderDirection direction, NullsPosition? nulls)
+				=> _order.AddRange(OrderKeys.For(Column(column), direction, nulls));
 
 			public IQueryable<IGrouping<GroupByKeys, T>> Order(IQueryable<IGrouping<GroupByKeys, T>> groups)
 			{
@@ -148,14 +149,14 @@ namespace Steverzag.QueryShaper.Aggregating
 				{
 					throw new QueryRequestException($"order[{i}].column", $"'{column.Selector}' can't be ordered: {problem}");
 				}
-				plan.AddOrder(item.Column, item.Direction == OrderDirection.Descending);
+				plan.AddOrder(item.Column, item.Direction, options.OrderNulls);
 			}
 
 			for (var key = 0; key < plan.Keys.Count; key++)
 			{
 				if (!ordered.ContainsKey(key) && Sortability.IsSortable(plan.KeyTypes[key], options.UnsortableTypes))
 				{
-					plan.AddOrder(key, descending: false);
+					plan.AddOrder(key, OrderDirection.Ascending, options.OrderNulls);
 				}
 			}
 		}

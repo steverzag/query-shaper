@@ -164,7 +164,7 @@ namespace Steverzag.QueryShaper
 			ArgumentNullException.ThrowIfNull(order);
 			if (order.Count == 0)
 			{
-				return tieBreaker is null || IsOrdered(source.Expression) ? source : source.ApplyOrder(tieBreaker);
+				return tieBreaker is null || IsOrdered(source.Expression) ? source : source.ApplyOrder(tieBreaker, _options.OrderNulls);
 			}
 			if (order.Count > _options.MaxOrders)
 			{
@@ -199,11 +199,11 @@ namespace Steverzag.QueryShaper
 
 			if (tieBreaker is null)
 			{
-				return source.ApplyOrder(order);
+				return source.ApplyOrder(order, _options.OrderNulls);
 			}
 
 			var extra = tieBreaker.Where(t => !requested.Contains(SelectorText<T>(t)));
-			return source.ApplyOrder([.. order, .. extra]);
+			return source.ApplyOrder([.. order, .. extra], _options.OrderNulls);
 		}
 
 		private static string SelectorText<T>(OrderParameters order)

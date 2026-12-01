@@ -18,6 +18,14 @@ range it depends on. Releases are tagged `queryshaper-v<version>`.
   although the request sends no value, with a different message per type (Shapely Shop finding N1). A missing value
   for `Equals` on a non-nullable enum is still reported at `value`.
 
+### Added
+
+- `QueryShaperOptions.OrderNulls`, a `NullsPosition?` (`First`, `Last`): where every order the shaper builds puts null
+  values, whatever the direction, the same on every provider. PostgreSQL otherwise sorts nulls as the largest value and
+  SQL Server and SQLite as the smallest (Shapely Shop finding N5). It covers a request's order, the default order and
+  tie-breakers, and grouped requests. Built as a sort on "is null" before the value; a value that can't be null is
+  ordered as before. `null`, the default, changes nothing, and the `ApplyOrder` extensions don't use it (decision 073).
+
 ## [0.2.0-preview] - 2026-12-01
 
 Depends on Steverzag.PropertySelectors `[0.2.0-preview, 0.3.0-a)`.

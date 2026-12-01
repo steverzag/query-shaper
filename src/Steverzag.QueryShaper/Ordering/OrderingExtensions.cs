@@ -45,6 +45,9 @@ namespace Steverzag.QueryShaper.Ordering
 		/// <returns>The ordered query.</returns>
 		/// <exception cref="PropertySelectors.SelectorParseException">A field isn't a valid selector for <typeparamref name="T"/>.</exception>
 		public static IQueryable<T> ApplyOrder<T>(this IQueryable<T> query, IEnumerable<OrderParameters> orderParameters)
+			=> query.ApplyOrder(orderParameters, nulls: null);
+
+		internal static IQueryable<T> ApplyOrder<T>(this IQueryable<T> query, IEnumerable<OrderParameters> orderParameters, NullsPosition? nulls)
 		{
 			if (orderParameters is null || !orderParameters.Any())
 				return query;
@@ -58,25 +61,26 @@ namespace Steverzag.QueryShaper.Ordering
 					: orderParam.Field;
 
 				var paramExp = Expression.Parameter(typeof(T), name: "p");
-				var propertyToOrderByExp = Expression.Convert(
-					SelectorExpressions.CreateMemberAccess(paramExp, selector)
-					, typeof(object));
+				var value = SelectorExpressions.CreateMemberAccess(paramExp, selector);
 
-				var orderByLambdaExp = Expression.Lambda<Func<T, object>>(propertyToOrderByExp, paramExp);
+				foreach (var (key, descending) in OrderKeys.For(value, orderParam.Direction, nulls))
+				{
+					var orderByLambdaExp = Expression.Lambda<Func<T, object>>(Expression.Convert(key, typeof(object)), paramExp);
 
-				if (isFirstIteration)
-				{
-					query = orderParam.Direction == OrderDirection.Ascending
-						? query.OrderBy(orderByLambdaExp)
-						: query.OrderByDescending(orderByLambdaExp);
-					isFirstIteration = false;
-				}
-				else
-				{
-					var orderedQuery = query as IOrderedQueryable<T>;
-					query = orderParam.Direction == OrderDirection.Ascending
-						? orderedQuery!.ThenBy(orderByLambdaExp)
-						: orderedQuery!.ThenByDescending(orderByLambdaExp);
+					if (isFirstIteration)
+					{
+						query = descending
+							? query.OrderByDescending(orderByLambdaExp)
+							: query.OrderBy(orderByLambdaExp);
+						isFirstIteration = false;
+					}
+					else
+					{
+						var orderedQuery = query as IOrderedQueryable<T>;
+						query = descending
+							? orderedQuery!.ThenByDescending(orderByLambdaExp)
+							: orderedQuery!.ThenBy(orderByLambdaExp);
+					}
 				}
 			}
 

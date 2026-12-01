@@ -2582,3 +2582,32 @@ parameters) and EF caches one shape per list length, still better than inlining,
 provider tests pass on SQLite, SQL Server and PostgreSQL; `ConditionGuardProviderTests` confirms the SQL Server and
 PostgreSQL sets of 071 are empty. `TimeListValues_StayInlined` is split into a `TimeOnly` test and
 `TimeSpanListValues_AreOneScalarParameterEach`.
+
+### 073: Where nulls go in an order is server configuration (2026-12-01)
+**Status:** accepted; implemented (2026-12-01).
+**Context:** Shapely Shop finding N5. Where null values go in an order is the database's choice: PostgreSQL sorts them
+as the largest value (last ascending, first descending), SQL Server, SQLite and LINQ to objects as the smallest. The
+same request gives different pages per provider, and a "best rated" list on PostgreSQL starts with unrated products.
+Coalescing the order field to a value past the end works for numbers and `DateTime`, but needs a value no row can
+have, a date literal needs a trailing `Z` on PostgreSQL `timestamptz`, and a `DateTimeOffset` can't be coalesced to a
+literal at all.
+**Decision:**
+1. `QueryShaperOptions.OrderNulls`, a `NullsPosition?` (`First`, `Last`). `null`, the default, leaves it to the
+   database, so nothing changes until a server sets it.
+2. It applies to every order `IQueryShaper` builds: a request's order, the default order and tie-breaker (also on the
+   paging fallback), and a grouped request's order and key tie-breakers. The `ApplyOrder` extensions are trusted code
+   with no options (decision 041) and leave it to the database.
+3. Built as two sort keys: `x == null` (ascending for `Last`, descending for `First`), then `x` in its direction.
+   LINQ to objects and EF on SQLite, SQL Server and PostgreSQL translate it, so no provider-specific SQL
+   (`NULLS FIRST`) is needed.
+4. Only a value whose type can be null (a reference type or `Nullable<T>`) gets the extra key. A value that's null in
+   SQL but typed as not null (a member behind an optional navigation, finding N4) isn't moved.
+**Considered:**
+- **A `nulls` field on each order** (`"nulls": "Last"` in the request, `OrderParameters.Nulls`, `GroupOrder.Nulls`):
+  implemented first, then dropped. Every client would have to send it on every call, while the placement is a
+  property of the app, not of a request. A client that needs the other end for one order can still coalesce the field.
+- **Documenting the coalesce workaround only:** done first, but it can't cover `DateTimeOffset`, and each client has
+  to repeat it.
+**Consequence:** additive; package validation passes. 17 tests in `NullsPositionTests` (SQLite and in memory: request
+orders, a computed average, default order, grouped orders and key tie-breakers, the extensions unchanged) and
+6 × 3 providers in `NullOrderProviderTests`.

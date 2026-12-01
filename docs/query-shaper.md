@@ -117,6 +117,7 @@ its position is in the whole selector. A non-blank `search` on a type with no se
 | `MemberFilter` | `MemberFilter.All`. Every `field` in `filters` and `order` is parsed through it, so a selector that reaches a hidden member is a `QueryRequestException` at that field's path. Use `MemberFilter.Portable` to accept only date and time members that translate on SQLite, SQL Server and PostgreSQL, or the EF add-on's preset for your provider (below), and `Hide<T>`, `For<T>` or per-entity `MemberRules<T>` classes to hide your own members (see PropertySelectors → "Member filters"). A search configured from lookups skips the lookups it hides; a search written as an expression and the mapper are server configuration and aren't filtered (see [Security](#security)). For a filter per role or tenant, see [A member filter per request](#a-member-filter-per-request). |
 | `UnsortableTypes` | Empty. An `order` field whose built type (nullable unwrapped) is in the set is a `QueryRequestException` at `order[i].field`: "'Price' can't be ordered: the database can't sort decimal values." Without it, the database throws when the query runs, which a server reports as a 500. Fill it from the EF add-on: `o.UnsortableTypes.UnionWith(ProviderUnsortableTypes.Sqlite)`. Filters on those types aren't affected. Whatever the set, an order on a collection (`Tags`, `Reviews.Stars`) or an object (`Category`) is rejected the same way, with a hint: "'Tags' can't be ordered: it's a collection of string values. Order by one value per row, such as 'Tags\|$FN_AGGR_COUNT'." A `byte[]` counts as one value. |
 | `UnsupportedConditions` | Empty. A filter (in `filters` or a grouped request's `having`) whose field's built type (nullable unwrapped) and condition are in the set is a `QueryRequestException` at `filters[i].condition`: "'CreatedAt' can't use GreaterThan: the database can't run it on DateTimeOffset values." Without it, the database throws when the query runs (a 500) or returns the wrong rows. Fill it from the EF add-on: `o.UnsupportedConditions.UnionWith(ProviderUnsupportedConditions.Sqlite)`. A collection's element conditions (`ContainsAny`, …) aren't checked. |
+| `OrderNulls` | `null`: the database decides, and providers differ. `NullsPosition.First` or `.Last` puts null values there in every order the shaper builds, whatever the direction, on every provider. See [Empty values in an order](#empty-values-in-an-order). |
 
 Invalid options (a page size or any `Max…` cap below 1, a default above the maximum, `MaxGroupKeys` above 21, or a null `MemberFilter`, `UnsortableTypes` or `UnsupportedConditions`) fail when `IQueryShaper` is first resolved.
 
@@ -185,7 +186,8 @@ The probed types: `bool`, `byte`, `short`, `int`, `long`, `ulong`, `float`, `dou
 
 Some types sort, but not in .NET's order, so the guard doesn't block them:
 - SQL Server orders `Guid` by its own `uniqueidentifier` byte order.
-- PostgreSQL puts nulls last in ascending order; .NET and SQL Server put them first.
+- PostgreSQL puts nulls last in ascending order and first in descending order; .NET, SQL Server and SQLite do the
+  opposite (see [Empty values in an order](#empty-values-in-an-order)).
 
 **Unsupported conditions per provider** (`ProviderUnsupportedConditions`, decision 071). These are the filter
 conditions each provider can't run correctly on a type, found by running every value condition on every probed type
@@ -769,6 +771,44 @@ search with no configuration. It happens only with no request order, an unordere
 - the core's sync `ApplyPaged`, which can't see EF's model (006), so configure a default for each type it pages;
 - `ApplyPagedAsync` on a keyless entity, a key with a shadow property, or a source projected to another type
   (`db.Orders.Select(o => o.Customer)`).
+
+## Empty values in an order
+
+Where rows with an empty (null) value go in an `order` is the database's choice, and the providers differ:
+
+| | `Ascending` | `Descending` |
+|---|---|---|
+| SQL Server, SQLite, in memory | nulls first | nulls last |
+| PostgreSQL | nulls last | **nulls first** |
+
+So the same request can give a different first page on PostgreSQL. A "best rated" list,
+`{ "field": "Reviews.Stars|$FN_AGGR_AVG", "direction": "Descending" }`, starts with the products that have no reviews
+there, and with the 5-star ones on SQL Server and SQLite.
+
+**`OrderNulls` puts them where the server says, on every provider** (decision 073, Shapely Shop finding N5). It's
+configuration, so clients send nothing new:
+
+```csharp
+builder.Services.AddQueryShaper<AppQueryShaperConfig>(o => o.OrderNulls = NullsPosition.Last);
+```
+
+With that, "best rated" (`Descending`) ends with the unrated products, and an `Ascending` order ends with them too.
+
+- `NullsPosition.First` or `NullsPosition.Last`, whatever the direction. `null`, the default, leaves it to the database
+  as before.
+- It applies to every order `IQueryShaper` builds: a request's `order`, the default order and its tie-breaker, and a
+  grouped request's `order` and key tie-breakers. A factory-created shaper shares it. The trusted-code extensions
+  (`ApplyOrder`) have no options and leave it to the database.
+- It's built as a first sort on "is the value null", then the value (`OrderBy(x => x == null).ThenBy(x)`), which every
+  provider translates. A value that can't be null is ordered as without it. The type is what counts: a value reached
+  through an optional navigation (`Shipment.ShippedAt` on a `DateTimeOffset`) is typed as not null, so it doesn't move
+  the rows without a shipment (Shapely Shop finding N4).
+
+Checked on every provider in `NullOrderProviderTests`, `DateTimeOffset` included (SQL Server and PostgreSQL).
+
+For one order that needs the other end, a client can still coalesce its field to a value past that end
+(`Reviews.Stars|$FN_AGGR_AVG|$FN_COALESCE(0)` puts unrated products after every rating). It needs a value no real row
+can have, a date literal needs a trailing `Z` on PostgreSQL `timestamptz`, and a `DateTimeOffset` has no literal at all.
 
 ## Grouping and aggregates
 

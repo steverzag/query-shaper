@@ -653,6 +653,21 @@ findings, N1–N5; repros are in `ShapelyShop/docs/FINDINGS.md` → "New finding
 - [ ] **N5. Null placement in a descending order differs by provider** (doc gap / missing feature). PostgreSQL sorts
   nulls first in `DESC`, SQL Server and SQLite last, so "best rated" on PostgreSQL starts with unrated products.
   Document it next to ordering, and consider an optional `"nulls": "First" | "Last"` on `OrderParameters`.
+  - [x] **Documented 2026-12-01:** `query-shaper.md` → "Empty values in an order": where each provider puts nulls,
+    and the workaround (coalesce the order field past the end, `$FN_COALESCE(0)` below any rating); the line under
+    "Unsortable types per provider" now covers SQLite and both directions. Pinned in `NullOrderProviderTests` (12, three
+    providers): nulls as each database sorts them, and a coalesced `DateTime` field in the same order everywhere. Found
+    on the way: a date literal on a PostgreSQL `timestamptz` column needs the trailing `Z`, and a `DateTimeOffset`
+    can't use the workaround at all (no literal, and `COALESCE` needs matching types).
+  - [x] **Decide:** an optional `nulls` on an order (and on a grouped request's order). It's additive and EF translates
+    it everywhere (`OrderBy(x => x == null).ThenBy(x)`); the `DateTimeOffset` gap above is the strongest case for it.
+    **Done 2026-12-01 (decision 073), as configuration:** `QueryShaperOptions.OrderNulls` (`NullsPosition`: `First`,
+    `Last`; `null` leaves it to the database) applies to every order the shaper builds: request orders, default
+    orders and tie-breakers, grouped orders. A per-order `"nulls"` in the request was built first and dropped: clients
+    would send it on every call. No effect on a value that can't be null (so N4's optional-navigation case isn't
+    covered). Documented in `query-shaper.md` → "Empty values in an order" and the options table. Tests: 17 in
+    `NullsPositionTests`, and `NullOrderProviderTests` checks it on all three providers, `DateTimeOffset` included on
+    SQL Server and PostgreSQL.
 
 ### Release `0.2.0-preview` ✅ (2026-12-01)
 
