@@ -67,9 +67,10 @@ namespace Steverzag.QueryShaper.Tests.Filtering
 
 		[Theory]
 		[MemberData(nameof(NonNullableEmptinessCases))]
-		public void NonNullable_EmptinessCondition_Throws(string field, FilterCondition condition)
+		public void NonNullable_EmptinessCondition_IsNotSupported(string field, FilterCondition condition)
 		{
-			Assert.Throws<FilterConditionAndValueNotSupportedException>(() => FilterIds(field, condition));
+			var ex = Assert.Throws<FilterNotSupportedException>(() => FilterIds(field, condition));
+			Assert.StartsWith($"Filter condition '{condition}' is not supported for type '", ex.Message);
 		}
 
 		[Fact]

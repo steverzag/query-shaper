@@ -148,10 +148,10 @@ namespace Steverzag.QueryShaper.Tests.Filtering
 		[Theory]
 		[InlineData(FilterCondition.IsEmpty)]
 		[InlineData(FilterCondition.IsNotEmpty)]
-		public void IsEmpty_OnNonNullable_Throws(FilterCondition condition)
+		public void IsEmpty_OnNonNullable_IsNotSupported(FilterCondition condition)
 		{
-			// A non-nullable enum has no "empty" state, like non-nullable Guid, bool and dates.
-			Assert.Throws<FilterConditionAndValueNotSupportedException>(() => FilterIds(nameof(Product.Status), condition));
+			var ex = Assert.Throws<FilterNotSupportedException>(() => FilterIds(nameof(Product.Status), condition));
+			Assert.Equal($"Filter condition '{condition}' is not supported for type 'ProductStatus'.", ex.Message);
 		}
 
 		[Fact]

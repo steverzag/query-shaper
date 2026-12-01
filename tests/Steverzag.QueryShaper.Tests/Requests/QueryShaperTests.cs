@@ -240,6 +240,9 @@ namespace Steverzag.QueryShaper.Tests.Requests
 		[InlineData("""{ "filters": [ { "field": "Quantity", "condition": "In", "value": [] } ] }""", "filters[0].value")]
 		[InlineData("""{ "filters": [ { "field": "Quantity", "condition": "StartsWith", "value": 1 } ] }""", "filters[0].condition")]
 		[InlineData("""{ "filters": [ { "field": "Reviews", "condition": "Equals", "value": 1 } ] }""", "filters[0].condition")]
+		[InlineData("""{ "filters": [ { "field": "CreatedAt", "condition": "IsEmpty" } ] }""", "filters[0].condition")]
+		[InlineData("""{ "filters": [ { "field": "Code", "condition": "IsNotEmpty" } ] }""", "filters[0].condition")]
+		[InlineData("""{ "filters": [ { "field": "Status", "condition": "IsEmpty" } ] }""", "filters[0].condition")]
 		[InlineData("""{ "order": [ { "field": "Name" }, { "field": "Nope" } ] }""", "order[1].field")]
 		[InlineData("""{ "order": [ { "field": "Name +" } ] }""", "order[0].field")]
 		public void Apply_ReportsWhereTheRequestIsWrong(string json, string path)

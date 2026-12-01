@@ -197,8 +197,6 @@ namespace Steverzag.QueryShaper.Filtering
 					FilterCondition.NotEquals => Expression.Not(Expression.Equal(propertyExpression, Value())),
 					FilterCondition.IsEmpty when isNullableType => Expression.Equal(propertyExpression, Expression.Constant(null, typeof(Guid?))),
 					FilterCondition.IsNotEmpty when isNullableType => Expression.Not(Expression.Equal(propertyExpression, Expression.Constant(null, typeof(Guid?)))),
-					FilterCondition.IsEmpty => throw new FilterConditionAndValueNotSupportedException($"Non-nullable Guid filtering is not supported for {nameof(FilterCondition.IsEmpty)} condition."),
-					FilterCondition.IsNotEmpty => throw new FilterConditionAndValueNotSupportedException($"Non-nullable Guid filtering is not supported for {nameof(FilterCondition.IsNotEmpty)} condition."),
 					_ => throw new FilterNotSupportedException(filter.Condition, propertyExpression.Type)
 				};
 			}
@@ -212,8 +210,6 @@ namespace Steverzag.QueryShaper.Filtering
 					FilterCondition.NotEquals => Expression.Not(Expression.Equal(propertyExpression, Value())),
 					FilterCondition.IsEmpty when isNullableType => Expression.Equal(propertyExpression, Expression.Constant(null, typeof(bool?))),
 					FilterCondition.IsNotEmpty when isNullableType => Expression.Not(Expression.Equal(propertyExpression, Expression.Constant(null, typeof(bool?)))),
-					FilterCondition.IsEmpty => throw new FilterConditionAndValueNotSupportedException($"Non-nullable bool filtering is not supported for {nameof(FilterCondition.IsEmpty)} condition."),
-					FilterCondition.IsNotEmpty => throw new FilterConditionAndValueNotSupportedException($"Non-nullable bool filtering is not supported for {nameof(FilterCondition.IsNotEmpty)} condition."),
 					_ => throw new FilterNotSupportedException(filter.Condition, propertyExpression.Type)
 				};
 			}
@@ -251,8 +247,6 @@ namespace Steverzag.QueryShaper.Filtering
 					FilterCondition.NotEquals => Expression.Not(Expression.Equal(propertyExpression, Value())),
 					FilterCondition.IsEmpty when isNullableType => Expression.Equal(propertyExpression, Expression.Constant(null, typeof(DateTime?))),
 					FilterCondition.IsNotEmpty when isNullableType => Expression.Not(Expression.Equal(propertyExpression, Expression.Constant(null, typeof(DateTime?)))),
-					FilterCondition.IsEmpty => throw new FilterConditionAndValueNotSupportedException($"Non-nullable DateTime filtering is not supported for {nameof(FilterCondition.IsEmpty)} condition."),
-					FilterCondition.IsNotEmpty => throw new FilterConditionAndValueNotSupportedException($"Non-nullable DateTime filtering is not supported for {nameof(FilterCondition.IsNotEmpty)} condition."),
 					_ => throw new FilterNotSupportedException(filter.Condition, propertyExpression.Type)
 				};
 			}
@@ -269,8 +263,6 @@ namespace Steverzag.QueryShaper.Filtering
 					FilterCondition.NotEquals => Expression.Not(Expression.Equal(propertyExpression, Value())),
 					FilterCondition.IsEmpty when isNullableType => Expression.Equal(propertyExpression, Expression.Constant(null, typeof(DateOnly?))),
 					FilterCondition.IsNotEmpty when isNullableType => Expression.Not(Expression.Equal(propertyExpression, Expression.Constant(null, typeof(DateOnly?)))),
-					FilterCondition.IsEmpty => throw new FilterConditionAndValueNotSupportedException($"Non-nullable DateOnly filtering is not supported for {nameof(FilterCondition.IsEmpty)} condition."),
-					FilterCondition.IsNotEmpty => throw new FilterConditionAndValueNotSupportedException($"Non-nullable DateOnly filtering is not supported for {nameof(FilterCondition.IsNotEmpty)} condition."),
 					_ => throw new FilterNotSupportedException(filter.Condition, propertyExpression.Type)
 				};
 			}
@@ -287,8 +279,6 @@ namespace Steverzag.QueryShaper.Filtering
 					FilterCondition.NotEquals => Expression.Not(Expression.Equal(propertyExpression, Value())),
 					FilterCondition.IsEmpty when isNullableType => Expression.Equal(propertyExpression, Expression.Constant(null, typeof(TimeOnly?))),
 					FilterCondition.IsNotEmpty when isNullableType => Expression.Not(Expression.Equal(propertyExpression, Expression.Constant(null, typeof(TimeOnly?)))),
-					FilterCondition.IsEmpty => throw new FilterConditionAndValueNotSupportedException($"Non-nullable TimeOnly filtering is not supported for {nameof(FilterCondition.IsEmpty)} condition."),
-					FilterCondition.IsNotEmpty => throw new FilterConditionAndValueNotSupportedException($"Non-nullable TimeOnly filtering is not supported for {nameof(FilterCondition.IsNotEmpty)} condition."),
 					_ => throw new FilterNotSupportedException(filter.Condition, propertyExpression.Type)
 				};
 			}
@@ -306,21 +296,21 @@ namespace Steverzag.QueryShaper.Filtering
 					FilterCondition.NotEquals => Expression.Not(Expression.Equal(propertyExpression, Value())),
 					FilterCondition.IsEmpty when isNullableType => Expression.Equal(propertyExpression, Expression.Constant(null, typeof(DateTimeOffset?))),
 					FilterCondition.IsNotEmpty when isNullableType => Expression.Not(Expression.Equal(propertyExpression, Expression.Constant(null, typeof(DateTimeOffset?)))),
-					FilterCondition.IsEmpty => throw new FilterConditionAndValueNotSupportedException($"Non-nullable DateTimeOffset filtering is not supported for {nameof(FilterCondition.IsEmpty)} condition."),
-					FilterCondition.IsNotEmpty => throw new FilterConditionAndValueNotSupportedException($"Non-nullable DateTimeOffset filtering is not supported for {nameof(FilterCondition.IsNotEmpty)} condition."),
 					_ => throw new FilterNotSupportedException(filter.Condition, propertyExpression.Type)
 				};
 			}
 			else if (propertyType!.IsEnum && !isInOrNotInCondition)
 			{
 
+				if (!isNullableType && filter.Condition is FilterCondition.IsEmpty or FilterCondition.IsNotEmpty)
+				{
+					throw new FilterNotSupportedException(filter.Condition, propertyExpression.Type);
+				}
+
 				if (filter.Value is null && !isNullableType)
 				{
-					// Covers a missing value for Equals/NotEquals and IsEmpty/IsNotEmpty on a non-nullable enum,
-					// which has no "empty" state (the same rule as non-nullable Guid, bool and dates).
 					throw new FilterConditionAndValueNotSupportedException(
-						$"A value is required for non-nullable enum type {TypeDisplay.Name(propertyType)}; " +
-						$"{nameof(FilterCondition.IsEmpty)} and {nameof(FilterCondition.IsNotEmpty)} are only supported on nullable enums.");
+						$"A value is required for non-nullable enum type {TypeDisplay.Name(propertyType)}.");
 				}
 
 				object? rawEnumValue = filter.Value is null ? null

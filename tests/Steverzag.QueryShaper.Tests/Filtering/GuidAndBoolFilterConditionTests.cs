@@ -47,9 +47,10 @@ namespace Steverzag.QueryShaper.Tests.Filtering
 		[Theory]
 		[InlineData(FilterCondition.IsEmpty)]
 		[InlineData(FilterCondition.IsNotEmpty)]
-		public void NonNullableGuid_EmptinessCondition_Throws(FilterCondition condition)
+		public void NonNullableGuid_EmptinessCondition_IsNotSupported(FilterCondition condition)
 		{
-			Assert.Throws<FilterConditionAndValueNotSupportedException>(() => FilterIds(nameof(Product.Code), condition));
+			var ex = Assert.Throws<FilterNotSupportedException>(() => FilterIds(nameof(Product.Code), condition));
+			Assert.Equal($"Filter condition '{condition}' is not supported for type 'Guid'.", ex.Message);
 		}
 
 		[Theory]
@@ -136,9 +137,10 @@ namespace Steverzag.QueryShaper.Tests.Filtering
 		[Theory]
 		[InlineData(FilterCondition.IsEmpty)]
 		[InlineData(FilterCondition.IsNotEmpty)]
-		public void NonNullableBool_EmptinessCondition_Throws(FilterCondition condition)
+		public void NonNullableBool_EmptinessCondition_IsNotSupported(FilterCondition condition)
 		{
-			Assert.Throws<FilterConditionAndValueNotSupportedException>(() => FilterIds(nameof(Product.IsActive), condition));
+			var ex = Assert.Throws<FilterNotSupportedException>(() => FilterIds(nameof(Product.IsActive), condition));
+			Assert.Equal($"Filter condition '{condition}' is not supported for type 'bool'.", ex.Message);
 		}
 
 		[Theory]
