@@ -794,9 +794,14 @@ and the EF add-on `0.5.0`.
   ("A function can't follow '.'") and after one rejected with the piped form; hints for a missing `()` and for a
   property written as a call (generic form, not under an active member filter); `@Name()` is "an escaped name is
   never a function". 32 tests in `FunctionSyntaxTests`; `ReservedDollarTests` rewritten for 0.4.
-- [ ] Registry: names as identifiers (**done**: `ValidateToken` takes an identifier, not `true`/`false`); still to
-  do: case-only variants rejected, `FunctionOptions.Replace` (and on the attribute), built-ins registered before any
-  app registration, the "now a built-in" message.
+- [x] Registry (2026-12-01): names are identifiers (not `true`/`false`); one owner per name whatever the signatures;
+  every public `Register`/`RegisterAssembly` loads the built-ins first, and writes go through one lock; a built-in's
+  name throws "'Round' is a built-in function. Rename yours, or register it with Replace = true to keep it." unless
+  `FunctionOptions.Replace` / `SelectorTokenAttribute.Replace` is set; `Replace` never takes over another app
+  registration; names that differ only by case are rejected; registering the same table or types again (also
+  `RegisterAssembly` on the library itself) does nothing, and table equality ignores `Replace`. 10 tests in
+  `FunctionNameOwnershipTests`; the takeover tests use stand-in built-ins under test-only names (internal
+  `RegisterAsBuiltIn`) so the real ones stay intact for parallel tests.
 - [x] `SelectorDefaults` holds the names (`FunctionStart`, `ComplexSelectorStart`, `StringLength` removed);
   `ToString()` always writes `()`; `Greatest`/`Least`; `STR_LENGTH` removed (selector and helper deleted); the
   ThenBy message and QueryShaper's "aggregate it" suggestion write `()` (2026-12-01).
