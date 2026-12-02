@@ -851,10 +851,12 @@ pins that minor, moves too, and the EF add-on's range follows QueryShaper. The v
   PropertySelectors needs `CompatibilitySuppressions.xml` for the three intended removals (CP0002 on
   `SelectorDefaults.ComplexSelectorStart`, `FunctionStart` and `StringLength`, listed under Breaking); the QueryShaper
   packages validate with none. 4249 tests passing (2390 PropertySelectors, 1301 QueryShaper, 558 provider).
-- [ ] Publish PropertySelectors, then QueryShaper, then the EF add-on, and tag `propertyselectors-v0.4.0-preview`,
-  `queryshaper-v0.5.0-preview` and `queryshaper-entityframeworkcore-v0.5.0-preview`.
-- [ ] Once nuget.org serves them, raise the baselines: the shared one to `0.5.0-preview`, PropertySelectors' own to
-  `0.4.0-preview`, and delete PropertySelectors' `CompatibilitySuppressions.xml`.
+- [x] Publish PropertySelectors, then QueryShaper, then the EF add-on, and tag `propertyselectors-v0.4.0-preview`,
+  `queryshaper-v0.5.0-preview` and `queryshaper-entityframeworkcore-v0.5.0-preview`. **Done 2026-12-02**, tags at
+  `ec00214`.
+- [x] Once nuget.org serves them, raise the baselines: the shared one to `0.5.0-preview`, PropertySelectors' own to
+  `0.4.0-preview`, and delete PropertySelectors' `CompatibilitySuppressions.xml`. **Done 2026-12-02:** all three
+  packs validate with no suppressions.
 - [ ] Delete `lab/Tools/Rewrite-FunctionTokens.ps1` once the demo is migrated.
 
 ### Before 1.0 (wanted for the production release)
