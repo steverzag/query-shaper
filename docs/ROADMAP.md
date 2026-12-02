@@ -21,9 +21,8 @@ More detail is in [property-selectors.md](property-selectors.md) and [query-shap
 
 ## 2. Where we are (snapshot)
 
-Released: PropertySelectors `0.3.0-preview`, QueryShaper and the EF add-on `0.4.0-preview` (all 2026-12-01). On
-`main`, unreleased: Grammar 0.4 (decision 077, functions by name), which becomes PropertySelectors `0.4.0` and
-QueryShaper / EF add-on `0.5.0`.
+Released: PropertySelectors `0.4.0-preview`, QueryShaper and the EF add-on `0.5.0-preview` (all 2026-12-02), with
+Grammar 0.4 (decision 077, functions by name).
 
 ### PropertySelectors: in preview
 - ✅ Property paths, nested navigation, and collection projection (`Phones.Number`), with null propagation through
@@ -836,7 +835,27 @@ and the EF add-on `0.5.0`.
   function was registered on another thread at the same time (about 1 run in 20 of the test suite, whose classes
   register test functions in parallel; `PropertiesExplorerTests`, `SelectorCompletionTests`). Present before 077.
   Now `Entries.ToArray()`, an atomic snapshot: 0 failures in 40 runs. Listed under Fixed.
-- [ ] Release, then move Shapely Shop (its `friendlySelectors.ts` shrinks to `|` ↔ `.` or goes).
+- [ ] Release (below), then move Shapely Shop (its `friendlySelectors.ts` shrinks to `|` ↔ `.` or goes).
+
+### Release PropertySelectors `0.4.0-preview`, QueryShaper `0.5.0-preview` (2026-12-02)
+
+Grammar 0.4 (decision 077). A grammar break under decision 032, so PropertySelectors' minor moves, QueryShaper, which
+pins that minor, moves too, and the EF add-on's range follows QueryShaper. The versions stay one minor apart.
+- [x] Shared `VersionPrefix` `0.5.0`; `Steverzag.PropertySelectors.csproj` overrides it to `0.4.0`. QueryShaper pins
+  PropertySelectors `[0.4.0-preview, 0.5.0-a)`; the EF add-on pins QueryShaper `[0.5.0-preview, 0.6.0-a)` (checked in
+  the packed nuspecs).
+- [x] Changelogs dated 2026-12-02: PropertySelectors `[0.4.0-preview]`, QueryShaper `[0.5.0-preview]`, and the EF
+  add-on `[0.5.0-preview]` with its EF Core version and range. `property-selectors.md` says grammar 0.4 shipped;
+  `query-shaper.md`'s status names `0.5.0-preview`.
+- [x] Packed against the current baselines (PropertySelectors `0.3.0-preview`, the others `0.4.0-preview`).
+  PropertySelectors needs `CompatibilitySuppressions.xml` for the three intended removals (CP0002 on
+  `SelectorDefaults.ComplexSelectorStart`, `FunctionStart` and `StringLength`, listed under Breaking); the QueryShaper
+  packages validate with none. 4249 tests passing (2390 PropertySelectors, 1301 QueryShaper, 558 provider).
+- [ ] Publish PropertySelectors, then QueryShaper, then the EF add-on, and tag `propertyselectors-v0.4.0-preview`,
+  `queryshaper-v0.5.0-preview` and `queryshaper-entityframeworkcore-v0.5.0-preview`.
+- [ ] Once nuget.org serves them, raise the baselines: the shared one to `0.5.0-preview`, PropertySelectors' own to
+  `0.4.0-preview`, and delete PropertySelectors' `CompatibilitySuppressions.xml`.
+- [ ] Delete `lab/Tools/Rewrite-FunctionTokens.ps1` once the demo is migrated.
 
 ### Before 1.0 (wanted for the production release)
 
