@@ -47,6 +47,20 @@ namespace Steverzag.QueryShaper.Tests.Requests
 			Assert.IsType<SelectorParseException>(filter.InnerException);
 		}
 
+		[Theory]
+		[InlineData("Price|$FN_MATH_ROUND(2)", "'$FN_MATH_ROUND' is the old syntax. Write 'Round()'. Position 6 in 'Price|$FN_MATH_ROUND(2)'.")]
+		[InlineData("Name|$FN_STR_LENGTH", "'$FN_STR_LENGTH' is the old syntax. Write the 'Length' property. Position 5 in 'Name|$FN_STR_LENGTH'.")]
+		public void TheOldFunctionSyntax_IsReportedAtTheField_WithTheNameToWrite(string field, string detail)
+		{
+			var filter = Rejected(FilterOn(field));
+			var order = Rejected(OrderBy(field));
+
+			Assert.Equal("filters[0].field", filter.Path);
+			Assert.Equal("order[0].field", order.Path);
+			Assert.Equal(detail, filter.Detail);
+			Assert.Equal(detail, order.Detail);
+		}
+
 		[Fact]
 		public void ASyntaxErrorInANestedFilter_HasThePathToIt()
 		{

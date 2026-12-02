@@ -1012,8 +1012,8 @@ SQLite, and the fallback doesn't change it.
 
 ## Date differences per provider
 
-`DiffDays()`, `DIFFHOURS`, `DIFFMINUTES`, `DIFFSECONDS` and `DIFFWEEKS` build `(end - start).TotalDays` and
-friends, and `(end.DayNumber - start.DayNumber)` on a `DateOnly` (decision 065). `DIFFMONTHS` and `DIFFYEARS` are built
+`DiffDays`, `DiffHours`, `DiffMinutes`, `DiffSeconds` and `DiffWeeks` build `(end - start).TotalDays` and
+friends, and `(end.DayNumber - start.DayNumber)` on a `DateOnly` (decision 065). `DiffMonths` and `DiffYears` are built
 from `Year`, `Month`, `Day` and `TimeOfDay`, with a `DateTimeOffset` read through `UtcDateTime` (decision 066).
 Measured on EF Core 9 with SQLite, SQL Server 2022 and PostgreSQL 17, with each function filtered and ordered against
 the same values computed in memory (`DateDifferenceProviderTests`):

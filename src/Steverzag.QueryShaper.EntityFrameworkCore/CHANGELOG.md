@@ -9,6 +9,12 @@ Every break is listed under **Breaking**, whatever the version. Each release nam
 against and the Steverzag.QueryShaper range it depends on. Releases are tagged
 `queryshaper-entityframeworkcore-v<version>`.
 
+## [Unreleased]
+
+Planned as `0.5.0-preview`, depending on Steverzag.QueryShaper `0.5.0-preview`: QueryShaper 0.5 is a breaking release
+(PropertySelectors grammar 0.4), so this range moves with it (decision 032). No changes of its own; the docs name the
+date differences `DiffDays` … `DiffYears`, and `UseDateDifferenceTranslation()` covers them as before.
+
 ## [0.4.0-preview] - 2026-12-01
 
 Built against EF Core 9 (`Microsoft.EntityFrameworkCore` 9.0.10) on `net9.0`.

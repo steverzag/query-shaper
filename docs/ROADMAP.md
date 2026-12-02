@@ -805,15 +805,26 @@ and the EF add-on `0.5.0`.
 - [x] `SelectorDefaults` holds the names (`FunctionStart`, `ComplexSelectorStart`, `StringLength` removed);
   `ToString()` always writes `()`; `Greatest`/`Least`; `STR_LENGTH` removed (selector and helper deleted); the
   ThenBy message and QueryShaper's "aggregate it" suggestion write `()` (2026-12-01).
-- [ ] Completions insert `Name(` (today a UI appends the parentheses; `FunctionMatch` reports the name).
+- [x] Completions (2026-12-01): `FunctionMatch.Text` is what to write after `|`, `Round()` when nothing is left to
+  write or `Round(` when arguments follow; `FunctionCatalog` docs say name, not token.
 - [x] Tests rewritten (2026-12-01): the script, then by hand what it listed (bare names that need `()`, positions
   shifted by the shorter names, messages that quote the written text). 2378 PropertySelectors, 1299 QueryShaper and
   558 provider tests pass. `SelectorCompletionTests` compared function counts across two `Next` calls while other
   test classes register functions in parallel (1 in ~10 runs after the change, 0 in 15 before); it now compares the
   built-ins only.
-- [ ] The rest of `property-selectors.md` (prose the script listed: `DT_ADD*`, `ADDYEARS`, the extension section's
-  `$FN_` tokens), `query-shaper.md`, READMEs, samples and `lab/` reviewed by hand; changelogs (Breaking, Grammar 0.4,
-  "New function names").
+- [x] Docs (2026-12-01): the prose the script listed in `property-selectors.md` (the `Add…` and `Diff…` names, the
+  piped/static table, null propagation, errors), "Extending: custom functions" rewritten for names, ownership and
+  `Replace`, the metadata section for `FunctionMatch.Text`; `query-shaper.md`'s date differences; XML docs that still
+  said "token" or used old names; the date-subtraction error now suggests `DiffHours`, … (it named `DT_DIFFHOURS`).
+  The grammar section says "implemented, not yet published".
+- [x] Changelogs (2026-12-01): `[Unreleased]` entries in the three packages (PropertySelectors: Breaking, Grammar 0.4,
+  API, New function names; QueryShaper: Breaking, pinned by a test that an old-form request is reported at the field
+  with the name to write; EF add-on: the range moves). Versions, pins and baselines are left for the release step.
+- [x] Found on the way (2026-12-01): `SelectorRegistry.Snapshot()` copied the `ConcurrentDictionary` through LINQ,
+  which sizes the array before copying, so `FunctionCatalog.All` / `After` / `Next` threw `ArgumentException` when a
+  function was registered on another thread at the same time (about 1 run in 20 of the test suite, whose classes
+  register test functions in parallel; `PropertiesExplorerTests`, `SelectorCompletionTests`). Present before 077.
+  Now `Entries.ToArray()`, an atomic snapshot: 0 failures in 40 runs. Listed under Fixed.
 - [ ] Release, then move Shapely Shop (its `friendlySelectors.ts` shrinks to `|` ↔ `.` or goes).
 
 ### Phase 6: Later

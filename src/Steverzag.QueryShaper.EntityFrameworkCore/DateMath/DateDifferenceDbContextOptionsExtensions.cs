@@ -6,9 +6,9 @@ namespace Steverzag.QueryShaper.EntityFrameworkCore
 	public static class DateDifferenceDbContextOptionsExtensions
 	{
 		/// <summary>
-		/// Lets SQL Server and SQLite run <c>DiffDays()</c>, <c>DIFFHOURS</c>, <c>DIFFMINUTES</c>, <c>DIFFSECONDS</c> and
-		/// <c>DIFFWEEKS</c>, which build <c>(end - start).TotalDays</c> and friends: neither provider translates a date
-		/// subtraction. It also covers <c>DIFFMONTHS</c> and <c>DIFFYEARS</c> where they need it.
+		/// Lets SQL Server and SQLite run <c>DiffDays</c>, <c>DiffHours</c>, <c>DiffMinutes</c>, <c>DiffSeconds</c> and
+		/// <c>DiffWeeks</c>, which build <c>(end - start).TotalDays</c> and friends: neither provider translates a date
+		/// subtraction. It also covers <c>DiffMonths</c> and <c>DiffYears</c> where they need it.
 		/// </summary>
 		/// <remarks>
 		/// <para>
@@ -20,7 +20,7 @@ namespace Steverzag.QueryShaper.EntityFrameworkCore
 		/// unconditionally.
 		/// </para>
 		/// <para>
-		/// <c>DIFFMONTHS</c> and <c>DIFFYEARS</c> are built from date parts, which translate without it on PostgreSQL, and for
+		/// <c>DiffMonths</c> and <c>DiffYears</c> are built from date parts, which translate without it on PostgreSQL, and for
 		/// <see cref="DateOnly"/> everywhere. On SQL Server it reads a <see cref="DateTimeOffset"/>'s parts
 		/// <c>AT TIME ZONE 'UTC'</c> (SQL Server has no <c>UtcDateTime</c>); on SQLite it compares two times of day as ticks
 		/// since midnight, for <see cref="DateTime"/>.

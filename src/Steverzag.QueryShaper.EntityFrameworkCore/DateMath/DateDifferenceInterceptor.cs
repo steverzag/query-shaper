@@ -63,7 +63,7 @@ namespace Steverzag.QueryShaper.EntityFrameworkCore
 
 			protected override Expression VisitMember(MemberExpression node)
 			{
-				// DT_DIFFMONTHS and DT_DIFFYEARS read a DateTimeOffset's parts in UTC; SQL Server has no UtcDateTime, but AT TIME ZONE 'UTC'.
+				// DiffMonths and DiffYears read a DateTimeOffset's parts in UTC; SQL Server has no UtcDateTime, but AT TIME ZONE 'UTC'.
 				if (node is { Member: PropertyInfo part, Expression: MemberExpression { Member: PropertyInfo { Name: nameof(DateTimeOffset.UtcDateTime) } utc, Expression: { } offset } }
 					&& utc.DeclaringType == typeof(DateTimeOffset)
 					&& typeof(DateTimeOffset).GetProperty(part.Name) is { } offsetPart)
@@ -124,7 +124,7 @@ namespace Steverzag.QueryShaper.EntityFrameworkCore
 				return Expression.Divide(Expression.Convert(difference, typeof(double)), Expression.Constant(SecondsPerUnit[unit] * TimeSpan.TicksPerSecond));
 			}
 
-			// DT_DIFFMONTHS and DT_DIFFYEARS compare two times of day, which SQLite doesn't translate; ticks since midnight do.
+			// DiffMonths and DiffYears compare two times of day, which SQLite doesn't translate; ticks since midnight do.
 			protected override Expression VisitBinary(BinaryExpression node)
 			{
 				var visited = base.VisitBinary(node);

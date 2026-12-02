@@ -7,6 +7,23 @@ minor and an additive or fix-only release bumps the patch. Pre-releases (`0.1.0-
 Every break is listed under **Breaking**, whatever the version. Each release names the Steverzag.PropertySelectors
 range it depends on. Releases are tagged `queryshaper-v<version>`.
 
+## [Unreleased]
+
+Planned as `0.5.0-preview`, depending on Steverzag.PropertySelectors `0.4.0-preview` (grammar 0.4, its decision 077).
+
+### Breaking
+
+- Every selector a request or a configuration names (`field`, `order`, `groupBy`, `aggregates`, `having`, search
+  lookups, `ForMember` maps) uses grammar 0.4: functions by name with `()`, as in `Reviews.Stars|Average()|Round(2)`.
+  A request in the old form is a `QueryRequestException` at the field's path (`filters[0].field`), with the name to
+  write: "'$FN_MATH_ROUND' is the old syntax. Write 'Round()'." Saved requests and reports need rewriting.
+- The selector text the shaper reports, such as `IMapper.Describe`'s `Selector`, `DescribeColumns` and the functions
+  `Next` offers, uses the new names.
+
+### Changed
+
+- The grouping error's suggestion writes the new form: "Aggregate it, for example 'Quantity|Sum()'."
+
 ## [0.4.0-preview] - 2026-12-01
 
 Depends on Steverzag.PropertySelectors `[0.3.0-preview, 0.4.0-a)`, for null propagation (its decision 076).
