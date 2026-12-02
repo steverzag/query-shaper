@@ -60,7 +60,7 @@ namespace Steverzag.QueryShaper.Tests.Filtering
 			{ nameof(Product.Grade), "char" },
 			{ nameof(Product.Tags), "List<string>" },
 			{ "Reviews.Stars", "IEnumerable<int>" },
-			{ "Name|$FN_STR_LENGTH", "int" },
+			{ "Name|Length", "int" },
 		};
 
 		[Theory]
@@ -100,7 +100,7 @@ namespace Steverzag.QueryShaper.Tests.Filtering
 		public void SelectorProducingAString_IsAccepted()
 		{
 			// Description is null for 2: COALESCE turns it into "", which doesn't contain "e"
-			const string lookup = "Description|$FN_COALESCE(\"\")";
+			const string lookup = "Description|Coalesce(\"\")";
 			var configuration = new BaseSearchConfiguration().Configure<Product>([lookup]);
 
 			Assert.Equal([1, 4], Ids(q => q.ApplyBaseFilter([lookup], "e")));
@@ -111,7 +111,7 @@ namespace Steverzag.QueryShaper.Tests.Filtering
 		public void StringFunctionLookup_IsAccepted()
 		{
 			// Name lowered: "hammer", "shovel", "wrench", "rake"
-			Assert.Equal([1], Ids(q => q.ApplyBaseFilter(["Name|$FN_STR_TOLOWER"], "ham")));
+			Assert.Equal([1], Ids(q => q.ApplyBaseFilter(["Name|ToLower()"], "ham")));
 		}
 
 		// ---- case: insensitive by default; caseSensitive: true opts out. The expression form compares as it's written.
@@ -188,7 +188,7 @@ namespace Steverzag.QueryShaper.Tests.Filtering
 
 		// SQLite's lower() folds ASCII letters only. A row still matches the text as it's written, so a non-ASCII search
 		// finds what it found before; only its case-insensitive match is ASCII-only on SQLite.
-		private const string NonAsciiLookup = "$FN_STR_CONCAT(\"Ángel \", Name)";
+		private const string NonAsciiLookup = "Concat(\"Ángel \", Name)";
 
 		[Fact]
 		public void NonAscii_StillMatchesAsWritten_OnSqlite()

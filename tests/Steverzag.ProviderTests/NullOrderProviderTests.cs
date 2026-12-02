@@ -34,9 +34,9 @@ namespace Steverzag.ProviderTests
 		[InlineData(nameof(Moment.MaybeAt), OrderDirection.Ascending, NullsPosition.First, new[] { 4, 1, 2, 3 })]
 		[InlineData(nameof(Moment.MaybeAtOffset), OrderDirection.Descending, NullsPosition.Last, new[] { 3, 2, 1, 4 })]
 		[InlineData(nameof(Moment.MaybeAtOffset), OrderDirection.Ascending, NullsPosition.First, new[] { 4, 1, 2, 3 })]
-		[InlineData("MaybeAt|$FN_DT_ADDDAYS(1)", OrderDirection.Descending, NullsPosition.Last, new[] { 3, 2, 1, 4 })]
-		[InlineData("MaybeAt|$FN_DT_ADDDAYS(1)", OrderDirection.Ascending, NullsPosition.First, new[] { 4, 1, 2, 3 })]
-		[InlineData("MaybeDay|$FN_DT_ADDMONTHS(1)", OrderDirection.Descending, NullsPosition.Last, new[] { 3, 2, 1, 4 })]
+		[InlineData("MaybeAt|AddDays(1)", OrderDirection.Descending, NullsPosition.Last, new[] { 3, 2, 1, 4 })]
+		[InlineData("MaybeAt|AddDays(1)", OrderDirection.Ascending, NullsPosition.First, new[] { 4, 1, 2, 3 })]
+		[InlineData("MaybeDay|AddMonths(1)", OrderDirection.Descending, NullsPosition.Last, new[] { 3, 2, 1, 4 })]
 		public async Task OrderNulls_PutsNullsInTheSamePlace_OnEveryProvider(string field, OrderDirection direction, NullsPosition nulls, int[] expected)
 		{
 			if (field.StartsWith(nameof(Moment.MaybeAtOffset)) && fixture.Provider == Provider.Sqlite)
@@ -63,14 +63,14 @@ namespace Steverzag.ProviderTests
 		[Fact]
 		public async Task ACoalescedField_PutsNullsLastInADescendingOrder_OnEveryProvider()
 		{
-			var ids = await Ids("MaybeAt|$FN_COALESCE($FN_DT_DATETIME(\"0001-01-01T00:00:00Z\"))", OrderDirection.Descending);
+			var ids = await Ids("MaybeAt|Coalesce(DateTime(\"0001-01-01T00:00:00Z\"))", OrderDirection.Descending);
 			Assert.Equal([3, 2, 1, 4], ids);
 		}
 
 		[Fact]
 		public async Task ACoalescedField_PutsNullsLastInAnAscendingOrder_OnEveryProvider()
 		{
-			var ids = await Ids("MaybeAt|$FN_COALESCE($FN_DT_DATETIME(\"9999-12-31T00:00:00Z\"))", OrderDirection.Ascending);
+			var ids = await Ids("MaybeAt|Coalesce(DateTime(\"9999-12-31T00:00:00Z\"))", OrderDirection.Ascending);
 			Assert.Equal([1, 2, 3, 4], ids);
 		}
 	}

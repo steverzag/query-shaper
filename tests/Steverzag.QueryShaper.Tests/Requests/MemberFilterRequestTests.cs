@@ -46,7 +46,7 @@ namespace Steverzag.QueryShaper.Tests.Requests
 		[InlineData("""{ "filters": [ { "field": "CreatedAt.Ticks", "condition": "GreaterThan", "value": 0 } ] }""", "filters[0].field", 10)]
 		[InlineData("""{ "filters": [ { "field": "DeletedAt.TimeOfDay", "condition": "IsEmpty" } ] }""", "filters[0].field", 10)]
 		[InlineData("""{ "filters": [ { "field": "Name", "condition": "IsEmpty" }, { "connector": "Or", "filters": [ { "field": "OpensAt.Hour", "condition": "Equals", "value": 8 } ] } ] }""", "filters[1].filters[0].field", 8)]
-		[InlineData("""{ "filters": [ { "field": "$FN_MATH_MAX(CreatedAt.Ticks, 1L)", "condition": "GreaterThan", "value": 0 } ] }""", "filters[0].field", 23)]
+		[InlineData("""{ "filters": [ { "field": "Greatest(CreatedAt.Ticks, 1L)", "condition": "GreaterThan", "value": 0 } ] }""", "filters[0].field", 19)]
 		[InlineData("""{ "order": [ { "field": "Name" }, { "field": "CreatedAt.Second" } ] }""", "order[1].field", 10)]
 		[InlineData("""{ "filters": [ { "field": "Price", "condition": "GreaterThan", "value": 1 } ] }""", "filters[0].field", 0)]
 		[InlineData("""{ "filters": [ { "field": "Quantity + Price", "condition": "GreaterThan", "value": 1 } ] }""", "filters[0].field", 11)]

@@ -44,7 +44,7 @@ namespace Steverzag.QueryShaper.Configuration.Filtering
 		/// allows.
 		/// </remarks>
 		/// <typeparam name="T">The type to search.</typeparam>
-		/// <param name="searchLookups">Selectors whose type is <see cref="string"/>, such as <c>Name</c> or <c>Description|$FN_COALESCE("")</c>.</param>
+		/// <param name="searchLookups">Selectors whose type is <see cref="string"/>, such as <c>Name</c> or <c>Description|Coalesce("")</c>.</param>
 		/// <param name="caseSensitive"><see langword="true"/> to match only the text as written.</param>
 		/// <returns>This configuration, to chain more calls.</returns>
 		/// <exception cref="ArgumentException">A lookup isn't a string, or isn't a valid selector for <typeparamref name="T"/>.</exception>

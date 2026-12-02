@@ -46,7 +46,7 @@ namespace Steverzag.QueryShaper.Tests.Aggregating
 		public void InMemory_GroupsLikeTheDatabase()
 		{
 			List<PropertySelector<Product>> keys = ["Category.Name", nameof(Product.IsActive)];
-			List<string> select = ["Key.GroupKey0", "Key.GroupKey1", SelectorDefaults.CountAggregateFunction, "$FN_AGGR_SUM(Quantity * Score)"];
+			List<string> select = ["Key.GroupKey0", "Key.GroupKey1", SelectorDefaults.CountAggregateFunction + "()", "Sum(Quantity * Score)"];
 
 			using var context = Database.CreateContext();
 			var rows = context.Products.Include(p => p.Category).ToList();

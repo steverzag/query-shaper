@@ -96,7 +96,7 @@ namespace Steverzag.QueryShaper.Tests.Ordering
 		public void ByCollectionCount()
 		{
 			// review counts: 1 → 2, 2 → 1, 3 → 0, 4 → 3
-			Assert.Equal([3, 2, 1, 4], OrderIds(new OrderParameters("Reviews|" + SelectorDefaults.CountAggregateFunction, Asc)));
+			Assert.Equal([3, 2, 1, 4], OrderIds(new OrderParameters("Reviews|" + SelectorDefaults.CountAggregateFunction + "()", Asc)));
 		}
 
 		[Fact]
@@ -104,13 +104,13 @@ namespace Steverzag.QueryShaper.Tests.Ordering
 		{
 			// average stars: 1 → 4.5, 4 → 3.33, 2 → 3, 3 → none. SQL AVG of no rows is NULL, and SQLite puts
 			// NULL last in descending order.
-			Assert.Equal([1, 4, 2, 3], OrderIds(new OrderParameters("Reviews.Stars|" + SelectorDefaults.AvgAggregateFunction, Desc)));
+			Assert.Equal([1, 4, 2, 3], OrderIds(new OrderParameters("Reviews.Stars|" + SelectorDefaults.AvgAggregateFunction + "()", Desc)));
 		}
 
 		[Fact]
 		public void TypedParameters_ByCollectionCount()
 		{
-			PropertySelector<Product> reviewCount = "Reviews|" + SelectorDefaults.CountAggregateFunction;
+			PropertySelector<Product> reviewCount = "Reviews|" + SelectorDefaults.CountAggregateFunction + "()";
 
 			Assert.Equal([3, 2, 1, 4], OrderIds(new OrderParameters<Product>(reviewCount, Asc)));
 		}
@@ -123,13 +123,13 @@ namespace Steverzag.QueryShaper.Tests.Ordering
 
 			Assert.Equal([2, 4, 1, 3], OrderIds(
 				new OrderParameters<Product>(status, Asc),
-				new OrderParameters("Reviews|" + SelectorDefaults.CountAggregateFunction, Desc)));
+				new OrderParameters("Reviews|" + SelectorDefaults.CountAggregateFunction + "()", Desc)));
 		}
 
 		[Fact]
 		public void TypedParameters_BaseStringIsTheFullSelector()
 		{
-			const string text = "Reviews|" + SelectorDefaults.CountAggregateFunction;
+			const string text = "Reviews|" + SelectorDefaults.CountAggregateFunction + "()";
 			PropertySelector<Product> selector = text;
 
 			OrderParameters asBase = new OrderParameters<Product>(selector, Asc);

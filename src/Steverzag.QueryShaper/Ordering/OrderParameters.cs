@@ -27,7 +27,7 @@ namespace Steverzag.QueryShaper.Ordering
 	[JsonConverter(typeof(OrderParametersJsonConverter))]
 	public record OrderParameters
 	{
-		/// <summary>The selector text to order by, such as <c>CreatedAt</c> or <c>Reviews.Stars|$FN_AGGR_AVG</c>.</summary>
+		/// <summary>The selector text to order by, such as <c>CreatedAt</c> or <c>Reviews.Stars|Average()</c>.</summary>
 		public string Field { get; init; }
 
 		/// <summary>The direction. Ascending by default.</summary>

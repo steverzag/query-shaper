@@ -21,7 +21,7 @@ curl -X POST http://localhost:5237/products/query -H "Content-Type: application/
 | File | |
 |---|---|
 | `Program.cs` | `AddQueryShaper` with SQLite's member filter and unsortable types, the endpoint (`ApplyPagedAsync`), and a response that carries the page counts. |
-| `SampleQueryShaperConfig.cs` | A map from `Product` to `ProductDto`, with aggregates (`Reviews\|$FN_AGGR_COUNT`, `Reviews.Stars\|$FN_AGGR_AVG`); the search configuration; `ProductMemberRules`, which hides `InternalNotes` from requests. |
+| `SampleQueryShaperConfig.cs` | A map from `Product` to `ProductDto`, with aggregates (`Reviews\|Count()`, `Reviews.Stars\|Average()`); the search configuration; `ProductMemberRules`, which hides `InternalNotes` from requests. |
 | `QueryErrors.cs` | Request errors as a 400 with the error's `path`: `QueryRequestException` from an endpoint filter, and JSON binding errors from an exception handler. |
 | `Catalog/` | The EF Core model and seed data. |
 

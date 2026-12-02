@@ -241,23 +241,23 @@ namespace Steverzag.ProviderTests
 		}
 
 		[Theory]
-		[InlineData($"{SelectorDefaults.DateUtcNow}|{SelectorDefaults.DateDiffDays}({nameof(Span.Start)})", nameof(DateTime))]
-		[InlineData($"{SelectorDefaults.DateNow}|{SelectorDefaults.DateDiffDays}({nameof(Span.Start)})", nameof(DateTime))]
-		[InlineData($"{SelectorDefaults.DateUtcNowOffset}|{SelectorDefaults.DateDiffDays}({nameof(Span.StartOffset)})", nameof(DateTimeOffset))]
-		[InlineData($"{SelectorDefaults.DateNowOffset}|{SelectorDefaults.DateDiffDays}({nameof(Span.StartOffset)})", nameof(DateTimeOffset))]
+		[InlineData($"{SelectorDefaults.DateUtcNow}()|{SelectorDefaults.DateDiffDays}({nameof(Span.Start)})", nameof(DateTime))]
+		[InlineData($"{SelectorDefaults.DateNow}()|{SelectorDefaults.DateDiffDays}({nameof(Span.Start)})", nameof(DateTime))]
+		[InlineData($"{SelectorDefaults.DateUtcNowOffset}()|{SelectorDefaults.DateDiffDays}({nameof(Span.StartOffset)})", nameof(DateTimeOffset))]
+		[InlineData($"{SelectorDefaults.DateNowOffset}()|{SelectorDefaults.DateDiffDays}({nameof(Span.StartOffset)})", nameof(DateTimeOffset))]
 		public void SinceNow_EveryStartIsInThePast(string selector, string type)
 		{
 			using var context = fixture.Provider == Provider.PostgreSql ? fixture.CreateContext() : WithTranslation();
 			var query = Where(context, selector, 0).OrderBy(s => s.Id).Select(s => s.Id);
 
-			if (fixture.Provider == Provider.PostgreSql && selector.StartsWith(SelectorDefaults.DateNow + "|"))
+			if (fixture.Provider == Provider.PostgreSql && selector.StartsWith(SelectorDefaults.DateNow + "()|"))
 			{
 				// DateTime.Now is a timestamp without time zone; a UTC DateTime column is timestamptz.
 				Assert.Contains("timestamp with time zone' and 'timestamp without time zone'", Assert.Throws<NotSupportedException>(() => query.ToList()).Message);
 				return;
 			}
 
-			if (fixture.Provider == Provider.PostgreSql && selector.StartsWith(SelectorDefaults.DateNowOffset + "|"))
+			if (fixture.Provider == Provider.PostgreSql && selector.StartsWith(SelectorDefaults.DateNowOffset + "()|"))
 			{
 				Assert.Contains("Cannot translate DateTimeOffset.Now - use UtcNow.", Assert.Throws<InvalidOperationException>(() => query.ToList()).Message);
 				return;

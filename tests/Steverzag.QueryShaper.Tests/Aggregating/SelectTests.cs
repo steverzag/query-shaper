@@ -10,8 +10,8 @@ namespace Steverzag.QueryShaper.Tests.Aggregating
 	{
 		// 1 Hammer Qty 100 (2 reviews) | 2 Shovel Qty 0 (1) | 3 Wrench Qty 50 (0) | 4 Rake Qty 200 (3)
 
-		private const string ReviewCount = "Reviews|" + SelectorDefaults.CountAggregateFunction;
-		private const string MaxStars = "Reviews.Stars|" + SelectorDefaults.MaxAggregateFunction;
+		private const string ReviewCount = "Reviews|" + SelectorDefaults.CountAggregateFunction + "()";
+		private const string MaxStars = "Reviews.Stars|" + SelectorDefaults.MaxAggregateFunction + "()";
 
 		private List<SelectResult> Select(List<string> selectors)
 		{
@@ -50,7 +50,7 @@ namespace Steverzag.QueryShaper.Tests.Aggregating
 		[Fact]
 		public void CountDistinctOverACollection()
 		{
-			const string distinctStars = "Reviews.Stars|" + SelectorDefaults.CountDistinctAggregateFunction;
+			const string distinctStars = "Reviews.Stars|" + SelectorDefaults.CountDistinctAggregateFunction + "()";
 
 			var rows = Select([distinctStars]);
 
@@ -61,7 +61,7 @@ namespace Steverzag.QueryShaper.Tests.Aggregating
 		public void CountDistinctOverACollection_SkipsNulls()
 		{
 			// Measurements: [1, null] | [2] | [] | [1, 2]
-			const string distinctMeasurements = "Measurements|" + SelectorDefaults.CountDistinctAggregateFunction;
+			const string distinctMeasurements = "Measurements|" + SelectorDefaults.CountDistinctAggregateFunction + "()";
 
 			var rows = Select([distinctMeasurements]);
 

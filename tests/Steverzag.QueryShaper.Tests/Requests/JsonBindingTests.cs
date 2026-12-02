@@ -370,7 +370,7 @@ namespace Steverzag.QueryShaper.Tests.Requests
 		public void ARequest_RoundTrips()
 		{
 			const string json = """
-				{"search":"phone","filters":[{"field":"Price","condition":"GreaterThan","value":9.99,"connector":"And"},{"connector":"Or","filters":[{"field":"Tags","condition":"ContainsAny","value":["new",1,true,null],"connector":"And"},{"field":"Name|$FN_STR_TOLOWER","condition":"IsEmpty","connector":"Or"}]}],"order":[{"field":"CreatedAt","direction":"Descending"}],"page":{"index":2,"size":20}}
+				{"search":"phone","filters":[{"field":"Price","condition":"GreaterThan","value":9.99,"connector":"And"},{"connector":"Or","filters":[{"field":"Tags","condition":"ContainsAny","value":["new",1,true,null],"connector":"And"},{"field":"Name|ToLower()","condition":"IsEmpty","connector":"Or"}]}],"order":[{"field":"CreatedAt","direction":"Descending"}],"page":{"index":2,"size":20}}
 				""";
 
 			var request = Bind(json);

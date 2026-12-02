@@ -44,8 +44,8 @@ namespace Steverzag.QueryShaper.Tests.Requests
 
 		[Theory]
 		[InlineData("Price")]
-		[InlineData("Price|$FN_MATH_ROUND")]
-		[InlineData("$FN_MATH_MAX(Price, 1)")]
+		[InlineData("Price|Round()")]
+		[InlineData("Greatest(Price, 1)")]
 		public void AnUnsupportedCondition_IsReportedAtItsCondition(string field)
 		{
 			using var context = Database.CreateContext();
@@ -87,7 +87,7 @@ namespace Steverzag.QueryShaper.Tests.Requests
 			var request = new GroupRequest
 			{
 				GroupBy = ["Category.Name"],
-				Having = [new ConditionNode { Field = "Price|$FN_AGGR_SUM", Condition = FilterCondition.GreaterThan, Value = 10m }],
+				Having = [new ConditionNode { Field = "Price|Sum()", Condition = FilterCondition.GreaterThan, Value = 10m }],
 			};
 
 			var ex = Assert.Throws<QueryRequestException>(() => Shaper(DecimalComparisons).ApplyGrouped(Array.Empty<Product>().AsQueryable(), request));

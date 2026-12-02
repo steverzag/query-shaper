@@ -117,7 +117,7 @@ its position is in the whole selector. A non-blank `search` on a type with no se
 | `MaxGroupKeys` | 5, and at most 21 (`GroupByKeys.MaxKeys`). The most `groupBy` keys in a [grouped request](#grouped-requests). |
 | `MaxAggregates` | 20. The most `aggregates` in a grouped request. One more is a `QueryRequestException` at `aggregates`. |
 | `MemberFilter` | `MemberFilter.All`. Every `field` in `filters` and `order` is parsed through it, so a selector that reaches a hidden member is a `QueryRequestException` at that field's path. Use `MemberFilter.Portable` to accept only date and time members that translate on SQLite, SQL Server and PostgreSQL, or the EF add-on's preset for your provider (below), and `Hide<T>`, `For<T>` or per-entity `MemberRules<T>` classes to hide your own members (see PropertySelectors → "Member filters"). A search configured from lookups skips the lookups it hides; a search written as an expression and the mapper are server configuration and aren't filtered (see [Security](#security)). For a filter per role or tenant, see [A member filter per request](#a-member-filter-per-request). |
-| `UnsortableTypes` | Empty. An `order` field whose built type (nullable unwrapped) is in the set is a `QueryRequestException` at `order[i].field`: "'Price' can't be ordered: the database can't sort decimal values." Without it, the database throws when the query runs, which a server reports as a 500. Fill it from the EF add-on: `o.UnsortableTypes.UnionWith(ProviderUnsortableTypes.Sqlite)`. Filters on those types aren't affected. Whatever the set, an order on a collection (`Tags`, `Reviews.Stars`) or an object (`Category`) is rejected the same way, with a hint: "'Tags' can't be ordered: it's a collection of string values. Order by one value per row, such as 'Tags\|$FN_AGGR_COUNT'." A `byte[]` counts as one value. |
+| `UnsortableTypes` | Empty. An `order` field whose built type (nullable unwrapped) is in the set is a `QueryRequestException` at `order[i].field`: "'Price' can't be ordered: the database can't sort decimal values." Without it, the database throws when the query runs, which a server reports as a 500. Fill it from the EF add-on: `o.UnsortableTypes.UnionWith(ProviderUnsortableTypes.Sqlite)`. Filters on those types aren't affected. Whatever the set, an order on a collection (`Tags`, `Reviews.Stars`) or an object (`Category`) is rejected the same way, with a hint: "'Tags' can't be ordered: it's a collection of string values. Order by one value per row, such as 'Tags\|Count()'." A `byte[]` counts as one value. |
 | `UnsupportedConditions` | Empty. A filter (in `filters` or a grouped request's `having`) whose field's built type (nullable unwrapped) and condition are in the set is a `QueryRequestException` at `filters[i].condition`: "'CreatedAt' can't use GreaterThan: the database can't run it on DateTimeOffset values." Without it, the database throws when the query runs (a 500) or returns the wrong rows. Fill it from the EF add-on: `o.UnsupportedConditions.UnionWith(ProviderUnsupportedConditions.Sqlite)`. A collection's element conditions (`ContainsAny`, …) aren't checked. |
 | `OrderNulls` | `null`: the database decides, and providers differ. `NullsPosition.First` or `.Last` puts null values there in every order the shaper builds, whatever the direction, on every provider. See [Empty values in an order](#empty-values-in-an-order). |
 
@@ -221,8 +221,8 @@ A report ("revenue per vendor, top 10") takes a `GroupRequest`, which binds from
   "search":     "…",
   "filters":    [{ "field": "Order.Status", "condition": "Equals", "value": "Delivered" }],
   "groupBy":    ["Product.Vendor.Name"],
-  "aggregates": ["$FN_AGGR_SUM(Quantity * UnitPrice)", "$FN_AGGR_COUNT"],
-  "having":     [{ "field": "$FN_AGGR_COUNT", "condition": "GreaterThan", "value": 5 }],
+  "aggregates": ["Sum(Quantity * UnitPrice)", "Count()"],
+  "having":     [{ "field": "Count()", "condition": "GreaterThan", "value": 5 }],
   "order":      [{ "column": 1, "direction": "Descending" }],
   "page":       { "index": 1, "size": 10 }
 }
@@ -239,7 +239,7 @@ The parts apply in this order, and all of it runs in the database:
 |---|---|---|
 | `search`, `filters` | the rows (`T`) | as in a `QueryRequest`, before grouping (SQL `WHERE`) |
 | `groupBy` | the rows | 1 to `MaxGroupKeys` selectors, each one value per row: a collection (`Tags`, `Reviews.Stars`) or an object (`Category`) is rejected |
-| `aggregates` | a group's rows | 0 to `MaxAggregates` selectors, each one value per group: `$FN_AGGR_COUNT`, `Price\|$FN_AGGR_AVG`, `$FN_AGGR_SUM(Quantity * UnitPrice)` |
+| `aggregates` | a group's rows | 0 to `MaxAggregates` selectors, each one value per group: `Count()`, `Price\|Average()`, `Sum(Quantity * UnitPrice)` |
 | `having` | a group's rows | filters on the groups, in the `filters` format, after grouping (SQL `HAVING`). They needn't be columns. `MaxFilters` counts them on their own |
 | `order` | the columns | by column number: the keys first, then the aggregates. The keys not ordered already follow, ascending, so pages are stable; with no order, the keys alone |
 | `page` | the groups | as in a `QueryRequest`, with its own caps when set: `DefaultGroupPageSize`, `MaxGroupPageSize` (otherwise `DefaultPageSize`, `MaxPageSize`) |
@@ -250,8 +250,8 @@ The result is a `GroupedPage`: the columns once, then one array of values per gr
 {
   "columns": [
     { "selector": "Product.Vendor.Name", "kind": "Key", "typeName": "string" },
-    { "selector": "$FN_AGGR_SUM(Quantity * UnitPrice)", "kind": "Aggregate", "typeName": "decimal" },
-    { "selector": "$FN_AGGR_COUNT", "kind": "Aggregate", "typeName": "int" }
+    { "selector": "Sum(Quantity * UnitPrice)", "kind": "Aggregate", "typeName": "decimal" },
+    { "selector": "Count()", "kind": "Aggregate", "typeName": "int" }
   ],
   "rows": [["Acme", 15230.50, 212], ["Globex", 9800.00, 140]],
   "pageIndex": 1, "pageSize": 10, "totalCount": 38, "totalPages": 4
@@ -271,12 +271,12 @@ app's JSON setting: by number unless the enum or the serializer has a string con
 |---|---|---|
 | no keys, or more than `MaxGroupKeys` | `groupBy` | "A grouped request needs between 1 and 5 keys, not 0." |
 | `"groupBy": ["Tags"]` | `groupBy[0]` | "'Tags' can't be a key: it's a collection of string values. Group by one value per row." |
-| `"aggregates": ["Quantity"]` | `aggregates[0]` | "'Quantity' gives one value per row (IEnumerable<int>), not one per group. Aggregate it, for example 'Quantity\|$FN_AGGR_SUM'." |
+| `"aggregates": ["Quantity"]` | `aggregates[0]` | "'Quantity' gives one value per row (IEnumerable<int>), not one per group. Aggregate it, for example 'Quantity\|Sum()'." |
 | `"aggregates": ["Key.GroupKey0"]` | `aggregates[0]` | "'Key.GroupKey0' reads the group's key. Aggregates are read on the group's rows, and the keys are already columns." |
 | a key in `having` | `having[0].field` | "'Key.GroupKey0' reads the group's key. Filter the keys in 'filters', before grouping." |
 | `"order": [{ "column": 3 }]` with 3 columns | `order[0].column` | "The column must be one of the keys or aggregates, from 0 to 2, not 3." |
 | the same column twice | `order[1].column` | "Column 0 is already ordered by order[0]." |
-| an unsortable column (`decimal` on SQLite) | `order[0].column` | "'Price\|$FN_AGGR_SUM' can't be ordered: the database can't sort decimal values." |
+| an unsortable column (`decimal` on SQLite) | `order[0].column` | "'Price\|Sum()' can't be ordered: the database can't sort decimal values." |
 
 A hidden member is "not found" in every part, as in a grid request, and a factory-created shaper checks against its
 own filter. An order without `column` fails to bind (`JsonException`), since `column` is required.
@@ -342,11 +342,11 @@ app.MapGet("/products/fields", (string? from, IQueryShaperFactory shapers, Claim
   `Sortable`, the `Functions` that can follow a `|`, and its `Fields`.
 - **The tree is loaded lazily.** `depth` (2 by default) counts member levels below `from`. A field cut by the depth,
   or whose type is already on the way down (`Category.Parent`), has `HasMore`; call again with its selector as
-  `from`. `from` can also end in a function: `DescribeFields<Product>("Reviews|$FN_ELM_FIRST")` lists a review's fields as
-  `Reviews|$FN_ELM_FIRST|Stars`. A `from` that doesn't parse under the filter, hidden members included, is a
+  `from`. `from` can also end in a function: `DescribeFields<Product>("Reviews|First()")` lists a review's fields as
+  `Reviews|First()|Stars`. A `from` that doesn't parse under the filter, hidden members included, is a
   `QueryRequestException` with path `from`.
 - **A field under a collection is a collection.** `Reviews.Stars` offers the collection conditions (`ContainsAny`, …),
-  isn't sortable, and lists the aggregates in `Functions`; `DescribeFields<Product>("Reviews.Stars|$FN_AGGR_SUM")`
+  isn't sortable, and lists the aggregates in `Functions`; `DescribeFields<Product>("Reviews.Stars|Sum()")`
   describes the sum (`ChainType` `int`, sortable, comparisons).
 - **`Sortable`** is a single value (not a collection or an object; a `byte[]` counts as one value) whose type isn't in `UnsortableTypes`: exactly what `ApplyOrder` accepts.
 - **`Groupable`** is a single value, whatever `UnsortableTypes` holds: exactly what a [grouped request](#grouped-requests)
@@ -445,8 +445,8 @@ These guards apply only through `IQueryShaper`. The extension methods have none 
 - **A scoped source doesn't scope its navigations.** The `Where` limits the root rows only. A client can walk from
   an in-scope row to rows outside the scope and filter, order or aggregate over them. With
   `db.Products.Where(p => p.VendorId == me)`, a vendor can still reach every vendor's products in the same category:
-  `Category.Products.Price|$FN_AGGR_AVG` is the competitors' average price, and from an order,
-  `Customer.Orders.Subtotal|$FN_AGGR_SUM` is what a shared customer spent with every vendor. Ordering by such a value
+  `Category.Products.Price|Average()` is the competitors' average price, and from an order,
+  `Customer.Orders.Subtotal|Sum()` is what a shared customer spent with every vendor. Ordering by such a value
   leaks it without returning it. EF Core's global query filters (`HasQueryFilter`) do apply inside navigations, so a
   tenant filter defined there closes this. Otherwise, hide every navigation that leads out of the scope with the
   `MemberFilter` (`MemberFilter.All.Hide<Category>(c => c.Products)`, or an `Only<T>` allow-list that leaves it out), so a request that names
@@ -464,7 +464,7 @@ These guards apply only through `IQueryShaper`. The extension methods have none 
   `ConfigureSearch<Customer>(["Name", "Email"])` and `Email` hidden from vendors, a vendor's search looks in `Name`
   only, so searching for `"mike@example.net"` can't confirm that customer's email, or recover it one character at a
   time like the `StartsWith` attack above. A lookup is hidden when it doesn't parse under the filter, through
-  navigations and function arguments too (`Category.Name`, `Notes|$FN_COALESCE("")`). If every lookup is hidden, a
+  navigations and function arguments too (`Category.Name`, `Notes|Coalesce("")`). If every lookup is hidden, a
   non-blank search is a `QueryRequestException` at `search` ("Searching Customer isn't allowed.") and `DescribeFields`
   reports `Searchable = false`.
 - **A search written as an expression isn't checked.** `ConfigureSearch<T>((c, s) => …)` can read anything, so the
@@ -496,7 +496,7 @@ These guards apply only through `IQueryShaper`. The extension methods have none 
   example). It is bounded only by the size of the request body, so set the server's request size limit (Kestrel's
   `MaxRequestBodySize`, 30 MB by default) to what your endpoints need.
 - **Limit query cost.** A valid request can still be expensive. Examples are a string condition on an unindexed
-  column, an aggregate over a collection navigation (`Orders.Total|$FN_AGGR_SUM`, a correlated subquery) or a
+  column, an aggregate over a collection navigation (`Orders.Total|Sum()`, a correlated subquery) or a
   function that stops the database from using an index. The member filter doesn't cover functions. Set a command
   timeout on the database (`CommandTimeout`), and add rate limiting for public endpoints.
 - **Custom functions are callable by every client.** `SelectorRegistry.RegisterAssembly` registers functions
@@ -550,7 +550,7 @@ rejection below happens before the query runs.
 
 **Which conditions each type accepts** (decision 054). `FilterConditions.For(type)` answers it in code, from the same
 rules the filter builder uses (a test checks the two agree for every type and condition), so a UI can offer only the
-conditions that work. The type is the one the field's selector produces: `double?` for `Reviews.Stars|$FN_AGGR_AVG`.
+conditions that work. The type is the one the field's selector produces: `double?` for `Reviews.Stars|Average()`.
 
 | Field type | Conditions |
 |---|---|
@@ -712,7 +712,7 @@ EF caches a query by its original expression.
 **Lookups must be strings** (decision 040). Each lookup is a selector whose type must be `string`; anything else
 (`int`, `DateTime`, `Guid`, an enum, a collection such as `List<string>`) throws `ArgumentException`:
 "Search lookups must be strings: 'Quantity' is int on Product." A selector that produces a string is fine
-(`Description|$FN_COALESCE("")`, `Name|$FN_STR_TOLOWER`). Non-strings used to be searched through `ToString()`,
+(`Description|Coalesce("")`, `Name|ToLower()`). Non-strings used to be searched through `ToString()`,
 whose text depends on the provider (a date reads differently on SQLite, SQL Server and in memory), so a search
 could silently match nothing.
 
@@ -792,7 +792,7 @@ Where rows with an empty (null) value go in an `order` is the database's choice,
 | PostgreSQL | nulls last | **nulls first** |
 
 So the same request can give a different first page on PostgreSQL. A "best rated" list,
-`{ "field": "Reviews.Stars|$FN_AGGR_AVG", "direction": "Descending" }`, starts with the products that have no reviews
+`{ "field": "Reviews.Stars|Average()", "direction": "Descending" }`, starts with the products that have no reviews
 there, and with the 5-star ones on SQL Server and SQLite.
 
 **`OrderNulls` puts them where the server says, on every provider** (decision 073, Shapely Shop finding N5). It's
@@ -817,7 +817,7 @@ With that, "best rated" (`Descending`) ends with the unrated products, and an `A
 Checked on every provider in `NullOrderProviderTests`, `DateTimeOffset` included (SQL Server and PostgreSQL).
 
 For one order that needs the other end, a client can still coalesce its field to a value past that end
-(`Reviews.Stars|$FN_AGGR_AVG|$FN_COALESCE(0)` puts unrated products after every rating). It needs a value no real row
+(`Reviews.Stars|Average()|Coalesce(0)` puts unrated products after every rating). It needs a value no real row
 can have, a date literal needs a trailing `Z` on PostgreSQL `timestamptz`, and a `DateTimeOffset` has no literal at all.
 
 ## Grouping and aggregates
@@ -833,10 +833,10 @@ one `SelectResult` per group, and its selectors resolve against the **group**:
 | Selector | Means |
 |---|---|
 | `Key.GroupKey0`, `Key.GroupKey1`, … | the value of the 1st, 2nd, … grouping key (keys are not returned unless selected) |
-| `$FN_AGGR_COUNT` | number of rows in the group |
-| `Quantity\|$FN_AGGR_SUM` (also `MIN`, `MAX`, `AVG`) | aggregate of a property over the group's rows |
-| `$FN_AGGR_SUM(Quantity * Price)` (also `MIN`, `MAX`, `AVG`) | aggregate of a value computed on each row (decision 063) |
-| `Reviews.Stars\|$FN_AGGR_AVG` | aggregate over a nested collection, flattened across the group |
+| `Count()` | number of rows in the group |
+| `Quantity\|Sum()` (also `MIN`, `MAX`, `AVG`) | aggregate of a property over the group's rows |
+| `Sum(Quantity * Price)` (also `MIN`, `MAX`, `AVG`) | aggregate of a value computed on each row (decision 063) |
+| `Reviews.Stars\|Average()` | aggregate over a nested collection, flattened across the group |
 
 Each `SelectValue.Selector` is the selector text exactly as passed in.
 
@@ -844,7 +844,7 @@ Each `SelectValue.Selector` is the selector text exactly as passed in.
 collection over the group's rows: it would return the whole column for every group, loaded into memory. So a
 selector whose type is a collection (other than `string`) throws `ArgumentException` (`aggregateSelectors`) before
 the query runs: "'Quantity' gives one value per row (IEnumerable<int>), not one per group. Aggregate it, for example
-'Quantity|$FN_AGGR_SUM'." The example suggests `SUM` for numbers and `COUNT` for anything else.
+'Quantity|Sum()'." The example suggests `SUM` for numbers and `COUNT` for anything else.
 
 The selectors are parsed as `PropertySelector<IGrouping<GroupByKeys, T>>`, so a mistake is caught when the
 selector is parsed, and the error points at it in the whole selector: `Key|Missing` gives "Property 'Missing' was
@@ -855,13 +855,13 @@ the rows (`Quantity`), so a typo in a row property names the row type: "…'Quan
 ```csharp
 var totals = db.Products
     .ApplyGrouping(["Category.Name"])
-    .ApplySelect(["Key.GroupKey0", "$FN_AGGR_COUNT", "Quantity|$FN_AGGR_SUM"])
+    .ApplySelect(["Key.GroupKey0", "Count()", "Quantity|Sum()"])
     .ToList();
 ```
 
 **Filtering the groups.** `ApplyHaving(filters)` keeps the groups that pass, as SQL `HAVING`. It goes between
 `ApplyGrouping` and `ApplySelect`, and takes the same `FilterNode` lists as `ApplyLogicsFilter`, with fields read on
-the group like `ApplySelect`'s selectors (`$FN_AGGR_COUNT`, `Quantity|$FN_AGGR_SUM`, `$FN_AGGR_SUM(Quantity * Price)`).
+the group like `ApplySelect`'s selectors (`Count()`, `Quantity|Sum()`, `Sum(Quantity * Price)`).
 They needn't be selected. A row property that isn't aggregated (`Quantity`) or a key (`Key.GroupKey0`, an `object`)
 throws `FilterNotSupportedException`: filter keys on the rows, before grouping. It's the trusted-code form of a
 grouped request's `having`, with no member filter and no caps.
@@ -870,8 +870,8 @@ grouped request's `having`, with no member filter and no caps.
 var busy = db.OrderLines
     .ApplyLogicsFilter([new ConditionNode { Field = "Order.Status", Condition = FilterCondition.Equals, Value = "Delivered" }])
     .ApplyGrouping(["Product.Category.Name"])
-    .ApplyHaving([new ConditionNode { Field = "$FN_AGGR_COUNT", Condition = FilterCondition.GreaterThan, Value = 5 }])
-    .ApplySelect(["Key.GroupKey0", "$FN_AGGR_SUM(Quantity * UnitPrice)"])
+    .ApplyHaving([new ConditionNode { Field = "Count()", Condition = FilterCondition.GreaterThan, Value = 5 }])
+    .ApplySelect(["Key.GroupKey0", "Sum(Quantity * UnitPrice)"])
     .ToList();
 ```
 
@@ -904,7 +904,7 @@ var page = await db.Persons
 public class AppQueryShaperConfig : QueryShaperConfiguration
 {
     protected override void OnConfiguring(QueryShaperConfigurationBuilder b) => b
-        .AddMap<AppPerson, PersonDto>(m => m.ForMember(d => d.PhoneCount, "Phones|$FN_AGGR_COUNT"))
+        .AddMap<AppPerson, PersonDto>(m => m.ForMember(d => d.PhoneCount, "Phones|Count()"))
         .ConfigureSearch<AppPerson>(["Name", "Email", "Address.State"])
         .ConfigureDefaultOrder<AppPerson>([new("Name"), new("Id")]);
 }
@@ -930,12 +930,12 @@ properties directly on the destination can be mapped (`d => d.X`, not `d => d.In
 **Maps are checked when registered.** A conversion that doesn't exist (e.g. `int` → `string`) throws
 `InvalidOperationException`. So does a nullable value into a non-nullable one (`int?` → `int`, or `int?` → `long`),
 whether it comes from `ForMember` or the same-name rule (decision 010): make the destination nullable instead.
-The reverse (`int` → `int?`) is fine. `MIN`, `MAX` and `AVG` are declared nullable (`Reviews.Stars|$FN_AGGR_MAX` is
+The reverse (`int` → `int?`) is fine. `MIN`, `MAX` and `AVG` are declared nullable (`Reviews.Stars|Max()` is
 `int?`, decision 014), because over an empty collection they are `NULL` in SQL. So the same check rejects mapping
 them into a non-nullable destination; a nullable destination receives `null` for a row with an empty collection.
 
 **Describing a map** (decision 053). Filters and orders name **source** selectors, so to sort a `ReviewCount`
-column a client sends `Reviews|$FN_AGGR_COUNT`, not `ReviewCount`. `IMapper.Describe<TIn, TOut>()` gives a UI that
+column a client sends `Reviews|Count()`, not `ReviewCount`. `IMapper.Describe<TIn, TOut>()` gives a UI that
 table straight from the map, so it isn't repeated by hand:
 
 ```csharp
@@ -943,7 +943,7 @@ app.MapGet("/grids/products/columns", (IMapper mapper) =>
     mapper.Describe<Product, ProductRow>().Members
         .Select(m => new { column = m.Name, field = m.Selector, type = m.SourceValueType.Name }));
 // [ { "column": "Id", "field": "Id", "type": "Int32" },
-//   { "column": "ReviewCount", "field": "Reviews|$FN_AGGR_COUNT", "type": "Int32" }, … ]
+//   { "column": "ReviewCount", "field": "Reviews|Count()", "type": "Int32" }, … ]
 ```
 
 Each `MappedMember` has the destination `Name`, `Property` and `Type`; the `Selector` text a client can send as a
@@ -982,7 +982,7 @@ EF caches a query by its original expression, so register a fallback for every c
 ### `ROUND` with digits on PostgreSQL
 
 PostgreSQL has `round(numeric, int)` but no `round(double precision, int)`, so rounding an average
-(`Reviews.Stars|$FN_AGGR_AVG|$FN_MATH_ROUND(2)`: the average of an `int` is a `double`), a date difference or a
+(`Reviews.Stars|Average()|Round(2)`: the average of an `int` is a `double`), a date difference or a
 `SQRT` fails there. Register:
 
 ```csharp
@@ -1012,7 +1012,7 @@ SQLite, and the fallback doesn't change it.
 
 ## Date differences per provider
 
-`$FN_DT_DIFFDAYS`, `DIFFHOURS`, `DIFFMINUTES`, `DIFFSECONDS` and `DIFFWEEKS` build `(end - start).TotalDays` and
+`DiffDays()`, `DIFFHOURS`, `DIFFMINUTES`, `DIFFSECONDS` and `DIFFWEEKS` build `(end - start).TotalDays` and
 friends, and `(end.DayNumber - start.DayNumber)` on a `DateOnly` (decision 065). `DIFFMONTHS` and `DIFFYEARS` are built
 from `Year`, `Month`, `Day` and `TimeOfDay`, with a `DateTimeOffset` read through `UtcDateTime` (decision 066).
 Measured on EF Core 9 with SQLite, SQL Server 2022 and PostgreSQL 17, with each function filtered and ordered against
@@ -1026,8 +1026,8 @@ the same values computed in memory (`DateDifferenceProviderTests`):
 | Months and years, two `DateTime` | **no**; with the fallback, yes | yes | yes |
 | Months and years, two `DateTimeOffset` | **no**, with or without the fallback | **no**; with the fallback, yes (`AT TIME ZONE 'UTC'`) | yes |
 | Months and years, two `DateOnly` | yes | yes | yes |
-| `$FN_DT_NOW` against a column | as `DateTime` | as `DateTime` | **no**: `DateTime.Now` is a `timestamp`, a UTC column a `timestamptz`; use `$FN_DT_UTCNOW` |
-| `$FN_DT_NOWOFFSET` against a column | **no** (`DateTimeOffset`) | as `DateTimeOffset` | **no**: "Cannot translate DateTimeOffset.Now - use UtcNow."; use `$FN_DT_UTCNOWOFFSET` |
+| `Now()` against a column | as `DateTime` | as `DateTime` | **no**: `DateTime.Now` is a `timestamp`, a UTC column a `timestamptz`; use `UtcNow()` |
+| `NowOffset()` against a column | **no** (`DateTimeOffset`) | as `DateTimeOffset` | **no**: "Cannot translate DateTimeOffset.Now - use UtcNow."; use `UtcNowOffset()` |
 
 Register the fallback on any provider; it does nothing on PostgreSQL and on providers it doesn't know:
 

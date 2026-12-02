@@ -11,16 +11,16 @@ namespace Steverzag.QueryShaper
 	/// </summary>
 	/// <remarks>
 	/// <see cref="Search"/>, <see cref="Filters"/> and <see cref="GroupBy"/> name the source type's properties.
-	/// <see cref="Aggregates"/> and <see cref="Having"/> are read on a group's rows, such as <c>$FN_AGGR_COUNT</c> or
-	/// <c>$FN_AGGR_SUM(Quantity * UnitPrice)</c>. See "Grouped requests" in <c>docs/query-shaper.md</c>.
+	/// <see cref="Aggregates"/> and <see cref="Having"/> are read on a group's rows, such as <c>Count()</c> or
+	/// <c>Sum(Quantity * UnitPrice)</c>. See "Grouped requests" in <c>docs/query-shaper.md</c>.
 	/// </remarks>
 	/// <example>
 	/// <code>
 	/// {
 	///   "filters":    [{ "field": "Order.Status", "condition": "Equals", "value": "Delivered" }],
 	///   "groupBy":    ["Product.Vendor.Name"],
-	///   "aggregates": ["$FN_AGGR_SUM(Quantity * UnitPrice)", "$FN_AGGR_COUNT"],
-	///   "having":     [{ "field": "$FN_AGGR_COUNT", "condition": "GreaterThan", "value": 5 }],
+	///   "aggregates": ["Sum(Quantity * UnitPrice)", "Count"],
+	///   "having":     [{ "field": "Count", "condition": "GreaterThan", "value": 5 }],
 	///   "order":      [{ "column": 1, "direction": "Descending" }],
 	///   "page":       { "index": 1, "size": 10 }
 	/// }
@@ -51,7 +51,7 @@ namespace Steverzag.QueryShaper
 			init => _groupBy = value ?? [];
 		}
 
-		/// <summary>The aggregates to compute for each group, such as <c>$FN_AGGR_COUNT</c> or <c>Price|$FN_AGGR_AVG</c>. Empty by default.</summary>
+		/// <summary>The aggregates to compute for each group, such as <c>Count()</c> or <c>Price|Average()</c>. Empty by default.</summary>
 		public IReadOnlyList<string> Aggregates
 		{
 			get => _aggregates;
@@ -60,7 +60,7 @@ namespace Steverzag.QueryShaper
 
 		/// <summary>
 		/// The filters on the groups, applied after grouping, with fields read on a group's rows, such as
-		/// <c>$FN_AGGR_COUNT</c>. A key can't be filtered here; filter it in <see cref="Filters"/>. Empty by default.
+		/// <c>Count()</c>. A key can't be filtered here; filter it in <see cref="Filters"/>. Empty by default.
 		/// </summary>
 		public IReadOnlyList<FilterNode> Having
 		{

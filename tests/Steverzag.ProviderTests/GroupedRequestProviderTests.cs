@@ -19,14 +19,14 @@ namespace Steverzag.ProviderTests
 
 		public static readonly TheoryData<string> Requests =
 		[
-			"""{ "groupBy": ["Flag"], "aggregates": ["$FN_AGGR_COUNT", "Number|$FN_AGGR_SUM", "Real|$FN_AGGR_AVG"] }""",
-			"""{ "groupBy": ["Level"], "aggregates": ["Number|$FN_AGGR_SUM"], "order": [{ "column": 1, "direction": "Descending" }] }""",
-			"""{ "groupBy": ["Flag", "Level"], "aggregates": ["Big|$FN_AGGR_MAX"], "order": [{ "column": 2 }], "page": { "index": 2, "size": 1 } }""",
-			"""{ "groupBy": ["Text"], "aggregates": ["$FN_AGGR_SUM(Number * Real)"], "order": [{ "column": 1, "direction": "Descending" }], "page": { "size": 2 } }""",
-			"""{ "groupBy": ["Flag"], "aggregates": ["$FN_AGGR_COUNT"], "order": [{ "column": 1, "direction": "Descending" }], "page": { "size": 1 } }""",
-			"""{ "groupBy": ["Level"], "aggregates": ["Number|$FN_AGGR_MIN"], "having": [{ "field": "Number|$FN_AGGR_SUM", "condition": "GreaterThan", "value": 0 }] }""",
-			"""{ "filters": [{ "field": "Number", "condition": "GreaterThan", "value": 0 }], "groupBy": ["Flag"], "aggregates": ["$FN_AGGR_COUNT"], "having": [{ "field": "$FN_AGGR_COUNT", "condition": "GreaterThanOrEqual", "value": 1 }] }""",
-			"""{ "groupBy": ["Letter", "Code"], "aggregates": ["Single|$FN_AGGR_SUM"], "order": [{ "column": 0, "direction": "Descending" }] }""",
+			"""{ "groupBy": ["Flag"], "aggregates": ["Count()", "Number|Sum()", "Real|Average()"] }""",
+			"""{ "groupBy": ["Level"], "aggregates": ["Number|Sum()"], "order": [{ "column": 1, "direction": "Descending" }] }""",
+			"""{ "groupBy": ["Flag", "Level"], "aggregates": ["Big|Max()"], "order": [{ "column": 2 }], "page": { "index": 2, "size": 1 } }""",
+			"""{ "groupBy": ["Text"], "aggregates": ["Sum(Number * Real)"], "order": [{ "column": 1, "direction": "Descending" }], "page": { "size": 2 } }""",
+			"""{ "groupBy": ["Flag"], "aggregates": ["Count()"], "order": [{ "column": 1, "direction": "Descending" }], "page": { "size": 1 } }""",
+			"""{ "groupBy": ["Level"], "aggregates": ["Number|Min()"], "having": [{ "field": "Number|Sum()", "condition": "GreaterThan", "value": 0 }] }""",
+			"""{ "filters": [{ "field": "Number", "condition": "GreaterThan", "value": 0 }], "groupBy": ["Flag"], "aggregates": ["Count()"], "having": [{ "field": "Count()", "condition": "GreaterThanOrEqual", "value": 1 }] }""",
+			"""{ "groupBy": ["Letter", "Code"], "aggregates": ["Single|Sum()"], "order": [{ "column": 0, "direction": "Descending" }] }""",
 		];
 
 		private IQueryShaper Shaper()

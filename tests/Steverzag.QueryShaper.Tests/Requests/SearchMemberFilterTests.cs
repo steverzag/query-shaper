@@ -141,7 +141,7 @@ namespace Steverzag.QueryShaper.Tests.Requests
 		[Fact]
 		public void TheTrustedExtension_StillSearchesEveryLookup()
 		{
-			var configuration = new BaseSearchConfiguration().Configure<Product>(["Description|$FN_COALESCE(\"\")"]);
+			var configuration = new BaseSearchConfiguration().Configure<Product>(["Description|Coalesce(\"\")"]);
 			using var context = Database.CreateContext();
 
 			Assert.Equal([1], context.Products.ApplyBaseFilter("steel", configuration).Select(p => p.Id));
@@ -152,7 +152,7 @@ namespace Steverzag.QueryShaper.Tests.Requests
 	{
 		protected override void OnConfiguring(QueryShaperConfigurationBuilder builder) => builder
 			.AddMap<Product, ProductLabel>(m => m.ForMember(d => d.Name, "Category.Name"))
-			.ConfigureSearch<Product>([nameof(Product.Name), "Description|$FN_COALESCE(\"\")", "Category.Name"]);
+			.ConfigureSearch<Product>([nameof(Product.Name), "Description|Coalesce(\"\")", "Category.Name"]);
 	}
 
 	public class ProductExpressionSearchConfiguration : QueryShaperConfiguration

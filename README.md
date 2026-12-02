@@ -3,7 +3,7 @@
 This repository is the **experimentation lab** for two separate .NET libraries:
 
 - **Steverzag.PropertySelectors** (`src/Steverzag.PropertySelectors/`) is a small, dependency-free language that
-  turns strings like `"Phones.Id|$FN_AGGR_AVG"` or `"(Amount + 2) * 3"` into SQL-translatable LINQ expressions.
+  turns strings like `"Phones.Id|Average()"` or `"(Amount + 2) * 3"` into SQL-translatable LINQ expressions.
   → [docs/property-selectors.md](docs/property-selectors.md)
 - **Steverzag.QueryShaper** (`src/Steverzag.QueryShaper/`) is a set of `IQueryable` extensions for filtering,
   ordering, pagination, aggregation and mapping, all driven by PropertySelectors. EF Core-specific parts live in

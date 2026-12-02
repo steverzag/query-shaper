@@ -59,7 +59,7 @@ namespace Steverzag.QueryShaper.Tests.Requests
 			var reviews = Field(Shaper().DescribeFields<Product>().Fields, "Reviews");
 			Assert.True(reviews.IsCollection);
 			Assert.Equal(typeof(Review), reviews.ElementType);
-			Assert.Contains(reviews.Functions, f => f.Function.Token == "$FN_AGGR_COUNT");
+			Assert.Contains(reviews.Functions, f => f.Function.Token == "Count");
 
 			var stars = Field(reviews.Fields, "Stars");
 			Assert.Equal("Reviews.Stars", stars.Selector);
@@ -68,7 +68,7 @@ namespace Steverzag.QueryShaper.Tests.Requests
 			Assert.False(stars.Sortable);
 			Assert.Contains(FilterCondition.ContainsAny, stars.Conditions);
 			Assert.DoesNotContain(FilterCondition.GreaterThan, stars.Conditions);
-			var sum = Assert.Single(stars.Functions, f => f.Function.Token == "$FN_AGGR_SUM" && f.Parameters.Count == 0);
+			var sum = Assert.Single(stars.Functions, f => f.Function.Token == "Sum" && f.Parameters.Count == 0);
 			Assert.Equal(typeof(int), sum.ResultType);
 		}
 
@@ -107,11 +107,11 @@ namespace Steverzag.QueryShaper.Tests.Requests
 		[Fact]
 		public void From_DescribesAfterAFunction()
 		{
-			var description = Shaper().DescribeFields<Product>("Reviews|$FN_ELM_FIRST");
+			var description = Shaper().DescribeFields<Product>("Reviews|First()");
 
 			Assert.Equal(typeof(Review), description.ChainType);
 			var stars = Field(description.Fields, "Stars");
-			Assert.Equal("Reviews|$FN_ELM_FIRST|Stars", stars.Selector);
+			Assert.Equal("Reviews|First()|Stars", stars.Selector);
 			Assert.Equal(typeof(int?), stars.ChainType);
 			Assert.Contains(FilterCondition.IsEmpty, stars.Conditions);
 			Assert.True(stars.Sortable);
@@ -120,12 +120,12 @@ namespace Steverzag.QueryShaper.Tests.Requests
 		[Fact]
 		public void From_AnAggregate_DescribesItsResult()
 		{
-			var description = Shaper().DescribeFields<Product>("Reviews.Stars|$FN_AGGR_SUM");
+			var description = Shaper().DescribeFields<Product>("Reviews.Stars|Sum()");
 
 			Assert.Equal(typeof(int), description.ChainType);
 			Assert.True(description.Sortable);
 			Assert.Contains(FilterCondition.GreaterThan, description.Conditions);
-			Assert.Contains(description.Functions, f => f.Function.Token == "$FN_MATH_ROUND");
+			Assert.Contains(description.Functions, f => f.Function.Token == "Round");
 		}
 
 		[Fact]
@@ -207,8 +207,8 @@ namespace Steverzag.QueryShaper.Tests.Requests
 			Assert.False(Field(Field(fields, "Reviews").Fields, "Stars").Groupable);
 
 			Assert.False(shaper.DescribeFields<Product>().Groupable);
-			Assert.True(shaper.DescribeFields<Product>("Reviews.Stars|$FN_AGGR_SUM").Groupable);
-			Assert.False(shaper.DescribeFields<Product>("Reviews|$FN_ELM_FIRST").Groupable);
+			Assert.True(shaper.DescribeFields<Product>("Reviews.Stars|Sum()").Groupable);
+			Assert.False(shaper.DescribeFields<Product>("Reviews|First()").Groupable);
 		}
 
 		[Fact]
@@ -220,7 +220,7 @@ namespace Steverzag.QueryShaper.Tests.Requests
 			Assert.DoesNotContain(FilterCondition.GreaterThan, price.Conditions);
 			Assert.Contains(FilterCondition.GreaterThanOrEqual, price.Conditions);
 			Assert.Contains(FilterCondition.GreaterThan, Field(shaper.DescribeFields<Product>(depth: 1).Fields, "Score").Conditions);
-			Assert.DoesNotContain(FilterCondition.GreaterThan, shaper.DescribeFields<Product>("Price|$FN_MATH_ROUND").Conditions);
+			Assert.DoesNotContain(FilterCondition.GreaterThan, shaper.DescribeFields<Product>("Price|Round()").Conditions);
 		}
 
 		[Fact]
@@ -276,7 +276,7 @@ namespace Steverzag.QueryShaper.Tests.Requests
 				bool grouped;
 				try
 				{
-					_ = shaper.ApplyGrouped(context.Products, new GroupRequest { GroupBy = [field.Selector], Aggregates = ["$FN_AGGR_COUNT"] }).Rows.Take(2).ToList();
+					_ = shaper.ApplyGrouped(context.Products, new GroupRequest { GroupBy = [field.Selector], Aggregates = ["Count()"] }).Rows.Take(2).ToList();
 					grouped = true;
 				}
 				catch (Exception ex) when (ex is QueryRequestException or InvalidOperationException)
@@ -310,7 +310,7 @@ namespace Steverzag.QueryShaper.Tests.Requests
 			Assert.True(description.Searchable);
 
 			var reviews = Column(description, "ReviewCount");
-			Assert.Equal("Reviews|$FN_AGGR_COUNT", reviews.Selector);
+			Assert.Equal("Reviews|Count()", reviews.Selector);
 			Assert.True(reviews.Queryable);
 			Assert.True(reviews.Sortable);
 			Assert.Contains(FilterCondition.GreaterThan, reviews.Conditions);
@@ -418,8 +418,8 @@ namespace Steverzag.QueryShaper.Tests.Requests
 		protected override void OnConfiguring(QueryShaperConfigurationBuilder builder) => builder
 			.AddMap<Product, ProductSummary>(m => m
 				.ForMember(d => d.CategoryName, "Category.Name")
-				.ForMember(d => d.ReviewCount, "Reviews|" + SelectorDefaults.CountAggregateFunction)
-				.ForMember(d => d.AverageStars, "Reviews.Stars|" + SelectorDefaults.AvgAggregateFunction))
+				.ForMember(d => d.ReviewCount, "Reviews|" + SelectorDefaults.CountAggregateFunction + "()")
+				.ForMember(d => d.AverageStars, "Reviews.Stars|" + SelectorDefaults.AvgAggregateFunction + "()"))
 			.ConfigureSearch<Product>([nameof(Product.Name)]);
 	}
 }

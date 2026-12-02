@@ -154,11 +154,11 @@ namespace Steverzag.QueryShaper.Tests.EntityFrameworkCore
 
 		[Theory]
 		[InlineData("DomainEvents")]
-		[InlineData("DomainEvents|$FN_AGGR_COUNT")]
+		[InlineData("DomainEvents|Count()")]
 		[InlineData("Note")]
 		[InlineData("Customer.Display")]
 		[InlineData("Customer.DomainEvents")]
-		[InlineData("Lines.DomainEvents|$FN_AGGR_COUNT")]
+		[InlineData("Lines.DomainEvents|Count()")]
 		[InlineData("Total.Amount")]
 		[InlineData("Total|Amount")]
 		public void AMemberTheModelDoesntMap_IsHidden(string selector)
@@ -174,10 +174,10 @@ namespace Steverzag.QueryShaper.Tests.EntityFrameworkCore
 		[InlineData("CreatedAt.Year")]
 		[InlineData("Customer.Name")]
 		[InlineData("Customer.Address.City")]
-		[InlineData("Customer.Orders|$FN_AGGR_COUNT")]
-		[InlineData("Lines.Quantity|$FN_AGGR_SUM")]
-		[InlineData("Lines|$FN_ELM_FIRST|Quantity")]
-		[InlineData("Customer.Name|$FN_STR_TOLOWER")]
+		[InlineData("Customer.Orders|Count()")]
+		[InlineData("Lines.Quantity|Sum()")]
+		[InlineData("Lines|First()|Quantity")]
+		[InlineData("Customer.Name|ToLower()")]
 		public void AMappedMember_IsAllowed(string selector)
 		{
 			Assert.True(Accepts(MappedOnly(), selector));
@@ -192,12 +192,12 @@ namespace Steverzag.QueryShaper.Tests.EntityFrameworkCore
 			Assert.Equal("_orders", navigation.FieldInfo?.Name);
 
 			var filter = MappedOnly(ProviderMemberFilters.Sqlite);
-			Assert.True(Accepts(filter, "Customer.Orders|$FN_AGGR_COUNT"));
-			Assert.True(Accepts(filter, "Customer.Orders.Id|$FN_AGGR_MAX"));
-			Assert.False(Accepts(filter, "Customer.Orders.DomainEvents|$FN_AGGR_COUNT"));
+			Assert.True(Accepts(filter, "Customer.Orders|Count()"));
+			Assert.True(Accepts(filter, "Customer.Orders.Id|Max()"));
+			Assert.False(Accepts(filter, "Customer.Orders.DomainEvents|Count()"));
 
 			var counts = context.Orders
-				.ApplyLogicsFilter([new ConditionNode { Field = "Customer.Orders|$FN_AGGR_COUNT", Condition = FilterCondition.Equals, Value = 2 }])
+				.ApplyLogicsFilter([new ConditionNode { Field = "Customer.Orders|Count()", Condition = FilterCondition.Equals, Value = 2 }])
 				.Count();
 			Assert.Equal(2, counts);
 		}
@@ -210,11 +210,11 @@ namespace Steverzag.QueryShaper.Tests.EntityFrameworkCore
 			Assert.NotNull(context.Model.FindEntityType(typeof(ShopTag))!.FindSkipNavigation(nameof(ShopTag.Orders)));
 
 			var filter = MappedOnly(ProviderMemberFilters.Sqlite);
-			Assert.True(Accepts(filter, "Tags|$FN_AGGR_COUNT"));
+			Assert.True(Accepts(filter, "Tags|Count()"));
 			Assert.True(Accepts(filter, "Tags.Name"));
-			Assert.True(Accepts(filter, "Tags.Orders|$FN_AGGR_COUNT"));
+			Assert.True(Accepts(filter, "Tags.Orders|Count()"));
 			Assert.False(Accepts(filter, "Tags.Label"));
-			Assert.False(Accepts(filter, "Tags.DomainEvents|$FN_AGGR_COUNT"));
+			Assert.False(Accepts(filter, "Tags.DomainEvents|Count()"));
 
 			var tagged = context.Orders
 				.ApplyLogicsFilter([new ConditionNode { Field = "Tags.Name", Condition = FilterCondition.ContainsAny, Value = new List<object> { "urgent" } }])
@@ -230,7 +230,7 @@ namespace Steverzag.QueryShaper.Tests.EntityFrameworkCore
 
 			var filter = MappedOnly(ProviderMemberFilters.Sqlite);
 			Assert.True(Accepts(filter, "Customer.Contact.Email"));
-			Assert.True(Accepts(filter, "Customer.Contact.Phone|$FN_STR_LENGTH"));
+			Assert.True(Accepts(filter, "Customer.Contact.Phone|Length"));
 			Assert.False(Accepts(filter, "Customer.Contact.Masked"));
 			Assert.True(Accepts(MemberFilter.All, "Customer.Contact.Masked"), "Without the filter the computed member parses.");
 
@@ -288,7 +288,7 @@ namespace Steverzag.QueryShaper.Tests.EntityFrameworkCore
 			using var context = database.CreateContext();
 
 			var ex = Assert.Throws<QueryRequestException>(() =>
-				shaper.ApplyFilters(context.Orders, [new ConditionNode { Field = "DomainEvents|$FN_AGGR_COUNT", Condition = FilterCondition.GreaterThan, Value = 0 }]));
+				shaper.ApplyFilters(context.Orders, [new ConditionNode { Field = "DomainEvents|Count()", Condition = FilterCondition.GreaterThan, Value = 0 }]));
 
 			Assert.Equal("[0].field", ex.Path);
 			Assert.StartsWith("Property 'DomainEvents' was not found on type 'ShopOrder'.", ex.Detail);

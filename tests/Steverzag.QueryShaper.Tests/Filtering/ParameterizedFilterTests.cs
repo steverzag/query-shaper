@@ -136,7 +136,7 @@ namespace Steverzag.QueryShaper.Tests.Filtering
 		{
 			// The lookups used to be built with "" as a placeholder for the search value, and every "" in the
 			// expression was then replaced, including this one: Shovel's null description matched any search.
-			var configuration = new BaseSearchConfiguration().Configure<Product>(["Description|$FN_COALESCE(\"\")"]);
+			var configuration = new BaseSearchConfiguration().Configure<Product>(["Description|Coalesce(\"\")"]);
 
 			using var context = Database.CreateContext();
 			Assert.Empty(context.Products.ApplyBaseFilter(Needle, configuration).Select(p => p.Id).ToArray());

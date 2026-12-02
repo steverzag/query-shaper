@@ -54,7 +54,7 @@ namespace Steverzag.QueryShaper.Tests.Requests
 			var combined = Global.Only(context => Vendor.Allows(context));
 
 			var shaper = Factory().Create(Vendor);
-			foreach (var prefix in new[] { "", "Category.", "Reviews|$FN_ELM_FIRST|", "Name|" })
+			foreach (var prefix in new[] { "", "Category.", "Reviews|First()|", "Name|" })
 			{
 				Assert.Equal(Names(combined.Next<Product>(prefix)), Names(shaper.Next<Product>(prefix)));
 				Assert.Equal(combined.Next<Product>(prefix).Functions.Count, shaper.Next<Product>(prefix).Functions.Count);

@@ -12,23 +12,23 @@ namespace Steverzag.QueryShaper.Tests.Filtering
 		// 4 Rake   | Price 29.99 | Quantity 200 | Score 5
 
 		[Theory]
-		[InlineData("Price|$FN_MATH_ROUND", 20)]
-		[InlineData("$FN_MATH_ROUND(Price)", 20)]
-		[InlineData("Price|$FN_MATH_ROUND(1)", 20)]
-		[InlineData("Price|$FN_MATH_CEILING", 20)]
-		[InlineData("Price|$FN_MATH_FLOOR", 19)]
-		[InlineData("Price|$FN_MATH_TRUNCATE", 19)]
+		[InlineData("Price|Round()", 20)]
+		[InlineData("Round(Price)", 20)]
+		[InlineData("Price|Round(1)", 20)]
+		[InlineData("Price|Ceiling()", 20)]
+		[InlineData("Price|Floor()", 19)]
+		[InlineData("Price|Truncate()", 19)]
 		public void DecimalMath_Translates(string field, int expected)
 		{
 			Assert.Equal([1], FilterIds(field, FilterCondition.Equals, ToValue(expected)));
 		}
 
 		[Theory]
-		[InlineData("Quantity|$FN_MATH_MAX(60)", FilterCondition.Equals, 60, new[] { 2, 3 })]
-		[InlineData("$FN_MATH_MAX(Quantity, 60)", FilterCondition.Equals, 60, new[] { 2, 3 })]
-		[InlineData("Quantity|$FN_MATH_MIN(60)", FilterCondition.LessThan, 60, new[] { 2, 3 })]
+		[InlineData("Quantity|Greatest(60)", FilterCondition.Equals, 60, new[] { 2, 3 })]
+		[InlineData("Greatest(Quantity, 60)", FilterCondition.Equals, 60, new[] { 2, 3 })]
+		[InlineData("Quantity|Least(60)", FilterCondition.LessThan, 60, new[] { 2, 3 })]
 		// SQLite rounds halves away from zero and .NET to even, so this avoids Score 4.5.
-		[InlineData("Score|$FN_MATH_ROUND", FilterCondition.Equals, 2, new[] { 3 })]
+		[InlineData("Score|Round()", FilterCondition.Equals, 2, new[] { 3 })]
 		public void IntegerAndDoubleMath_Translates(string field, FilterCondition condition, int value, int[] expected)
 		{
 			Assert.Equal(expected, FilterIds(field, condition, ToValue(value)));
@@ -38,7 +38,7 @@ namespace Steverzag.QueryShaper.Tests.Filtering
 		public void IntegerMax_IsNotConvertedToDouble()
 		{
 			using var context = Database.CreateContext();
-			var sql = context.Products.ApplyLogicsFilter([Node("Quantity|$FN_MATH_MAX(60)", FilterCondition.Equals, ToValue(60))]).ToQueryString();
+			var sql = context.Products.ApplyLogicsFilter([Node("Quantity|Greatest(60)", FilterCondition.Equals, ToValue(60))]).ToQueryString();
 
 			Assert.DoesNotContain("REAL", sql);
 		}

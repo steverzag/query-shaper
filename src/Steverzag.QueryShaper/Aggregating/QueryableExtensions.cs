@@ -26,7 +26,7 @@ namespace Steverzag.QueryShaper.Aggregating
 		/// <code>
 		/// db.Products
 		///     .ApplyGrouping(["Category.Name"])
-		///     .ApplySelect(["Key.GroupKey0", "$FN_AGGR_COUNT", "Quantity|$FN_AGGR_SUM"]);
+		///     .ApplySelect(["Key.GroupKey0", "Count", "Quantity|Sum()"]);
 		/// </code>
 		/// </example>
 		public static IQueryable<IGrouping<GroupByKeys, T>> ApplyGrouping<T>(this IQueryable<T> query, List<PropertySelector<T>> groupByParameters)
@@ -82,8 +82,8 @@ namespace Steverzag.QueryShaper.Aggregating
 		}
 
 		/// <summary>
-		/// Keeps the groups that pass the filters, which are read on each group's rows, such as <c>$FN_AGGR_COUNT</c> or
-		/// <c>Quantity|$FN_AGGR_SUM</c>. It runs in the database as SQL <c>HAVING</c>, and combines strictly left to right
+		/// Keeps the groups that pass the filters, which are read on each group's rows, such as <c>Count()</c> or
+		/// <c>Quantity|Sum()</c>. It runs in the database as SQL <c>HAVING</c>, and combines strictly left to right
 		/// like <c>ApplyLogicsFilter</c>.
 		/// </summary>
 		/// <remarks>Filter a key before grouping instead, with <c>ApplyLogicsFilter</c> on the rows: a key's slot is an <see cref="object"/>, which has no conditions.</remarks>
@@ -100,8 +100,8 @@ namespace Steverzag.QueryShaper.Aggregating
 		/// <code>
 		/// db.OrderLines
 		///     .ApplyGrouping(["Product.Category.Name"])
-		///     .ApplyHaving([new ConditionNode { Field = "$FN_AGGR_COUNT", Condition = FilterCondition.GreaterThan, Value = 5 }])
-		///     .ApplySelect(["Key.GroupKey0", "$FN_AGGR_SUM(Quantity * UnitPrice)"]);
+		///     .ApplyHaving([new ConditionNode { Field = "Count", Condition = FilterCondition.GreaterThan, Value = 5 }])
+		///     .ApplySelect(["Key.GroupKey0", "Sum(Quantity * UnitPrice)"]);
 		/// </code>
 		/// </example>
 		public static IQueryable<IGrouping<GroupByKeys, T>> ApplyHaving<T>(this IQueryable<IGrouping<GroupByKeys, T>> groupedQuery, IEnumerable<Filtering.FilterNode> having)
@@ -112,7 +112,7 @@ namespace Steverzag.QueryShaper.Aggregating
 
 		/// <summary>
 		/// Returns one <see cref="SelectResult"/> per group. The selectors resolve against the group: <c>Key.GroupKey0</c>
-		/// for a key, <c>$FN_AGGR_COUNT</c> for the number of rows, <c>Quantity|$FN_AGGR_SUM</c> for an aggregate over the
+		/// for a key, <c>Count()</c> for the number of rows, <c>Quantity|Sum()</c> for an aggregate over the
 		/// group's rows.
 		/// </summary>
 		/// <typeparam name="T">The source type.</typeparam>
@@ -179,7 +179,7 @@ namespace Steverzag.QueryShaper.Aggregating
 		{
 			var element = Nullable.GetUnderlyingType(elementType) ?? elementType;
 			var isNumber = element.IsPrimitive && element != typeof(bool) && element != typeof(char) || element == typeof(decimal);
-			var example = selectorText + "|" + (isNumber ? SelectorDefaults.SumAggregateFunction : SelectorDefaults.CountAggregateFunction);
+			var example = selectorText + "|" + (isNumber ? SelectorDefaults.SumAggregateFunction : SelectorDefaults.CountAggregateFunction) + "()";
 			return $"'{selectorText}' gives one value per row ({TypeDisplay.Name(type)}), not one per group. " +
 				$"Aggregate it, for example '{example}'.";
 		}

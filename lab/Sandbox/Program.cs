@@ -93,7 +93,7 @@ var logicFilters = new List<FilterNode>
 	},
 	new ConditionNode()
 	{
-		Field = nameof(AppPerson.Phones) + "." + nameof(Phone.Id) + "|" + SelectorDefaults.AvgAggregateFunction,
+		Field = nameof(AppPerson.Phones) + "." + nameof(Phone.Id) + "|" + SelectorDefaults.AvgAggregateFunction + "()",
 		Condition = FilterCondition.Equals,
 		Value = 12044.5,
 		Connector = LogicalConnector.And,
@@ -103,7 +103,7 @@ var logicFilters = new List<FilterNode>
 var persons = await context.Persons
 	.OrderBy(p => p.Id)
 	//.ApplyOrder([
-	//	new OrderParameters(nameof(AppPerson.Phones) + "." + nameof(Phone.Id) + "|" + SelectorDefaults.SumAggregateFunction, OrderDirection.Descending),
+	//	new OrderParameters(nameof(AppPerson.Phones) + "." + nameof(Phone.Id) + "|" + SelectorDefaults.SumAggregateFunction + "()", OrderDirection.Descending),
 	//])
 	//.ApplyBaseFilter(
 	//	[nameof(AppPerson.DateOfBirth), nameof(AppPerson.Email), nameof(AppPerson.Name), string.Join(".", [nameof(AppPerson.Address), nameof(Address.State)])],
@@ -142,7 +142,7 @@ var persons2 = await context.Persons
 //	(
 //		new List<GroupedByProperty>
 //		{
-//			new (nameof(AppPerson.Phones) + "|" + SelectorDefaults.CountAggregateFunction, g.Key.GroupKey0)
+//			new (nameof(AppPerson.Phones) + "|" + SelectorDefaults.CountAggregateFunction + "()", g.Key.GroupKey0)
 //		},
 //		new List<SelectResult>
 //		{

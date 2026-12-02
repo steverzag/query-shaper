@@ -10,7 +10,7 @@ namespace Steverzag.QueryShaper.Ordering
 		internal static string? Problem(Type type, ISet<Type> unsortable, string field)
 		{
 			if (type != typeof(byte[]) && SelectorExpressions.TryGetEnumerableElementType(type, out var element) && element is not null)
-				return $"it's a collection of {TypeDisplay.Name(element)} values. Order by one value per row, such as '{field}|$FN_AGGR_COUNT'.";
+				return $"it's a collection of {TypeDisplay.Name(element)} values. Order by one value per row, such as '{field}|Count()'.";
 
 			var underlying = Nullable.GetUnderlyingType(type) ?? type;
 			if (!underlying.IsValueType && underlying != typeof(string) && underlying != typeof(byte[]))

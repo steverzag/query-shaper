@@ -56,14 +56,14 @@ public sealed class MappedMember
 
 	/// <summary>
 	/// The selector on the source type that fills the property, as text a client can send as a filter or order
-	/// <c>field</c>: the <c>ForMember</c> selector written canonically (<c>Reviews|$FN_AGGR_COUNT</c>), or the property
+	/// <c>field</c>: the <c>ForMember</c> selector written canonically (<c>Reviews|Count()</c>), or the property
 	/// name for the same-name rule.
 	/// </summary>
 	public string Selector { get; }
 
 	/// <summary>
 	/// The type the selector produces, before it's converted to <see cref="Type"/>: <c>double?</c> for
-	/// <c>Reviews.Stars|$FN_AGGR_AVG</c> mapped into a <c>double?</c>, <c>int</c> for an <c>int</c> mapped into a
+	/// <c>Reviews.Stars|Average()</c> mapped into a <c>double?</c>, <c>int</c> for an <c>int</c> mapped into a
 	/// <c>long</c>. Filters and orders on <see cref="Selector"/> work on this type.
 	/// </summary>
 	public Type SourceValueType { get; }

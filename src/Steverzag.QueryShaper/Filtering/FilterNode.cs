@@ -46,7 +46,7 @@ namespace Steverzag.QueryShaper.Filtering
 		}
 #pragma warning restore CS8618
 
-		/// <summary>The selector for the field to test, such as <c>Price</c> or <c>Reviews.Stars|$FN_AGGR_AVG</c>.</summary>
+		/// <summary>The selector for the field to test, such as <c>Price</c> or <c>Reviews.Stars|Average()</c>.</summary>
 		/// <remarks>
 		/// A condition bound from JSON whose <c>field</c> isn't a valid selector keeps its text, and <c>IQueryShaper</c>
 		/// reports the error at that condition's <c>field</c>. Reading this property on such a condition throws the error.

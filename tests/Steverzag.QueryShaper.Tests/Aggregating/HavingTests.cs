@@ -35,20 +35,20 @@ namespace Steverzag.QueryShaper.Tests.Aggregating
 		[Fact]
 		public void KeepsTheGroupsThatPass()
 		{
-			Assert.Equal([true], Keys("IsActive", Condition("$FN_AGGR_COUNT", FilterCondition.GreaterThan, 1)));
-			Assert.Equal(["Garden"], Keys("Category.Name", Condition("Quantity|$FN_AGGR_SUM", FilterCondition.GreaterThan, 150)));
+			Assert.Equal([true], Keys("IsActive", Condition("Count()", FilterCondition.GreaterThan, 1)));
+			Assert.Equal(["Garden"], Keys("Category.Name", Condition("Quantity|Sum()", FilterCondition.GreaterThan, 150)));
 		}
 
 		[Fact]
 		public void TakesAnAggregateOfAPerRowValue()
 		{
-			Assert.Equal(["Garden"], Keys("Category.Name", Condition("$FN_AGGR_SUM(Quantity * Rating)", FilterCondition.GreaterThan, 999)));
+			Assert.Equal(["Garden"], Keys("Category.Name", Condition("Sum(Quantity * Rating)", FilterCondition.GreaterThan, 999)));
 		}
 
 		[Fact]
 		public void TakesAnAggregateOverANestedCollection()
 		{
-			Assert.Equal(["Tools"], Keys("Category.Name", Condition("Reviews.Stars|$FN_AGGR_AVG", FilterCondition.GreaterThan, 4)));
+			Assert.Equal(["Tools"], Keys("Category.Name", Condition("Reviews.Stars|Average()", FilterCondition.GreaterThan, 4)));
 		}
 
 		[Fact]
@@ -56,11 +56,11 @@ namespace Steverzag.QueryShaper.Tests.Aggregating
 		{
 			var having = new FilterNode[]
 			{
-				Condition("Quantity|$FN_AGGR_MAX", FilterCondition.LessThan, 150),
+				Condition("Quantity|Max()", FilterCondition.LessThan, 150),
 				new GroupNode
 				{
 					Connector = LogicalConnector.Or,
-					Filters = [Condition("$FN_AGGR_COUNT", FilterCondition.Equals, 2), Condition("Rating|$FN_AGGR_MIN", FilterCondition.Equals, 0)],
+					Filters = [Condition("Count()", FilterCondition.Equals, 2), Condition("Rating|Min()", FilterCondition.Equals, 0)],
 				},
 			};
 
@@ -100,7 +100,7 @@ namespace Steverzag.QueryShaper.Tests.Aggregating
 			using var context = Database.CreateContext();
 
 			Assert.Throws<SelectorParseException>(() =>
-				context.Products.ApplyGrouping(["Name"]).ApplyHaving([Condition("Nme|$FN_AGGR_COUNT", FilterCondition.GreaterThan, 1)]));
+				context.Products.ApplyGrouping(["Name"]).ApplyHaving([Condition("Nme|Count()", FilterCondition.GreaterThan, 1)]));
 		}
 	}
 }

@@ -21,7 +21,7 @@ plumbing behind grid, list, search and report endpoints. Fields are named with
 public class AppQueryShaperConfig : QueryShaperConfiguration
 {
     protected override void OnConfiguring(QueryShaperConfigurationBuilder b) => b
-        .AddMap<Product, ProductDto>(m => m.ForMember(d => d.ReviewCount, "Reviews|$FN_AGGR_COUNT"))
+        .AddMap<Product, ProductDto>(m => m.ForMember(d => d.ReviewCount, "Reviews|Count()"))
         .ConfigureSearch<Product>(["Name", "Description"])
         // The order when a request has none, and the tie-breaker when it has one, so pages are stable.
         .ConfigureDefaultOrder<Product>([new("Id")]);

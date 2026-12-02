@@ -37,7 +37,7 @@ namespace Steverzag.QueryShaper.Filtering
 
 		/// <summary>The conditions a filter accepts for a field of <paramref name="type"/>, in the enum's order.</summary>
 		/// <param name="type">
-		/// The field's type: the type its selector produces, such as <c>double?</c> for <c>Reviews.Stars|$FN_AGGR_AVG</c>
+		/// The field's type: the type its selector produces, such as <c>double?</c> for <c>Reviews.Stars|Average()</c>
 		/// (a parsed selector's <c>Type</c>, or <c>MappedMember.SourceValueType</c>).
 		/// </param>
 		/// <returns>The conditions; empty for a type no filter accepts.</returns>

@@ -769,9 +769,47 @@ QueryShaper packages 0.4.
   `268d82b`.
 - [x] Once nuget.org serves them, raise the baselines: the shared one to `0.4.0-preview`, PropertySelectors' own to
   `0.3.0-preview`. **Done 2026-12-01:** all three packs validate.
-- [ ] Move the Shapely Shop demo to these versions: round its five nullable columns in SQL again (N6), check that its
+- [x] Move the Shapely Shop demo to these versions: round its five nullable columns in SQL again (N6), check that its
   optional navigations are declared nullable (`Shipment? Shipment`) so N4 applies, and recheck its maps for
-  "Make the destination nullable".
+  "Make the destination nullable". **Done 2026-12-01:** N4 and N6 hold up against PostgreSQL, with no regressions
+  and no new findings. Its DTOs were already nullable, so no map was rejected, and `Order.Shipment` was already
+  `Shipment?`. The five columns round in SQL again (`…|$FN_MATH_ROUND(n)`). With `OrderNulls = Last`, nulls sort after
+  values in both directions, and `IsEmpty` counts match direct SQL. Noted, by design: `SelectorContinuations.ChainType`
+  is a `System.Type`, so after `Reviews|$FN_ELM_FIRST|Customer.` it reads `Customer`, not `Customer?`; the value
+  after it is still treated as possibly null.
+
+### Grammar 0.4: functions by name (decision 077)
+
+Accepted 2026-12-01. `$FN_` tokens are replaced by names with required `()`
+(`Reviews|OrderByDescending(CreatedAt)|First()|Stars`); `|` stays. Breaking: PropertySelectors `0.4.0`, QueryShaper
+and the EF add-on `0.5.0`.
+- [x] Decision 077 with the name table (2026-12-01).
+- [x] Grammar 0.4 spec in `property-selectors.md` (Quick look, Grammar, Function catalog table) (2026-12-01).
+- [x] A one-off rewrite script (not shipped): `lab/Tools/Rewrite-FunctionTokens.ps1` (2026-12-01). Tokens → names,
+  missing `()` added, `STR_LENGTH` → `Length`, `SelectorDefaults` concatenations get `()`; dry run by default, lists
+  what needs a person. Dry run: 1,781 rewrites in 124 files. Run it with `-Apply` as the first implementation step,
+  then work through its report; delete it after the demo is migrated.
+- [x] Parser (2026-12-01): function = identifier + `(` (chains, arithmetic tokenizer, completion's open-function
+  detection); `$` reserved everywhere outside quotes, with the old-syntax hint (`LegacySyntax`); `.` before a call
+  ("A function can't follow '.'") and after one rejected with the piped form; hints for a missing `()` and for a
+  property written as a call (generic form, not under an active member filter); `@Name()` is "an escaped name is
+  never a function". 32 tests in `FunctionSyntaxTests`; `ReservedDollarTests` rewritten for 0.4.
+- [ ] Registry: names as identifiers (**done**: `ValidateToken` takes an identifier, not `true`/`false`); still to
+  do: case-only variants rejected, `FunctionOptions.Replace` (and on the attribute), built-ins registered before any
+  app registration, the "now a built-in" message.
+- [x] `SelectorDefaults` holds the names (`FunctionStart`, `ComplexSelectorStart`, `StringLength` removed);
+  `ToString()` always writes `()`; `Greatest`/`Least`; `STR_LENGTH` removed (selector and helper deleted); the
+  ThenBy message and QueryShaper's "aggregate it" suggestion write `()` (2026-12-01).
+- [ ] Completions insert `Name(` (today a UI appends the parentheses; `FunctionMatch` reports the name).
+- [x] Tests rewritten (2026-12-01): the script, then by hand what it listed (bare names that need `()`, positions
+  shifted by the shorter names, messages that quote the written text). 2378 PropertySelectors, 1299 QueryShaper and
+  558 provider tests pass. `SelectorCompletionTests` compared function counts across two `Next` calls while other
+  test classes register functions in parallel (1 in ~10 runs after the change, 0 in 15 before); it now compares the
+  built-ins only.
+- [ ] The rest of `property-selectors.md` (prose the script listed: `DT_ADD*`, `ADDYEARS`, the extension section's
+  `$FN_` tokens), `query-shaper.md`, READMEs, samples and `lab/` reviewed by hand; changelogs (Breaking, Grammar 0.4,
+  "New function names").
+- [ ] Release, then move Shapely Shop (its `friendlySelectors.ts` shrinks to `|` ↔ `.` or goes).
 
 ### Phase 6: Later
 - Source generator for selector discovery (trimming/AOT).

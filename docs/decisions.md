@@ -2689,3 +2689,148 @@ which pins its minor. Package validation passes (only additions to the API). Not
 string function (`STR_SUBSTRING(MaybeIndex)`) still throws in memory. Tests: 58 in `NullPropagationTests`, 7 in
 `NullPropagationRequestTests`, 3 × 3 more in `NullOrderProviderTests`; six existing tests now expect the nullable
 types.
+
+### 077: Functions are written by name with `()`; the `$FN_` tokens are removed (2026-12-01)
+**Status:** accepted (2026-12-01); spec written as grammar 0.4 in `property-selectors.md`, not implemented.
+Supersedes the `$FN_` token form used since 003, the meaning of
+the reserved `$` prefix (030.3) and the vendor-prefix advice (032.5).
+**Context:** the `$FN_` prefix was chosen at the start. `$` because no C# property can start with it, so a function
+could never be mistaken for a property; `FN_` to leave room for other `$` kinds (namespaces, static values such as an
+enum argument). None of those turned out to be needed. What remains is a syntax that reads worse than LINQ: Shapely
+Shop's UI converts `Reviews|$FN_ORDER_DESC(CreatedAt)|$FN_ELM_FIRST|Stars` to
+`Reviews.OrderByDescending(CreatedAt).First().Stars` for people to read (`friendlySelectors.ts`, about 300 lines), and
+section 6 of the roadmap lists the tokens as an adoption risk. The library has one consumer (the lab and the demo),
+so the break is cheap now and expensive later.
+**Decision:**
+1. **A function is a name directly followed by `(`.** `()` is required, also with no arguments: `First()`,
+   `Count()`, `UtcNow()`. A name is a C# identifier, matched case-sensitively, with the same case hint as properties
+   (030.2): "Unknown function 'first'. Function names are case-sensitive: 'First'." A property never takes `(`, so
+   the two can't be confused: `Phones|Count` is the list's `Count` property and `Phones|Count()` is the aggregate. A
+   name followed by `(` is always a function, never a property lookup; an unregistered one is "Unknown function
+   'Frist'". This is the guarantee `$` gave (030.3).
+2. **`|` stays.** `.` navigates inside a path and `|` starts a selector on the piped value (022, 023); a function
+   follows `|`. `.` after `)` is still rejected with the piped form: `First().Number` → "write 'First()|Number'". A
+   literal can start a chain as before (`5|Sqrt()`), which a `.`-based call syntax couldn't give (`5.` is a malformed
+   number).
+3. **Everything else keeps its meaning:** arguments resolve against the scope root (031), the piped value is the
+   first argument (016), the static form stays where it exists (`Coalesce(Nickname, Name)`, `Greatest(Price, 1)`), no
+   space between a name and its `(` (`Round (2)` is rejected), `@` escapes a name as a property (`@First()` is "'('
+   can't follow a property name"), and `:` stays reserved (031.2).
+4. **`$` stays reserved** outside quoted strings, for a later use. Text in the old form gets a migration hint, not
+   "Unknown function": "'$FN_ELM_FIRST' is the old syntax. Write 'First()'." Message wording isn't contract (032.4),
+   so the hint can go at 1.0.
+5. **A missing `()` gets a hint.** When a property isn't found and a function with that name exists: "Property
+   'First' was not found on type 'List<Phone>'. To call the function, write 'First()'." The case it can't catch: the
+   element type has a property with the function's name, and the path projects to it, as C# would.
+6. **The names** follow one rule: a function that mirrors a .NET member takes that member's name; a name is invented
+   only where .NET has none. The table is below. Built-ins can share a name as overloads (019) as long as no call is
+   ambiguous. `MATH_MAX` / `MATH_MIN` become `Greatest` / `Least` (the SQL names they translate to): merging them with
+   the aggregates would need the argument scope (031; aggregates and ordering resolve against the element) to vary
+   per overload, and it's set per function.
+7. **One owner per name, whatever the signature.** An overload added to someone else's name could change which
+   overload an existing selector picks (019), so a name belongs to one registration:
+   - Registering a name that's taken throws at startup, built-in or not. Registering the same table again does
+     nothing, as today.
+   - A name that differs from a registered one only by case is rejected, so the case hint has one answer.
+   - `FunctionOptions.Replace = true` takes over a **built-in's** name explicitly: the app's function answers to it,
+     and the built-in is unreachable in that process. It isn't allowed over another app registration; that clash is
+     the app's own to fix.
+   - Built-ins are registered before any app registration, so a clash is caught whatever the startup order.
+   - A new built-in that takes a name an app registered makes that app's startup throw, with both fixes in the
+     message: "'Percent' is now a built-in function. Rename yours, or register it with Replace = true to keep it."
+     Never a silent change of meaning.
+   - Packages expose their tables with a suggested name, and the app registers them, so the app chooses the name and
+     two packages can't lock each other out. `RegisterAssembly` keeps the attribute's name; a package that wants its
+     names to be the app's choice offers tables.
+8. **Amends 032.5:** a new built-in name can now collide with an app's function, so it ships in a **minor** release,
+   never a patch, and the CHANGELOG lists it under "New function names". A new overload on an existing built-in name
+   stays additive under 032.3.
+9. **Public API:** the `SelectorDefaults` constants hold the names (`SelectorDefaults.ElementFirst == "First"`);
+   `FunctionStart` and `ComplexSelectorStart` go. `ToString()` writes names, always with `()`. Metadata and
+   completions (`FunctionCatalog`, `SelectorContinuations`, `IMapper.Describe`, `DescribeColumns`) report names, and a
+   completion inserts `Name(`. `SelectorRegistry.Register` takes a name.
+10. **`STR_LENGTH` is removed.** Since 076, the `Length` property lifts through a nullable string
+    (`Description.Length` is `int?`), so the function only duplicated it. `Name|Length` and `Name.Length` read the
+    property.
+11. **The date differences are `DiffDays` … `DiffYears`**, with the direction they have today (065, 066): the piped
+    value is the end, the argument the start, so `ShippedAt|DiffDays(CreatedAt)` is `ShippedAt - CreatedAt` in days,
+    the same as `DiffDays(ShippedAt, CreatedAt)`, and negative when the end comes first.
+12. **Versions:** grammar 0.4; PropertySelectors `0.4.0`; QueryShaper and the EF add-on `0.5.0` (they pin the minor).
+    Package validation needs suppressions for the removed and changed constants.
+
+**Names:**
+
+| Today | Name | Notes |
+|---|---|---|
+| `AGGR_COUNT` | `Count` | `Phones\|Count` (no parentheses) is the list's property |
+| `AGGR_LONG_COUNT` | `LongCount` | |
+| `AGGR_COUNTDISTINCT` | `CountDistinct` | no .NET member; non-null values, as today (020) |
+| `AGGR_SUM` | `Sum` | `Lines\|Sum(Quantity * UnitPrice)`, the argument on the element |
+| `AGGR_AVG` | `Average` | |
+| `AGGR_MIN`, `AGGR_MAX` | `Min`, `Max` | aggregates only |
+| `ELM_FIRST`, `ELM_LAST` | `First`, `Last` | |
+| `ELM_ATINDEX` | `ElementAt` | |
+| `ORDER_ASC`, `ORDER_DESC` | `OrderBy`, `OrderByDescending` | |
+| `THEN_ORDER_ASC`, `THEN_ORDER_DESC` | `ThenBy`, `ThenByDescending` | |
+| `MATH_CEILING`, `FLOOR`, `ROUND`, `TRUNCATE`, `SIGN` | `Ceiling`, `Floor`, `Round`, `Truncate`, `Sign` | |
+| `MATH_POW`, `SQRT`, `EXP`, `LOG`, `LOG10` | `Pow`, `Sqrt`, `Exp`, `Log`, `Log10` | |
+| `MATH_SIN`, `COS`, `TAN`, `ASIN`, `ACOS`, `ATAN`, `ATAN2` | `Sin`, `Cos`, `Tan`, `Asin`, `Acos`, `Atan`, `Atan2` | |
+| `MATH_MAX` | `Greatest` | SQL `GREATEST`; `Price\|Greatest(1)` ≡ `Greatest(Price, 1)` |
+| `MATH_MIN` | `Least` | SQL `LEAST` |
+| `STR_LENGTH` | removed | the `Length` property (point 10) |
+| `STR_TOUPPER`, `STR_TOLOWER` | `ToUpper`, `ToLower` | |
+| `STR_TRIM`, `TRIMSTART`, `TRIMEND` | `Trim`, `TrimStart`, `TrimEnd` | |
+| `STR_SUBSTRING`, `INDEXOF`, `REPLACE` | `Substring`, `IndexOf`, `Replace` | |
+| `STR_CONTAINS` | `Contains` | a collection `Contains` later would be an overload of this name |
+| `STR_STARTSWITH`, `STR_ENDSWITH` | `StartsWith`, `EndsWith` | |
+| `STR_CONCAT` | `Concat` | |
+| `STR_JOIN` | `Join` | static form only, as today |
+| `STR_COMPARE` | `Compare` | `string.Compare` |
+| `STR_ISNULLOREMPTY`, `STR_ISNULLORWHITESPACE` | `IsNullOrEmpty`, `IsNullOrWhiteSpace` | |
+| `DT_ADDYEARS` … `DT_ADDMILLISECONDS` | `AddYears` … `AddMilliseconds` | |
+| `DT_NOW`, `DT_UTCNOW` | `Now`, `UtcNow` | `DateTime` |
+| `DT_NOWOFFSET`, `DT_UTCNOWOFFSET` | `NowOffset`, `UtcNowOffset` | `DateTimeOffset`; see the open question |
+| `DT_TODAY` | `Today` | |
+| `DT_DATETIME`, `DT_DATEONLY`, `DT_TIMEONLY` | `DateTime`, `DateOnly`, `TimeOnly` | literals: `DateTime("2025-01-31T08:30:00")` |
+| `DT_DIFFDAYS`, `HOURS`, `MINUTES`, `SECONDS`, `WEEKS` | `DiffDays`, `DiffHours`, `DiffMinutes`, `DiffSeconds`, `DiffWeeks` | `ShippedAt\|DiffDays(CreatedAt)`, end minus start (point 11) |
+| `DT_DIFFMONTHS`, `DT_DIFFYEARS` | `DiffMonths`, `DiffYears` | complete units (066): `Today()\|DiffYears(BirthDate)` |
+| `COALESCE` | `Coalesce` | |
+
+Examples:
+
+```
+Reviews|OrderByDescending(CreatedAt)|First()|Stars
+Lines|Sum(Quantity * UnitPrice)|Round(2)
+Reviews.Stars|Average()|Round(2)
+UtcNowOffset()|DiffDays(CreatedAt)
+Nickname|Coalesce(Name)|Trim()
+(Price * 1.21)|Round(2)
+Created|AddDays(TrialDays)|Year
+```
+
+**Settled while drafting (2026-12-01):** `DiffDays` over `DaysSince` (point 11), `Length()` dropped (point 10), no
+rename map on `RegisterAssembly` (point 7), and `NowOffset` / `UtcNowOffset` kept: .NET spells them
+`DateTimeOffset.Now` / `.UtcNow`, so there's no .NET name to follow, overloads of `Now()` can't tell the two apart (no
+arguments), and these sort next to `Now` / `UtcNow` in completions.
+
+**Considered:**
+- **Keeping `$FN_` as an alias:** two spellings forever, in the docs, tests, `ToString()` and every text comparison
+  (QueryShaper's duplicate-order check compares selector text). The only consumer can migrate with a script.
+- **`.` instead of `|` before a call** (C#-like): `.` would mean navigation in a path and "pipe" after a call, hiding
+  the difference 023 depends on (`Names.Length` vs `Names|Length`), and `5.Sqrt()` clashes with number literals. It
+  would also look enough like C# to invite `.Where(x => …)`.
+- **One `Max` / `Min` for aggregates and math:** resolvable by argument count and subject type, but the argument
+  scope is per function. `Greatest` / `Least` avoid it and match SQL.
+- **An app's function silently shadowing a later built-in:** stable for that app, but nothing tells it a built-in now
+  exists, and the same text means different things in different apps. Point 7 makes the takeover explicit.
+- **Requiring a vendor prefix on custom names** (`Acme_Percent()`): no collisions ever, but it brings back the
+  unreadable part for exactly the functions an app cares most about.
+- **`DaysSince` … `YearsSince`** (the demo's names): read well piped (`end|DaysSince(start)`), but not in the static
+  form (`DaysSince(ShippedAt, CreatedAt)`). `DiffDays` reads the same in both.
+- **A rename map on `RegisterAssembly`:** registering tables already lets the app choose the name; a second way to do
+  it isn't needed.
+**Consequence:** breaking under 032 for every function selector's text. In this repository, about 1,200 `$FN_`
+occurrences in `src`, 2,100 in `tests` and 500 in `docs`, plus `samples` and `lab`, across about 215 files; then the
+demo. A one-off rewrite script in `lab/` (not shipped) maps tokens to names and adds missing `()`. The demo's
+`friendlySelectors.ts` shrinks to `|` ↔ `.` for display, or goes. Closes the roadmap's "Display names for functions"
+and section 6's "Readability of the `$FN_` token syntax".

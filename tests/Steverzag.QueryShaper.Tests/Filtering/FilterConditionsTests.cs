@@ -97,7 +97,7 @@ namespace Steverzag.QueryShaper.Tests.Filtering
 		{
 			var description = new Mapper().Register(
 				new MappingConfiguration<Product, ProductSummary>()
-					.ForMember(d => d.AverageStars, "Reviews.Stars|$FN_AGGR_AVG")
+					.ForMember(d => d.AverageStars, "Reviews.Stars|Average()")
 					.ForMember(d => d.CategoryName, "Category.Name")).Describe<Product, ProductSummary>();
 
 			Assert.All(description.Members, m => Assert.Equal(FilterConditions.For(m.SourceValueType), m.Conditions));

@@ -37,8 +37,8 @@ namespace Steverzag.QueryShaper.Tests.Requests
 		[Theory]
 		[InlineData("Price", "decimal")]
 		[InlineData("Warranty", "TimeSpan")]
-		[InlineData("Price|$FN_MATH_ROUND", "decimal")]
-		[InlineData("$FN_MATH_MAX(Price, 1)", "decimal")]
+		[InlineData("Price|Round()", "decimal")]
+		[InlineData("Greatest(Price, 1)", "decimal")]
 		public void AnUnsortableType_IsReportedAtItsPath(string field, string type)
 		{
 			using var context = Database.CreateContext();
@@ -51,12 +51,12 @@ namespace Steverzag.QueryShaper.Tests.Requests
 		}
 
 		[Theory]
-		[InlineData("Tags", "it's a collection of string values. Order by one value per row, such as 'Tags|$FN_AGGR_COUNT'.")]
-		[InlineData("Measurements", "it's a collection of int? values. Order by one value per row, such as 'Measurements|$FN_AGGR_COUNT'.")]
-		[InlineData("Reviews", "it's a collection of Review values. Order by one value per row, such as 'Reviews|$FN_AGGR_COUNT'.")]
-		[InlineData("Reviews.Stars", "it's a collection of int values. Order by one value per row, such as 'Reviews.Stars|$FN_AGGR_COUNT'.")]
+		[InlineData("Tags", "it's a collection of string values. Order by one value per row, such as 'Tags|Count()'.")]
+		[InlineData("Measurements", "it's a collection of int? values. Order by one value per row, such as 'Measurements|Count()'.")]
+		[InlineData("Reviews", "it's a collection of Review values. Order by one value per row, such as 'Reviews|Count()'.")]
+		[InlineData("Reviews.Stars", "it's a collection of int values. Order by one value per row, such as 'Reviews.Stars|Count()'.")]
 		[InlineData("Category", "it's an object (Category). Order by one of its members.")]
-		[InlineData("Reviews|$FN_ELM_FIRST", "it's an object (Review). Order by one of its members.")]
+		[InlineData("Reviews|First()", "it's an object (Review). Order by one of its members.")]
 		public void ACollectionOrAnObject_IsReportedAtItsPath(string field, string reason)
 		{
 			using var context = Database.CreateContext();
@@ -69,11 +69,11 @@ namespace Steverzag.QueryShaper.Tests.Requests
 		}
 
 		[Theory]
-		[InlineData("Tags|$FN_AGGR_COUNT")]
-		[InlineData("Reviews|$FN_AGGR_COUNT")]
-		[InlineData("Reviews.Stars|$FN_AGGR_MAX")]
+		[InlineData("Tags|Count()")]
+		[InlineData("Reviews|Count()")]
+		[InlineData("Reviews.Stars|Max()")]
 		[InlineData("Category.Name")]
-		[InlineData("Reviews|$FN_ELM_FIRST|Stars")]
+		[InlineData("Reviews|First()|Stars")]
 		public void OneValuePerRow_FromACollectionOrAnObject_Orders(string field)
 		{
 			using var context = Database.CreateContext();

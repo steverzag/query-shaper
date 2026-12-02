@@ -19,7 +19,7 @@ public sealed class MappingConfiguration<TIn, TOut>
 	/// <summary>Fills a destination property from a selector on the source.</summary>
 	/// <typeparam name="TProp">The destination property's type.</typeparam>
 	/// <param name="destinationMember">The destination property, read directly: <c>d => d.PhoneCount</c>, not <c>d => d.Inner.X</c>.</param>
-	/// <param name="selector">The selector on the source, such as <c>"Phones|$FN_AGGR_COUNT"</c>. Its value is converted to the property's type.</param>
+	/// <param name="selector">The selector on the source, such as <c>"Phones|Count()"</c>. Its value is converted to the property's type.</param>
 	/// <returns>This map, to chain more calls.</returns>
 	/// <exception cref="ArgumentException"><paramref name="destinationMember"/> isn't a property of the destination read directly.</exception>
 	public MappingConfiguration<TIn, TOut> ForMember<TProp>(

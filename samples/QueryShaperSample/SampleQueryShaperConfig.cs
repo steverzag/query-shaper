@@ -8,8 +8,8 @@ public class SampleQueryShaperConfig : QueryShaperConfiguration
 {
     protected override void OnConfiguring(QueryShaperConfigurationBuilder b) => b
         .AddMap<Product, ProductDto>(m => m
-            .ForMember(d => d.ReviewCount, "Reviews|$FN_AGGR_COUNT")
-            .ForMember(d => d.AverageStars, "Reviews.Stars|$FN_AGGR_AVG"))
+            .ForMember(d => d.ReviewCount, "Reviews|Count()")
+            .ForMember(d => d.AverageStars, "Reviews.Stars|Average()"))
         // The columns a request's "search" looks in, ignoring case; a client can't choose them.
         .ConfigureSearch<Product>(["Name", "Description"]);
 }

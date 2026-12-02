@@ -14,11 +14,11 @@ namespace Steverzag.QueryShaper.Tests.Aggregating
 
 		private const string Key0 = "Key.GroupKey0";
 		private const string Key1 = "Key.GroupKey1";
-		private const string Count = SelectorDefaults.CountAggregateFunction;
-		private const string QuantitySum = "Quantity|" + SelectorDefaults.SumAggregateFunction;
-		private const string QuantityMin = "Quantity|" + SelectorDefaults.MinAggregateFunction;
-		private const string QuantityMax = "Quantity|" + SelectorDefaults.MaxAggregateFunction;
-		private const string QuantityAvg = "Quantity|" + SelectorDefaults.AvgAggregateFunction;
+		private const string Count = SelectorDefaults.CountAggregateFunction + "()";
+		private const string QuantitySum = "Quantity|" + SelectorDefaults.SumAggregateFunction + "()";
+		private const string QuantityMin = "Quantity|" + SelectorDefaults.MinAggregateFunction + "()";
+		private const string QuantityMax = "Quantity|" + SelectorDefaults.MaxAggregateFunction + "()";
+		private const string QuantityAvg = "Quantity|" + SelectorDefaults.AvgAggregateFunction + "()";
 
 		private List<SelectResult> Grouped(List<PropertySelector<Product>> groupBy, List<string> select, bool onlyActive = false)
 		{
@@ -152,10 +152,10 @@ namespace Steverzag.QueryShaper.Tests.Aggregating
 		// ---- one value per group (Shapely Shop finding 12)
 
 		[Theory]
-		[InlineData("Quantity", "'Quantity' gives one value per row (IEnumerable<int>), not one per group. Aggregate it, for example 'Quantity|$FN_AGGR_SUM'.")]
-		[InlineData("Price", "'Price' gives one value per row (IEnumerable<decimal>), not one per group. Aggregate it, for example 'Price|$FN_AGGR_SUM'.")]
-		[InlineData("Name", "'Name' gives one value per row (IEnumerable<string>), not one per group. Aggregate it, for example 'Name|$FN_AGGR_COUNT'.")]
-		[InlineData("Category.Name", "'Category.Name' gives one value per row (IEnumerable<string>), not one per group. Aggregate it, for example 'Category.Name|$FN_AGGR_COUNT'.")]
+		[InlineData("Quantity", "'Quantity' gives one value per row (IEnumerable<int>), not one per group. Aggregate it, for example 'Quantity|Sum()'.")]
+		[InlineData("Price", "'Price' gives one value per row (IEnumerable<decimal>), not one per group. Aggregate it, for example 'Price|Sum()'.")]
+		[InlineData("Name", "'Name' gives one value per row (IEnumerable<string>), not one per group. Aggregate it, for example 'Name|Count()'.")]
+		[InlineData("Category.Name", "'Category.Name' gives one value per row (IEnumerable<string>), not one per group. Aggregate it, for example 'Category.Name|Count()'.")]
 		public void ASelectorThatIsNotAnAggregate_IsRejected(string selector, string message)
 		{
 			// It used to return every row's value for each group: the whole column, loaded and serialized.
@@ -185,10 +185,10 @@ namespace Steverzag.QueryShaper.Tests.Aggregating
 		[Fact]
 		public void AnUnknownElementProperty_IsReportedAgainstTheElementType()
 		{
-			var exception = Assert.Throws<SelectorParseException>(() => Grouped(["Category.Name"], ["Quantiy|" + SelectorDefaults.SumAggregateFunction]));
+			var exception = Assert.Throws<SelectorParseException>(() => Grouped(["Category.Name"], ["Quantiy|" + SelectorDefaults.SumAggregateFunction + "()"]));
 
 			Assert.Equal("Property 'Quantiy' was not found on type 'Product'.", exception.Detail);
-			Assert.Equal("Quantiy|" + SelectorDefaults.SumAggregateFunction, exception.Selector);
+			Assert.Equal("Quantiy|" + SelectorDefaults.SumAggregateFunction + "()", exception.Selector);
 		}
 
 		[Fact]
@@ -241,9 +241,9 @@ namespace Steverzag.QueryShaper.Tests.Aggregating
 		public void AggregatesOverADoubleProperty_KeepItsType()
 		{
 			// Every aggregate used to bind Enumerable's IEnumerable<int> overload, so a non-int property failed to build.
-			const string scoreSum = "Score|" + SelectorDefaults.SumAggregateFunction;
-			const string scoreMax = "Score|" + SelectorDefaults.MaxAggregateFunction;
-			const string scoreAvg = "Score|" + SelectorDefaults.AvgAggregateFunction;
+			const string scoreSum = "Score|" + SelectorDefaults.SumAggregateFunction + "()";
+			const string scoreMax = "Score|" + SelectorDefaults.MaxAggregateFunction + "()";
+			const string scoreAvg = "Score|" + SelectorDefaults.AvgAggregateFunction + "()";
 			var results = Grouped([nameof(Product.IsActive)], [Key0, scoreSum, scoreMax, scoreAvg]);
 
 			// The inactive group is only row 3 (Wrench).
@@ -257,8 +257,8 @@ namespace Steverzag.QueryShaper.Tests.Aggregating
 		public void AggregatesOverADecimalProperty_StayDecimal()
 		{
 			// Avg used to declare double for every element type; over decimals it now returns decimal.
-			const string priceSum = "Price|" + SelectorDefaults.SumAggregateFunction;
-			const string priceAvg = "Price|" + SelectorDefaults.AvgAggregateFunction;
+			const string priceSum = "Price|" + SelectorDefaults.SumAggregateFunction + "()";
+			const string priceAvg = "Price|" + SelectorDefaults.AvgAggregateFunction + "()";
 			var results = Grouped([nameof(Product.IsActive)], [Key0, priceSum, priceAvg]);
 
 			var inactive = GroupWhere(results, Key0, false);
@@ -269,7 +269,7 @@ namespace Steverzag.QueryShaper.Tests.Aggregating
 		[Fact]
 		public void CountDistinctPerGroup()
 		{
-			const string distinctCategories = "Category.Name|" + SelectorDefaults.CountDistinctAggregateFunction;
+			const string distinctCategories = "Category.Name|" + SelectorDefaults.CountDistinctAggregateFunction + "()";
 			var results = Grouped([nameof(Product.IsActive)], [Key0, distinctCategories]);
 
 			// Active rows are Hammer (Tools), Shovel and Rake (Garden).
@@ -281,7 +281,7 @@ namespace Steverzag.QueryShaper.Tests.Aggregating
 		public void CountDistinctPerGroup_SkipsNulls()
 		{
 			// Garden's NullableQuantity values are null (Shovel) and 200 (Rake).
-			const string distinctQuantities = "NullableQuantity|" + SelectorDefaults.CountDistinctAggregateFunction;
+			const string distinctQuantities = "NullableQuantity|" + SelectorDefaults.CountDistinctAggregateFunction + "()";
 			var results = Grouped(["Category.Name"], [Key0, distinctQuantities]);
 
 			Assert.Equal(1, Value(GroupWhere(results, Key0, "Garden"), distinctQuantities));
@@ -293,7 +293,7 @@ namespace Steverzag.QueryShaper.Tests.Aggregating
 		[Fact]
 		public void ComputedKey_TagCount()
 		{
-			const string tagCount = "Tags|" + SelectorDefaults.CountAggregateFunction;
+			const string tagCount = "Tags|" + SelectorDefaults.CountAggregateFunction + "()";
 			var results = Grouped([tagCount], [Key0, Count]);
 
 			Assert.Equal(2, Value(GroupWhere(results, Key0, 2), Count));
@@ -305,8 +305,8 @@ namespace Steverzag.QueryShaper.Tests.Aggregating
 		public void AggregateOverANestedCollection()
 		{
 			// Reviews of every product in the group are flattened: Tools has 2 reviews (5, 4), Garden 4 (3, 4, 4, 2).
-			const string reviewCount = "Reviews|" + SelectorDefaults.CountAggregateFunction;
-			const string averageStars = "Reviews.Stars|" + SelectorDefaults.AvgAggregateFunction;
+			const string reviewCount = "Reviews|" + SelectorDefaults.CountAggregateFunction + "()";
+			const string averageStars = "Reviews.Stars|" + SelectorDefaults.AvgAggregateFunction + "()";
 			var results = Grouped(["Category.Name"], [Key0, reviewCount, averageStars]);
 
 			var tools = GroupWhere(results, Key0, "Tools");

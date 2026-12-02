@@ -66,7 +66,7 @@ namespace Steverzag.QueryShaper.Tests.Ordering
 		[InlineData("Ascending", NullsPosition.Last, new[] { 2, 4, 1, 3 })]
 		public void AnAverageOfNoReviews_IsNull(string direction, NullsPosition nulls, int[] expected)
 		{
-			Assert.Equal(expected, Ids(Shaper(nulls), Request("Reviews.Stars|$FN_AGGR_AVG", direction)));
+			Assert.Equal(expected, Ids(Shaper(nulls), Request("Reviews.Stars|Average()", direction)));
 		}
 
 		[Fact]

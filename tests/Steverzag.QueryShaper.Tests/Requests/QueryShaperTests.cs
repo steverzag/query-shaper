@@ -196,7 +196,7 @@ namespace Steverzag.QueryShaper.Tests.Requests
 		public void ApplyOrder_AcceptsTypedOrderParameters()
 		{
 			var shaper = Shaper();
-			PropertySelector<Product> reviews = "Reviews|" + SelectorDefaults.CountAggregateFunction;
+			PropertySelector<Product> reviews = "Reviews|" + SelectorDefaults.CountAggregateFunction + "()";
 
 			Assert.Equal([3, 2, 1, 4], Ids(q => shaper.ApplyOrder(q, [new OrderParameters<Product>(reviews)])));
 		}
@@ -231,7 +231,7 @@ namespace Steverzag.QueryShaper.Tests.Requests
 		[Theory]
 		[InlineData("""{ "filters": [ { "field": "Nope", "condition": "Equals", "value": 1 } ] }""", "filters[0].field")]
 		[InlineData("""{ "filters": [ { "field": "Name", "condition": "IsEmpty" }, { "filters": [ { "field": "Name", "condition": "IsEmpty" }, { "field": "Category.Nope", "condition": "IsEmpty" } ] } ] }""", "filters[1].filters[1].field")]
-		[InlineData("""{ "filters": [ { "field": "Name|$FN_MATH_SQRT", "condition": "Equals", "value": 1 } ] }""", "filters[0].field")]
+		[InlineData("""{ "filters": [ { "field": "Name|Sqrt()", "condition": "Equals", "value": 1 } ] }""", "filters[0].field")]
 		[InlineData("""{ "filters": [ { "field": "CreatedAt", "condition": "Equals", "value": "yesterday" } ] }""", "filters[0].value")]
 		[InlineData("""{ "filters": [ { "field": "Quantity", "condition": "Equals", "value": 1.5 } ] }""", "filters[0].value")]
 		[InlineData("""{ "filters": [ { "field": "Quantity", "condition": "Equals", "value": "1" } ] }""", "filters[0].value")]
@@ -264,7 +264,7 @@ namespace Steverzag.QueryShaper.Tests.Requests
 			var shaper = Shaper();
 			using var context = Database.CreateContext();
 
-			const string selector = "CreatedAt|$FN_DT_ADDDAYS(3)|Missing";
+			const string selector = "CreatedAt|AddDays(3)|Missing";
 			var ex = Assert.Throws<QueryRequestException>(() => shaper.ApplyFilters(context.Products, [Node(selector, FilterCondition.IsEmpty)]));
 
 			// The extensions' non-generic build reports this at 0 in 'Missing' (roadmap, decision 022); re-parsing

@@ -11,7 +11,7 @@ namespace Steverzag.ProviderTests
 		where TFixture : ProviderFixture
 	{
 		// Text: 1 "b", 2 "ab", 3 "a"
-		private const string NonAsciiLookup = "$FN_STR_CONCAT(\"Ángel \", Text)";
+		private const string NonAsciiLookup = "Concat(\"Ángel \", Text)";
 
 		protected abstract bool FoldsNonAscii { get; }
 

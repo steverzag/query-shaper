@@ -33,7 +33,7 @@ namespace Steverzag.QueryShaper.Tests.Requests
 		[Fact]
 		public void OrderNulls_MovesARoundedAverage()
 		{
-			const string json = """{ "order": [ { "field": "Reviews.Stars|$FN_AGGR_AVG|$FN_MATH_ROUND(2)", "direction": "Descending" } ] }""";
+			const string json = """{ "order": [ { "field": "Reviews.Stars|Average()|Round(2)", "direction": "Descending" } ] }""";
 
 			Assert.Equal([1, 4, 2, 3], Ids(Shaper(NullsPosition.Last), json));
 			Assert.Equal([3, 1, 4, 2], Ids(Shaper(NullsPosition.First), json));
@@ -51,8 +51,8 @@ namespace Steverzag.QueryShaper.Tests.Requests
 		[Theory]
 		[InlineData("Category.Parent.Id", "IsEmpty", new[] { 1, 3 })]
 		[InlineData("Category.Parent.Id", "IsNotEmpty", new[] { 2, 4 })]
-		[InlineData("Category.Parent.Name|$FN_STR_LENGTH", "IsEmpty", new[] { 1, 3 })]
-		[InlineData("Reviews.Stars|$FN_AGGR_AVG|$FN_MATH_ROUND(2)", "IsNotEmpty", new[] { 1, 2, 4 })]
+		[InlineData("Category.Parent.Name|Length", "IsEmpty", new[] { 1, 3 })]
+		[InlineData("Reviews.Stars|Average()|Round(2)", "IsNotEmpty", new[] { 1, 2, 4 })]
 		public void IsEmpty_FindsTheNulls(string field, string condition, int[] expected)
 		{
 			var json = $$"""{ "filters": [ { "field": "{{field}}", "condition": "{{condition}}" } ], "order": [ { "field": "Id" } ] }""";
@@ -67,7 +67,7 @@ namespace Steverzag.QueryShaper.Tests.Requests
 			Assert.Equal(typeof(int?), id.ChainType);
 			Assert.Contains(FilterCondition.IsEmpty, id.Conditions);
 
-			var rounded = Shaper().DescribeFields<Product>("Reviews.Stars|$FN_AGGR_AVG|$FN_MATH_ROUND(2)");
+			var rounded = Shaper().DescribeFields<Product>("Reviews.Stars|Average()|Round(2)");
 			Assert.Equal(typeof(double?), rounded.ChainType);
 		}
 	}

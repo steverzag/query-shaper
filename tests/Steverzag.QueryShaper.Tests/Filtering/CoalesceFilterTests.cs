@@ -13,7 +13,7 @@ namespace Steverzag.QueryShaper.Tests.Filtering
 		// 3 Wrench | NullableQty 0    | DeletedAt 2024-07-01 | CreatedAt 2024-06-20 | no reviews
 		// 4 Rake   | NullableQty 200  | DeletedAt null       | CreatedAt 2024-09-05 | max stars 4
 
-		private const string MaxStarsOrZero = "Reviews.Stars|" + SelectorDefaults.MaxAggregateFunction + "|" + SelectorDefaults.Coalesce + "(0)";
+		private const string MaxStarsOrZero = "Reviews.Stars|" + SelectorDefaults.MaxAggregateFunction + "()|" + SelectorDefaults.Coalesce + "(0)";
 
 		[Fact]
 		public void AggregateOverAnEmptyCollection_UsesTheDefault()

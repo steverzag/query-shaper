@@ -29,10 +29,10 @@ Content-Type: application/json
 
 {
   "filters": [
-    { "field": "Reviews.Stars|$FN_AGGR_AVG", "condition": "GreaterThanOrEqual", "value": 4.5 },
+    { "field": "Reviews.Stars|Average()", "condition": "GreaterThanOrEqual", "value": 4.5 },
     { "field": "Category", "condition": "In", "value": ["Laptops", "Audio"] }
   ],
-  "order": [ { "field": "Reviews|$FN_AGGR_COUNT", "direction": "Descending" } ]
+  "order": [ { "field": "Reviews|Count()", "direction": "Descending" } ]
 }
 
 ### 400: a hidden member reads as one that doesn't exist (path: filters[0].field)

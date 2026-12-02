@@ -15,20 +15,20 @@ namespace Steverzag.QueryShaper.Tests.Filtering
 
 		public static TheoryData<string, string, FilterCondition, object, int[]> Pairs => new()
 		{
-			{ "Price|$FN_MATH_ROUND(1)", "$FN_MATH_ROUND(Price, 1)", FilterCondition.Equals, 20, [1] },
-			{ "Rating|$FN_MATH_MAX(Quantity)", "$FN_MATH_MAX(Rating, Quantity)", FilterCondition.GreaterThan, 60, [1, 4] },
-			{ "Score|$FN_MATH_POW(2)", "$FN_MATH_POW(Score, 2)", FilterCondition.GreaterThan, 20, [1, 4] },
-			{ "CreatedAt|$FN_DT_ADDDAYS(3)", "$FN_DT_ADDDAYS(CreatedAt, 3)", FilterCondition.GreaterThan, new DateTime(2024, 6, 22), [3, 4] },
+			{ "Price|Round(1)", "Round(Price, 1)", FilterCondition.Equals, 20, [1] },
+			{ "Rating|Greatest(Quantity)", "Greatest(Rating, Quantity)", FilterCondition.GreaterThan, 60, [1, 4] },
+			{ "Score|Pow(2)", "Pow(Score, 2)", FilterCondition.GreaterThan, 20, [1, 4] },
+			{ "CreatedAt|AddDays(3)", "AddDays(CreatedAt, 3)", FilterCondition.GreaterThan, new DateTime(2024, 6, 22), [3, 4] },
 			// Day counts come from the root's Quantity: 2024-04-19, 2024-03-15, 2024-08-09, 2025-03-24.
-			{ "CreatedAt|$FN_DT_ADDDAYS(Quantity)", "$FN_DT_ADDDAYS(CreatedAt, Quantity)", FilterCondition.LessThan, new DateTime(2024, 5, 1), [1, 2] },
-			{ "ReleaseDate|$FN_DT_ADDMONTHS(1)", "$FN_DT_ADDMONTHS(ReleaseDate, 1)", FilterCondition.Equals, new DateOnly(2024, 2, 1), [1] },
-			{ "Name|$FN_STR_CONCAT(\"!\")", "$FN_STR_CONCAT(Name, \"!\")", FilterCondition.Equals, "Hammer!", [1] },
-			{ "Description|$FN_STR_ISNULLOREMPTY", "$FN_STR_ISNULLOREMPTY(Description)", FilterCondition.Equals, true, [2, 3] },
-			{ "60|$FN_MATH_MAX(Quantity)", "$FN_MATH_MAX(60, Quantity)", FilterCondition.GreaterThan, 60, [1, 4] },
-			{ "\"#\"|$FN_STR_CONCAT(Name)", "$FN_STR_CONCAT(\"#\", Name)", FilterCondition.Equals, "#Hammer", [1] },
+			{ "CreatedAt|AddDays(Quantity)", "AddDays(CreatedAt, Quantity)", FilterCondition.LessThan, new DateTime(2024, 5, 1), [1, 2] },
+			{ "ReleaseDate|AddMonths(1)", "AddMonths(ReleaseDate, 1)", FilterCondition.Equals, new DateOnly(2024, 2, 1), [1] },
+			{ "Name|Concat(\"!\")", "Concat(Name, \"!\")", FilterCondition.Equals, "Hammer!", [1] },
+			{ "Description|IsNullOrEmpty()", "IsNullOrEmpty(Description)", FilterCondition.Equals, true, [2, 3] },
+			{ "60|Greatest(Quantity)", "Greatest(60, Quantity)", FilterCondition.GreaterThan, 60, [1, 4] },
+			{ "\"#\"|Concat(Name)", "Concat(\"#\", Name)", FilterCondition.Equals, "#Hammer", [1] },
 			{
-				"Reviews.Stars|$FN_AGGR_MAX|$FN_COALESCE(0)|$FN_MATH_MAX(3)",
-				"$FN_MATH_MAX(Reviews.Stars|$FN_AGGR_MAX|$FN_COALESCE(0), 3)",
+				"Reviews.Stars|Max()|Coalesce(0)|Greatest(3)",
+				"Greatest(Reviews.Stars|Max()|Coalesce(0), 3)",
 				FilterCondition.Equals, 3, [2, 3]
 			},
 		};
@@ -53,7 +53,7 @@ namespace Steverzag.QueryShaper.Tests.Filtering
 		{
 			using var context = Database.CreateContext();
 			var ids = context.Products
-				.ApplyOrder((PropertySelector)"CreatedAt|$FN_DT_ADDDAYS(Quantity)", OrderDirection.Ascending)
+				.ApplyOrder((PropertySelector)"CreatedAt|AddDays(Quantity)", OrderDirection.Ascending)
 				.Select(p => p.Id)
 				.ToArray();
 

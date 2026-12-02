@@ -122,7 +122,7 @@ namespace Steverzag.QueryShaper
 		/// </remarks>
 		/// <typeparam name="T">The source type.</typeparam>
 		/// <param name="from">
-		/// The selector to start from, such as <c>Reviews</c> or <c>Reviews|$FN_ELM_FIRST</c>, or <see langword="null"/> for
+		/// The selector to start from, such as <c>Reviews</c> or <c>Reviews|First()</c>, or <see langword="null"/> for
 		/// <typeparamref name="T"/> itself.
 		/// </param>
 		/// <param name="depth">How many levels of members to list below <paramref name="from"/>; at least 1.</param>
@@ -157,7 +157,7 @@ namespace Steverzag.QueryShaper
 		/// <example>
 		/// <code>
 		/// var columns = shapers.Create(VendorFilter).DescribeColumns&lt;Product, ProductRow&gt;().Columns;
-		/// // ReviewCount: Selector "Reviews|$FN_AGGR_COUNT", Queryable, Sortable; CostPrice: not Queryable
+		/// // ReviewCount: Selector "Reviews|Count()", Queryable, Sortable; CostPrice: not Queryable
 		/// </code>
 		/// </example>
 		Describing.ColumnsDescription DescribeColumns<TIn, TOut>() =>
@@ -173,7 +173,7 @@ namespace Steverzag.QueryShaper
 		/// filters itself.
 		/// </remarks>
 		/// <typeparam name="T">The type the selector starts from.</typeparam>
-		/// <param name="prefix">The text typed so far, such as <c>Reviews|$FN_ELM_FIRST|</c>.</param>
+		/// <param name="prefix">The text typed so far, such as <c>Reviews|First()|</c>.</param>
 		/// <returns>What can follow the prefix.</returns>
 		/// <exception cref="Exceptions.QueryRequestException">The text before the part being typed doesn't parse under the filter. The path is <c>prefix</c>.</exception>
 		/// <exception cref="NotSupportedException">The implementation doesn't describe its requests.</exception>

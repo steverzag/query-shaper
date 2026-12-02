@@ -15,10 +15,10 @@ namespace Steverzag.QueryShaper.Tests.Aggregating
 		// 4 Rake   | Garden | Qty 200 | Score 5    | review stars 4, 4, 2
 
 		private const string Key0 = "Key.GroupKey0";
-		private const string Sum = "$FN_AGGR_SUM(Quantity * Score)";
-		private const string Avg = "$FN_AGGR_AVG(Quantity * Score)";
-		private const string Min = "$FN_AGGR_MIN(Quantity * 2)";
-		private const string Max = "$FN_AGGR_MAX(Quantity * 2)";
+		private const string Sum = "Sum(Quantity * Score)";
+		private const string Avg = "Average(Quantity * Score)";
+		private const string Min = "Min(Quantity * 2)";
+		private const string Max = "Max(Quantity * 2)";
 
 		private static object? Value(SelectResult result, string label)
 			=> Assert.Single(result.Values, v => v.Selector == label).Value;
@@ -45,7 +45,7 @@ namespace Steverzag.QueryShaper.Tests.Aggregating
 		[Fact]
 		public void OnAGroup_TheResultCanBePipedFurther()
 		{
-			const string rounded = "$FN_AGGR_SUM(Quantity * Score)|$FN_MATH_ROUND";
+			const string rounded = "Sum(Quantity * Score)|Round()";
 			using var context = Database.CreateContext();
 			var results = context.Products.ApplyGrouping(["Category.Name"]).ApplySelect([Key0, rounded]).ToList();
 
@@ -57,7 +57,7 @@ namespace Steverzag.QueryShaper.Tests.Aggregating
 		{
 			using var context = Database.CreateContext();
 			var names = context.Products
-				.ApplyLogicsFilter([new ConditionNode { Field = "Reviews|$FN_AGGR_SUM(Stars * 10)", Condition = FilterCondition.GreaterThanOrEqual, Value = 90 }])
+				.ApplyLogicsFilter([new ConditionNode { Field = "Reviews|Sum(Stars * 10)", Condition = FilterCondition.GreaterThanOrEqual, Value = 90 }])
 				.Select(p => p.Name).OrderBy(n => n).ToList();
 
 			Assert.Equal(["Hammer", "Rake"], names);
@@ -68,7 +68,7 @@ namespace Steverzag.QueryShaper.Tests.Aggregating
 		{
 			using var context = Database.CreateContext();
 			var names = context.Products
-				.ApplyOrder((PropertySelector)"Reviews|$FN_AGGR_MAX(Stars * 10)", OrderDirection.Descending)
+				.ApplyOrder((PropertySelector)"Reviews|Max(Stars * 10)", OrderDirection.Descending)
 				.Select(p => p.Name).ToList();
 
 			Assert.Equal(["Hammer", "Rake", "Shovel", "Wrench"], names);

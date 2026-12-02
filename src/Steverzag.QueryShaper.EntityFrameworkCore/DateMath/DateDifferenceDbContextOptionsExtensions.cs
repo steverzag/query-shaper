@@ -6,7 +6,7 @@ namespace Steverzag.QueryShaper.EntityFrameworkCore
 	public static class DateDifferenceDbContextOptionsExtensions
 	{
 		/// <summary>
-		/// Lets SQL Server and SQLite run <c>$FN_DT_DIFFDAYS</c>, <c>DIFFHOURS</c>, <c>DIFFMINUTES</c>, <c>DIFFSECONDS</c> and
+		/// Lets SQL Server and SQLite run <c>DiffDays()</c>, <c>DIFFHOURS</c>, <c>DIFFMINUTES</c>, <c>DIFFSECONDS</c> and
 		/// <c>DIFFWEEKS</c>, which build <c>(end - start).TotalDays</c> and friends: neither provider translates a date
 		/// subtraction. It also covers <c>DIFFMONTHS</c> and <c>DIFFYEARS</c> where they need it.
 		/// </summary>

@@ -15,16 +15,16 @@ namespace Steverzag.ProviderTests
 	{
 		public static readonly string[] Functions =
 		[
-			"$FN_MATH_CEILING", "$FN_MATH_FLOOR", "$FN_MATH_ROUND", "$FN_MATH_ROUND(2)", "$FN_MATH_TRUNCATE", "$FN_MATH_SIGN",
-			"$FN_MATH_POW(2)", "$FN_MATH_SQRT", "$FN_MATH_EXP", "$FN_MATH_LOG", "$FN_MATH_LOG10",
-			"$FN_MATH_SIN", "$FN_MATH_COS", "$FN_MATH_TAN", "$FN_MATH_ASIN", "$FN_MATH_ACOS", "$FN_MATH_ATAN", "$FN_MATH_ATAN2(1)",
-			"$FN_MATH_MAX(1)", "$FN_MATH_MIN(1)",
+			"Ceiling()", "Floor()", "Round()", "Round(2)", "Truncate()", "Sign()",
+			"Pow(2)", "Sqrt()", "Exp()", "Log()", "Log10()",
+			"Sin()", "Cos()", "Tan()", "Asin()", "Acos()", "Atan()", "Atan2(1)",
+			"Greatest(1)", "Least(1)",
 		];
 
 		// double, float, decimal and int columns of Scalar.
 		public static readonly string[] Columns = [nameof(Scalar.Real), nameof(Scalar.Single), nameof(Scalar.Amount), nameof(Scalar.Number)];
 
-		private static readonly string[] DecimalRounding = ["$FN_MATH_CEILING", "$FN_MATH_FLOOR", "$FN_MATH_ROUND", "$FN_MATH_ROUND(2)", "$FN_MATH_TRUNCATE"];
+		private static readonly string[] DecimalRounding = ["Ceiling()", "Floor()", "Round()", "Round(2)", "Truncate()"];
 
 		// What fails without any fallback: measured on EF Core 9 with SQLite, SQL Server 2022 and PostgreSQL 17.
 		private HashSet<string> ExpectedFailures() => fixture.Provider switch
@@ -32,7 +32,7 @@ namespace Steverzag.ProviderTests
 			// Math.Round(decimal, …) and friends: covered by UseDecimalMathAsDouble.
 			Provider.Sqlite => [.. DecimalRounding.Select(f => $"{nameof(Scalar.Amount)}|{f}")],
 			// Math.Round(double, int): PostgreSQL has no round(double precision, int). Covered by UseDoubleRoundingAsDecimal.
-			Provider.PostgreSql => [$"{nameof(Scalar.Real)}|$FN_MATH_ROUND(2)", $"{nameof(Scalar.Single)}|$FN_MATH_ROUND(2)", $"{nameof(Scalar.Number)}|$FN_MATH_ROUND(2)"],
+			Provider.PostgreSql => [$"{nameof(Scalar.Real)}|Round(2)", $"{nameof(Scalar.Single)}|Round(2)", $"{nameof(Scalar.Number)}|Round(2)"],
 			_ => [],
 		};
 
@@ -78,7 +78,7 @@ namespace Steverzag.ProviderTests
 		[Fact]
 		public void WithDoubleRounding_PostgreSqlRoundsInNumeric_OtherProvidersAreUnchanged()
 		{
-			const string selector = "Real|$FN_MATH_ROUND(1)";
+			const string selector = "Real|Round(1)";
 			using var plain = fixture.CreateContext();
 			using var rounding = WithRounding();
 
@@ -95,9 +95,9 @@ namespace Steverzag.ProviderTests
 			using var context = WithRounding();
 
 			// Row 1: Real = 10.25, Number = 10. Rows 2 and 3: 9.5 and -3.
-			Assert.Equal([1], Where(context, "Real|$FN_MATH_ROUND(1)", FilterCondition.Equals, 10.3).Select(s => s.Id).ToList());
-			Assert.Equal([1], Where(context, "Number|$FN_MATH_ROUND(2)", FilterCondition.Equals, 10.0).Select(s => s.Id).ToList());
-			Assert.Equal([1, 2], Where(context, "Real|$FN_MATH_ROUND(0)", FilterCondition.Equals, 10.0).Select(s => s.Id).Order().ToList());
+			Assert.Equal([1], Where(context, "Real|Round(1)", FilterCondition.Equals, 10.3).Select(s => s.Id).ToList());
+			Assert.Equal([1], Where(context, "Number|Round(2)", FilterCondition.Equals, 10.0).Select(s => s.Id).ToList());
+			Assert.Equal([1, 2], Where(context, "Real|Round(0)", FilterCondition.Equals, 10.0).Select(s => s.Id).Order().ToList());
 		}
 
 		[Fact]

@@ -9,7 +9,7 @@ namespace Steverzag.QueryShaper.Configuration
 	/// public class AppQueryShaperConfig : QueryShaperConfiguration
 	/// {
 	///     protected override void OnConfiguring(QueryShaperConfigurationBuilder b) => b
-	///         .AddMap&lt;Person, PersonDto&gt;(m => m.ForMember(d => d.PhoneCount, "Phones|$FN_AGGR_COUNT"))
+	///         .AddMap&lt;Person, PersonDto&gt;(m => m.ForMember(d => d.PhoneCount, "Phones|Count()"))
 	///         .ConfigureSearch&lt;Person&gt;(["Name", "Email"]);
 	/// }
 	/// </code>

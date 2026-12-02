@@ -46,14 +46,14 @@ namespace Steverzag.QueryShaper.Tests.Requests
 		[Fact]
 		public void GroupsAndAggregates_OrderedByTheKeys_WhenNoOrderIsGiven()
 		{
-			var page = Page("""{ "groupBy": ["Category.Name"], "aggregates": ["$FN_AGGR_COUNT", "Quantity|$FN_AGGR_SUM"] }""");
+			var page = Page("""{ "groupBy": ["Category.Name"], "aggregates": ["Count()", "Quantity|Sum()"] }""");
 
 			Assert.Equal([["Garden", 2, 200], ["Tools", 2, 150]], Rows(page));
 			Assert.Equal(
 				[
 					new GroupColumn("Category.Name", GroupColumnKind.Key, typeof(string)),
-					new GroupColumn("$FN_AGGR_COUNT", GroupColumnKind.Aggregate, typeof(int)),
-					new GroupColumn("Quantity|$FN_AGGR_SUM", GroupColumnKind.Aggregate, typeof(int)),
+					new GroupColumn("Count()", GroupColumnKind.Aggregate, typeof(int)),
+					new GroupColumn("Quantity|Sum()", GroupColumnKind.Aggregate, typeof(int)),
 				],
 				page.Columns);
 			Assert.Equal((1, 10, 2, 1), (page.PageIndex, page.PageSize, page.TotalCount, page.TotalPages));
@@ -63,7 +63,7 @@ namespace Steverzag.QueryShaper.Tests.Requests
 		public void OrdersByAnAggregate_AndPages()
 		{
 			const string json = """
-				{ "groupBy": ["Category.Name"], "aggregates": ["Quantity|$FN_AGGR_SUM"],
+				{ "groupBy": ["Category.Name"], "aggregates": ["Quantity|Sum()"],
 				  "order": [{ "column": 1, "direction": "Ascending" }], "page": { "index": 2, "size": 1 } }
 				""";
 
@@ -76,8 +76,8 @@ namespace Steverzag.QueryShaper.Tests.Requests
 		[Fact]
 		public void TheKeys_BreakTies()
 		{
-			var descending = Page("""{ "groupBy": ["Category.Name"], "aggregates": ["$FN_AGGR_COUNT"], "order": [{ "column": 1, "direction": "Descending" }] }""");
-			var byKeyDescending = Page("""{ "groupBy": ["Category.Name"], "aggregates": ["$FN_AGGR_COUNT"], "order": [{ "column": 0, "direction": "Descending" }] }""");
+			var descending = Page("""{ "groupBy": ["Category.Name"], "aggregates": ["Count()"], "order": [{ "column": 1, "direction": "Descending" }] }""");
+			var byKeyDescending = Page("""{ "groupBy": ["Category.Name"], "aggregates": ["Count()"], "order": [{ "column": 0, "direction": "Descending" }] }""");
 
 			Assert.Equal([["Garden", 2], ["Tools", 2]], Rows(descending));
 			Assert.Equal([["Tools", 2], ["Garden", 2]], Rows(byKeyDescending));
@@ -86,7 +86,7 @@ namespace Steverzag.QueryShaper.Tests.Requests
 		[Fact]
 		public void SeveralKeys_AreColumnsInOrder()
 		{
-			var page = Page("""{ "groupBy": ["IsActive", "Category.Name"], "aggregates": ["$FN_AGGR_COUNT"], "order": [{ "column": 0, "direction": "Descending" }] }""");
+			var page = Page("""{ "groupBy": ["IsActive", "Category.Name"], "aggregates": ["Count()"], "order": [{ "column": 0, "direction": "Descending" }] }""");
 
 			Assert.Equal([[true, "Garden", 2], [true, "Tools", 1], [false, "Tools", 1]], Rows(page));
 		}
@@ -94,7 +94,7 @@ namespace Steverzag.QueryShaper.Tests.Requests
 		[Fact]
 		public void AnAggregateOfAPerRowValue_CanBeOrdered()
 		{
-			var page = Page("""{ "groupBy": ["Category.Name"], "aggregates": ["$FN_AGGR_SUM(Quantity * Rating)"], "order": [{ "column": 1, "direction": "Descending" }] }""");
+			var page = Page("""{ "groupBy": ["Category.Name"], "aggregates": ["Sum(Quantity * Rating)"], "order": [{ "column": 1, "direction": "Descending" }] }""");
 
 			Assert.Equal([["Garden", 1000], ["Tools", 500]], Rows(page));
 		}
@@ -103,17 +103,17 @@ namespace Steverzag.QueryShaper.Tests.Requests
 		public void SearchAndFilters_ApplyToTheRows_BeforeGrouping()
 		{
 			Assert.Equal([["Garden", 2], ["Tools", 1]],
-				Rows(Page("""{ "filters": [{ "field": "IsActive", "condition": "Equals", "value": true }], "groupBy": ["Category.Name"], "aggregates": ["$FN_AGGR_COUNT"] }""")));
+				Rows(Page("""{ "filters": [{ "field": "IsActive", "condition": "Equals", "value": true }], "groupBy": ["Category.Name"], "aggregates": ["Count()"] }""")));
 			Assert.Equal([["Garden", 1]],
-				Rows(Page("""{ "search": "ra", "groupBy": ["Category.Name"], "aggregates": ["$FN_AGGR_COUNT"] }""")));
+				Rows(Page("""{ "search": "ra", "groupBy": ["Category.Name"], "aggregates": ["Count()"] }""")));
 		}
 
 		[Fact]
 		public void Having_FiltersTheGroups_AndTheCount()
 		{
 			var page = Page("""
-				{ "groupBy": ["IsActive"], "aggregates": ["$FN_AGGR_COUNT"],
-				  "having": [{ "field": "$FN_AGGR_COUNT", "condition": "GreaterThan", "value": 1 }] }
+				{ "groupBy": ["IsActive"], "aggregates": ["Count()"],
+				  "having": [{ "field": "Count()", "condition": "GreaterThan", "value": 1 }] }
 				""");
 
 			Assert.Equal([[true, 3]], Rows(page));
@@ -126,8 +126,8 @@ namespace Steverzag.QueryShaper.Tests.Requests
 			var page = Page("""
 				{ "groupBy": ["Category.Name"],
 				  "having": [{ "filters": [
-				    { "field": "Quantity|$FN_AGGR_MAX", "condition": "LessThan", "value": 150 },
-				    { "connector": "Or", "field": "$FN_AGGR_SUM(Quantity * Rating)", "condition": "GreaterThan", "value": 999 } ] }] }
+				    { "field": "Quantity|Max()", "condition": "LessThan", "value": 150 },
+				    { "connector": "Or", "field": "Sum(Quantity * Rating)", "condition": "GreaterThan", "value": 999 } ] }] }
 				""");
 
 			Assert.Equal([["Garden"], ["Tools"]], Rows(page));
@@ -136,12 +136,12 @@ namespace Steverzag.QueryShaper.Tests.Requests
 		[Fact]
 		public void TheResult_SerializesAsColumnsAndRows()
 		{
-			var page = Page("""{ "groupBy": ["Category.Name"], "aggregates": ["Score|$FN_AGGR_MAX"], "page": { "size": 1 } }""");
+			var page = Page("""{ "groupBy": ["Category.Name"], "aggregates": ["Score|Max()"], "page": { "size": 1 } }""");
 
 			var json = JsonSerializer.Serialize(page, Web);
 
 			Assert.Equal(
-				"""{"columns":[{"selector":"Category.Name","kind":"Key","typeName":"string"},{"selector":"Score|$FN_AGGR_MAX","kind":"Aggregate","typeName":"double?"}],"rows":[["Garden",5]],"pageIndex":1,"pageSize":1,"totalCount":2,"totalPages":2}""",
+				"""{"columns":[{"selector":"Category.Name","kind":"Key","typeName":"string"},{"selector":"Score|Max()","kind":"Aggregate","typeName":"double?"}],"rows":[["Garden",5]],"pageIndex":1,"pageSize":1,"totalCount":2,"totalPages":2}""",
 				json);
 		}
 
@@ -155,10 +155,10 @@ namespace Steverzag.QueryShaper.Tests.Requests
 		[InlineData("""{ "groupBy": ["Reviews.Stars"] }""", "groupBy[0]", "'Reviews.Stars' can't be a key: it's a collection of int values. Group by one value per row.")]
 		[InlineData("""{ "groupBy": ["Category"] }""", "groupBy[0]", "'Category' can't be a key: it's an object (Category). Group by one of its members.")]
 		[InlineData("""{ "groupBy": ["Name"], "aggregates": [null] }""", "aggregates[0]", "An aggregate can't be null.")]
-		[InlineData("""{ "groupBy": ["Name"], "aggregates": ["$FN_AGGR_COUNT", "Quantity"] }""", "aggregates[1]", "'Quantity' gives one value per row (IEnumerable<int>), not one per group. Aggregate it, for example 'Quantity|$FN_AGGR_SUM'.")]
+		[InlineData("""{ "groupBy": ["Name"], "aggregates": ["Count()", "Quantity"] }""", "aggregates[1]", "'Quantity' gives one value per row (IEnumerable<int>), not one per group. Aggregate it, for example 'Quantity|Sum()'.")]
 		[InlineData("""{ "groupBy": ["Name"], "aggregates": ["Key.GroupKey0"] }""", "aggregates[0]", "'Key.GroupKey0' reads the group's key. Aggregates are read on the group's rows, and the keys are already columns.")]
 		[InlineData("""{ "groupBy": ["Name"], "having": [{ "field": "Key.GroupKey0", "condition": "Equals", "value": "Rake" }] }""", "having[0].field", "'Key.GroupKey0' reads the group's key. Filter the keys in 'filters', before grouping.")]
-		[InlineData("""{ "groupBy": ["Name"], "having": [{ "field": "Nme|$FN_AGGR_COUNT", "condition": "Equals", "value": 1 }] }""", "having[0].field", "Property 'Nme' was not found on type 'Product'. Position 0 in 'Nme|$FN_AGGR_COUNT'.")]
+		[InlineData("""{ "groupBy": ["Name"], "having": [{ "field": "Nme|Count()", "condition": "Equals", "value": 1 }] }""", "having[0].field", "Property 'Nme' was not found on type 'Product'. Position 0 in 'Nme|Count()'.")]
 		[InlineData("""{ "groupBy": ["Name"], "having": [{ "field": "Quantity", "condition": "Equals", "value": 1 }] }""", "having[0].condition", "Filter condition 'Equals' is not supported for type 'IEnumerable<int>'.")]
 		[InlineData("""{ "groupBy": ["Name"], "order": [{ "column": 1 }] }""", "order[0].column", "The column must be one of the keys or aggregates, from 0 to 0, not 1.")]
 		[InlineData("""{ "groupBy": ["Name"], "order": [{ "column": -1 }] }""", "order[0].column", "The column must be one of the keys or aggregates, from 0 to 0, not -1.")]
@@ -178,12 +178,12 @@ namespace Steverzag.QueryShaper.Tests.Requests
 		public void TheCaps_ApplyToAggregatesOrdersAndHaving()
 		{
 			var shaper = Shaper(o => { o.MaxAggregates = 1; o.MaxOrders = 1; o.MaxFilters = 1; o.MaxGroupKeys = 1; });
-			const string having = """{ "field": "$FN_AGGR_COUNT", "condition": "GreaterThan", "value": 0 }""";
+			const string having = """{ "field": "Count()", "condition": "GreaterThan", "value": 0 }""";
 
 			Assert.Equal(("aggregates", "A grouped request can have at most 1 aggregates, not 2."),
-				Detail(Rejected("""{ "groupBy": ["Name"], "aggregates": ["$FN_AGGR_COUNT", "$FN_AGGR_COUNT"] }""", shaper)));
+				Detail(Rejected("""{ "groupBy": ["Name"], "aggregates": ["Count()", "Count()"] }""", shaper)));
 			Assert.Equal(("order", "A request can have at most 1 orders, not 2."),
-				Detail(Rejected("""{ "groupBy": ["Name"], "aggregates": ["$FN_AGGR_COUNT"], "order": [{ "column": 0 }, { "column": 1 }] }""", shaper)));
+				Detail(Rejected("""{ "groupBy": ["Name"], "aggregates": ["Count()"], "order": [{ "column": 0 }, { "column": 1 }] }""", shaper)));
 			Assert.Equal(("having", "A request can have at most 1 filters, groups included."),
 				Detail(Rejected($$"""{ "groupBy": ["Name"], "having": [{{having}}, {{having}}] }""", shaper)));
 			Assert.Equal(("groupBy", "A grouped request needs between 1 and 1 keys, not 2."),
@@ -198,11 +198,11 @@ namespace Steverzag.QueryShaper.Tests.Requests
 			var vendor = Provider().GetRequiredService<IQueryShaperFactory>().Create(MemberFilter.All.Hide<Product>(p => p.Quantity));
 
 			AssertHidden("groupBy[0]", Rejected("""{ "groupBy": ["Quantity"] }""", vendor));
-			AssertHidden("aggregates[0]", Rejected("""{ "groupBy": ["Name"], "aggregates": ["Quantity|$FN_AGGR_SUM"] }""", vendor));
-			AssertHidden("aggregates[0]", Rejected("""{ "groupBy": ["Name"], "aggregates": ["$FN_AGGR_SUM(Quantity * 2)"] }""", vendor));
+			AssertHidden("aggregates[0]", Rejected("""{ "groupBy": ["Name"], "aggregates": ["Quantity|Sum()"] }""", vendor));
+			AssertHidden("aggregates[0]", Rejected("""{ "groupBy": ["Name"], "aggregates": ["Sum(Quantity * 2)"] }""", vendor));
 			AssertHidden("having[0].field",
-				Rejected("""{ "groupBy": ["Name"], "having": [{ "field": "Quantity|$FN_AGGR_MAX", "condition": "GreaterThan", "value": 0 }] }""", vendor));
-			Assert.Equal([["Garden", 2], ["Tools", 2]], Rows(Page("""{ "groupBy": ["Category.Name"], "aggregates": ["$FN_AGGR_COUNT"] }""", vendor)));
+				Rejected("""{ "groupBy": ["Name"], "having": [{ "field": "Quantity|Max()", "condition": "GreaterThan", "value": 0 }] }""", vendor));
+			Assert.Equal([["Garden", 2], ["Tools", 2]], Rows(Page("""{ "groupBy": ["Category.Name"], "aggregates": ["Count()"] }""", vendor)));
 
 			static void AssertHidden(string path, QueryRequestException ex)
 			{
@@ -216,9 +216,9 @@ namespace Steverzag.QueryShaper.Tests.Requests
 		{
 			var shaper = Shaper(o => o.UnsortableTypes.UnionWith(ProviderUnsortableTypes.Sqlite));
 
-			var ex = Rejected("""{ "groupBy": ["Category.Name"], "aggregates": ["Price|$FN_AGGR_SUM"], "order": [{ "column": 1 }] }""", shaper);
+			var ex = Rejected("""{ "groupBy": ["Category.Name"], "aggregates": ["Price|Sum()"], "order": [{ "column": 1 }] }""", shaper);
 			Assert.Equal("order[0].column", ex.Path);
-			Assert.Equal("'Price|$FN_AGGR_SUM' can't be ordered: the database can't sort decimal values.", ex.Detail);
+			Assert.Equal("'Price|Sum()' can't be ordered: the database can't sort decimal values.", ex.Detail);
 
 			var page = Page("""{ "groupBy": ["Price", "Name"], "order": [{ "column": 1 }] }""", shaper);
 			Assert.Equal(["Hammer", "Rake", "Shovel", "Wrench"], page.Rows.Select(r => (string)r[1]!));
@@ -228,7 +228,7 @@ namespace Steverzag.QueryShaper.Tests.Requests
 		public async Task TheEfAddOn_ReadsThePageAsynchronously()
 		{
 			using var context = Database.CreateContext();
-			var request = Bind("""{ "groupBy": ["Category.Name"], "aggregates": ["$FN_AGGR_COUNT"], "page": { "size": 1 } }""");
+			var request = Bind("""{ "groupBy": ["Category.Name"], "aggregates": ["Count()"], "page": { "size": 1 } }""");
 
 			var page = await Shaper().ApplyGroupedPagedAsync(context.Products, request);
 
@@ -243,7 +243,7 @@ namespace Steverzag.QueryShaper.Tests.Requests
 			var grouped = Shaper().ApplyGrouped(context.Products, new GroupRequest
 			{
 				GroupBy = ["Category.Name"],
-				Aggregates = ["Quantity|$FN_AGGR_SUM"],
+				Aggregates = ["Quantity|Sum()"],
 				Order = [new GroupOrder(1, OrderDirection.Descending)],
 			});
 
@@ -253,7 +253,7 @@ namespace Steverzag.QueryShaper.Tests.Requests
 		[Fact]
 		public void ThePlainExtensions_GroupTheSameRowsInMemory()
 		{
-			var request = Bind("""{ "groupBy": ["Category.Name"], "aggregates": ["Quantity|$FN_AGGR_SUM"], "order": [{ "column": 1, "direction": "Descending" }] }""");
+			var request = Bind("""{ "groupBy": ["Category.Name"], "aggregates": ["Quantity|Sum()"], "order": [{ "column": 1, "direction": "Descending" }] }""");
 			var products = SeedData.Products();
 			var categories = SeedData.Categories();
 			foreach (var product in products)

@@ -88,8 +88,8 @@ namespace Steverzag.QueryShaper.Tests.Mapping
 		private static Mapper SummaryMapper() => new Mapper().Register(
 			new MappingConfiguration<Product, ProductSummary>()
 				.ForMember(d => d.CategoryName, "Category.Name")
-				.ForMember(d => d.ReviewCount, "Reviews|" + SelectorDefaults.CountAggregateFunction)
-				.ForMember(d => d.AverageStars, "Reviews.Stars|" + SelectorDefaults.AvgAggregateFunction));
+				.ForMember(d => d.ReviewCount, "Reviews|" + SelectorDefaults.CountAggregateFunction + "()")
+				.ForMember(d => d.AverageStars, "Reviews.Stars|" + SelectorDefaults.AvgAggregateFunction + "()"));
 
 		private List<TOut> Map<TOut>(IMapper mapper)
 		{
@@ -163,7 +163,7 @@ namespace Steverzag.QueryShaper.Tests.Mapping
 			var mapper = new Mapper().Register(
 				new MappingConfiguration<Product, ProductDerivedRow>()
 					.ForMember(d => d.Category, "Category.Name")
-					.ForMember(d => d.ReviewCount, "Reviews|" + SelectorDefaults.CountAggregateFunction));
+					.ForMember(d => d.ReviewCount, "Reviews|" + SelectorDefaults.CountAggregateFunction + "()"));
 
 			var rows = Map<ProductDerivedRow>(mapper);
 
@@ -187,8 +187,8 @@ namespace Steverzag.QueryShaper.Tests.Mapping
 					("Name", "Name", typeof(string), typeof(string), MemberSource.SameName),
 					("Description", "Description", typeof(string), typeof(string), MemberSource.SameName),
 					("CategoryName", "Category.Name", typeof(string), typeof(string), MemberSource.ForMember),
-					("ReviewCount", "Reviews|$FN_AGGR_COUNT", typeof(int), typeof(int), MemberSource.ForMember),
-					("AverageStars", "Reviews.Stars|$FN_AGGR_AVG", typeof(double?), typeof(double?), MemberSource.ForMember),
+					("ReviewCount", "Reviews|Count()", typeof(int), typeof(int), MemberSource.ForMember),
+					("AverageStars", "Reviews.Stars|Average()", typeof(double?), typeof(double?), MemberSource.ForMember),
 					("Quantity", "Quantity", typeof(long), typeof(int), MemberSource.SameName),
 				],
 				description.Members.Select(m => (m.Name, m.Selector, m.Type, m.SourceValueType, m.MappedBy)));
@@ -212,9 +212,9 @@ namespace Steverzag.QueryShaper.Tests.Mapping
 		public void Describe_WritesTheSelectorCanonically()
 		{
 			var mapper = new Mapper().Register(
-				new MappingConfiguration<Product, ProductSummary>().ForMember(d => d.ReviewCount, "  Reviews |  $FN_AGGR_COUNT "));
+				new MappingConfiguration<Product, ProductSummary>().ForMember(d => d.ReviewCount, "  Reviews |  Count() "));
 
-			Assert.Equal("Reviews|$FN_AGGR_COUNT", mapper.Describe<Product, ProductSummary>().Members.Single(m => m.Name == "ReviewCount").Selector);
+			Assert.Equal("Reviews|Count()", mapper.Describe<Product, ProductSummary>().Members.Single(m => m.Name == "ReviewCount").Selector);
 		}
 
 		[Fact]
@@ -368,21 +368,21 @@ namespace Steverzag.QueryShaper.Tests.Mapping
 		{
 			// It used to register fine and then fail on Wrench (no reviews), where SQL MIN/MAX is NULL.
 			Assert.Throws<InvalidOperationException>(() => new Mapper().Register(
-				new MappingConfiguration<Product, ProductQuantity>().ForMember(d => d.Quantity, "Reviews.Stars|" + function)));
+				new MappingConfiguration<Product, ProductQuantity>().ForMember(d => d.Quantity, "Reviews.Stars|" + function + "()")));
 		}
 
 		[Fact]
 		public void AvgIntoNonNullableDestination_FailsWhenRegistering()
 		{
 			Assert.Throws<InvalidOperationException>(() => new Mapper().Register(
-				new MappingConfiguration<Product, ProductNonNullableAverage>().ForMember(d => d.AverageStars, "Reviews.Stars|" + SelectorDefaults.AvgAggregateFunction)));
+				new MappingConfiguration<Product, ProductNonNullableAverage>().ForMember(d => d.AverageStars, "Reviews.Stars|" + SelectorDefaults.AvgAggregateFunction + "()")));
 		}
 
 		[Fact]
 		public void MinOrMaxIntoNullableDestination_IsNullForAnEmptyCollection()
 		{
 			List<int?> MapStars(string function) => Map<ProductNullableQuantity>(new Mapper().Register(
-				new MappingConfiguration<Product, ProductNullableQuantity>().ForMember(d => d.Quantity, "Reviews.Stars|" + function)))
+				new MappingConfiguration<Product, ProductNullableQuantity>().ForMember(d => d.Quantity, "Reviews.Stars|" + function + "()")))
 				.Select(r => r.Quantity).ToList();
 
 			Assert.Equal([4, 3, null, 2], MapStars(SelectorDefaults.MinAggregateFunction));
@@ -395,7 +395,7 @@ namespace Steverzag.QueryShaper.Tests.Mapping
 		public void CoalescedMaxIntoNonNullableDestination_UsesTheDefault()
 		{
 			var mapper = new Mapper().Register(new MappingConfiguration<Product, ProductQuantity>()
-				.ForMember(d => d.Quantity, "Reviews.Stars|" + SelectorDefaults.MaxAggregateFunction + "|" + SelectorDefaults.Coalesce + "(0)"));
+				.ForMember(d => d.Quantity, "Reviews.Stars|" + SelectorDefaults.MaxAggregateFunction + "()|" + SelectorDefaults.Coalesce + "(0)"));
 
 			Assert.Equal([5, 3, 0, 4], Map<ProductQuantity>(mapper).Select(r => r.Quantity));
 		}

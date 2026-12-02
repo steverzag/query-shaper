@@ -12,15 +12,15 @@ namespace Steverzag.ProviderTests
 	{
 		public static readonly TheoryData<string> Aggregates =
 		[
-			"$FN_AGGR_SUM(Number * Real)",
-			"$FN_AGGR_AVG(Number * Real)",
-			"$FN_AGGR_MIN(Number * 2)",
-			"$FN_AGGR_MAX(Number * Big)",
-			"$FN_AGGR_SUM(Number * Amount)",
-			"$FN_AGGR_AVG(Number * Amount)",
-			"$FN_AGGR_SUM(MaybeAmount * Number)",
-			"$FN_AGGR_MAX(Real * Single)",
-			"$FN_AGGR_SUM(Number * Real)|$FN_MATH_ROUND",
+			"Sum(Number * Real)",
+			"Average(Number * Real)",
+			"Min(Number * 2)",
+			"Max(Number * Big)",
+			"Sum(Number * Amount)",
+			"Average(Number * Amount)",
+			"Sum(MaybeAmount * Number)",
+			"Max(Real * Single)",
+			"Sum(Number * Real)|Round()",
 		];
 
 		private static List<(object? Key, object? Value)> Run(IQueryable<Scalar> source, string aggregate)
