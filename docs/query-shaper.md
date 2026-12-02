@@ -1054,6 +1054,9 @@ a 500.
 
 ## Status
 
-This is a prototype. Every feature (filtering, base search, ordering, paging, grouping, select and mapping) is
-covered by tests. The public API is not final. See
-[ROADMAP.md](ROADMAP.md) Phases 1, 2 and 4 for the path to a library.
+QueryShaper and the EF Core add-on are in preview: the latest release is `0.4.0-preview` (2026-12-01), and `main`
+carries the next one, `0.5.0`, for PropertySelectors' Grammar 0.4 (functions by name). Every feature (client
+requests, filtering, base search, ordering, paging, grouping, select, mapping and the descriptions) is covered by
+tests on SQLite, and the provider tests run on SQLite, SQL Server and PostgreSQL. The public API was shaped in Phase 4
+and is checked against the last release, but as a `0.x` preview it can still change between minor versions; breaking
+changes are listed in each package's CHANGELOG. See [ROADMAP.md](ROADMAP.md) for what's next.

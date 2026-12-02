@@ -1,18 +1,18 @@
 # Roadmap
 
-> Last reviewed: 2026-12-01. This repository is the **lab** for two products that will each ship
+> Last reviewed: 2026-12-02. This repository is the **lab** for two products that will each ship
 > as their own library. This file explains where things stand and the order of work to get there.
 
 ## 1. The two products
 
 | | **PropertySelectors** | **QueryShaper** |
 |---|---|---|
-| **What it is** | A small language that turns a string into a LINQ `Expression`. For example, `"Phones.Id\|$FN_AGGR_AVG"` becomes `p => p.Phones.Select(x => x.Id).Average()`. | A set of `IQueryable<T>` extensions that run **filter, order, paginate, group/aggregate and map** requests described as data. It uses PropertySelectors to name fields. |
+| **What it is** | A small language that turns a string into a LINQ `Expression`. For example, `"Phones.Id\|Average()"` becomes `p => p.Phones.Select(x => x.Id).Average()`. | A set of `IQueryable<T>` extensions that run **filter, order, paginate, group/aggregate and map** requests described as data. It uses PropertySelectors to name fields. |
 | **Problem it solves** | A client (HTTP API, saved report, UI grid) needs to point at a property, a computed value or an aggregate **without compiled lambdas**, and the result must still translate to SQL. | It removes the hand-written query plumbing behind "grid" and "report" endpoints: one request DTO is turned into one translatable query. |
 | **Audience** | Library authors and anyone who builds dynamic expressions. | Application developers writing data-access APIs (mainly EF Core). |
-| **Dependencies** | **None** (BCL only). This must stay true. | Core: PropertySelectors + `Microsoft.Extensions.DependencyInjection.Abstractions`. `.EntityFrameworkCore` add-on: EF Core (async pagination). |
+| **Dependencies** | **None** (BCL only). This must stay true. | Core: PropertySelectors + `Microsoft.Extensions.DependencyInjection.Abstractions` + `Microsoft.Extensions.Options`. `.EntityFrameworkCore` add-on: EF Core (async pagination). |
 | **Project** | `src/Steverzag.PropertySelectors/` | `src/Steverzag.QueryShaper/` + `src/Steverzag.QueryShaper.EntityFrameworkCore/` |
-| **Tests** | `tests/Steverzag.PropertySelectors.Tests/` (2038 tests, all passing) | `tests/Steverzag.QueryShaper.Tests/` on SQLite (1095 tests covering every feature, all passing); `tests/Steverzag.ProviderTests/` on SQLite, SQL Server and PostgreSQL in containers |
+| **Tests** | `tests/Steverzag.PropertySelectors.Tests/` (2378 tests, all passing at Grammar 0.4) | `tests/Steverzag.QueryShaper.Tests/` on SQLite (1299 tests covering every feature, all passing); `tests/Steverzag.ProviderTests/` on SQLite, SQL Server and PostgreSQL in containers (558 tests) |
 
 **The dependency rule:** QueryShaper depends on PropertySelectors, never the other way round.
 PropertySelectors knows nothing about filtering, EF Core or DI.
@@ -21,42 +21,51 @@ More detail is in [property-selectors.md](property-selectors.md) and [query-shap
 
 ## 2. Where we are (snapshot)
 
-### PropertySelectors: about 75% of the way to a first preview
-- ✅ Property paths, nested navigation, and collection projection (`Phones.Number`).
-- ✅ Function selectors, each with a generic and a non-generic version:
-  - aggregation (Count, LongCount, CountDistinct, Sum, Avg, Min, Max)
-  - element (First, Last, ElementAt)
-  - ordering (OrderBy/ThenBy, ascending and descending)
-  - math (19 functions)
-  - string (17 functions)
-  - date (10 functions)
-- ✅ Literal values (`42`, `5L`, `9.99m`, `1.5`, `true`, `"text"`, and `$FN_DT_DATETIME("…")`-style date literals, decision 017) and an arithmetic grammar (`(Amount + 2) * 3`).
-- ✅ `SelectorRegistry`: attribute-based (`[SelectorToken]`), open to external assemblies, with cached compiled factories.
-- ✅ `PropertiesExplorer<T>` / `SelectorsMetaDataTree`, which expose metadata for UIs.
-- ⚠️ Known gaps:
-  - Function overloads are declared in signature tables and resolved by type (decision 019). No built-in function has same-count overloads yet.
+Released: PropertySelectors `0.3.0-preview`, QueryShaper and the EF add-on `0.4.0-preview` (all 2026-12-01). On
+`main`, unreleased: Grammar 0.4 (decision 077, functions by name), which becomes PropertySelectors `0.4.0` and
+QueryShaper / EF add-on `0.5.0`.
+
+### PropertySelectors: in preview
+- ✅ Property paths, nested navigation, and collection projection (`Phones.Number`), with null propagation through
+  optional navigations and functions (decision 076).
+- ✅ Functions by name (Grammar 0.4: `Reviews|OrderByDescending(CreatedAt)|First()|Stars`), each with a generic and a
+  non-generic version, piped and static forms (decision 016). Catalog in `property-selectors.md` → "Function catalog":
+  - aggregation (`Count`, `LongCount`, `CountDistinct`, `Sum`, `Average`, `Min`, `Max`, also over a per-element value)
+  - element (`First`, `Last`, `ElementAt`)
+  - ordering (`OrderBy`, `OrderByDescending`, `ThenBy`, `ThenByDescending`)
+  - math (19, including `Greatest` / `Least`)
+  - string (16; a string's length is its `Length` property)
+  - date (literals, `Add…`, `Diff…`, `Now` / `UtcNow` / `NowOffset` / `UtcNowOffset` / `Today`)
+  - null handling (`Coalesce`)
+- ✅ Literal values (`42`, `5L`, `9.99m`, `1.5`, `true`, `"text"`, and `DateTime("…")`-style date literals, decision 017) and an arithmetic grammar (`(Amount + 2) * 3`).
+- ✅ `SelectorRegistry`: attribute-based (`[SelectorToken]`), open to external assemblies, one owner per function name
+  (`Replace` to take over a built-in), cached compiled factories.
+- ✅ Metadata for UIs: `PropertiesExplorer<T>`, `FunctionCatalog` (`All`, `After`, `Next`) and completions.
+- ✅ Public API curated in Phase 4; package validation against the last release.
+- ⚠️ Known gaps (details in Phase 3):
+  - The date/time catalog is incomplete: `DateOnly`/`TimeOnly` converters, full `DateTimeOffset` support, `TimeSpan`.
   - Generic and non-generic record hierarchies are duplicated.
   - Function arguments are typed only in the generic form (decision 018).
-  - Public API surface (namespace, `public` vs `internal`) has not been curated.
 
-### QueryShaper: about 50%, still a prototype
+### QueryShaper: in preview
+- ✅ Client requests through `IQueryShaper` + `QueryRequest` (decision 041): filters, base search, order, paging and
+  grouped requests, with errors reported at the request path, guard rails and member filters.
 - ✅ Filtering: a `FilterNode` tree with And/Or logic and 20 `FilterCondition`s, plus a configurable base (global) search.
-- ✅ Ordering (`ApplyOrder`), pagination (`Paginate` in core, `PaginateAsync` in the EF Core add-on).
-- ✅ Grouping and aggregation (`ApplyGrouping` / `ApplySelect` → `SelectResult`).
-- ✅ Configuration: `QueryShaperConfiguration` + `AddQueryShaper<T>()`, a selector-based `Mapper`, and `BaseSearchConfiguration`.
-- ⚠️ Known gaps:
-  - **Every feature now has tests** (Phase 2). They found 6 bugs and 2 validation gaps, all fixed.
-  - Stray auto-imported usings showed up twice (Roslyn, `Microsoft.Diagnostics.Symbols`). They are gone now that the library no longer sees the lab packages transitively.
-  - ~~Two `NotImplementedException` branches and the Contains TODO~~: resolved in Phase 2.
-  - ~~`ValueResult2` / `SearchValue.cs` naming is temporary~~: renamed to `FilterValue` / `FilterValueKind` in Phase 4 (decision 029).
-  - ~~`PaginationParameters` is internal and unused.~~ Deleted 2026-11-27 (decision 041.9).
-  - ~~The `QueryShaperServices` static ambient registry needs a decision~~: removed in Phase 4 (decision 038). The mapper and search configuration are passed explicitly.
-  - ~~No request DTO that an HTTP endpoint could bind to in one go.~~ `QueryRequest` + `IQueryShaper` (decision 041).
+- ✅ Ordering with a stable default order and configurable null placement (`OrderNulls`, decision 073); pagination
+  (`Paginate` in core, `PaginateAsync` in the EF Core add-on).
+- ✅ Grouping and aggregation (`ApplyGrouping` / `ApplyHaving` / `ApplySelect`, `ApplyGrouped` /
+  `ApplyGroupedPagedAsync` for client requests).
+- ✅ Descriptions for UIs: `DescribeFields`, `DescribeColumns`, `QueryLimits`, `IQueryShaper.Next`.
+- ✅ Configuration: `QueryShaperConfiguration` + `AddQueryShaper<T>()`, `QueryShaperOptions`, a selector-based
+  `Mapper`, and search configuration.
+- ✅ EF add-on: async paging, plus provider fixes (`UseDoubleRoundingAsDecimal`, `UseDateDifferenceTranslation`).
+- ⚠️ Known gaps: describing a group's scope, and a `field` that names a DTO member (both in "Feedback from the
+  Shapely Shop demo", waiting on a need).
 
 ### Lab infrastructure
 - `lab/Data/`: an EF Core model (`AppPerson` and related entities) on SQL Server with migrations, used as a realistic playground.
 - `lab/Sandbox/`: a scratch console app. `lab/Benchmarks/`: BenchmarkDotNet experiments. Lab projects keep their old `ExpDataWorker.*` namespaces on purpose, so the EF migrations stay untouched.
-- Shared `Directory.Build.props` and GitHub Actions CI were added in Phase 0. There is no package metadata yet.
+- Shared `Directory.Build.props` and GitHub Actions CI were added in Phase 0. Package metadata and validation baselines are in each library's `.csproj`.
 
 ## 3. Where we are heading
 
@@ -165,7 +174,7 @@ Each phase ends in a state where everything compiles, all tests are green, and t
     - Tests: in `PipedFormTests`, the declared type matches the built type for 50 piped cases, values keep the operand type (`int` for `MAX`/`MIN`, `double` for decimals and for `ROUND` on an `int`), and a pin of the decimal precision loss (`Math.Round(0.5015m, 3)` is 0.502, but 0.501 through `double`). The two "known mismatch" `MathSelectorTests` were rewritten to the corrected behaviour, plus `MAX(2, 5L)` → `long`. On SQLite, 11 in `MathFunctionFilterTests`: decimal `ROUND`/`CEILING`/`FLOOR`/`TRUNCATE` in both forms, integer `MAX`/`MIN`, and an integer `MAX` whose SQL has no `REAL` cast. SQLite rounds halves away from zero and .NET rounds to even, so the `double` `ROUND` test avoids a .5 value; that difference is a provider fact, not something the library controls.
     - Not fixed here, found on the way: **arithmetic always declares `double`.** `ArithmeticOperationSelector.SelectorType` is fixed to `double`, but `Price * 3` builds `decimal` and `Quantity + 1` builds `int`, and this predates 016. Fixed afterwards; see "Arithmetic declares double" below, which also corrected `MAX`/`MIN` with a property argument (they declared a type from the known arguments only).
   - [x] `ToString()` writes the form that was parsed (016.9). Add piped cases to `SelectorToStringTests` (2026-11-24). No code change was needed: the function formatter already skipped the placeholder (since the placeholder step), so the piped form prints as written and the static form stays static. A piped function's `PlainValue` still contains the placeholder's empty slot (`$FN_MATH_ROUND(,2)`), but nothing outside the formatter reads a function's `PlainValue`. Tests: 37 new cases in `SelectorToStringTests`, all passing on the first run. They cover canonical text through both forms (13 selectors: unary and with arguments, after a nested path, chains, `DT_ADD*` with a negative literal, inside arithmetic and a group, a piped function as a `COALESCE` argument and the other way round, and the static form unchanged); normalization of spacing, empty parentheses and redundant parentheses; reparsing giving the same value and text; and `ToGeneric` keeping the piped form.
-  - [ ] ~~Show the piped form in `SelectorsMetaDataTree` for every function that accepts it (016.10).~~ **Deferred (2026-11-24)** to Phase 4, "Function metadata for UIs". The metadata tree has no functions at all: `PropertiesExplorer<T>` walks only the properties of `T`, so there was nothing to add the piped form to. 016.10 assumed otherwise. **Done 2026-11-26 (decision 035):** `FunctionCatalog.After(type)` lists every function that accepts a piped value of that type, with the arguments left to write.
+  - [x] ~~Show the piped form in `SelectorsMetaDataTree` for every function that accepts it (016.10).~~ **Deferred (2026-11-24)** to Phase 4, "Function metadata for UIs". The metadata tree has no functions at all: `PropertiesExplorer<T>` walks only the properties of `T`, so there was nothing to add the piped form to. 016.10 assumed otherwise. **Done 2026-11-26 (decision 035):** `FunctionCatalog.After(type)` lists every function that accepts a piped value of that type, with the arguments left to write.
   - [x] Tests: each function in both forms, generic and non-generic, checking both forms build the same expression; a piped function mid-chain (`Details.Price|$FN_MATH_ROUND(2)`) and inside arithmetic (`Price|$FN_MATH_ROUND(2) * 3`); each rejection; and a few on SQLite (`ToQueryString()` for a piped `MATH_ROUND` and `DT_ADDDAYS`) (2026-11-24). The in-memory part was done step by step (`PipedFormTests`, `PipedRejectionTests`, `PipedSubjectTests`, `PipedFlagTests`, `SelectorToStringTests`). On SQLite, 19 in `PipedFormFilterTests`: 9 piped/static pairs (math with a literal and with a root property, `DT_ADDDAYS` with a literal and with a root property, `DT_ADDMONTHS` on a `DateOnly`, `STR_CONCAT`, `STR_ISNULLOREMPTY`, and `MATH_MAX` after an aggregate and `COALESCE`) give the same rows and the same SQL (`ToQueryString()`), plus ordering by `CreatedAt|$FN_DT_ADDDAYS(Quantity)`. All passed on the first run. Step 6 added `MathFunctionFilterTests` (11 more on SQLite).
   - [x] Document it in `property-selectors.md`: the rule, which functions accept which form, and that arguments resolve against the root (2026-11-24). New section "Piped and static forms": the rule, a table of which functions accept which form, examples, symmetric functions, the repeated-subject and rejection messages, declared types, and the limit when a chain doesn't start at a property. Also updated: Quick look, the Grammar's function row, "Math result types" (overload by operand type, decimals through `double`, SQL vs .NET rounding), `ToString()` keeping the form, the `PipedForm` attribute under "Extending: custom functions", and a note that the metadata tree lists only properties.
 - [x] **Arithmetic declares `double` whatever it builds** (found 2026-11-24, fixed 2026-11-24). `ArithmeticOperationSelector<T>.SelectorType` returned `typeof(double)`, but the operands are only widened to their common type, so `Price * 3` builds `decimal` and `Quantity + 1` builds `int`. Anything that trusts the declared type (a function chained after the arithmetic in the generic form) saw the wrong type; the mapper's 010.9 check reads the built expression, so it was unaffected.
@@ -616,7 +625,7 @@ post-`0.2.0-preview` work.
     auth, labels); it would add a public route and JSON shape and a third package to choose. Instead, `query-shaper.md`
     → "Serving the description to a UI" shows the endpoint and the `QueryRequestException` → 400 handler. Design note A
     is closed.
-- [ ] **Display names for functions** (an idea from the demo's UI, possibly a future design note). The demo shows
+- [x] **Display names for functions** (an idea from the demo's UI, possibly a future design note). The demo shows
   `Reviews|$FN_ORDER_DESC(CreatedAt)|$FN_ELM_FIRST|Stars` as `Reviews.OrderByDescending(CreatedAt).First().Stars`
   and converts both ways without types (a function always has parentheses, a member never does; the only clash is
   `Max`/`Min`, settled by argument count). If `FunctionCatalog` gave each function a display name, custom functions
@@ -625,6 +634,8 @@ post-`0.2.0-preview` work.
   - **Pinned for discussion (2026-12-01):** instead of adding display names on top of the `$FN_` tokens, make the
     readable form the default selector syntax for functions (`Reviews.OrderByDescending(CreatedAt).First().Stars` is
     what a client sends and what `ToString()` writes). Discuss the implications before deciding either way.
+  - **Settled by decision 077 (2026-12-01):** the readable form became the grammar (see "Grammar 0.4"), so no
+    separate display names are needed.
 
 **Against `0.2.0-preview` (2026-12-01).** The demo moved to `0.2.0-preview`. All 18 fixes held up on PostgreSQL (counts
 checked against direct SQL on 200k orders), nothing regressed, and its workarounds are gone. It reported five new
@@ -827,10 +838,157 @@ and the EF add-on `0.5.0`.
   Now `Entries.ToArray()`, an atomic snapshot: 0 failures in 40 runs. Listed under Fixed.
 - [ ] Release, then move Shapely Shop (its `friendlySelectors.ts` shrinks to `|` ↔ `.` or goes).
 
+### Before 1.0 (wanted for the production release)
+
+Items wanted before the production release, discussed 2026-12-02. Each one needs a decision before it's built; the
+points below are the recommendations from the discussion, not yet accepted.
+
+- [ ] **Condition selectors (PropertySelectors).** A complex selector, like arithmetic, whose result is `bool`:
+  `5 > 4`, `Price > Cost`, `Price > Cost || (A && B)`. Operators: `==`, `!=`, `<`, `>`, `<=`, `>=`, `&&`, `||`, and
+  unary `!`, with nested groups.
+  - **`||` vs the pipe: longest match.** Two adjacent pipes are never valid today (they'd leave an empty step), so the
+    tokenizer reads `||` as OR and a lone `|` as the pipe, as C# does with `|` / `||`. `| |` (with a space) stays an
+    empty step and an error; `A|||B` reads as `||` then `|B` and fails. Additive under 032.3, once a test pins `||` as
+    rejected today. The work is in the places that read `|` greedily: `ArithmeticOperationTokenizer.ReadChain` and
+    `PipeFollows` (it looks past whitespace, so `Cost || X` would continue the chain), the analyzer that routes a
+    selector to the arithmetic parser, and the completion boundary characters (`SelectorContinuations`). Keywords
+    (`and`/`or`) were set aside: they collide with identifiers and would be a second spelling.
+  - **One expression parser:** extend the arithmetic parser rather than add a separate one, since comparisons mix
+    with arithmetic (`Price * 1.21 > Cost + 5`). Precedence as in C#, loosest first: `||`, `&&`, `==`/`!=`,
+    `<`/`>`/`<=`/`>=`, `+`/`-`, `*`/`/`, unary `-`/`!`, then the operand, a whole chain (the pipe binds tighter than
+    any operator). New nodes: comparison, logical and not (or one `ConditionSelector` with kinds). Each one is needed
+    in both the generic and non-generic hierarchies, so consider unifying them first (Phase 3 optional item).
+  - **To decide:**
+    - Comparison types: numbers widen as in arithmetic; dates against the same date type; `bool`, `Guid` and enums
+      against their own type. Strings: only `==`/`!=` (C# has no `<` on strings; `Compare()` covers ordering).
+      Whether an enum compares with a string literal (`Status == "Active"`), as QueryShaper's filters already parse.
+    - Nulls: a `null` literal (`ShippedAt == null`; additive, `null` is a property lookup today). Nullable
+      comparisons follow C# (`int? > int` is `bool`, false on null), which EF keeps in SQL; pin it with a provider
+      test. `&&`/`||` on a `bool?` operand: reject with a hint (`X == true`) rather than convert silently.
+    - Reject chained comparisons (`a < b < c`) and a single `=` (hint: `==`).
+    - String equality is ordinal in memory and follows the collation in SQL: document it.
+    - `ToString()`: canonical spacing and only the parentheses precedence needs. `SelectorLimits` depth counts
+      logical nodes; completions offer operators after an operand.
+    - Versioning: additive under 032, but large enough for a minor with its own grammar section.
+    - Literals a client sends in a condition should be parameters, not constants (see Phase 6, "Query
+      optimization").
+  - **QueryShaper:** a condition is a `bool` field: mapped (`ForMember(d => d.IsProfitable, "Price > Cost")`),
+    ordered, grouped, filtered with `Equals true`. It's a second way for a client to filter, outside the `FilterNode`
+    tree; fine for trust (operands are still selectors under the member filter and limits), but the docs should say
+    which to prefer. `DescribeFields` and `FunctionCatalog.After(typeof(bool))` should show it.
+  - **Follow-ups it enables (separate items):** `Where(cond)` on a collection
+    (`Lines|Where(Quantity > 5)|Sum(Quantity * UnitPrice)`), `Any(cond)` / `All(cond)` and a `Count(cond)` overload
+    (conditional aggregates for reports). Their condition reads on the element, like an ordering key. `CASE WHEN` is
+    the next item, `If` / `Switch`.
+
+- [ ] **Conditional values: `If` and `Switch` (PropertySelectors).** SQL's `CASE WHEN`, as two functions (agreed
+  2026-12-02), one per SQL form. Functions rather than new syntax: a ternary (`a ? x : b`) needs `:`, which is
+  reserved for chain aliases (031.2), and nests badly; SQL keywords (`case when … end`) collide with identifiers. As
+  functions they fit the registry (variadic signatures, as `Coalesce`), completions and `FunctionCatalog`, and are
+  additive under 032.
+  - **`If(cond1, value1, cond2, value2, …, [else])`**, the searched form (like Excel's `IFS`):
+    `If(Price > 100, "High", "Low")`, `If(Price < 10, "Cheap", Price < 100, "Mid", "Premium")`,
+    `If(IsActive, Name, "—")`. Builds nested `Expression.Condition`, which EF translates to `CASE WHEN`. An even
+    argument count means no else: the result is null when nothing matches, as in SQL, and a value type is lifted to
+    nullable (076).
+  - **`Value|Switch(match1, value1, …, [else])`**, the simple form (C#'s switch expression, SQL's `CASE x WHEN`):
+    `Status|Switch("Open", 1, "Pending", 2, 3)`. Sugar for `If(Status == "Open", 1, …)` without repeating the subject;
+    the piped value is its first argument (016). It needs its own name because a piped `If` would read the piped value
+    as its first condition. Matching uses the condition selectors' `==` rules.
+  - **Order of work:** `If` can ship before condition selectors, taking conditions that are already `bool` (`bool`
+    properties, `Contains()`, `StartsWith()`, `IsNullOrEmpty()`), and gains comparisons when they land. `Switch`
+    depends on their `==`, so it comes after.
+  - **To decide:**
+    - Result type: the values unify as in `Coalesce` (numbers widen, `int` with `decimal` gives `decimal`); mixing a
+      string and a number is an error; nullable if any value is nullable or there's no else.
+    - The else: optional (null when nothing matches, as in SQL and 076) is the lean.
+    - What `Switch` matches: literals only at first (simpler type checks, covers the common use), or any selector. A
+      null piped value goes to the else.
+    - Readability of the pairs: nothing in the text groups a condition with its value. A `cond => value` form was
+      considered and set aside (a new token for one function); one pair per line in the docs and `ToString()` may be
+      enough.
+    - Limits: a long `If` nests one level per pair, so `SelectorLimits` depth applies; decide whether to also cap the
+      argument count or leave it to the length limit.
+    - Provider probe on SQLite, SQL Server and PostgreSQL: `CASE` in select, where, order by and group by (SQL Server
+      is strict about grouping by an expression), mixed value types, and the no-else case.
+  - **QueryShaper:** buckets for reports (`groupBy: If(Price < 10, "Cheap", Price < 100, "Mid", "Premium")`), a custom
+    sort order (`Status|Switch("Open", 1, "Pending", 2, 3)`, a common grid request that today needs a database
+    column), conditional aggregates through per-element aggregates (063: `Lines|Sum(If(Returned, 0, Quantity))`, which
+    covers part of the `Where` / `Count(cond)` follow-ups above), and mapped columns
+    (`ForMember(d => d.Tier, "If(Orders|Count() > 10, \"Gold\", \"Standard\")")`).
+
+- [ ] **Joins and unions between database sources (QueryShaper).** Agreed 2026-12-02: probe and document first, add
+  API only where composing falls short. QueryShaper takes any `IQueryable<T>`, so an app can already build the source
+  itself: a join into a row type (`from o in db.Orders join w in db.WarehouseStock on o.Sku equals w.Sku select new
+  OrderStockRow { … }`) or a union of tables mapped to one DTO (`db.Orders.Select(… FeedItem …).Concat(db.Reviews
+  .Select(… FeedItem …))`, an activity feed, live + archive), and pass it to `IQueryShaper`. EF puts the filter, order
+  and page on top as a subquery. Navigations (`Customer.Name`) already cover most joins.
+  - **Probe** on SQLite, SQL Server and PostgreSQL: inner joins, left joins (`GroupJoin` / `DefaultIfEmpty`), `Concat`
+    and `Union` of mapped DTOs, then filters, order, paging, grouping and base search on top. Watch: selectors over a
+    projected row type, search configured on a DTO, the default order on a source with no key, and EF's limits on set
+    operations (both sides must have the same shape; nested collections in a union).
+  - **Deliverable if it holds:** tests and a "Composed sources" section in `query-shaper.md`.
+  - **API only where the probe shows a need.** Candidate: a named source in configuration, so a joined row type gets
+    its search, default order and member filter in one place.
+  - **Out: joins and unions chosen by the client.** A request that names tables to join could reach any table, which
+    breaks the trust model (same concern as "Client-chosen projection" in section 6). The server defines the source;
+    the client shapes it.
+  - In-memory sources (a spreadsheet) are a Phase 6 item: "Joins and unions with in-memory collections".
+
+- [ ] **Cursor (keyset) pagination (QueryShaper).** Paging by index and size (`Skip`/`Take`) reads and discards every
+  earlier row on a deep page, and repeats or skips rows when the data changes between calls. A cursor is the order
+  values of the last row seen; the next page starts strictly after them, so an index takes the database straight
+  there and the pages don't shift. For infinite scroll, feeds, exports and syncs; page numbers stay for grids that jump
+  to "page 7 of 40".
+  - **Builds on the stable order.** Keyset needs a complete order ending in a unique key; the default order and its
+    tie-breakers already give that. The next page, for `CreatedAt desc, Id asc`, is
+    `CreatedAt < @c OR (CreatedAt = @c AND Id > @id)`, generalized to n keys with each key's direction (EF doesn't
+    translate row-value comparisons), plus a redundant `CreatedAt <= @c` so an index can be used. Values are
+    parameters. Fetch size + 1 rows for `hasMore` instead of a `COUNT`.
+  - **To decide:**
+    - API: separate methods, not an option, since the mode is a per-endpoint choice: `ApplyCursorPaged` (core) and
+      `ApplyCursorPagedAsync` (EF add-on). In the request, `page: { size, after: "…" }`; `index` with `after` is a 400
+      at `page`.
+    - The cursor: opaque text (base64url of JSON) with the last row's order values and a fingerprint of the order it
+      was made for. A cursor with a different order is a 400 at `page.after`. Filters may change between calls (the
+      usual convention), to confirm.
+    - Signing: not needed for security, since the values are parameters checked against each key's type and
+      tampering only moves the start, like a different filter. Possibly an option (ASP.NET Data Protection), not the
+      default.
+    - Exact round trips: `DateTime` / `DateTimeOffset` precision and kind (read back from the database, so already at
+      its precision), `double` in a round-trip format, `decimal` exact. Tests on the three providers.
+    - Nullable order keys, the hard part: a null breaks `<` / `>` and the null position changes the condition. Lean:
+      (a) reject a nullable key in cursor mode with a clear error first; (b) later, `IS NULL` branches that follow
+      `OrderNulls` (required then, since each database places nulls differently).
+    - Computed keys (`Reviews|Average()`): they work, but no index helps them. Lean: allow and document.
+    - The order values come out alongside the result: the result is the mapped DTO and the keys may not be in it, so
+      the query returns each row's key values next to the DTO (in effect `Select(x => new { Item = map(x), Keys = … })`)
+      to build the next cursor. The main implementation detail.
+    - Previous page: `before` (reverse the order, take, flip in memory) or forward only. Lean: forward first.
+    - Response: items, `nextCursor` (null at the end), `hasMore`; no total count by default (avoiding it is part of
+      the point), possibly an optional one. Relates to "A standard response type" in section 6: one per paging mode.
+    - Grouped requests: possible over the group keys; later, grids and lists first.
+  - Among similar libraries, Hot Chocolate (Relay connections) and OData (`$skiptoken`) have it; Gridify and Sieve
+    don't.
+
 ### Phase 6: Later
 - Source generator for selector discovery (trimming/AOT).
 - **Move to the 1.0 versioning model** (decision 037): align `Steverzag.QueryShaper.EntityFrameworkCore`'s major with EF Core's, multi-target PropertySelectors and QueryShaper core on every supported .NET, and record in the add-on's CHANGELOG which core versions each add-on major pins.
 - Additional providers (beyond EF Core), and a projection/`Select` DSL.
+- **Joins and unions with in-memory collections** (discussed 2026-12-02, after "Joins and unions between database
+  sources" in "Before 1.0"). Use case: join database rows with a spreadsheet read into an `IEnumerable`. On EF 9 (what
+  the repo targets), a local list of primitives translates since EF 8 (`skus.Contains(o.Sku)`, sent as one JSON
+  parameter: `OPENJSON`, `json_each`, a PostgreSQL array), but a list of objects or tuples doesn't, so a join with
+  `List<SheetRow>` or a `Concat` with a local collection fails. Recheck on each EF version we move to. Options:
+  - **Two-step join (works in the core today):** filter the database by the sheet's keys (`Contains`), load the
+    matches, join with the sheet in memory, and run the rest of the request in memory through `.AsQueryable()`: the
+    same request and selectors run on LINQ to Objects. Loading is bounded by the sheet. Costs: filters and orders on
+    sheet columns run after loading, no database paging, and strings and nulls compare differently in memory than in
+    SQL. Document it as a pattern, possibly with a small helper.
+  - **A temporary table:** bulk-insert the sheet and join in SQL. Everything stays in the database, but it's
+    provider-specific, needs write permissions and a transaction, and can't live in the core (006). If built, it goes
+    in the EF add-on or its own package.
+  - **EF support:** use it when EF translates lists of objects.
 - **Configurable And/Or evaluation order** (deferred 2026-11-27, decision 007). The proposal is `FilterEvaluationOrder { LeftToRight, AndBeforeOr }`, with `LeftToRight` (today's behaviour) as the default. To settle first:
   - Where the default lives: `QueryShaperOptions`, as decision 041.8 says, not `IQueryShaper`.
   - An optional parameter on the public extension methods.
@@ -847,6 +1005,41 @@ and the EF add-on `0.5.0`.
   - Interaction with the Phase 4 grammar freeze (D7), function metadata for UIs, and the security guard rails, since a definition expands into arbitrary selectors.
 - **Experiment: aliases for chain values** (decision 031.3). Arguments resolve against the root (031.1), so an argument can't refer to a value inside the chain, such as the current phone in `Phones|$FN_ELM_FIRST|…`. Idea: name a step and start an argument from it, e.g. `Phones|$FN_ELM_FIRST:a|Id|$FN_MATH_MIN(:a|Id - 1)`, with `:` reserved for it before the freeze. To settle in the experiment: syntax, scope of a name, name rules, the ordering element scope, declared types in the generic form, `ToString()`, the selector limits (030.1), and whether EF translates the repeated subexpression well.
 - Benchmarks published in the docs, and an optional docs site.
+- **Query optimization** (discussed 2026-12-02). Idea: an EF add-on option (working name `OptimizedFor(dbContext)`)
+  that finds optimization opportunities in a shaped query, the way a hand-written report resolves a lookup first
+  (the lifecycles, then leads by lifecycle id) instead of joining.
+  - **Measure first.** Benchmark QueryShaper against hand-written EF on the same queries (`lab/Benchmarks`), timing
+    separately: building the expression (request checks, selector parsing; the wrapper's own cost), EF's query
+    compilation (first run vs cached) and the SQL. Expected: the wrapper adds microseconds and the SQL milliseconds,
+    so the optimizations worth building change the SQL. Overlaps "Published benchmarks" in section 6.
+  - **Already fine:** filter values are parameters (`ParameterHolder.Parameter` in `FilteringExtensions`), so
+    requests that differ only by value share EF's compiled query and the database plan.
+  - **Watch: selector literals are constants** (`Expression.Constant`, `ValueSelectors/Implementations.cs`). Harmless
+    for today's literals (`Round(2)`), but with condition selectors and `If` / `Switch` (see "Before 1.0") a client
+    sending `Price > 137`, `Price > 138`, … makes a new compiled query and a new SQL statement per value, filling EF's
+    query cache and the database's plan cache. Parameterize client literals there, at least through QueryShaper.
+  - **Resolving a lookup in advance.** A condition on a navigation that always applies (every link above it in the
+    filter tree is an AND, under decision 007's order), such as `Product.Owner.Email == "owner@email.com"`, is
+    resolved by its own query (`SELECT Id FROM Owners WHERE Email = @p`), and the main query filters by the foreign
+    key (`OwnerId IN (42)`) without the join.
+    - When it wins: the lookup can be cached across requests (a small reference table, likely the real gain in the
+      lifecycles pattern); many joins (fewer give the planner better plans); no match (skip the main query: empty
+      result, count 0); a bad plan (parameter sniffing). When it doesn't: with an index on `Owners.Email` the
+      database already runs the join this way, and two queries add a round trip and don't see the same snapshot.
+    - Correctness: needs EF's model to map the navigation to its foreign key, so it lives in the EF add-on (006).
+      Equality and in-list on an always-applied branch only (not OR, `IsEmpty` or to-many navigations, which EF
+      already turns into `EXISTS`). Several matches (a non-unique email) become `Contains`. A value reused in the
+      result comes from the lookup row, never from the filter (a case-insensitive collation matches `"OWNER@x"` to
+      `"owner@x"`); rewriting the mapper's projection is the most fragile part. A cached lookup can be stale, so it's
+      opt-in per lookup.
+  - **In steps:** (1) explicit lookups declared by the app, e.g. `ResolveLookup<Product>(p => p.Owner, cache:
+    TimeSpan.FromMinutes(10))`: "turn conditions on `Owner.*` into `OwnerId` before querying", predictable and the
+    app decides when it pays; (2) diagnostics: a log or analysis mode that points at always-applied conditions that
+    join ("consider a lookup"); (3) automatic rewrites (`OptimizedFor`) only if the benchmarks show they consistently
+    win. A library that second-guesses the database's planner wins some cases, loses others, and the user can't see
+    why.
+  - **Other SQL-level options, cheaper and more certain:** paging's `COUNT` (skip it, or count only on the first page;
+    on large tables it costs about as much as the page), and `AsSplitQuery` for maps with collections (EF add-on).
 - **Split into one repository per product for production** (decision 039): PropertySelectors in one, QueryShaper and its EF add-on in the other, each keeping its own history; QueryShaper moves to a package reference; `decisions.md` and the product docs split along the same line. Decide where `lab/` lives at that point.
 
 ## 5. Open decisions (owner: you)
@@ -881,9 +1074,10 @@ trust layer (`IQueryShaper`) with guard rails, a stable default order, a version
 metadata for UIs.
 
 ### PropertySelectors
-- [ ] **Readability of the `$FN_` token syntax.** Dynamic LINQ's C#-like syntax (`Phones.Average(Id)`) is more
+- [x] **Readability of the `$FN_` token syntax.** Dynamic LINQ's C#-like syntax (`Phones.Average(Id)`) is more
   familiar than `Phones.Id|$FN_AGGR_AVG`. Evaluate whether the tokens put off adoption, and whether an alternative
   spelling is possible under the grammar contract (032: new meanings for text that's rejected today are additive).
+  **Settled by decision 077 (2026-12-01):** Grammar 0.4 replaces the tokens with names (`Phones.Id|Average()`).
 - [ ] **Framework reach.** The competitors multi-target (including `netstandard2.0`). We ship on `net9.0` only.
   Decision 037 already plans multi-targeting from 1.0. Evaluate whether the preview needs `net8.0` (LTS) sooner.
 - [ ] **Positioning against Dynamic LINQ.** Evaluate a "when to use which" page: we're safer by default (no method
