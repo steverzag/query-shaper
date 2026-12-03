@@ -901,10 +901,11 @@ moves too, and the EF add-on's range follows. Nothing breaks.
 - [x] Packed against the current baselines (PropertySelectors `0.4.0-preview`, the others `0.5.0-preview`); all three
   validate with no suppressions (`FunctionDescriptor.Token` is obsolete, not removed). 4761 tests passing (2668
   PropertySelectors, 1340 QueryShaper, 753 provider).
-- [ ] Publish PropertySelectors, then QueryShaper, then the EF add-on, and tag `propertyselectors-v0.5.0-preview`,
-  `queryshaper-v0.6.0-preview` and `queryshaper-entityframeworkcore-v0.6.0-preview`.
-- [ ] Once nuget.org serves them, raise the baselines: the shared one to `0.6.0-preview`, PropertySelectors' own to
-  `0.5.0-preview`.
+- [x] Publish PropertySelectors, then QueryShaper, then the EF add-on, and tag `propertyselectors-v0.5.0-preview`,
+  `queryshaper-v0.6.0-preview` and `queryshaper-entityframeworkcore-v0.6.0-preview`. **Done 2026-12-03**, tags at
+  `b9fecab`.
+- [x] Once nuget.org serves them, raise the baselines: the shared one to `0.6.0-preview`, PropertySelectors' own to
+  `0.5.0-preview`. **Done 2026-12-03:** all three packs validate with no suppressions.
 
 ### Before 1.0 (wanted for the production release)
 
