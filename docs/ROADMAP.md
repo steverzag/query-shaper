@@ -12,7 +12,7 @@
 | **Audience** | Library authors and anyone who builds dynamic expressions. | Application developers writing data-access APIs (mainly EF Core). |
 | **Dependencies** | **None** (BCL only). This must stay true. | Core: PropertySelectors + `Microsoft.Extensions.DependencyInjection.Abstractions` + `Microsoft.Extensions.Options`. `.EntityFrameworkCore` add-on: EF Core (async pagination). |
 | **Project** | `src/Steverzag.PropertySelectors/` | `src/Steverzag.QueryShaper/` + `src/Steverzag.QueryShaper.EntityFrameworkCore/` |
-| **Tests** | `tests/Steverzag.PropertySelectors.Tests/` (2605 tests, all passing) | `tests/Steverzag.QueryShaper.Tests/` on SQLite (1332 tests covering every feature, all passing); `tests/Steverzag.ProviderTests/` on SQLite, SQL Server and PostgreSQL in containers (642 tests) |
+| **Tests** | `tests/Steverzag.PropertySelectors.Tests/` (2668 tests, all passing) | `tests/Steverzag.QueryShaper.Tests/` on SQLite (1340 tests covering every feature, all passing); `tests/Steverzag.ProviderTests/` on SQLite, SQL Server and PostgreSQL in containers (753 tests) |
 
 **The dependency rule:** QueryShaper depends on PropertySelectors, never the other way round.
 PropertySelectors knows nothing about filtering, EF Core or DI.
@@ -38,6 +38,8 @@ Grammar 0.4 (decision 077, functions by name).
   - null handling (`Coalesce`)
 - ✅ Literal values (`42`, `5L`, `9.99m`, `1.5`, `true`, `"text"`, and `DateTime("…")`-style date literals, decision 017) and an arithmetic grammar (`(Amount + 2) * 3`).
 - ✅ Conditions (decision 079, implemented, not yet released): `Price > Cost && Status == "Active"`, `ShippedAt == null`, with literals sent as query parameters.
+- ✅ Conditional values (decision 080, implemented, not yet released): `If(Price < 10, "Cheap", "Other")` and
+  `Status|Switch("Open", 1, 2)`, translated to `CASE WHEN`.
 - ✅ `SelectorRegistry`: built-ins and custom functions from tables, custom functions also from types (`[SelectorToken]`), one owner per function name
   (`Replace` to take over a built-in), cached compiled factories.
 - ✅ Metadata for UIs: `PropertiesExplorer<T>`, `FunctionCatalog` (`All`, `After`, `Next`) and completions.
@@ -948,11 +950,21 @@ points below are the recommendations from the discussion, not yet accepted.
     (conditional aggregates for reports). Their condition reads on the element, like an ordering key. `CASE WHEN` is
     the next item, `If` / `Switch`.
 
-- [ ] **Conditional values: `If` and `Switch` (PropertySelectors).** SQL's `CASE WHEN`, as two functions (agreed
+- [x] **Conditional values: `If` and `Switch` (PropertySelectors).** SQL's `CASE WHEN`, as two functions (agreed
   2026-12-02), one per SQL form. Functions rather than new syntax: a ternary (`a ? x : b`) needs `:`, which is
   reserved for chain aliases (031.2), and nests badly; SQL keywords (`case when … end`) collide with identifiers. As
   functions they fit the registry (variadic signatures, as `Coalesce`), completions and `FunctionCatalog`, and are
   additive under 032.
+  - **Decided and implemented 2026-12-03 (decision 080); not yet released.** The optional else gives null (lifted to
+    nullable); `Switch`'s matches are any operand `==` accepts, literal matches as parameters; a piped `If` is allowed,
+    with the piped value as the first condition. Code in `ConditionalSelectors/`; `FunctionCategory.Conditional`. Docs:
+    "Conditional values" in `property-selectors.md`, the PropertySelectors changelog.
+  - Tests: 61 in `ConditionalSelectorTests` (both forms: values, unification, no else, nesting, per-element aggregates,
+    null subjects, `bool?` hint, errors, parameters, `ToString()`, catalog), 8 on SQLite in
+    `ConditionalSelectorFilterTests` (filter, custom sort, buckets, `CASE` in the SQL, mapped columns, 010.9), 37 per
+    provider in `ConditionalSelectorProviderTests` (select, order, group by and where agree with memory on SQLite, SQL
+    Server and PostgreSQL). The provider probe found nothing specific to `CASE`: SQL Server groups by a `CASE` with
+    parameters; SQLite can't order by a `decimal` result; PostgreSQL orders nulls last (073).
   - **`If(cond1, value1, cond2, value2, …, [else])`**, the searched form (like Excel's `IFS`):
     `If(Price > 100, "High", "Low")`, `If(Price < 10, "Cheap", Price < 100, "Mid", "Premium")`,
     `If(IsActive, Name, "—")`. Builds nested `Expression.Condition`, which EF translates to `CASE WHEN`. An even

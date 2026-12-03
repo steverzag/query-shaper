@@ -2911,3 +2911,43 @@ The roadmap's "Before 1.0" item proposed condition selectors; the open points we
 **Consequence:** a condition is an ordinary `bool` selector: QueryShaper can map, order, group and filter by it
 (`Equals true`) with no change. `Where(cond)`, `Any(cond)`, `All(cond)`, `Count(cond)` and `If` / `Switch` build on
 it as separate items.
+
+### 080: Conditional values, `If` and `Switch` (2026-12-03)
+**Status:** accepted; implemented (2026-12-03).
+**Context:** with conditions (079), a selector can compute a `bool`, but not choose a value by one. Report buckets, a
+custom sort order and conditional aggregates need SQL's `CASE`. The roadmap's "Before 1.0" item proposed two functions;
+the open points were settled on 2026-12-03.
+**Decision:**
+1. **Two functions, one per SQL form,** in a new `FunctionCategory.Conditional`. `If(cond1, value1, …, [else])` is the
+   searched form, `Value|Switch(match1, value1, …, [else])` the simple form. Both build nested `Expression.Condition`,
+   which EF translates to `CASE WHEN`. Functions, not syntax: a ternary needs `:` (reserved, 031.2), and SQL keywords
+   collide with identifiers.
+2. **The else is optional.** An even number of pair arguments means no else: the result is null when nothing matches,
+   as in SQL, and a value type is lifted to nullable (076).
+3. **Values unify like `Coalesce`'s:** numbers widen, other types must match exactly, collections are rejected. The
+   result is nullable if any value is nullable or there's no else.
+4. **`If`'s conditions must be `bool`.** A `bool?` is rejected with the hint from 079.5 (`X == true`).
+5. **A piped `If` is allowed** (`IsActive|If("Yes", "No")`): the piped value is the first condition, as for every
+   function whose piped value is its first argument (016). Its first parameter is a `bool`, so `FunctionCatalog.After`
+   offers `If` only after a `bool`.
+6. **`Switch`'s matches follow `==`'s rules** (079.3): any operand `==` accepts against the subject, including a
+   property, a chain, or an enum member name in quotes. A literal match is a query parameter, like a condition's operand
+   (079.7); values stay constants, like other function arguments. A null subject matches nothing and goes to the else.
+   `null` is not a match, because outside a condition it is a property name (079.4); `If(X == null, …)` covers it. The
+   subject must be a single value, not a collection.
+7. **Errors quote the argument** ("If: condition 2 ('Name') must be a bool, not a string.") and are reported when the
+   selector is parsed in the generic form and when it's built in the non-generic form.
+8. **No argument cap:** one function is one depth level whatever its argument count, so `SelectorLimits.MaxLength`
+   bounds a long `If`.
+9. **Versioning:** additive under 032 (new function names).
+**Considered:**
+- **Literal matches only for `Switch`:** simpler type checks, but narrower than `If(X == Y, …)`, which it is sugar for.
+- **Rejecting a piped `If`:** avoids confusing `Status|If(…)` with `Status|Switch(…)`, but breaks the 016 rule; a
+  non-`bool` piped value is rejected anyway.
+- **A required else:** the result could never be null by accident, but SQL allows the short form and the mapper
+  already rejects a nullable value into a non-nullable column (010.9).
+- **`cond => value` pairs:** easier to read, but a new token for one function.
+**Consequence:** provider probe on SQLite, SQL Server and PostgreSQL: `CASE` in select, where, order by and group by,
+with mixed value types, no else, and parameterized matches, all agree with memory. SQL Server groups by a `CASE` with
+parameters without error. SQLite can't order by a `decimal` result, as with any decimal (QueryShaper's
+`UnsortableTypes`), and PostgreSQL orders nulls last unless `OrderNulls` says otherwise (073).
