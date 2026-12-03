@@ -339,7 +339,9 @@ app.MapGet("/products/fields", (string? from, IQueryShaperFactory shapers, Claim
 
 - **Each field** has `Selector` (text to send as `field`), `MemberType` and `ChainType` (as in `filter.Next`:
   `Reviews.Stars` is an `int` member and builds `IEnumerable<int>`), `Conditions` (`FilterConditions.For(ChainType)`),
-  `Sortable`, the `Functions` that can follow a `|`, and its `Fields`.
+  `Sortable`, the `Functions` that can follow a `|`, the `Operators` a [condition field](#condition-fields) can use
+  after it (`OperatorCatalog.After(ChainType)`: `>` on a number, `&&` on a `bool`, `==` / `!=` on a string), and its
+  `Fields`. The description itself has the same `Operators` for `from`.
 - **The tree is loaded lazily.** `depth` (2 by default) counts member levels below `from`. A field cut by the depth,
   or whose type is already on the way down (`Category.Parent`), has `HasMore`; call again with its selector as
   `from`. `from` can also end in a function: `DescribeFields<Product>("Reviews|First()")` lists a review's fields as
@@ -362,7 +364,7 @@ app.MapGet("/products/fields", (string? from, IQueryShaperFactory shapers, Claim
   map each role to its own DTO to drop it from the output. `IMapper.Describe<TIn, TOut>()` is the same list without
   the filter. A column's own fields or functions: `shaper.DescribeFields<TIn>(column.Selector)`.
 - **Completing a selector as it's typed:** `shaper.Next<T>(prefix)` (or `shaper.Next(type, prefix)`) returns what
-  `MemberFilter.Next` returns, the members and functions that can follow, under this shaper's filter (decision 075,
+  `MemberFilter.Next` returns, the members, functions and operators that can follow, under this shaper's filter (decision 075,
   Shapely Shop finding N2). A factory-created shaper suggests exactly what its requests accept, so the app doesn't
   rebuild the factory's "must pass both filters" rule. A prefix that doesn't parse under the filter, hidden members
   included, is a `QueryRequestException` with path `prefix`:
@@ -542,6 +544,33 @@ before it**:
   the list throws `ArgumentException`.
 
 These rules are pinned by `tests/Steverzag.QueryShaper.Tests/Filtering/FilterNodeLogicTests.cs`.
+
+## Condition fields
+
+A selector can be a condition (PropertySelectors decision 079): `Price > Cost`, `Status == "Active" && Reviews|Count()
+> 2`, `ShippedAt == null`. It's a `bool` field like any other, so a request can filter by it (`Equals true`), order by
+it, group by it, and a map can fill a `bool` column from it (`ForMember(d => d.IsProfitable, "Price > Cost")`). Its
+operands are still selectors, so the member filter and `SelectorLimits` apply to them, and its literals reach SQL as
+parameters, like filter values.
+
+**When to use which.** The `FilterNode` tree and condition fields overlap; they serve different needs:
+
+| Use the `FilterNode` tree when | Use a condition field when |
+|---|---|
+| a user picks a field, an operator and a value in a filter UI | the test compares two fields (`Price > Cost`) or computed values (`Price * 1.21m > Cost + 5`) |
+| the value comes from the user: it travels as a typed `FilterValue`, checked against the field and converted (decision 008) | the condition is part of what a column or a group means: a flag in a map, a bucket in `groupBy`, a custom sort (`Status == "Open"` first) |
+| you need what conditions don't have: `Contains`, `StartsWith`, `In`, `IsEmpty`, collection conditions, `[Flags]` tests | the whole test is fixed text a client stores and sends back, such as a saved view |
+| the server should describe the choices (`FieldDescription.Conditions`) | |
+
+Prefer the tree for anything a user types a value into: the value stays out of the selector text, so it can't change
+what the selector reaches, and its errors point at `filters[i].value`. A filter on a condition field is still a
+`ConditionNode`, so both combine in one request: `{ field: "Price > Cost", condition: "Equals", value: true }` next to
+`{ field: "Name", condition: "Contains", value: "rake" }`.
+
+Two semantics to know: and/or in a condition follow C#'s precedence (`&&` before `||`), while the tree combines
+strictly left to right ([Combining filters](#combining-filters)); and a nullable operand compares as in C#
+(`Rating > 3` is false when `Rating` is null, `OptionalStatus != "Active"` is true when it's null), which matches the
+tree's `NotEquals` on a nullable field.
 
 ## Filter values
 

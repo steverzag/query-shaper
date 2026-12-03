@@ -7,6 +7,17 @@ minor and an additive or fix-only release bumps the patch. Pre-releases (`0.1.0-
 Every break is listed under **Breaking**, whatever the version. Each release names the Steverzag.PropertySelectors
 range it depends on. Releases are tagged `queryshaper-v<version>`.
 
+## [Unreleased]
+
+### Added
+
+- Condition fields: with PropertySelectors' conditions (its decision 079), a `field`, `order`, `groupBy` or map can be
+  a `bool` condition such as `Price > Cost` or `Status == "Active" && Reviews|Count() > 2`, filtered with
+  `Equals true`. Its literals reach SQL as parameters. "Condition fields" in `docs/query-shaper.md` says when to use
+  one instead of the `FilterNode` tree.
+- `FieldDescription.Operators` and `QueryDescription.Operators`: the operators a condition field can use after each
+  field, from `OperatorCatalog.After`. `Next` returns the operators that can follow the text typed so far.
+
 ## [0.5.0-preview] - 2026-12-02
 
 Depends on Steverzag.PropertySelectors `[0.4.0-preview, 0.5.0-a)`, for grammar 0.4 (its decision 077).

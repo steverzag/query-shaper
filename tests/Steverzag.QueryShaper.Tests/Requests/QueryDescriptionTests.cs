@@ -54,6 +54,26 @@ namespace Steverzag.QueryShaper.Tests.Requests
 		}
 
 		[Fact]
+		public void EachField_ListsTheOperatorsACondition_CanUseAfterIt()
+		{
+			var fields = Shaper().DescribeFields<Product>().Fields;
+
+			Assert.Equal(["+", "-", "*", "/", "==", "!=", "<", ">", "<=", ">="], Field(fields, "Price").Operators.Select(o => o.Text));
+			Assert.Equal(["==", "!=", "&&", "||"], Field(fields, "IsActive").Operators.Select(o => o.Text));
+			Assert.Equal(["==", "!="], Field(fields, "IsFeatured").Operators.Select(o => o.Text));
+			Assert.Equal(["==", "!="], Field(fields, "Name").Operators.Select(o => o.Text));
+			Assert.Equal(["==", "!=", "<", ">", "<=", ">="], Field(fields, "Status").Operators.Select(o => o.Text));
+			Assert.Empty(Field(fields, "Reviews").Operators);
+		}
+
+		[Fact]
+		public void FromASelector_TheDescriptionListsTheOperatorsAfterIt()
+		{
+			Assert.Empty(Shaper().DescribeFields<Product>().Operators);
+			Assert.Contains(Shaper().DescribeFields<Product>("Reviews|Count()").Operators, o => o.Text == ">=");
+		}
+
+		[Fact]
 		public void AFieldUnderACollection_IsACollection_WithTheAggregatesAsFunctions()
 		{
 			var reviews = Field(Shaper().DescribeFields<Product>().Fields, "Reviews");

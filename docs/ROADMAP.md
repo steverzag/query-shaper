@@ -1,6 +1,6 @@
 # Roadmap
 
-> Last reviewed: 2026-12-02. This repository is the **lab** for two products that will each ship
+> Last reviewed: 2026-12-03. This repository is the **lab** for two products that will each ship
 > as their own library. This file explains where things stand and the order of work to get there.
 
 ## 1. The two products
@@ -12,7 +12,7 @@
 | **Audience** | Library authors and anyone who builds dynamic expressions. | Application developers writing data-access APIs (mainly EF Core). |
 | **Dependencies** | **None** (BCL only). This must stay true. | Core: PropertySelectors + `Microsoft.Extensions.DependencyInjection.Abstractions` + `Microsoft.Extensions.Options`. `.EntityFrameworkCore` add-on: EF Core (async pagination). |
 | **Project** | `src/Steverzag.PropertySelectors/` | `src/Steverzag.QueryShaper/` + `src/Steverzag.QueryShaper.EntityFrameworkCore/` |
-| **Tests** | `tests/Steverzag.PropertySelectors.Tests/` (2378 tests, all passing at Grammar 0.4) | `tests/Steverzag.QueryShaper.Tests/` on SQLite (1299 tests covering every feature, all passing); `tests/Steverzag.ProviderTests/` on SQLite, SQL Server and PostgreSQL in containers (558 tests) |
+| **Tests** | `tests/Steverzag.PropertySelectors.Tests/` (2605 tests, all passing) | `tests/Steverzag.QueryShaper.Tests/` on SQLite (1332 tests covering every feature, all passing); `tests/Steverzag.ProviderTests/` on SQLite, SQL Server and PostgreSQL in containers (642 tests) |
 
 **The dependency rule:** QueryShaper depends on PropertySelectors, never the other way round.
 PropertySelectors knows nothing about filtering, EF Core or DI.
@@ -37,6 +37,7 @@ Grammar 0.4 (decision 077, functions by name).
   - date (literals, `Add…`, `Diff…`, `Now` / `UtcNow` / `NowOffset` / `UtcNowOffset` / `Today`)
   - null handling (`Coalesce`)
 - ✅ Literal values (`42`, `5L`, `9.99m`, `1.5`, `true`, `"text"`, and `DateTime("…")`-style date literals, decision 017) and an arithmetic grammar (`(Amount + 2) * 3`).
+- ✅ Conditions (decision 079, implemented, not yet released): `Price > Cost && Status == "Active"`, `ShippedAt == null`, with literals sent as query parameters.
 - ✅ `SelectorRegistry`: built-ins and custom functions from tables, custom functions also from types (`[SelectorToken]`), one owner per function name
   (`Replace` to take over a built-in), cached compiled factories.
 - ✅ Metadata for UIs: `PropertiesExplorer<T>`, `FunctionCatalog` (`All`, `After`, `Next`) and completions.
@@ -889,9 +890,29 @@ pins that minor, moves too, and the EF add-on's range follows QueryShaper. The v
 Items wanted before the production release, discussed 2026-12-02. Each one needs a decision before it's built; the
 points below are the recommendations from the discussion, not yet accepted.
 
-- [ ] **Condition selectors (PropertySelectors).** A complex selector, like arithmetic, whose result is `bool`:
+- [x] **Condition selectors (PropertySelectors).** A complex selector, like arithmetic, whose result is `bool`:
   `5 > 4`, `Price > Cost`, `Price > Cost || (A && B)`. Operators: `==`, `!=`, `<`, `>`, `<=`, `>=`, `&&`, `||`, and
   unary `!`, with nested groups.
+  - **Decided and implemented 2026-12-03 (decision 079); not yet released.** Settled on top of the recommendations
+    below: an enum compares with a member name in quotes; `null` is a literal now; a `bool?` operand of `&&` / `||` /
+    `!` is rejected with a hint (`X == true`); literals that are operands in a condition are built as parameters
+    (moved here from Phase 6's "Query optimization"; function arguments and plain arithmetic keep constants). The
+    arithmetic tokenizer and parser now read the whole expression grammar; the nodes are `ConditionSelector<T>` /
+    `ConditionSelector` in `ConditionSelectors/`. Docs: "Conditions" in `property-selectors.md`, the grammar, the
+    PropertySelectors changelog.
+  - Tests: 146 in `ConditionSelectorTests` (values, precedence, nulls, `bool?`, enums, type rules, syntax, `||` vs
+    pipe, parameters, `ToString()`, limits), 7 in `SelectorCompletionTests`, 26 on SQLite in
+    `ConditionSelectorFilterTests` (rows, C# null semantics, enum names, parameters in the SQL, `IS NULL`), 28 per
+    provider in `ConditionSelectorProviderTests` (database rows = in-memory rows on SQLite, SQL Server and PostgreSQL,
+    including nullable comparisons). One existing test case changed: `Name||Amount` was an empty step, now `Name| |Amount`.
+  - **Follow-ups, done 2026-12-03.** A public `OperatorCatalog.After(type)` (`OperatorMatch`: `Text`, `OperatorKind`)
+    lists the operators a selector accepts after a value. `SelectorContinuations.Operators` offers them after a whole
+    operand while typing, without comparisons that would chain and with `&&` / `||` once the expression is a `bool`.
+    `FieldDescription.Operators` and `QueryDescription.Operators` show them in `DescribeFields`. `query-shaper.md` has
+    a "Condition fields" section on when to use one instead of the `FilterNode` tree. Tests: 41 in
+    `OperatorCatalogTests` (by type, completions in and out of conditions, inside arguments, every offered operator
+    parses, member filter), 2 in `QueryDescriptionTests`, and 3 more on SQLite (order, `groupBy` and a mapped `bool`
+    column from a condition).
   - **`||` vs the pipe: longest match.** Two adjacent pipes are never valid today (they'd leave an empty step), so the
     tokenizer reads `||` as OR and a lone `|` as the pipe, as C# does with `|` / `||`. `| |` (with a space) stays an
     empty step and an error; `A|||B` reads as `||` then `|B` and fails. Additive under 032.3, once a test pins `||` as

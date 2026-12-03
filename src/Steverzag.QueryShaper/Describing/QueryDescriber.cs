@@ -22,7 +22,7 @@ namespace Steverzag.QueryShaper.Describing
 			{
 				var visitedRoot = new HashSet<Type> { typeof(T) };
 				var rootFields = Fields<T>(filter, options, filter.Next<T>(string.Empty), depth, visitedRoot);
-				return new QueryDescription(typeof(T), from, null, false, false, [], [], rootFields, searchable, limits);
+				return new QueryDescription(typeof(T), from, null, false, false, [], [], [], rootFields, searchable, limits);
 			}
 
 			Type chainType;
@@ -41,7 +41,7 @@ namespace Steverzag.QueryShaper.Describing
 
 			var visited = new HashSet<Type> { MembersType(chainType) };
 			var fields = next is null ? [] : Fields<T>(filter, options, next, depth, visited);
-			return new QueryDescription(typeof(T), from, chainType, IsSortable(chainType, options), GroupedRequests.IsGroupable(chainType), Conditions(chainType, options), FunctionsAfter(chainType), fields, searchable, limits);
+			return new QueryDescription(typeof(T), from, chainType, IsSortable(chainType, options), GroupedRequests.IsGroupable(chainType), Conditions(chainType, options), FunctionsAfter(chainType), OperatorCatalog.After(chainType), fields, searchable, limits);
 		}
 
 		internal static ColumnsDescription DescribeColumns<TIn>(MemberFilter filter, QueryShaperOptions options, bool searchable, MapDescription map)
@@ -104,7 +104,7 @@ namespace Steverzag.QueryShaper.Describing
 
 				fields.Add(new FieldDescription(
 					member.Name, selector, member.MemberType, member.ChainType, IsSortable(member.ChainType, options), GroupedRequests.IsGroupable(member.ChainType), Conditions(member.ChainType, options),
-					FunctionsAfter(member.ChainType), children, hasMore));
+					FunctionsAfter(member.ChainType), OperatorCatalog.After(member.ChainType), children, hasMore));
 			}
 
 			return fields;

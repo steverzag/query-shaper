@@ -2864,3 +2864,50 @@ attribute: `PropertyAccess` and `SegmentToString` can't be overridden outside th
 function measured the same within noise, with one string allocation fewer on the table path; a literal boxes its value
 when parsed instead of when built. New built-ins need one line in `BuiltInFunctions.All`. Arithmetic stays a
 generic/non-generic pair (one node kind, logic already shared), and so would the planned condition nodes.
+
+### 079: Condition selectors (2026-12-03)
+**Status:** accepted (2026-12-03).
+**Context:** a selector can compute a number (`Price * 1.21`) but not a `bool` from two values, so "is this order
+profitable", a bucket for a report or a conditional aggregate needs a database column or a hand-written expression.
+The roadmap's "Before 1.0" item proposed condition selectors; the open points were settled on 2026-12-03.
+**Decision:**
+1. **Operators:** `==`, `!=`, `<`, `>`, `<=`, `>=`, `&&`, `||` and unary `!`, with groups. They extend the arithmetic
+   parser (one expression parser), with C#'s precedence, loosest first: `||`, `&&`, `==` `!=`, `<` `>` `<=` `>=`, `+`
+   `-`, `*` `/`, unary `-` `!`, then an operand, which is a whole chain (the pipe binds tighter than any operator). The
+   nodes are one generic/non-generic pair, like arithmetic (078). The result is always `bool`.
+2. **`||` and the pipe: longest match.** `||` is OR and a lone `|` is the pipe, as C# reads `|` / `||`. Two pipes in a
+   row were an empty step before, so this is additive. `| |` (with a space) stays an empty step.
+3. **Comparison types.** Numbers widen as in arithmetic. A date or time type (`DateTime`, `DateOnly`, `TimeOnly`,
+   `DateTimeOffset`, `TimeSpan`) compares with the same type. `bool` and `Guid` take only `==` / `!=`. An enum compares
+   with the same enum, or with a string literal holding a member name (case-sensitive, comma-separated names for
+   `[Flags]`), the same rule as QueryShaper's filters (008.4); an unknown name is rejected. Strings take only `==` /
+   `!=`; for ordering, the error points to `Compare()`. Nullable operands follow C#: `int? > int` is `bool`, false when
+   either side is null, and `==` is true when both are null.
+4. **A `null` literal,** only as an operand of `==` / `!=` against a nullable or reference operand:
+   `ShippedAt == null`. Anywhere else `null` keeps its meaning as a property name; `@null` reaches a property named
+   `null` inside a condition. `null == null` and a non-nullable operand are rejected.
+5. **`&&`, `||` and `!` take `bool` only.** A `bool?` operand, including one lifted by null propagation (076, an
+   optional navigation's `Customer.IsVip`), is rejected with a hint: write `X == true` (null counts as false) or
+   `X != false` (null counts as true). No three-valued logic, so memory and SQL agree and the result maps into `bool`.
+6. **Chained comparisons are rejected** (`a < b < c`, `a == b == c`), with a hint to join them with `&&`; a comparison
+   inside a comparison needs explicit parentheses. A single `=` is rejected with a hint (`==`), as is a single `&`
+   (`&&`).
+7. **Literals in a condition are query parameters.** In a selector that contains a comparison or a logical operator,
+   every literal that is an operand of an operator (`137` in `Price > 137`, `1.21` in `Price * 1.21 > Cost`) is built
+   as a closure value, which EF sends as a parameter: requests that differ only by a value share one compiled query
+   and one database plan. Function arguments stay constants (some providers need `Round(x, 2)`'s digits inline), and so
+   do literals in a selector without a condition, as before. `null` stays a constant.
+8. **Errors:** reported when the selector is parsed where the operand types are known (the generic form), otherwise
+   when the expression is built, as for arithmetic, with the operator's position.
+9. **`ToString()`** writes canonical spacing and only the parentheses precedence needs, plus the ones rule 6 requires.
+10. **Versioning:** additive under 032, released as a minor with its own grammar section.
+**Considered:**
+- **`and` / `or` keywords:** collide with identifiers and would be a second spelling.
+- **SQL three-valued logic for `bool?`:** matches SQL, but C# has no `&&` on `bool?`, the result would be `bool?`
+  everywhere, and in-memory and SQL results could differ.
+- **Literals as constants, parameters later:** every distinct value a client sends would compile a new EF query and a
+  new database plan, filling both caches.
+- **An enum compared with a number:** unreadable in a request or a stored view; the member name is what a client knows.
+**Consequence:** a condition is an ordinary `bool` selector: QueryShaper can map, order, group and filter by it
+(`Equals true`) with no change. `Where(cond)`, `Any(cond)`, `All(cond)`, `Count(cond)` and `If` / `Switch` build on
+it as separate items.

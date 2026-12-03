@@ -18,6 +18,7 @@ namespace Steverzag.QueryShaper.Describing
 			bool groupable,
 			IReadOnlyList<FilterCondition> conditions,
 			IReadOnlyList<FunctionMatch> functions,
+			IReadOnlyList<OperatorMatch> operators,
 			IReadOnlyList<FieldDescription> fields,
 			bool searchable,
 			QueryLimits limits)
@@ -29,6 +30,7 @@ namespace Steverzag.QueryShaper.Describing
 			Groupable = groupable;
 			Conditions = conditions;
 			Functions = functions;
+			Operators = operators;
 			Fields = fields;
 			Searchable = searchable;
 			Limits = limits;
@@ -67,6 +69,12 @@ namespace Steverzag.QueryShaper.Describing
 		/// <summary>The functions that can follow <see cref="From"/> after a <c>|</c>; empty when it's empty.</summary>
 		public IReadOnlyList<FunctionMatch> Functions { get; }
 
+		/// <summary>
+		/// The operators that can follow <see cref="From"/> in a condition field (decision 079): <see cref="OperatorCatalog.After"/>
+		/// of <see cref="ChainType"/>; empty when it's empty.
+		/// </summary>
+		public IReadOnlyList<OperatorMatch> Operators { get; }
+
 		/// <summary>The fields below <see cref="From"/>, each of which the shaper accepts as a <c>field</c>.</summary>
 		public IReadOnlyList<FieldDescription> Fields { get; }
 
@@ -89,6 +97,7 @@ namespace Steverzag.QueryShaper.Describing
 			bool groupable,
 			IReadOnlyList<FilterCondition> conditions,
 			IReadOnlyList<FunctionMatch> functions,
+			IReadOnlyList<OperatorMatch> operators,
 			IReadOnlyList<FieldDescription> fields,
 			bool hasMore)
 		{
@@ -100,6 +109,7 @@ namespace Steverzag.QueryShaper.Describing
 			Groupable = groupable;
 			Conditions = conditions;
 			Functions = functions;
+			Operators = operators;
 			Fields = fields;
 			HasMore = hasMore;
 		}
@@ -139,6 +149,12 @@ namespace Steverzag.QueryShaper.Describing
 
 		/// <summary>The functions that can follow <see cref="Selector"/> after a <c>|</c>, such as the aggregates on a collection.</summary>
 		public IReadOnlyList<FunctionMatch> Functions { get; }
+
+		/// <summary>
+		/// The operators that can follow <see cref="Selector"/> in a condition field (decision 079), such as <c>&gt;</c> on a
+		/// number or <c>&amp;&amp;</c> on a <see cref="bool"/>: <see cref="OperatorCatalog.After"/> of <see cref="ChainType"/>.
+		/// </summary>
+		public IReadOnlyList<OperatorMatch> Operators { get; }
 
 		/// <summary>The fields below this one, up to the requested depth.</summary>
 		public IReadOnlyList<FieldDescription> Fields { get; }
