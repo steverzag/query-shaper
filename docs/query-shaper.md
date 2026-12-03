@@ -332,7 +332,7 @@ app.MapGet("/products/fields", (string? from, IQueryShaperFactory shapers, Claim
     {
         d.Limits, d.Searchable,
         fields = d.Fields.Select(f => new { f.Selector, f.Conditions, f.Sortable, f.HasMore,
-                                           functions = f.Functions.Select(m => m.Function.Token) }),
+                                           functions = f.Functions.Select(m => m.Function.Name) }),
     };
 });
 ```

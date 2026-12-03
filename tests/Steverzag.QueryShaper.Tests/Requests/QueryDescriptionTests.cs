@@ -59,7 +59,7 @@ namespace Steverzag.QueryShaper.Tests.Requests
 			var reviews = Field(Shaper().DescribeFields<Product>().Fields, "Reviews");
 			Assert.True(reviews.IsCollection);
 			Assert.Equal(typeof(Review), reviews.ElementType);
-			Assert.Contains(reviews.Functions, f => f.Function.Token == "Count");
+			Assert.Contains(reviews.Functions, f => f.Function.Name == "Count");
 
 			var stars = Field(reviews.Fields, "Stars");
 			Assert.Equal("Reviews.Stars", stars.Selector);
@@ -68,7 +68,7 @@ namespace Steverzag.QueryShaper.Tests.Requests
 			Assert.False(stars.Sortable);
 			Assert.Contains(FilterCondition.ContainsAny, stars.Conditions);
 			Assert.DoesNotContain(FilterCondition.GreaterThan, stars.Conditions);
-			var sum = Assert.Single(stars.Functions, f => f.Function.Token == "Sum" && f.Parameters.Count == 0);
+			var sum = Assert.Single(stars.Functions, f => f.Function.Name == "Sum" && f.Parameters.Count == 0);
 			Assert.Equal(typeof(int), sum.ResultType);
 		}
 
@@ -125,7 +125,7 @@ namespace Steverzag.QueryShaper.Tests.Requests
 			Assert.Equal(typeof(int), description.ChainType);
 			Assert.True(description.Sortable);
 			Assert.Contains(FilterCondition.GreaterThan, description.Conditions);
-			Assert.Contains(description.Functions, f => f.Function.Token == "Round");
+			Assert.Contains(description.Functions, f => f.Function.Name == "Round");
 		}
 
 		[Fact]

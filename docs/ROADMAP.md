@@ -835,7 +835,32 @@ and the EF add-on `0.5.0`.
   function was registered on another thread at the same time (about 1 run in 20 of the test suite, whose classes
   register test functions in parallel; `PropertiesExplorerTests`, `SelectorCompletionTests`). Present before 077.
   Now `Entries.ToArray()`, an atomic snapshot: 0 failures in 40 runs. Listed under Fixed.
-- [ ] Release (below), then move Shapely Shop (its `friendlySelectors.ts` shrinks to `|` ↔ `.` or goes).
+- [x] Release (below), then move Shapely Shop (its `friendlySelectors.ts` shrinks to `|` ↔ `.` or goes). **Done
+  2026-12-02:** no regressions on PostgreSQL (N4–N6 counts match SQL again, 90/90 non-mutating `.http` requests, 54
+  demo tests); old-form text is a 400 with the hint at the field's path everywhere, never a 500. The rewrite script
+  changed 135 tokens in 15 files; `friendlySelectors.ts` keeps only the `|` ↔ `.` mapping (302 → 97 lines), since a
+  function after `.` is rejected. Repros in `ShapelyShop/docs/FINDINGS.md` → "New findings against 0.5.0-preview":
+  - [x] **N7. `Max(x)` on a scalar doesn't point to `Greatest`** (error message). `Subtotal|Max(1)` gives "Max must be
+    applied to a collection, not a decimal". Grammar 0.3's `MATH_MAX` was commonly called Max, so this is the likeliest
+    mistake. Expected: "… For the larger of two values, write 'Subtotal|Greatest(1)'." (`Least` for `Min`).
+  - [x] **N8. The old-syntax hint drops the arguments** (error message). `Subtotal|$FN_MATH_MAX(1)` → "Write
+    'Greatest()'", itself invalid; `$FN_MATH_ROUND(2)` → "Write 'Round()'", valid but rounds to 0 digits. Expected:
+    keep the arguments when `(` follows the token ("Write 'Greatest(1)'").
+  - [x] **N9. `FunctionDescriptor.Token` holds a name** (naming). Next to `FunctionMatch.Text` (`Round(`), it reads as
+    a leftover of the tokens. Suggested: `Name`, with `Token` as an obsolete alias for a release.
+    **Done 2026-12-02 (N7–N9, `[Unreleased]` in the PropertySelectors changelog):** `Max` / `Min` on a single value end
+    with "For the larger of two values, write 'Greatest(1)'." (`Least` for `Min`), only when `Greatest` / `Least`
+    accept the value; the message keeps "'Max(1)'" without the piped text, and the full selector follows in the
+    position suffix. The old-syntax hint keeps the arguments (`Write 'Round(2)'`), or writes `Greatest(…)` when they
+    use the old syntax too or the `(` is never closed. `FunctionDescriptor.Name`, with `Token` (get and init) as an
+    obsolete alias; package validation passes against `0.4.0-preview` with no suppressions. Tests: 8 in
+    `AggregationSelectorTests`, 12 more `ReservedDollarTests` cases, 1 in `FunctionCatalogTests`; 2411 PropertySelectors
+    and 1301 QueryShaper tests pass.
+  - [x] ~~**Stored selectors can't be rewritten by a script**~~ (doc gap). The demo's saved view held
+    `Orders|$FN_AGGR_COUNT`. **Dropped 2026-12-02:** the demo's legacy views are being deleted, so no migration note.
+  - Script feedback (no action, script deleted): it read a bare string literal as a lookup, but in request arrays
+    (`aggregates: ['$FN_AGGR_COUNT']`) it was a selector, so 12 became `'Count'` instead of `'Count()'`; and in prose
+    it wrote `DiffDays()` for functions that need arguments.
 
 ### Release PropertySelectors `0.4.0-preview`, QueryShaper `0.5.0-preview` (2026-12-02)
 
@@ -857,7 +882,8 @@ pins that minor, moves too, and the EF add-on's range follows QueryShaper. The v
 - [x] Once nuget.org serves them, raise the baselines: the shared one to `0.5.0-preview`, PropertySelectors' own to
   `0.4.0-preview`, and delete PropertySelectors' `CompatibilitySuppressions.xml`. **Done 2026-12-02:** all three
   packs validate with no suppressions.
-- [ ] Delete `lab/Tools/Rewrite-FunctionTokens.ps1` once the demo is migrated.
+- [x] Delete `lab/Tools/Rewrite-FunctionTokens.ps1` once the demo is migrated. **Done 2026-12-02**; it's in git
+  history if a saved-text migration ever needs it.
 
 ### Before 1.0 (wanted for the production release)
 
