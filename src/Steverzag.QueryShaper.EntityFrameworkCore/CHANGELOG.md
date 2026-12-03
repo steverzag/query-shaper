@@ -9,6 +9,13 @@ Every break is listed under **Breaking**, whatever the version. Each release nam
 against and the Steverzag.QueryShaper range it depends on. Releases are tagged
 `queryshaper-entityframeworkcore-v<version>`.
 
+## [0.6.0-preview] - 2026-12-03
+
+Built against EF Core 9 (`Microsoft.EntityFrameworkCore` 9.0.10) on `net9.0`.
+Depends on Steverzag.QueryShaper `[0.6.0-preview, 0.7.0-a)`: QueryShaper 0.6 moves to PropertySelectors 0.5, so this
+range moves with it (decision 032). No changes of its own. Conditions and `If` / `Switch` translate on SQLite, SQL
+Server and PostgreSQL (`ConditionSelectorProviderTests`, `ConditionalSelectorProviderTests`).
+
 ## [0.5.0-preview] - 2026-12-02
 
 Built against EF Core 9 (`Microsoft.EntityFrameworkCore` 9.0.10) on `net9.0`.

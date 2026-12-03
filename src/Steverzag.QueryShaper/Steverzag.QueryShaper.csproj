@@ -18,8 +18,8 @@
   <!-- See src/Directory.Build.targets. -->
   <PropertyGroup>
     <PinnedReference>Steverzag.PropertySelectors</PinnedReference>
-    <PinnedMinVersion>0.4.0-preview</PinnedMinVersion>
-    <PinnedUpperBound>0.5.0-a</PinnedUpperBound>
+    <PinnedMinVersion>0.5.0-preview</PinnedMinVersion>
+    <PinnedUpperBound>0.6.0-a</PinnedUpperBound>
   </PropertyGroup>
 
 </Project>

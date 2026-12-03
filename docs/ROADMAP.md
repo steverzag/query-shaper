@@ -21,8 +21,8 @@ More detail is in [property-selectors.md](property-selectors.md) and [query-shap
 
 ## 2. Where we are (snapshot)
 
-Released: PropertySelectors `0.4.0-preview`, QueryShaper and the EF add-on `0.5.0-preview` (all 2026-12-02), with
-Grammar 0.4 (decision 077, functions by name).
+Released: PropertySelectors `0.5.0-preview`, QueryShaper and the EF add-on `0.6.0-preview` (all 2026-12-03), with
+Grammar 0.5 (decisions 079 and 080, conditions and `If` / `Switch`).
 
 ### PropertySelectors: in preview
 - ✅ Property paths, nested navigation, and collection projection (`Phones.Number`), with null propagation through
@@ -37,8 +37,8 @@ Grammar 0.4 (decision 077, functions by name).
   - date (literals, `Add…`, `Diff…`, `Now` / `UtcNow` / `NowOffset` / `UtcNowOffset` / `Today`)
   - null handling (`Coalesce`)
 - ✅ Literal values (`42`, `5L`, `9.99m`, `1.5`, `true`, `"text"`, and `DateTime("…")`-style date literals, decision 017) and an arithmetic grammar (`(Amount + 2) * 3`).
-- ✅ Conditions (decision 079, implemented, not yet released): `Price > Cost && Status == "Active"`, `ShippedAt == null`, with literals sent as query parameters.
-- ✅ Conditional values (decision 080, implemented, not yet released): `If(Price < 10, "Cheap", "Other")` and
+- ✅ Conditions (decision 079): `Price > Cost && Status == "Active"`, `ShippedAt == null`, with literals sent as query parameters.
+- ✅ Conditional values (decision 080): `If(Price < 10, "Cheap", "Other")` and
   `Status|Switch("Open", 1, 2)`, translated to `CASE WHEN`.
 - ✅ `SelectorRegistry`: built-ins and custom functions from tables, custom functions also from types (`[SelectorToken]`), one owner per function name
   (`Replace` to take over a built-in), cached compiled factories.
@@ -887,6 +887,25 @@ pins that minor, moves too, and the EF add-on's range follows QueryShaper. The v
 - [x] Delete `lab/Tools/Rewrite-FunctionTokens.ps1` once the demo is migrated. **Done 2026-12-02**; it's in git
   history if a saved-text migration ever needs it.
 
+### Release PropertySelectors `0.5.0-preview`, QueryShaper `0.6.0-preview` (2026-12-03)
+
+Grammar 0.5: conditions (decision 079) and `If` / `Switch` (decision 080), from "Before 1.0" below. Additive under
+032, but a minor (079.10, and new built-in names under 077.8). QueryShaper pins the new PropertySelectors minor, so it
+moves too, and the EF add-on's range follows. Nothing breaks.
+- [x] Shared `VersionPrefix` `0.6.0`; `Steverzag.PropertySelectors.csproj` overrides it to `0.5.0`. QueryShaper pins
+  PropertySelectors `[0.5.0-preview, 0.6.0-a)`; the EF add-on pins QueryShaper `[0.6.0-preview, 0.7.0-a)` (checked in
+  the packed nuspecs).
+- [x] Changelogs dated 2026-12-03: PropertySelectors `[0.5.0-preview]`, QueryShaper `[0.6.0-preview]`, and the EF
+  add-on `[0.6.0-preview]` (no changes of its own). `property-selectors.md` specifies grammar 0.5; `query-shaper.md`'s
+  status names `0.6.0-preview`.
+- [x] Packed against the current baselines (PropertySelectors `0.4.0-preview`, the others `0.5.0-preview`); all three
+  validate with no suppressions (`FunctionDescriptor.Token` is obsolete, not removed). 4761 tests passing (2668
+  PropertySelectors, 1340 QueryShaper, 753 provider).
+- [ ] Publish PropertySelectors, then QueryShaper, then the EF add-on, and tag `propertyselectors-v0.5.0-preview`,
+  `queryshaper-v0.6.0-preview` and `queryshaper-entityframeworkcore-v0.6.0-preview`.
+- [ ] Once nuget.org serves them, raise the baselines: the shared one to `0.6.0-preview`, PropertySelectors' own to
+  `0.5.0-preview`.
+
 ### Before 1.0 (wanted for the production release)
 
 Items wanted before the production release, discussed 2026-12-02. Each one needs a decision before it's built; the
@@ -895,7 +914,7 @@ points below are the recommendations from the discussion, not yet accepted.
 - [x] **Condition selectors (PropertySelectors).** A complex selector, like arithmetic, whose result is `bool`:
   `5 > 4`, `Price > Cost`, `Price > Cost || (A && B)`. Operators: `==`, `!=`, `<`, `>`, `<=`, `>=`, `&&`, `||`, and
   unary `!`, with nested groups.
-  - **Decided and implemented 2026-12-03 (decision 079); not yet released.** Settled on top of the recommendations
+  - **Decided and implemented 2026-12-03 (decision 079); released in PropertySelectors `0.5.0-preview`.** Settled on top of the recommendations
     below: an enum compares with a member name in quotes; `null` is a literal now; a `bool?` operand of `&&` / `||` /
     `!` is rejected with a hint (`X == true`); literals that are operands in a condition are built as parameters
     (moved here from Phase 6's "Query optimization"; function arguments and plain arithmetic keep constants). The
@@ -955,7 +974,7 @@ points below are the recommendations from the discussion, not yet accepted.
   reserved for chain aliases (031.2), and nests badly; SQL keywords (`case when … end`) collide with identifiers. As
   functions they fit the registry (variadic signatures, as `Coalesce`), completions and `FunctionCatalog`, and are
   additive under 032.
-  - **Decided and implemented 2026-12-03 (decision 080); not yet released.** The optional else gives null (lifted to
+  - **Decided and implemented 2026-12-03 (decision 080); released in PropertySelectors `0.5.0-preview`.** The optional else gives null (lifted to
     nullable); `Switch`'s matches are any operand `==` accepts, literal matches as parameters; a piped `If` is allowed,
     with the piped value as the first condition. Code in `ConditionalSelectors/`; `FunctionCategory.Conditional`. Docs:
     "Conditional values" in `property-selectors.md`, the PropertySelectors changelog.
