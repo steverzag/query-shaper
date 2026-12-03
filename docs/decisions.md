@@ -2834,3 +2834,33 @@ occurrences in `src`, 2,100 in `tests` and 500 in `docs`, plus `samples` and `la
 demo. A one-off rewrite script in `lab/` (not shipped) maps tokens to names and adds missing `()`. The demo's
 `friendlySelectors.ts` shrinks to `|` ↔ `.` for display, or goes. Closes the roadmap's "Display names for functions"
 and section 6's "Readability of the `$FN_` token syntax".
+
+### 078: Built-in functions are tables, and literals are one record (2026-12-02)
+**Status:** accepted; implemented (2026-12-02).
+**Context:** every built-in function was a pair of records, `XSelector<T>` and `XSelector`, with the same attribute
+copied on both. The generic record only held constructors and pointed at the non-generic record's table. Each literal
+type (`int`, `long`, `double`, `decimal`, `bool`, `string`) was a pair too. Table registration (decision 077.7)
+already gives a function both forms through one internal pair, `TableFunctionSelector<T>` / `TableFunctionSelector`,
+and `FunctionOptions` carries everything the attribute does. A function type has no behavior beyond its table and
+attribute: `PropertyAccess` and `SegmentToString` can't be overridden outside the library.
+**Decision:**
+1. Each built-in is a static class with its `Table` and a `BuiltInFunction Function` (name, table, options), listed in
+   `Registration/BuiltInFunctions.All`. `SelectorRegistry.Initialize` registers that list as built-ins; it no longer
+   scans the library's own assembly. `[SelectorToken]` and `RegisterAssembly` stay for custom functions.
+2. The family bases `ElementFunctionSelector<T>` and `OrderingFunctionSelector<T>` are deleted (they were empty).
+3. Literals are one internal pair, `LiteralSelector<T>` / `LiteralSelector`, holding the value as `object`. Code that
+   needs a kind matches the value (`ILiteralSelector { Value: int }`), replacing `IIntegerLiteralSelector` and
+   `IStringLiteralSelector`.
+4. The table-factory cache is keyed on the table instance (by reference) and the element type, and the table carries
+   its name, so parsing a function no longer allocates its name a second time.
+**Considered:**
+- **Non-generic segments, with `PropertySelector<T>` only as a typed front:** would remove the generic form of every
+  node, arithmetic included. But the generic chain's head, and every argument parsed in the generic form, has to be a
+  `PropertySelector<T>`, so the root couldn't also be the first segment. That breaks the public shape (`ChildSelector`,
+  the root's `PlainValue`, `with` copies) for little gain once functions and literals are single definitions.
+- **Removing the two-type extension path:** custom function types do nothing a table can't, but that's a public API
+  decision, left to the next API pass.
+**Consequence:** no public API or behavior change; expressions are identical. About 140 records removed. Parsing a
+function measured the same within noise, with one string allocation fewer on the table path; a literal boxes its value
+when parsed instead of when built. New built-ins need one line in `BuiltInFunctions.All`. Arithmetic stays a
+generic/non-generic pair (one node kind, logic already shared), and so would the planned condition nodes.
