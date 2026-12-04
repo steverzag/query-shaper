@@ -1,8 +1,5 @@
 using System.Linq.Expressions;
-using Steverzag.QueryShaper.Configuration.Filtering;
-using Steverzag.QueryShaper.Configuration.Mapping;
-using Steverzag.QueryShaper.Configuration.Ordering;
-using Steverzag.QueryShaper.Ordering;
+using Steverzag.QueryShaper;
 
 namespace Steverzag.QueryShaper.Configuration
 {

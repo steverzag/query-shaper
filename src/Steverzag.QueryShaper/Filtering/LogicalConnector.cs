@@ -1,7 +1,7 @@
 using System.Text.Json.Serialization;
 using Steverzag.QueryShaper.Serialization;
 
-namespace Steverzag.QueryShaper.Filtering
+namespace Steverzag.QueryShaper
 {
 	/// <summary>
 	/// How a <see cref="FilterNode"/> joins everything before it in its list. Nodes combine strictly left to right, with no

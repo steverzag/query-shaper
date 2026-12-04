@@ -2,10 +2,6 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Steverzag.ProviderTests.Infrastructure;
 using Steverzag.QueryShaper;
-using Steverzag.QueryShaper.Configuration;
-using Steverzag.QueryShaper.Exceptions;
-using Steverzag.QueryShaper.Ordering;
-using Steverzag.QueryShaper.Pagination;
 
 namespace Steverzag.ProviderTests
 {

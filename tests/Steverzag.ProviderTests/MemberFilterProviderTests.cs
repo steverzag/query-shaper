@@ -1,7 +1,7 @@
 using System.Linq.Expressions;
 using Microsoft.EntityFrameworkCore;
 using Steverzag.PropertySelectors;
-using Steverzag.PropertySelectors.MetaData;
+using Steverzag.PropertySelectors.Metadata;
 using Steverzag.ProviderTests.Infrastructure;
 using Steverzag.QueryShaper.EntityFrameworkCore;
 using Xunit.Abstractions;

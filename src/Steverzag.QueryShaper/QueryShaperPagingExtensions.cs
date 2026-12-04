@@ -1,4 +1,4 @@
-using Steverzag.QueryShaper.Pagination;
+using Steverzag.QueryShaper.Linq;
 
 namespace Steverzag.QueryShaper
 {
@@ -18,7 +18,7 @@ namespace Steverzag.QueryShaper
 		/// <param name="source">The query.</param>
 		/// <param name="request">The request.</param>
 		/// <returns>The page.</returns>
-		/// <exception cref="Exceptions.QueryRequestException">The request is invalid. A page error's path starts with <c>page</c>, such as <c>page.size</c>.</exception>
+		/// <exception cref="QueryRequestException">The request is invalid. A page error's path starts with <c>page</c>, such as <c>page.size</c>.</exception>
 		/// <exception cref="InvalidOperationException">Nothing orders the rows, which is a server error.</exception>
 		public static PaginatedList<T> ApplyPaged<T>(this IQueryShaper shaper, IQueryable<T> source, QueryRequest request)
 		{
@@ -39,7 +39,7 @@ namespace Steverzag.QueryShaper
 		/// <param name="source">The query.</param>
 		/// <param name="request">The request.</param>
 		/// <returns>The page.</returns>
-		/// <exception cref="Exceptions.QueryRequestException">The request is invalid. A page error's path starts with <c>page</c>, such as <c>page.size</c>.</exception>
+		/// <exception cref="QueryRequestException">The request is invalid. A page error's path starts with <c>page</c>, such as <c>page.size</c>.</exception>
 		/// <exception cref="InvalidOperationException">Nothing orders the rows, which is a server error.</exception>
 		public static PaginatedList<TOut> ApplyPaged<TIn, TOut>(this IQueryShaper shaper, IQueryable<TIn> source, QueryRequest request)
 		{
@@ -62,7 +62,7 @@ namespace Steverzag.QueryShaper
 		/// <param name="source">The query.</param>
 		/// <param name="request">The request.</param>
 		/// <returns>The page, with the cursor of the next one.</returns>
-		/// <exception cref="Exceptions.QueryRequestException">The request is invalid. A page error's path starts with <c>page</c>, such as <c>page.after</c>.</exception>
+		/// <exception cref="QueryRequestException">The request is invalid. A page error's path starts with <c>page</c>, such as <c>page.after</c>.</exception>
 		/// <exception cref="InvalidOperationException">No default order is configured for <typeparamref name="T"/>, which is a server error.</exception>
 		/// <example>
 		/// <code>
@@ -88,7 +88,7 @@ namespace Steverzag.QueryShaper
 		/// <param name="source">The query.</param>
 		/// <param name="request">The request.</param>
 		/// <returns>The page, with the cursor of the next one.</returns>
-		/// <exception cref="Exceptions.QueryRequestException">The request is invalid. A page error's path starts with <c>page</c>, such as <c>page.after</c>.</exception>
+		/// <exception cref="QueryRequestException">The request is invalid. A page error's path starts with <c>page</c>, such as <c>page.after</c>.</exception>
 		/// <exception cref="InvalidOperationException">No default order is configured for <typeparamref name="TIn"/>, or no map is registered for the pair.</exception>
 		public static CursorPage<TOut> ApplyCursorPaged<TIn, TOut>(this IQueryShaper shaper, IQueryable<TIn> source, QueryRequest request)
 		{
@@ -106,14 +106,14 @@ namespace Steverzag.QueryShaper
 		/// <param name="source">The query.</param>
 		/// <param name="request">The request.</param>
 		/// <returns>The columns and the page of groups.</returns>
-		/// <exception cref="Exceptions.QueryRequestException">The request is invalid. A page error's path starts with <c>page</c>, such as <c>page.size</c>.</exception>
-		public static Aggregating.GroupedPage ApplyGroupedPaged<T>(this IQueryShaper shaper, IQueryable<T> source, GroupRequest request)
+		/// <exception cref="QueryRequestException">The request is invalid. A page error's path starts with <c>page</c>, such as <c>page.size</c>.</exception>
+		public static GroupedPage ApplyGroupedPaged<T>(this IQueryShaper shaper, IQueryable<T> source, GroupRequest request)
 		{
 			ArgumentNullException.ThrowIfNull(shaper);
 			ArgumentNullException.ThrowIfNull(request);
 			var page = DefaultQueryShaper.Within("page", () => shaper.ResolveGroupPage(request.Page));
 			var grouped = shaper.ApplyGrouped(source, request);
-			return new Aggregating.GroupedPage(grouped.Columns, grouped.Rows.Paginate(page));
+			return new GroupedPage(grouped.Columns, grouped.Rows.Paginate(page));
 		}
 	}
 }

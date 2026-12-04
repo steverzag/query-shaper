@@ -1,8 +1,6 @@
 using Microsoft.Extensions.Options;
 using Steverzag.PropertySelectors;
-using Steverzag.QueryShaper.Configuration.Filtering;
-using Steverzag.QueryShaper.Configuration.Mapping;
-using Steverzag.QueryShaper.Configuration.Ordering;
+using Steverzag.QueryShaper.Configuration;
 
 namespace Steverzag.QueryShaper
 {

@@ -1,4 +1,4 @@
-namespace Steverzag.QueryShaper.Pagination
+namespace Steverzag.QueryShaper
 {
 	/// <summary>
 	/// One page of a query read by cursor: the rows, and the cursor that reads the rows after them. It has no total count,

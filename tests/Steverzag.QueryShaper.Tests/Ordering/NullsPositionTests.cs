@@ -1,7 +1,7 @@
 using System.Text.Json;
 using Microsoft.Extensions.DependencyInjection;
 using Steverzag.QueryShaper.Configuration;
-using Steverzag.QueryShaper.Ordering;
+using Steverzag.QueryShaper.Linq;
 using Steverzag.QueryShaper.Tests.Configuration;
 using Steverzag.QueryShaper.Tests.Infrastructure;
 

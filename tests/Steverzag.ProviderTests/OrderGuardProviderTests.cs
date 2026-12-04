@@ -3,8 +3,6 @@ using Steverzag.ProviderTests.Infrastructure;
 using Steverzag.QueryShaper;
 using Steverzag.QueryShaper.Configuration;
 using Steverzag.QueryShaper.EntityFrameworkCore;
-using Steverzag.QueryShaper.Exceptions;
-using Steverzag.QueryShaper.Ordering;
 
 namespace Steverzag.ProviderTests
 {

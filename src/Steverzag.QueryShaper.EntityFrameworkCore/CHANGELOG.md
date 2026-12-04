@@ -11,6 +11,16 @@ against and the Steverzag.QueryShaper range it depends on. Releases are tagged
 
 ## [Unreleased]
 
+### Breaking
+
+- **Namespaces follow the core's** (QueryShaper decision 082). No behaviour change; update `using`s:
+  - `ApplyPagedAsync`, `ApplyGroupedPagedAsync` and `ApplyCursorPagedAsync` move to a new class,
+    `EntityFrameworkQueryShaperExtensions`, in `Steverzag.QueryShaper`.
+  - `EntityFrameworkPaginationExtensions` keeps `PaginateAsync` and moves to `Steverzag.QueryShaper.Linq`.
+  - `UseDoubleRoundingAsDecimal`, `UseDecimalMathAsDouble`, `UseDateDifferenceTranslation` and
+    `UseAccentInsensitiveSearch` move to `Microsoft.EntityFrameworkCore`, next to `UseSqlServer`.
+  - The member filters (`MappedOnly`, `ProviderUnsortableTypes`, …) stay in `Steverzag.QueryShaper.EntityFrameworkCore`.
+
 ### Added
 
 - `ApplyCursorPagedAsync<T>` and `<TIn, TOut>`: cursor (keyset) paging in one async query with no count, with the

@@ -1,4 +1,4 @@
-namespace Steverzag.QueryShaper.Configuration.Mapping
+namespace Steverzag.QueryShaper.Configuration
 {
 	/// <summary>
 	/// Projects a query onto another type with the maps registered through <c>AddMap</c>. Inject the one

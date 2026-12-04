@@ -1,7 +1,7 @@
-using Steverzag.PropertySelectors.MetaData;
+using Steverzag.PropertySelectors.Metadata;
 using System.Linq.Expressions;
 
-namespace Steverzag.QueryShaper.Configuration.Mapping;
+namespace Steverzag.QueryShaper.Configuration;
 
 /// <summary>
 /// The maps registered for each pair of types. <c>AddQueryShaper</c> registers one, filled from <c>AddMap</c>, as

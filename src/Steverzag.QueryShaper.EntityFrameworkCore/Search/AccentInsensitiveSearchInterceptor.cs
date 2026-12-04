@@ -1,6 +1,5 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
-using Steverzag.QueryShaper.Filtering;
 using System.Linq.Expressions;
 using System.Reflection;
 

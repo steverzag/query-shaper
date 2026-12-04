@@ -3,8 +3,7 @@ using System.Text.Json;
 using Microsoft.Extensions.DependencyInjection;
 using Steverzag.PropertySelectors;
 using Steverzag.QueryShaper.Configuration;
-using Steverzag.QueryShaper.Configuration.Filtering;
-using Steverzag.QueryShaper.Filtering;
+using Steverzag.QueryShaper.Linq;
 
 namespace Steverzag.QueryShaper.Tests.Filtering
 {

@@ -1,5 +1,5 @@
 using Steverzag.PropertySelectors;
-using Steverzag.QueryShaper.Ordering;
+using Steverzag.QueryShaper.Linq;
 using Steverzag.QueryShaper.Tests.Infrastructure;
 
 namespace Steverzag.QueryShaper.Tests.Ordering

@@ -1,12 +1,8 @@
 using System.Text.Json;
 using Microsoft.Extensions.DependencyInjection;
 using Steverzag.PropertySelectors;
-using Steverzag.QueryShaper.Aggregating;
 using Steverzag.QueryShaper.Configuration;
 using Steverzag.QueryShaper.EntityFrameworkCore;
-using Steverzag.QueryShaper.Exceptions;
-using Steverzag.QueryShaper.Ordering;
-using Steverzag.QueryShaper.Pagination;
 using Steverzag.QueryShaper.Tests.Configuration;
 using Steverzag.QueryShaper.Tests.Infrastructure;
 
@@ -291,7 +287,7 @@ namespace Steverzag.QueryShaper.Tests.Requests
 		private sealed class MinimalShaper : IQueryShaper
 		{
 			public IQueryable<T> ApplySearch<T>(IQueryable<T> source, string? search) => source;
-			public IQueryable<T> ApplyFilters<T>(IQueryable<T> source, IReadOnlyList<Steverzag.QueryShaper.Filtering.FilterNode> filters) => source;
+			public IQueryable<T> ApplyFilters<T>(IQueryable<T> source, IReadOnlyList<Steverzag.QueryShaper.FilterNode> filters) => source;
 			public IQueryable<T> ApplyOrder<T>(IQueryable<T> source, IReadOnlyList<OrderParameters> order) => source;
 			public IQueryable<TOut> Map<TIn, TOut>(IQueryable<TIn> source) => throw new NotImplementedException();
 			public PageRequest ResolvePage(PageRequest? page) => page ?? new PageRequest(1, 10);

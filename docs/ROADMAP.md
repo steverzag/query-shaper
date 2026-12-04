@@ -1063,6 +1063,18 @@ points below are the recommendations from the discussion, not yet accepted.
   - Among similar libraries, Hot Chocolate (Relay connections) and OData (`$skiptoken`) have it; Gridify and Sieve
     don't.
 
+- [x] **Namespaces by scenario (all three packages).** Raised 2026-12-03: a Shapely Shop endpoint needed six QueryShaper
+  `using`s, because the namespaces followed the folders. **Decided and implemented 2026-12-03 (decision 082); not yet
+  released.** QueryShaper: what a request uses in `Steverzag.QueryShaper`; the trusted extensions in
+  `Steverzag.QueryShaper.Linq`, so an endpoint isn't offered them; startup setup in `Steverzag.QueryShaper.Configuration`;
+  `AddQueryShaper` and the EF add-on's `Use…` options in the Microsoft namespaces callers already import. PropertySelectors
+  was already split by scenario; `Extensions` merges into the root, `MetaData` becomes `Metadata`, and the
+  function-description enums move from `Registration` to the root. Breaking in all three packages; no behaviour change.
+  Docs: "Namespaces" in `query-shaper.md`, the three changelogs.
+  - Left: `SelectorsMetaDataTree` keeps its spelling (a type rename, set aside in 082). At release, PropertySelectors needs
+    a new minor (`0.6.0-preview`), with QueryShaper's range moved to it, and CP0001 suppressions until the baselines are
+    raised.
+
 ### Phase 6: Later
 - Source generator for selector discovery (trimming/AOT).
 - **Move to the 1.0 versioning model** (decision 037): align `Steverzag.QueryShaper.EntityFrameworkCore`'s major with EF Core's, multi-target PropertySelectors and QueryShaper core on every supported .NET, and record in the add-on's CHANGELOG which core versions each add-on major pins.

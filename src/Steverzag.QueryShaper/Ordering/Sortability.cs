@@ -1,7 +1,7 @@
 using Steverzag.PropertySelectors;
-using Steverzag.PropertySelectors.MetaData;
+using Steverzag.PropertySelectors.Metadata;
 
-namespace Steverzag.QueryShaper.Ordering
+namespace Steverzag.QueryShaper
 {
 	internal static class Sortability
 	{

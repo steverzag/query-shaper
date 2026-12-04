@@ -1,6 +1,6 @@
 using System.Text.Json;
 using Microsoft.AspNetCore.Diagnostics;
-using Steverzag.QueryShaper.Exceptions;
+using Steverzag.QueryShaper;
 
 namespace QueryShaperSample;
 

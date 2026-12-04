@@ -1,7 +1,6 @@
-using Steverzag.QueryShaper.Configuration.Mapping;
-using Steverzag.QueryShaper.Filtering;
+using Steverzag.QueryShaper.Configuration;
 
-namespace Steverzag.QueryShaper.Describing
+namespace Steverzag.QueryShaper
 {
 	/// <summary>
 	/// The columns a registered map fills, and what a client may do with each through an <see cref="IQueryShaper"/>, as

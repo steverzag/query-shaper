@@ -1,12 +1,8 @@
 using Microsoft.Extensions.DependencyInjection;
 using Steverzag.PropertySelectors;
 using Steverzag.QueryShaper.Configuration;
-using Steverzag.QueryShaper.Describing;
+using Steverzag.QueryShaper.Linq;
 using Steverzag.QueryShaper.EntityFrameworkCore;
-using Steverzag.QueryShaper.Exceptions;
-using Steverzag.QueryShaper.Filtering;
-using Steverzag.QueryShaper.Ordering;
-using Steverzag.QueryShaper.Pagination;
 using Steverzag.QueryShaper.Tests.Configuration;
 using Steverzag.QueryShaper.Tests.Infrastructure;
 using Steverzag.QueryShaper.Tests.Mapping;

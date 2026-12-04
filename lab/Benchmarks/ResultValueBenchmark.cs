@@ -1,4 +1,4 @@
-﻿using Steverzag.QueryShaper.Filtering;
+﻿using Steverzag.QueryShaper;
 using BenchmarkDotNet.Attributes;
 using System;
 using System.Collections.Generic;

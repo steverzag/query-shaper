@@ -1,5 +1,3 @@
-using Steverzag.QueryShaper.Filtering;
-using Steverzag.QueryShaper.Ordering;
 
 namespace Steverzag.QueryShaper
 {

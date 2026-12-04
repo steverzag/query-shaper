@@ -1,4 +1,4 @@
-namespace Steverzag.QueryShaper.Exceptions
+namespace Steverzag.QueryShaper
 {
 	/// <summary>
 	/// A client request is invalid. <see cref="IQueryShaper"/> reports every error in a request with this type, whatever

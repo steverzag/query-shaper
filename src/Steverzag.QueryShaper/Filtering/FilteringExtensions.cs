@@ -1,13 +1,12 @@
 ﻿using Steverzag.PropertySelectors;
-using Steverzag.PropertySelectors.MetaData;
-using Steverzag.QueryShaper.Configuration.Filtering;
-using Steverzag.QueryShaper.Exceptions;
+using Steverzag.PropertySelectors.Metadata;
+using Steverzag.QueryShaper.Configuration;
 using System.Collections;
 using System.Globalization;
 using System.Linq.Expressions;
 using System.Reflection;
 
-namespace Steverzag.QueryShaper.Filtering
+namespace Steverzag.QueryShaper.Linq
 {
 	/// <summary>Filters and searches a query, from filters and searches built in code.</summary>
 	/// <remarks>
@@ -73,8 +72,8 @@ namespace Steverzag.QueryShaper.Filtering
 		/// <exception cref="ArgumentNullException"><paramref name="logicFilters"/> is <see langword="null"/>.</exception>
 		/// <exception cref="ArgumentException">The list contains a <see langword="null"/> node.</exception>
 		/// <exception cref="PropertySelectors.SelectorParseException">A field isn't a valid selector for <typeparamref name="T"/>.</exception>
-		/// <exception cref="Exceptions.FilterConditionAndValueNotSupportedException">A value can't be used with its field and condition.</exception>
-		/// <exception cref="Exceptions.FilterNotSupportedException">A field's type doesn't support its condition.</exception>
+		/// <exception cref="FilterConditionAndValueNotSupportedException">A value can't be used with its field and condition.</exception>
+		/// <exception cref="FilterNotSupportedException">A field's type doesn't support its condition.</exception>
 		public static IQueryable<T> ApplyLogicsFilter<T>(this IQueryable<T> query, IEnumerable<FilterNode> logicFilters)
 		{
 			if (logicFilters is null)

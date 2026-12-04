@@ -3005,3 +3005,54 @@ orders and four page sizes on SQLite and three in memory, nulls first and last, 
 pages, the primary key in the SQL, parameters, every 400) and 29 per provider in `CursorPaginationProviderTests`
 (every scalar and date/time column, nullable ones included, both directions and both null positions, walked one row
 per page and compared with the database's own order on SQLite, SQL Server and PostgreSQL).
+
+### 082: Namespaces follow scenarios, not folders (2026-12-03)
+**Status:** accepted; implemented (2026-12-03).
+**Context:** QueryShaper's namespaces had grown with its folders (`Filtering`, `Ordering`, `Pagination`,
+`Aggregating`, `Describing`, `Exceptions`, three `Configuration.*`), so one endpoint in the Shapely Shop demo needed six
+`using`s. The Framework Design Guidelines group types by the scenario they're used in, keep the main scenario in the
+root and advanced types in a sub-namespace, and advise against namespaces by kind of type (`Exceptions`,
+`Extensions`). The packages are in preview (032), so this is the cheapest time to break.
+**Decision:**
+1. **QueryShaper's root, `Steverzag.QueryShaper`, holds what a client request uses:** `IQueryShaper`,
+   `IQueryShaperFactory`, the requests, the filter tree (`FilterNode`, `FilterCondition`, `FilterValue`, …), orders,
+   pages (`PaginatedList`, `CursorPage`, `CursorQuery`, `CursorRow`, `GroupedPage`, `GroupedQuery`, `GroupColumn`),
+   descriptions, every exception, `QueryShaperOptions`, `SearchText`, and the `IQueryShaper` paging extensions. An
+   endpoint usually needs only this `using`.
+2. **`Steverzag.QueryShaper.Linq` holds the trusted layer (041.6):** `FilteringExtensions`, `OrderingExtensions`,
+   `PaginationExtensions`, `QueryableExtensions` (grouping, having, select) and their result types `GroupByKeys`,
+   `SelectResult`, `SelectValue`. These skip the member filter and the caps, so they stay out of the root: an endpoint
+   that imports the root isn't offered them by IntelliSense. Named after what they are, extensions on `IQueryable`, as
+   `System.Linq`; the docs say they're the unguarded layer.
+3. **`Steverzag.QueryShaper.Configuration` holds startup setup,** with `Configuration.Filtering`, `.Mapping` and
+   `.Ordering` merged into it: the configuration class and builder, `Mapper`, `IMapper`, `MapDescription`,
+   `MappingConfiguration`, the search configuration.
+4. **Registration extensions go where callers already look:** `AddQueryShaper` in
+   `Microsoft.Extensions.DependencyInjection`; the EF add-on's `Use…` options in `Microsoft.EntityFrameworkCore`, next to
+   `UseSqlServer`. Not `System.Linq` for the `IQueryable` extensions: that would put them in every LINQ call.
+5. **The EF add-on** splits `EntityFrameworkPaginationExtensions`: the `IQueryShaper` methods (`ApplyPagedAsync`,
+   `ApplyCursorPagedAsync`, `ApplyGroupedPagedAsync`) move to `EntityFrameworkQueryShaperExtensions` in the root; the
+   class keeps `PaginateAsync` and moves to `Linq`. The member filters stay in `Steverzag.QueryShaper.EntityFrameworkCore`.
+   Supersedes 006's "add-on extension methods share the core's namespaces (e.g. `Pagination`)": they still share the
+   core's namespaces, the new ones.
+6. **PropertySelectors** already splits by scenario (root: selectors and member rules; `Metadata`: tools for UIs;
+   `Registration`: adding functions). Three fixes:
+   - `Extensions` (one public class, `PropertySelectorExtensions`) merges into the root.
+   - `MetaData` is spelled `Metadata`, as in `System.Reflection.Metadata`.
+   - `ArgumentScope`, `PipedForm` and `FunctionCategory` move from `Registration` to the root. They describe a
+     function, and `FunctionDescriptor`, `IFunctionSignatures` and `FunctionPropertySelector` (all in the root or
+     `Metadata`) expose them, so reading the catalog needed `Registration`. `Registration` keeps `SelectorRegistry`,
+     `SelectorTokenAttribute` and `FunctionOptions`.
+7. **Folders don't have to match namespaces.** Folders stay as they are, for the code's organization.
+**Considered:**
+- **Everything in QueryShaper's root:** fewest `using`s, but the unguarded extensions would sit next to `IQueryShaper`.
+- **`Steverzag.QueryShaper.Trusted` for the extensions:** states the risk, but no other .NET library names a namespace
+  that way.
+- **Moving PropertySelectors' function-authoring types (`FunctionSignature`, `ArgumentConstraint`, …) into
+  `Registration`:** the catalog exposes them too, so reading it would need `Registration`; the root is the shared
+  vocabulary.
+- **Renaming `SelectorsMetaDataTree` to `SelectorsMetadataTree`:** same casing fix, but a type rename; left for its own
+  decision.
+**Consequence:** breaking in all three packages, source and binary (a namespace move can't be forwarded), listed
+under **Breaking** in each changelog; package validation needs CP0001 suppressions until the baselines move. No
+behaviour changes.

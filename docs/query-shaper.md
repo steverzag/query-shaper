@@ -23,6 +23,22 @@ QueryShaper has two public layers (decision 041.6):
 
 `IQueryShaper` is a thin layer over the extensions, so both build the same queries.
 
+### Namespaces
+
+The namespaces follow the two layers (decision 082):
+
+| Namespace | What's in it | Who imports it |
+|---|---|---|
+| `Steverzag.QueryShaper` | `IQueryShaper`, the requests, the filter tree, orders, pages (`PaginatedList`, `CursorPage`, `GroupedPage`), descriptions, exceptions, `QueryShaperOptions`; with the EF add-on, also `ApplyPagedAsync`, `ApplyCursorPagedAsync` and `ApplyGroupedPagedAsync` | endpoints: usually the only `using` they need |
+| `Steverzag.QueryShaper.Configuration` | `QueryShaperConfiguration` and its builder, `Mapper` / `IMapper`, search configuration | the configuration class |
+| `Steverzag.QueryShaper.Linq` | the trusted extension methods above, `PaginateAsync` from the EF add-on, and `GroupByKeys`, `SelectResult`, `SelectValue` | trusted code only |
+| `Microsoft.Extensions.DependencyInjection` | `AddQueryShaper` | nothing extra, as with other libraries |
+| `Microsoft.EntityFrameworkCore` | the EF add-on's `UseDoubleRoundingAsDecimal`, `UseDecimalMathAsDouble`, `UseDateDifferenceTranslation`, `UseAccentInsensitiveSearch` | nothing extra, next to `UseSqlServer` |
+| `Steverzag.QueryShaper.EntityFrameworkCore` | the EF add-on's member filters (`MappedOnly`, `ProviderUnsortableTypes`, …) | the configuration class |
+
+The trusted layer stays out of the root namespace on purpose: an endpoint that imports only `Steverzag.QueryShaper` isn't
+offered a method that skips the guard rails.
+
 ## Client requests
 
 A `QueryRequest` binds from JSON with `[FromBody]`, with no setup: the converters are attached to the types.

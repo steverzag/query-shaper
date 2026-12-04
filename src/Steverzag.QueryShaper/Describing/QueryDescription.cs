@@ -1,7 +1,6 @@
-using Steverzag.PropertySelectors.MetaData;
-using Steverzag.QueryShaper.Filtering;
+using Steverzag.PropertySelectors.Metadata;
 
-namespace Steverzag.QueryShaper.Describing
+namespace Steverzag.QueryShaper
 {
 	/// <summary>
 	/// What a client may send to an <see cref="IQueryShaper"/> for one source type, as

@@ -1,6 +1,6 @@
 using System.Linq.Expressions;
 
-namespace Steverzag.QueryShaper.Ordering
+namespace Steverzag.QueryShaper
 {
 	internal static class OrderKeys
 	{

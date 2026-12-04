@@ -1,7 +1,8 @@
 using Microsoft.EntityFrameworkCore;
 using Steverzag.ProviderTests.Infrastructure;
 using Steverzag.QueryShaper.EntityFrameworkCore;
-using Steverzag.QueryShaper.Filtering;
+using Steverzag.QueryShaper;
+using Steverzag.QueryShaper.Linq;
 using Xunit.Abstractions;
 
 namespace Steverzag.ProviderTests

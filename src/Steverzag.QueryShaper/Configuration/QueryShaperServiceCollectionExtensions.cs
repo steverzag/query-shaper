@@ -1,10 +1,8 @@
-using Steverzag.QueryShaper.Configuration.Filtering;
-using Steverzag.QueryShaper.Configuration.Mapping;
-using Steverzag.QueryShaper.Configuration.Ordering;
-using Microsoft.Extensions.DependencyInjection;
+using Steverzag.QueryShaper;
+using Steverzag.QueryShaper.Configuration;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 
-namespace Steverzag.QueryShaper.Configuration
+namespace Microsoft.Extensions.DependencyInjection
 {
 	/// <summary>Registers QueryShaper with dependency injection.</summary>
 	public static class QueryShaperServiceCollectionExtensions

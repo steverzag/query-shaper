@@ -1,9 +1,6 @@
 using Steverzag.PropertySelectors;
-using Steverzag.QueryShaper.Aggregating;
-using Steverzag.QueryShaper.Configuration.Mapping;
-using Steverzag.QueryShaper.Filtering;
-using Steverzag.QueryShaper.Ordering;
-using Steverzag.QueryShaper.Pagination;
+using Steverzag.QueryShaper.Linq;
+using Steverzag.QueryShaper.Configuration;
 using Steverzag.QueryShaper.Tests.Infrastructure;
 
 namespace Steverzag.QueryShaper.Tests.Mapping

@@ -1,4 +1,4 @@
-﻿namespace Steverzag.QueryShaper.Filtering
+﻿namespace Steverzag.QueryShaper
 {
 	/// <summary>The kind of value a <see cref="FilterValue"/> holds.</summary>
 	public enum FilterValueKind

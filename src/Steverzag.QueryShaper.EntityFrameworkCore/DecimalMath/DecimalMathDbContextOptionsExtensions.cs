@@ -1,6 +1,6 @@
-using Microsoft.EntityFrameworkCore;
+using Steverzag.QueryShaper.EntityFrameworkCore;
 
-namespace Steverzag.QueryShaper.EntityFrameworkCore
+namespace Microsoft.EntityFrameworkCore
 {
 	/// <summary>Registers the provider math fallbacks with a context's options.</summary>
 	public static class DecimalMathDbContextOptionsExtensions

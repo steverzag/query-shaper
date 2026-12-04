@@ -4,8 +4,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Steverzag.PropertySelectors;
 using Steverzag.QueryShaper.Configuration;
-using Steverzag.QueryShaper.Ordering;
-using Steverzag.QueryShaper.Pagination;
+using Steverzag.QueryShaper.Linq;
 using Steverzag.QueryShaper.Tests.Configuration;
 using Steverzag.QueryShaper.Tests.Infrastructure;
 using Steverzag.QueryShaper.Tests.Mapping;
@@ -109,7 +108,7 @@ namespace Steverzag.QueryShaper.Tests.Requests
 			var shaper = Shaper(withDefault: true, o => o.MemberFilter = hideId);
 
 			Assert.Equal([4, 3, 2, 1], Ids(q => shaper.Apply(q, NoOrder)));
-			Assert.Throws<Exceptions.QueryRequestException>(() => shaper.Apply(Database.CreateContext().Products, Bind("""{ "order": [ { "field": "Id" } ] }""")));
+			Assert.Throws<QueryRequestException>(() => shaper.Apply(Database.CreateContext().Products, Bind("""{ "order": [ { "field": "Id" } ] }""")));
 		}
 
 		// ---- a source the caller already ordered
@@ -180,7 +179,7 @@ namespace Steverzag.QueryShaper.Tests.Requests
 		public void APageError_IsReportedBeforeTheMissingOrder()
 		{
 			using var context = Database.CreateContext();
-			var ex = Assert.Throws<Exceptions.QueryRequestException>(() => Shaper(withDefault: false).ApplyPaged(context.Products, Bind("""{ "page": { "index": 0 } }""")));
+			var ex = Assert.Throws<QueryRequestException>(() => Shaper(withDefault: false).ApplyPaged(context.Products, Bind("""{ "page": { "index": 0 } }""")));
 
 			Assert.Equal("page.index", ex.Path);
 		}

@@ -1,13 +1,14 @@
+using Steverzag.QueryShaper.Linq;
 using System.Collections.Concurrent;
 using Steverzag.PropertySelectors;
 
-namespace Steverzag.QueryShaper.Filtering
+namespace Steverzag.QueryShaper
 {
 	/// <summary>Which <see cref="FilterCondition"/>s a filter accepts for a field of a given type.</summary>
 	/// <remarks>
 	/// The answer comes from the same rules the filter builder uses, so a condition listed here builds, and one left out
-	/// is rejected with <see cref="Exceptions.FilterNotSupportedException"/> or
-	/// <see cref="Exceptions.FilterConditionAndValueNotSupportedException"/>. It says what the library builds, not what
+	/// is rejected with <see cref="FilterNotSupportedException"/> or
+	/// <see cref="FilterConditionAndValueNotSupportedException"/>. It says what the library builds, not what
 	/// every database translates: on SQLite, for example, a <see cref="DateTimeOffset"/> comparison builds but fails when
 	/// the query runs (see "Filter values" in <c>docs/query-shaper.md</c>).
 	/// </remarks>

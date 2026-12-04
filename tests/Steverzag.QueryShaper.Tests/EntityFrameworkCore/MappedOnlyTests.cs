@@ -3,11 +3,10 @@ using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Steverzag.PropertySelectors;
-using Steverzag.PropertySelectors.MetaData;
+using Steverzag.PropertySelectors.Metadata;
 using Steverzag.QueryShaper.Configuration;
 using Steverzag.QueryShaper.EntityFrameworkCore;
-using Steverzag.QueryShaper.Exceptions;
-using Steverzag.QueryShaper.Filtering;
+using Steverzag.QueryShaper.Linq;
 
 namespace Steverzag.QueryShaper.Tests.EntityFrameworkCore
 {

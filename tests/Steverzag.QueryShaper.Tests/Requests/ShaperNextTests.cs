@@ -1,8 +1,7 @@
 using Microsoft.Extensions.DependencyInjection;
 using Steverzag.PropertySelectors;
-using Steverzag.PropertySelectors.MetaData;
-using Steverzag.QueryShaper.Configuration;
-using Steverzag.QueryShaper.Exceptions;
+using Steverzag.PropertySelectors.Metadata;
+using Steverzag.QueryShaper;
 using Steverzag.QueryShaper.Tests.Configuration;
 using Steverzag.QueryShaper.Tests.Infrastructure;
 

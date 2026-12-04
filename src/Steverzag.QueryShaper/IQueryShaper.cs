@@ -1,11 +1,9 @@
-using Steverzag.QueryShaper.Filtering;
-using Steverzag.QueryShaper.Ordering;
 
 namespace Steverzag.QueryShaper
 {
 	/// <summary>
 	/// Applies client requests to a query. It validates its input, applies the <see cref="QueryShaperOptions"/> and their
-	/// guard rails, and reports every error in the request as a <see cref="Exceptions.QueryRequestException"/>.
+	/// guard rails, and reports every error in the request as a <see cref="QueryRequestException"/>.
 	/// </summary>
 	/// <remarks>
 	/// Register it with <c>AddQueryShaper</c> and inject it. For queries built in code from trusted input, the extension
@@ -29,7 +27,7 @@ namespace Steverzag.QueryShaper
 		/// <param name="source">The query.</param>
 		/// <param name="search">The text to search for.</param>
 		/// <returns>The filtered query.</returns>
-		/// <exception cref="Exceptions.QueryRequestException">The search is longer than <see cref="QueryShaperOptions.MaxSearchLength"/>, or the member filter hides every lookup.</exception>
+		/// <exception cref="QueryRequestException">The search is longer than <see cref="QueryShaperOptions.MaxSearchLength"/>, or the member filter hides every lookup.</exception>
 		/// <exception cref="InvalidOperationException">The search isn't blank and no search is configured for <typeparamref name="T"/>, which is a server error.</exception>
 		IQueryable<T> ApplySearch<T>(IQueryable<T> source, string? search);
 
@@ -38,7 +36,7 @@ namespace Steverzag.QueryShaper
 		/// <param name="source">The query.</param>
 		/// <param name="filters">The filters.</param>
 		/// <returns>The filtered query.</returns>
-		/// <exception cref="Exceptions.QueryRequestException">A filter is invalid or over a cap. Its path is relative to <paramref name="filters"/>, such as <c>[1].filters[0].field</c>.</exception>
+		/// <exception cref="QueryRequestException">A filter is invalid or over a cap. Its path is relative to <paramref name="filters"/>, such as <c>[1].filters[0].field</c>.</exception>
 		IQueryable<T> ApplyFilters<T>(IQueryable<T> source, IReadOnlyList<FilterNode> filters);
 
 		/// <summary>
@@ -49,7 +47,7 @@ namespace Steverzag.QueryShaper
 		/// <param name="source">The query.</param>
 		/// <param name="order">The orders.</param>
 		/// <returns>The ordered query, or <paramref name="source"/> if there's nothing to order by.</returns>
-		/// <exception cref="Exceptions.QueryRequestException">An order is invalid, on an unsortable type, or over <see cref="QueryShaperOptions.MaxOrders"/>.</exception>
+		/// <exception cref="QueryRequestException">An order is invalid, on an unsortable type, or over <see cref="QueryShaperOptions.MaxOrders"/>.</exception>
 		IQueryable<T> ApplyOrder<T>(IQueryable<T> source, IReadOnlyList<OrderParameters> order);
 
 		/// <summary>Projects the query with the map registered from <typeparamref name="TIn"/> to <typeparamref name="TOut"/>.</summary>
@@ -62,7 +60,7 @@ namespace Steverzag.QueryShaper
 		/// <summary>Fills in the default page size, and checks the page against the options.</summary>
 		/// <param name="page">The requested page, or <see langword="null"/> for page 1 at the default size.</param>
 		/// <returns>The page, with its size set.</returns>
-		/// <exception cref="Exceptions.QueryRequestException">The index is below 1, or the size is below 1 or above <see cref="QueryShaperOptions.MaxPageSize"/>. The path is <c>index</c> or <c>size</c>.</exception>
+		/// <exception cref="QueryRequestException">The index is below 1, or the size is below 1 or above <see cref="QueryShaperOptions.MaxPageSize"/>. The path is <c>index</c> or <c>size</c>.</exception>
 		PageRequest ResolvePage(PageRequest? page);
 
 		/// <summary>
@@ -72,7 +70,7 @@ namespace Steverzag.QueryShaper
 		/// </summary>
 		/// <param name="page">The requested page, or <see langword="null"/> for page 1 at the default size.</param>
 		/// <returns>The page, with its size set.</returns>
-		/// <exception cref="Exceptions.QueryRequestException">The index is below 1, or the size is below 1 or above the grouped maximum. The path is <c>index</c> or <c>size</c>.</exception>
+		/// <exception cref="QueryRequestException">The index is below 1, or the size is below 1 or above the grouped maximum. The path is <c>index</c> or <c>size</c>.</exception>
 		/// <remarks>A default interface member: a hand-written shaper that doesn't implement it uses <see cref="ResolvePage"/>.</remarks>
 		PageRequest ResolveGroupPage(PageRequest? page) => ResolvePage(page);
 
@@ -81,7 +79,7 @@ namespace Steverzag.QueryShaper
 		/// <param name="source">The query.</param>
 		/// <param name="request">The request.</param>
 		/// <returns>The query, searched, filtered and ordered.</returns>
-		/// <exception cref="Exceptions.QueryRequestException">The request is invalid. The path points at the part, such as <c>filters[1].filters[0].field</c>.</exception>
+		/// <exception cref="QueryRequestException">The request is invalid. The path points at the part, such as <c>filters[1].filters[0].field</c>.</exception>
 		IQueryable<T> Apply<T>(IQueryable<T> source, QueryRequest request);
 
 		/// <summary>
@@ -98,7 +96,7 @@ namespace Steverzag.QueryShaper
 		/// <param name="request">The request.</param>
 		/// <param name="fallbackOrder">An order to use when no default is configured, such as the primary key the EF add-on passes. It's trusted: it isn't validated.</param>
 		/// <returns>The query, searched, filtered and ordered.</returns>
-		/// <exception cref="Exceptions.QueryRequestException">The request is invalid.</exception>
+		/// <exception cref="QueryRequestException">The request is invalid.</exception>
 		/// <exception cref="InvalidOperationException">Nothing orders the rows: no request order, an unordered source, no default order and no fallback. That's a server error.</exception>
 		IQueryable<T> ApplyForPaging<T>(IQueryable<T> source, QueryRequest request, IReadOnlyList<OrderParameters>? fallbackOrder = null);
 
@@ -119,10 +117,10 @@ namespace Steverzag.QueryShaper
 		/// <param name="request">The request. Its page has a size and an <c>after</c>, never an index.</param>
 		/// <param name="uniqueKey">A unique key to end the order with, such as the primary key the EF add-on passes. It's trusted: it isn't validated against the member filter.</param>
 		/// <returns>The query to read, and how to build the page from what it reads.</returns>
-		/// <exception cref="Exceptions.QueryRequestException">The request is invalid, such as a page index or a cursor this endpoint didn't return (path <c>page.after</c>).</exception>
+		/// <exception cref="QueryRequestException">The request is invalid, such as a page index or a cursor this endpoint didn't return (path <c>page.after</c>).</exception>
 		/// <exception cref="InvalidOperationException">No default order is configured and no <paramref name="uniqueKey"/> is given, which is a server error.</exception>
 		/// <exception cref="NotSupportedException">The implementation doesn't page by cursor.</exception>
-		Pagination.CursorQuery<T> ApplyForCursor<T>(IQueryable<T> source, QueryRequest request, IReadOnlyList<OrderParameters>? uniqueKey = null) =>
+		CursorQuery<T> ApplyForCursor<T>(IQueryable<T> source, QueryRequest request, IReadOnlyList<OrderParameters>? uniqueKey = null) =>
 			throw new NotSupportedException($"{GetType().Name} doesn't implement {nameof(ApplyForCursor)}.");
 
 		/// <summary>
@@ -135,10 +133,10 @@ namespace Steverzag.QueryShaper
 		/// <param name="request">The request.</param>
 		/// <param name="uniqueKey">A unique key to end the order with. It's trusted.</param>
 		/// <returns>The query to read, and how to build the page from what it reads.</returns>
-		/// <exception cref="Exceptions.QueryRequestException">The request is invalid.</exception>
+		/// <exception cref="QueryRequestException">The request is invalid.</exception>
 		/// <exception cref="InvalidOperationException">No default order is configured and no <paramref name="uniqueKey"/> is given, or no map is registered for the pair.</exception>
 		/// <exception cref="NotSupportedException">The implementation doesn't page by cursor, or the registered mapper doesn't project with one <c>Select</c>.</exception>
-		Pagination.CursorQuery<TOut> ApplyForCursor<TIn, TOut>(IQueryable<TIn> source, QueryRequest request, IReadOnlyList<OrderParameters>? uniqueKey = null) =>
+		CursorQuery<TOut> ApplyForCursor<TIn, TOut>(IQueryable<TIn> source, QueryRequest request, IReadOnlyList<OrderParameters>? uniqueKey = null) =>
 			throw new NotSupportedException($"{GetType().Name} doesn't implement {nameof(ApplyForCursor)}.");
 
 		/// <summary>Applies a request as <see cref="Apply{T}"/> does, then the registered map. Selectors name the source type's properties.</summary>
@@ -147,7 +145,7 @@ namespace Steverzag.QueryShaper
 		/// <param name="source">The query.</param>
 		/// <param name="request">The request.</param>
 		/// <returns>The projected query.</returns>
-		/// <exception cref="Exceptions.QueryRequestException">The request is invalid.</exception>
+		/// <exception cref="QueryRequestException">The request is invalid.</exception>
 		IQueryable<TOut> Apply<TIn, TOut>(IQueryable<TIn> source, QueryRequest request);
 
 		/// <summary>
@@ -157,7 +155,7 @@ namespace Steverzag.QueryShaper
 		/// <remarks>
 		/// A shaper from <see cref="IQueryShaperFactory.Create"/> describes under its own filter, the one its requests are
 		/// checked against. A field cut off by <paramref name="depth"/>, or whose type is already on the way down, has
-		/// <see cref="Describing.FieldDescription.HasMore"/> set: call again with its selector as <paramref name="from"/>.
+		/// <see cref="FieldDescription.HasMore"/> set: call again with its selector as <paramref name="from"/>.
 		/// </remarks>
 		/// <typeparam name="T">The source type.</typeparam>
 		/// <param name="from">
@@ -166,7 +164,7 @@ namespace Steverzag.QueryShaper
 		/// </param>
 		/// <param name="depth">How many levels of members to list below <paramref name="from"/>; at least 1.</param>
 		/// <returns>The description. Each call builds a new one.</returns>
-		/// <exception cref="Exceptions.QueryRequestException"><paramref name="from"/> doesn't parse under the filter. The path is <c>from</c>.</exception>
+		/// <exception cref="QueryRequestException"><paramref name="from"/> doesn't parse under the filter. The path is <c>from</c>.</exception>
 		/// <exception cref="ArgumentOutOfRangeException"><paramref name="depth"/> is below 1.</exception>
 		/// <exception cref="NotSupportedException">The implementation doesn't describe its requests.</exception>
 		/// <example>
@@ -176,7 +174,7 @@ namespace Steverzag.QueryShaper
 		/// var more = shaper.DescribeFields&lt;Product&gt;("Reviews");     // what a review offers, one call later
 		/// </code>
 		/// </example>
-		Describing.QueryDescription DescribeFields<T>(string? from = null, int depth = 2) =>
+		QueryDescription DescribeFields<T>(string? from = null, int depth = 2) =>
 			throw new NotSupportedException($"{GetType().Name} doesn't implement {nameof(DescribeFields)}.");
 
 		/// <summary>
@@ -185,7 +183,7 @@ namespace Steverzag.QueryShaper
 		/// </summary>
 		/// <remarks>
 		/// Every column the map fills is listed, since maps aren't member-filtered and the output carries it. A column whose
-		/// selector reaches a hidden member has <see cref="Describing.ColumnDescription.Queryable"/> unset. To list a column's
+		/// selector reaches a hidden member has <see cref="ColumnDescription.Queryable"/> unset. To list a column's
 		/// own fields or functions, call <see cref="DescribeFields{T}(string?, int)"/> with its selector as <c>from</c>.
 		/// </remarks>
 		/// <typeparam name="TIn">The source type.</typeparam>
@@ -199,7 +197,7 @@ namespace Steverzag.QueryShaper
 		/// // ReviewCount: Selector "Reviews|Count()", Queryable, Sortable; CostPrice: not Queryable
 		/// </code>
 		/// </example>
-		Describing.ColumnsDescription DescribeColumns<TIn, TOut>() =>
+		ColumnsDescription DescribeColumns<TIn, TOut>() =>
 			throw new NotSupportedException($"{GetType().Name} doesn't implement {nameof(DescribeColumns)}.");
 
 		/// <summary>
@@ -214,7 +212,7 @@ namespace Steverzag.QueryShaper
 		/// <typeparam name="T">The type the selector starts from.</typeparam>
 		/// <param name="prefix">The text typed so far, such as <c>Reviews|First()|</c>.</param>
 		/// <returns>What can follow the prefix.</returns>
-		/// <exception cref="Exceptions.QueryRequestException">The text before the part being typed doesn't parse under the filter. The path is <c>prefix</c>.</exception>
+		/// <exception cref="QueryRequestException">The text before the part being typed doesn't parse under the filter. The path is <c>prefix</c>.</exception>
 		/// <exception cref="NotSupportedException">The implementation doesn't describe its requests.</exception>
 		/// <example>
 		/// <code>
@@ -222,16 +220,16 @@ namespace Steverzag.QueryShaper
 		/// // the members of Category that a vendor's requests may use
 		/// </code>
 		/// </example>
-		PropertySelectors.MetaData.SelectorContinuations Next<T>(string prefix) =>
+		PropertySelectors.Metadata.SelectorContinuations Next<T>(string prefix) =>
 			throw new NotSupportedException($"{GetType().Name} doesn't implement {nameof(Next)}.");
 
 		/// <summary>The non-generic form of <see cref="Next{T}(string)"/>, for a root type known only at run time.</summary>
 		/// <param name="root">The type the selector starts from.</param>
 		/// <param name="prefix">The text typed so far.</param>
 		/// <returns>What can follow the prefix.</returns>
-		/// <exception cref="Exceptions.QueryRequestException">The text before the part being typed doesn't parse under the filter. The path is <c>prefix</c>.</exception>
+		/// <exception cref="QueryRequestException">The text before the part being typed doesn't parse under the filter. The path is <c>prefix</c>.</exception>
 		/// <exception cref="NotSupportedException">The implementation doesn't describe its requests.</exception>
-		PropertySelectors.MetaData.SelectorContinuations Next(Type root, string prefix) =>
+		PropertySelectors.Metadata.SelectorContinuations Next(Type root, string prefix) =>
 			throw new NotSupportedException($"{GetType().Name} doesn't implement {nameof(Next)}.");
 
 		/// <summary>
@@ -247,7 +245,7 @@ namespace Steverzag.QueryShaper
 		/// <param name="source">The query.</param>
 		/// <param name="request">The request.</param>
 		/// <returns>The columns and the ordered rows, one per group.</returns>
-		/// <exception cref="Exceptions.QueryRequestException">The request is invalid. The path points at the part, such as <c>groupBy[0]</c>, <c>aggregates[1]</c>, <c>having[0].field</c> or <c>order[0].column</c>.</exception>
+		/// <exception cref="QueryRequestException">The request is invalid. The path points at the part, such as <c>groupBy[0]</c>, <c>aggregates[1]</c>, <c>having[0].field</c> or <c>order[0].column</c>.</exception>
 		/// <exception cref="NotSupportedException">The implementation doesn't apply grouped requests.</exception>
 		/// <example>
 		/// <code>
@@ -255,7 +253,7 @@ namespace Steverzag.QueryShaper
 		///     await shaper.ApplyGroupedPagedAsync(db.OrderLines, request, ct));
 		/// </code>
 		/// </example>
-		Aggregating.GroupedQuery ApplyGrouped<T>(IQueryable<T> source, GroupRequest request) =>
+		GroupedQuery ApplyGrouped<T>(IQueryable<T> source, GroupRequest request) =>
 			throw new NotSupportedException($"{GetType().Name} doesn't implement {nameof(ApplyGrouped)}.");
 	}
 }

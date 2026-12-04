@@ -1,6 +1,6 @@
-using Steverzag.PropertySelectors.MetaData;
+using Steverzag.PropertySelectors.Metadata;
 
-namespace Steverzag.QueryShaper.Filtering
+namespace Steverzag.QueryShaper
 {
 	/// <summary>
 	/// A filter condition the database can't run correctly on a type, for <see cref="QueryShaperOptions.UnsupportedConditions"/>:

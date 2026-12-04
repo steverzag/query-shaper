@@ -1,4 +1,4 @@
-namespace Steverzag.QueryShaper.Pagination
+namespace Steverzag.QueryShaper.Linq
 {
 	/// <summary>Pages a query.</summary>
 	/// <remarks>

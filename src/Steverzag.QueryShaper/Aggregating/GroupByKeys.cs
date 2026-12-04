@@ -5,7 +5,7 @@ using System.Text;
 using System.ComponentModel;
 using System.Threading.Tasks;
 
-namespace Steverzag.QueryShaper.Aggregating
+namespace Steverzag.QueryShaper.Linq
 {
 	/// <summary>
 	/// The key of a group built by <see cref="QueryableExtensions.ApplyGrouping"/>: one slot per grouping selector, in

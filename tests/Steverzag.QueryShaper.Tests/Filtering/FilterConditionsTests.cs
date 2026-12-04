@@ -1,7 +1,6 @@
 using System.Reflection;
-using Steverzag.QueryShaper.Configuration.Mapping;
-using Steverzag.QueryShaper.Exceptions;
-using Steverzag.QueryShaper.Filtering;
+using Steverzag.QueryShaper.Configuration;
+using Steverzag.QueryShaper.Linq;
 using Steverzag.QueryShaper.Tests.Infrastructure;
 using Steverzag.QueryShaper.Tests.Mapping;
 

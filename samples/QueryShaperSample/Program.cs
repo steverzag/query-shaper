@@ -5,9 +5,7 @@ using Microsoft.EntityFrameworkCore;
 using QueryShaperSample;
 using QueryShaperSample.Catalog;
 using Steverzag.QueryShaper;
-using Steverzag.QueryShaper.Configuration;
 using Steverzag.QueryShaper.EntityFrameworkCore;
-using Steverzag.QueryShaper.Pagination;
 
 var builder = WebApplication.CreateBuilder(args);
 

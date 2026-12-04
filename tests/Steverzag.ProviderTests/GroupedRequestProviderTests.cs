@@ -2,9 +2,7 @@ using System.Text.Json;
 using Microsoft.Extensions.DependencyInjection;
 using Steverzag.ProviderTests.Infrastructure;
 using Steverzag.QueryShaper;
-using Steverzag.QueryShaper.Configuration;
 using Steverzag.QueryShaper.EntityFrameworkCore;
-using Steverzag.QueryShaper.Pagination;
 
 namespace Steverzag.ProviderTests
 {

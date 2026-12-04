@@ -1,9 +1,8 @@
 using System.Text.Json;
 using Microsoft.Extensions.DependencyInjection;
 using Steverzag.PropertySelectors;
-using Steverzag.QueryShaper.Configuration;
-using Steverzag.QueryShaper.Exceptions;
-using Steverzag.QueryShaper.Filtering;
+using Steverzag.QueryShaper;
+using Steverzag.QueryShaper.Linq;
 using Steverzag.QueryShaper.Tests.Configuration;
 using Steverzag.QueryShaper.Tests.Infrastructure;
 

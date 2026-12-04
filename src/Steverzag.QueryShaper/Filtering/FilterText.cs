@@ -1,8 +1,7 @@
-using Steverzag.PropertySelectors.MetaData;
+using Steverzag.PropertySelectors.Metadata;
 using System.Globalization;
-using Steverzag.QueryShaper.Exceptions;
 
-namespace Steverzag.QueryShaper.Filtering
+namespace Steverzag.QueryShaper
 {
 	internal static class FilterText
 	{

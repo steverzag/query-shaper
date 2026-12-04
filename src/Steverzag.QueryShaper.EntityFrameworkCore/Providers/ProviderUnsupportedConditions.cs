@@ -1,6 +1,5 @@
 using System.Collections.Frozen;
 using Microsoft.EntityFrameworkCore;
-using Steverzag.QueryShaper.Filtering;
 
 namespace Steverzag.QueryShaper.EntityFrameworkCore
 {

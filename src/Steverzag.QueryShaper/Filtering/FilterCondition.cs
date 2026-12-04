@@ -1,7 +1,7 @@
 using System.Text.Json.Serialization;
 using Steverzag.QueryShaper.Serialization;
 
-namespace Steverzag.QueryShaper.Filtering
+namespace Steverzag.QueryShaper
 {
 	/// <summary>
 	/// The test a <see cref="ConditionNode"/> applies to its field. In JSON it's written by name, such as

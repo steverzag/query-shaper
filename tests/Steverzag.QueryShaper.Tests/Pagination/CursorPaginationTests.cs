@@ -4,10 +4,6 @@ using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Steverzag.QueryShaper.Configuration;
-using Steverzag.QueryShaper.Exceptions;
-using Steverzag.QueryShaper.Filtering;
-using Steverzag.QueryShaper.Ordering;
-using Steverzag.QueryShaper.Pagination;
 using Steverzag.QueryShaper.Tests.Infrastructure;
 
 namespace Steverzag.QueryShaper.Tests.Pagination

@@ -1,6 +1,6 @@
-using Microsoft.EntityFrameworkCore;
+using Steverzag.QueryShaper.EntityFrameworkCore;
 
-namespace Steverzag.QueryShaper.EntityFrameworkCore
+namespace Microsoft.EntityFrameworkCore
 {
 	/// <summary>Registers the date difference fallback with a context's options.</summary>
 	public static class DateDifferenceDbContextOptionsExtensions

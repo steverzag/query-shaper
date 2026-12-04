@@ -1,15 +1,9 @@
 using System.Linq.Expressions;
 using Microsoft.Extensions.Options;
 using Steverzag.PropertySelectors;
-using Steverzag.PropertySelectors.MetaData;
-using Steverzag.QueryShaper.Aggregating;
-using Steverzag.QueryShaper.Configuration.Filtering;
-using Steverzag.QueryShaper.Configuration.Mapping;
-using Steverzag.QueryShaper.Configuration.Ordering;
-using Steverzag.QueryShaper.Exceptions;
-using Steverzag.QueryShaper.Filtering;
-using Steverzag.QueryShaper.Ordering;
-using Steverzag.QueryShaper.Pagination;
+using Steverzag.PropertySelectors.Metadata;
+using Steverzag.QueryShaper.Linq;
+using Steverzag.QueryShaper.Configuration;
 
 namespace Steverzag.QueryShaper
 {
@@ -30,11 +24,11 @@ namespace Steverzag.QueryShaper
 			_memberFilter = memberFilter;
 		}
 
-		public Describing.QueryDescription DescribeFields<T>(string? from = null, int depth = 2) =>
-			Describing.QueryDescriber.DescribeFields<T>(_memberFilter, _options, IsSearchable<T>(), from, depth);
+		public QueryDescription DescribeFields<T>(string? from = null, int depth = 2) =>
+			QueryDescriber.DescribeFields<T>(_memberFilter, _options, IsSearchable<T>(), from, depth);
 
-		public Describing.ColumnsDescription DescribeColumns<TIn, TOut>() =>
-			Describing.QueryDescriber.DescribeColumns<TIn>(_memberFilter, _options, IsSearchable<TIn>(), _mapper.Describe<TIn, TOut>());
+		public ColumnsDescription DescribeColumns<TIn, TOut>() =>
+			QueryDescriber.DescribeColumns<TIn>(_memberFilter, _options, IsSearchable<TIn>(), _mapper.Describe<TIn, TOut>());
 
 		public SelectorContinuations Next<T>(string prefix)
 		{

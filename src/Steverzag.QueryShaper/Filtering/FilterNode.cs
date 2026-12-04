@@ -4,7 +4,7 @@ using System.Text.Json.Serialization;
 using Steverzag.QueryShaper.Serialization;
 using Steverzag.PropertySelectors;
 
-namespace Steverzag.QueryShaper.Filtering
+namespace Steverzag.QueryShaper
 {
 	/// <summary>
 	/// One node of a filter list: a <see cref="ConditionNode"/>, which tests one field, or a <see cref="GroupNode"/>,

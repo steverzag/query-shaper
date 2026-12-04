@@ -1,7 +1,6 @@
-﻿using Steverzag.PropertySelectors.MetaData;
-using Steverzag.QueryShaper.Filtering;
+﻿using Steverzag.PropertySelectors.Metadata;
 
-namespace Steverzag.QueryShaper.Exceptions
+namespace Steverzag.QueryShaper
 {
 	/// <summary>
 	/// A field's type can't be filtered, or can't be filtered with a condition, such as <c>In</c> on an entity.

@@ -9,6 +9,20 @@ range it depends on. Releases are tagged `queryshaper-v<version>`.
 
 ## [Unreleased]
 
+### Breaking
+
+- **Namespaces follow scenarios** (decision 082). No behaviour change; update `using`s:
+  - `Steverzag.QueryShaper` now holds everything a client request uses, moved from `Aggregating`, `Describing`,
+    `Exceptions`, `Filtering`, `Ordering` and `Pagination`: the filter tree, orders, pages (`PaginatedList`,
+    `CursorPage`, `GroupedPage`, `GroupedQuery`, `GroupColumn`), descriptions, exceptions and `SearchText`. An endpoint
+    usually needs only `using Steverzag.QueryShaper;`.
+  - `Steverzag.QueryShaper.Linq` holds the trusted layer, which skips the guard rails: `FilteringExtensions`,
+    `OrderingExtensions`, `PaginationExtensions`, `QueryableExtensions`, and `GroupByKeys`, `SelectResult`,
+    `SelectValue`. It's kept out of the root so an endpoint isn't offered these methods.
+  - `Steverzag.QueryShaper.Configuration.Filtering`, `.Mapping` and `.Ordering` are merged into
+    `Steverzag.QueryShaper.Configuration`.
+  - `AddQueryShaper` moves to `Microsoft.Extensions.DependencyInjection`.
+
 ### Added
 
 - Cursor (keyset) paging (decision 081): `ApplyCursorPaged<T>` / `<TIn, TOut>` read a page after `page.after`, the

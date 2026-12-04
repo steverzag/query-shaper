@@ -1,5 +1,4 @@
-using Steverzag.QueryShaper.Exceptions;
-using Steverzag.QueryShaper.Filtering;
+using Steverzag.QueryShaper.Linq;
 using Steverzag.QueryShaper.Tests.Filtering;
 using Steverzag.QueryShaper.Tests.Infrastructure;
 

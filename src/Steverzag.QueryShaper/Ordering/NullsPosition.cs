@@ -1,4 +1,4 @@
-namespace Steverzag.QueryShaper.Ordering
+namespace Steverzag.QueryShaper
 {
 	/// <summary>Where an order puts the rows whose value is null, whatever the direction (<see cref="QueryShaperOptions.OrderNulls"/>).</summary>
 	public enum NullsPosition

@@ -1,8 +1,7 @@
 using System.Text.Json.Serialization;
-using Steverzag.PropertySelectors.MetaData;
-using Steverzag.QueryShaper.Pagination;
+using Steverzag.PropertySelectors.Metadata;
 
-namespace Steverzag.QueryShaper.Aggregating
+namespace Steverzag.QueryShaper
 {
 	/// <summary>
 	/// A grouped request applied to a query: its columns, and the ordered query that reads one row per group. The page

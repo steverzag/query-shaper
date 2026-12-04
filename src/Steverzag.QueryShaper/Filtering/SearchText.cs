@@ -1,7 +1,7 @@
 using System.Globalization;
 using System.Text;
 
-namespace Steverzag.QueryShaper.Filtering
+namespace Steverzag.QueryShaper
 {
 	/// <summary>Text functions an accent-insensitive search is built from.</summary>
 	public static class SearchText

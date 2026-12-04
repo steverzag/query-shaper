@@ -1,5 +1,3 @@
-using Steverzag.QueryShaper.Exceptions;
-using Steverzag.QueryShaper.Filtering;
 using Steverzag.QueryShaper.Tests.Infrastructure;
 
 namespace Steverzag.QueryShaper.Tests.Filtering

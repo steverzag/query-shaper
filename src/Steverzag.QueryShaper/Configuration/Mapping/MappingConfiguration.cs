@@ -1,9 +1,9 @@
 using System.Linq.Expressions;
 using System.Reflection;
 using Steverzag.PropertySelectors;
-using Steverzag.PropertySelectors.MetaData;
+using Steverzag.PropertySelectors.Metadata;
 
-namespace Steverzag.QueryShaper.Configuration.Mapping;
+namespace Steverzag.QueryShaper.Configuration;
 
 /// <summary>
 /// A map from <typeparamref name="TIn"/> to <typeparamref name="TOut"/>. Each public property of the destination is

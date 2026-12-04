@@ -1,4 +1,4 @@
-﻿namespace Steverzag.QueryShaper.Exceptions
+﻿namespace Steverzag.QueryShaper
 {
 	/// <summary>
 	/// A filter value can't be used with its field and condition: it doesn't convert to the field's type, it's out of

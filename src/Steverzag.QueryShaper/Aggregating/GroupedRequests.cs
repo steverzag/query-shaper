@@ -1,11 +1,9 @@
 using System.Linq.Expressions;
 using Steverzag.PropertySelectors;
-using Steverzag.PropertySelectors.MetaData;
-using Steverzag.QueryShaper.Exceptions;
-using Steverzag.QueryShaper.Filtering;
-using Steverzag.QueryShaper.Ordering;
+using Steverzag.PropertySelectors.Metadata;
+using Steverzag.QueryShaper.Linq;
 
-namespace Steverzag.QueryShaper.Aggregating
+namespace Steverzag.QueryShaper
 {
 	internal static class GroupedRequests
 	{

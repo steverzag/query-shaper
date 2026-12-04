@@ -3,8 +3,8 @@ using Microsoft.EntityFrameworkCore;
 using Steverzag.PropertySelectors;
 using Steverzag.ProviderTests.Infrastructure;
 using Steverzag.QueryShaper.EntityFrameworkCore;
-using Steverzag.QueryShaper.Filtering;
-using Steverzag.QueryShaper.Ordering;
+using Steverzag.QueryShaper;
+using Steverzag.QueryShaper.Linq;
 
 namespace Steverzag.ProviderTests
 {

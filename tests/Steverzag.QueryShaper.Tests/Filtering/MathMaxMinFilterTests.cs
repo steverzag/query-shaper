@@ -1,6 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using Steverzag.PropertySelectors;
-using Steverzag.QueryShaper.Filtering;
+using Steverzag.QueryShaper.Linq;
 using Steverzag.QueryShaper.Tests.Infrastructure;
 using System.Linq.Expressions;
 

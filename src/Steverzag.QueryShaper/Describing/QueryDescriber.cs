@@ -1,13 +1,9 @@
 using System.Linq.Expressions;
 using Steverzag.PropertySelectors;
-using Steverzag.PropertySelectors.MetaData;
-using Steverzag.QueryShaper.Aggregating;
-using Steverzag.QueryShaper.Configuration.Mapping;
-using Steverzag.QueryShaper.Exceptions;
-using Steverzag.QueryShaper.Filtering;
-using Steverzag.QueryShaper.Ordering;
+using Steverzag.PropertySelectors.Metadata;
+using Steverzag.QueryShaper.Configuration;
 
-namespace Steverzag.QueryShaper.Describing
+namespace Steverzag.QueryShaper
 {
 	internal static class QueryDescriber
 	{

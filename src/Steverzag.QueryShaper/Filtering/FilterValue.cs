@@ -1,9 +1,9 @@
-using Steverzag.PropertySelectors.MetaData;
+using Steverzag.PropertySelectors.Metadata;
 using System.Text.Json.Serialization;
 using Steverzag.QueryShaper.Serialization;
 using System.Runtime.CompilerServices;
 
-namespace Steverzag.QueryShaper.Filtering
+namespace Steverzag.QueryShaper
 {
 	/// <summary>
 	/// The value of a filter condition: a single value of a supported type, or a list of them. It is converted to the

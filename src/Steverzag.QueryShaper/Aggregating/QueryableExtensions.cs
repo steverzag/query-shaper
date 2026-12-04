@@ -1,10 +1,10 @@
 ﻿using Steverzag.PropertySelectors;
-using Steverzag.PropertySelectors.MetaData;
-using Steverzag.QueryShaper.Configuration.Mapping;
+using Steverzag.PropertySelectors.Metadata;
+using Steverzag.QueryShaper.Configuration;
 using System.Linq.Expressions;
 using System.Reflection;
 
-namespace Steverzag.QueryShaper.Aggregating
+namespace Steverzag.QueryShaper.Linq
 {
 	/// <summary>Groups, aggregates and projects a query.</summary>
 	/// <remarks>
@@ -94,8 +94,8 @@ namespace Steverzag.QueryShaper.Aggregating
 		/// <exception cref="ArgumentNullException"><paramref name="having"/> is <see langword="null"/>.</exception>
 		/// <exception cref="ArgumentException">The list contains a <see langword="null"/> node.</exception>
 		/// <exception cref="PropertySelectors.SelectorParseException">A field isn't a valid selector on the group.</exception>
-		/// <exception cref="Exceptions.FilterConditionAndValueNotSupportedException">A value can't be used with its field and condition.</exception>
-		/// <exception cref="Exceptions.FilterNotSupportedException">A field's type doesn't support its condition, such as a row property that isn't aggregated.</exception>
+		/// <exception cref="FilterConditionAndValueNotSupportedException">A value can't be used with its field and condition.</exception>
+		/// <exception cref="FilterNotSupportedException">A field's type doesn't support its condition, such as a row property that isn't aggregated.</exception>
 		/// <example>
 		/// <code>
 		/// db.OrderLines
@@ -104,10 +104,10 @@ namespace Steverzag.QueryShaper.Aggregating
 		///     .ApplySelect(["Key.GroupKey0", "Sum(Quantity * UnitPrice)"]);
 		/// </code>
 		/// </example>
-		public static IQueryable<IGrouping<GroupByKeys, T>> ApplyHaving<T>(this IQueryable<IGrouping<GroupByKeys, T>> groupedQuery, IEnumerable<Filtering.FilterNode> having)
+		public static IQueryable<IGrouping<GroupByKeys, T>> ApplyHaving<T>(this IQueryable<IGrouping<GroupByKeys, T>> groupedQuery, IEnumerable<FilterNode> having)
 		{
 			ArgumentNullException.ThrowIfNull(having);
-			return Filtering.FilteringExtensions.ApplyLogicsFilter(groupedQuery, having);
+			return Linq.FilteringExtensions.ApplyLogicsFilter(groupedQuery, having);
 		}
 
 		/// <summary>

@@ -1,4 +1,4 @@
-namespace Steverzag.QueryShaper.Aggregating
+namespace Steverzag.QueryShaper.Linq
 {
 	/// <summary>One row returned by <c>ApplySelect</c> with selectors: one value per selector, in the order they were given.</summary>
 	/// <param name="Values">The values.</param>

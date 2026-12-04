@@ -2,7 +2,7 @@ using System.Text.Json.Serialization;
 using Steverzag.QueryShaper.Serialization;
 using Steverzag.PropertySelectors;
 
-namespace Steverzag.QueryShaper.Ordering
+namespace Steverzag.QueryShaper
 {
 	/// <summary>An order on a selector already parsed against <typeparamref name="T"/>, for orders built in code.</summary>
 	/// <typeparam name="T">The type the selector starts from.</typeparam>

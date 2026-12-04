@@ -1,4 +1,3 @@
-using Steverzag.QueryShaper.Filtering;
 
 namespace Steverzag.QueryShaper.Tests.Filtering
 {

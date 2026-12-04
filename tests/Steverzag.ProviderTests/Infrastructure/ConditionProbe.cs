@@ -1,7 +1,7 @@
 using System.Globalization;
 using System.Reflection;
 using Steverzag.QueryShaper;
-using Steverzag.QueryShaper.Filtering;
+using Steverzag.QueryShaper.Linq;
 
 namespace Steverzag.ProviderTests.Infrastructure
 {

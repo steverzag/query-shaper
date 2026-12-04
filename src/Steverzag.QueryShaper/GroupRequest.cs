@@ -1,6 +1,4 @@
 using System.Diagnostics.CodeAnalysis;
-using Steverzag.QueryShaper.Filtering;
-using Steverzag.QueryShaper.Ordering;
 
 namespace Steverzag.QueryShaper
 {

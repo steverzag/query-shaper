@@ -1,7 +1,6 @@
 using Steverzag.PropertySelectors;
-using Steverzag.QueryShaper.Ordering;
 
-namespace Steverzag.QueryShaper.Configuration.Ordering
+namespace Steverzag.QueryShaper.Configuration
 {
 	internal sealed class DefaultOrderConfiguration
 	{

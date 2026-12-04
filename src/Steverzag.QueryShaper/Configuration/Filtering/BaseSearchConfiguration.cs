@@ -1,11 +1,11 @@
 using Steverzag.PropertySelectors;
-using Steverzag.PropertySelectors.MetaData;
-using Steverzag.QueryShaper.Filtering;
+using Steverzag.PropertySelectors.Metadata;
+using Steverzag.QueryShaper.Linq;
 using System.Collections.Concurrent;
 using System.Linq.Expressions;
 using System.Runtime.CompilerServices;
 
-namespace Steverzag.QueryShaper.Configuration.Filtering
+namespace Steverzag.QueryShaper.Configuration
 {
 	/// <summary>
 	/// The base search configured for each type. <c>AddQueryShaper</c> registers one, filled from

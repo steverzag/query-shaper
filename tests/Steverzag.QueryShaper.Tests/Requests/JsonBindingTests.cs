@@ -1,8 +1,6 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using Steverzag.PropertySelectors;
-using Steverzag.QueryShaper.Filtering;
-using Steverzag.QueryShaper.Ordering;
 
 namespace Steverzag.QueryShaper.Tests.Requests
 {

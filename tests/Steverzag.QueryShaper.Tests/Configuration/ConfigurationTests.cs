@@ -1,10 +1,7 @@
 using Microsoft.Extensions.DependencyInjection;
-using Steverzag.PropertySelectors;
-using Steverzag.QueryShaper.Aggregating;
+using Steverzag.QueryShaper;
+using Steverzag.QueryShaper.Linq;
 using Steverzag.QueryShaper.Configuration;
-using Steverzag.QueryShaper.Configuration.Filtering;
-using Steverzag.QueryShaper.Configuration.Mapping;
-using Steverzag.QueryShaper.Filtering;
 using Steverzag.QueryShaper.Tests.Infrastructure;
 using Steverzag.QueryShaper.Tests.Mapping;
 

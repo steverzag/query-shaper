@@ -1,6 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using Steverzag.PropertySelectors;
-using Steverzag.QueryShaper.Aggregating;
+using Steverzag.QueryShaper.Linq;
 using Steverzag.QueryShaper.Tests.Infrastructure;
 
 namespace Steverzag.QueryShaper.Tests.Aggregating

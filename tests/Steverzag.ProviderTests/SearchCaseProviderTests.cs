@@ -1,5 +1,5 @@
 using Steverzag.ProviderTests.Infrastructure;
-using Steverzag.QueryShaper.Filtering;
+using Steverzag.QueryShaper.Linq;
 
 namespace Steverzag.ProviderTests
 {

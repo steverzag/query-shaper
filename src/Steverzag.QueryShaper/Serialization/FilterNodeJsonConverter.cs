@@ -1,8 +1,7 @@
-using Steverzag.PropertySelectors.MetaData;
+using Steverzag.PropertySelectors.Metadata;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using Steverzag.PropertySelectors;
-using Steverzag.QueryShaper.Filtering;
 
 namespace Steverzag.QueryShaper.Serialization
 {

@@ -1,6 +1,6 @@
 using System.Collections;
 
-namespace Steverzag.QueryShaper.Pagination
+namespace Steverzag.QueryShaper
 {
 	/// <summary>One page of a query's rows, with the counts a client needs to page through the rest.</summary>
 	/// <remarks>

@@ -1,4 +1,4 @@
-namespace Steverzag.QueryShaper.Pagination;
+namespace Steverzag.QueryShaper.EntityFrameworkCore;
 
 internal static class PaginationGuard
 {

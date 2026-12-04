@@ -43,7 +43,7 @@ namespace Steverzag.QueryShaper
 		/// <summary>The longest search a request may have, in characters, white space included. 200 by default.</summary>
 		public int MaxSearchLength { get; set; } = 200;
 
-		/// <summary>The most keys a grouped request may group by, at most <see cref="Aggregating.GroupByKeys.MaxKeys"/>. 5 by default.</summary>
+		/// <summary>The most keys a grouped request may group by, at most <see cref="Linq.GroupByKeys.MaxKeys"/>. 5 by default.</summary>
 		public int MaxGroupKeys { get; set; } = 5;
 
 		/// <summary>The most aggregates a grouped request may compute. 20 by default.</summary>
@@ -67,7 +67,7 @@ namespace Steverzag.QueryShaper
 		/// on SQLite. A filter that uses one is rejected as a request error instead of failing when the query runs or
 		/// returning the wrong rows. Empty by default; the EF Core add-on has a list per provider.
 		/// </summary>
-		public ISet<Filtering.UnsupportedCondition> UnsupportedConditions { get; set; } = new HashSet<Filtering.UnsupportedCondition>();
+		public ISet<UnsupportedCondition> UnsupportedConditions { get; set; } = new HashSet<UnsupportedCondition>();
 
 		/// <summary>
 		/// Where every order puts the rows whose value is null, whatever the direction: a request's order, a default order
@@ -75,6 +75,6 @@ namespace Steverzag.QueryShaper
 		/// nulls as the largest value, SQL Server, SQLite and LINQ to objects as the smallest. It has no effect on a value
 		/// that can't be null.
 		/// </summary>
-		public Ordering.NullsPosition? OrderNulls { get; set; }
+		public NullsPosition? OrderNulls { get; set; }
 	}
 }

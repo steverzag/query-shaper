@@ -1,8 +1,7 @@
 using System.Linq.Expressions;
 using Microsoft.EntityFrameworkCore.Query;
-using Steverzag.QueryShaper.Ordering;
 
-namespace Steverzag.QueryShaper.Pagination
+namespace Steverzag.QueryShaper.EntityFrameworkCore
 {
 	internal static class PrimaryKeyOrder
 	{

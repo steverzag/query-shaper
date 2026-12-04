@@ -1,7 +1,6 @@
 using System.Reflection;
-using Steverzag.QueryShaper.Filtering;
 
-namespace Steverzag.QueryShaper.Configuration.Mapping;
+namespace Steverzag.QueryShaper.Configuration;
 
 /// <summary>
 /// What a registered map fills: each destination property, and the source selector that fills it. Read it with

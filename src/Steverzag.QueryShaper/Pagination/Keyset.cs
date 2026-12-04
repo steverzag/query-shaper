@@ -4,12 +4,9 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using Steverzag.PropertySelectors;
-using Steverzag.PropertySelectors.MetaData;
-using Steverzag.QueryShaper.Exceptions;
-using Steverzag.QueryShaper.Filtering;
-using Steverzag.QueryShaper.Ordering;
+using Steverzag.PropertySelectors.Metadata;
 
-namespace Steverzag.QueryShaper.Pagination
+namespace Steverzag.QueryShaper
 {
 	internal sealed class Keyset<T>
 	{
