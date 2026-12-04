@@ -922,10 +922,12 @@ PropertySelectors to 0.6, QueryShaper and the EF add-on to 0.7. Grammar unchange
   all three validate, with each package's `CompatibilitySuppressions.xml` covering only the namespace moves (CP0001,
   and CP0002 / CP0006 for members whose signatures name a moved type). 4947 tests passing (2668 PropertySelectors,
   1439 QueryShaper, 840 provider).
-- [ ] Publish PropertySelectors, then QueryShaper, then the EF add-on, and tag `propertyselectors-v0.6.0-preview`,
-  `queryshaper-v0.7.0-preview` and `queryshaper-entityframeworkcore-v0.7.0-preview`.
-- [ ] Once nuget.org serves them, raise the baselines (the shared one to `0.7.0-preview`, PropertySelectors' own to
-  `0.6.0-preview`) and delete the three `CompatibilitySuppressions.xml`.
+- [x] Publish PropertySelectors, then QueryShaper, then the EF add-on, and tag `propertyselectors-v0.6.0-preview`,
+  `queryshaper-v0.7.0-preview` and `queryshaper-entityframeworkcore-v0.7.0-preview`. **Done 2026-12-03**, tags at
+  `00233fa`.
+- [x] Once nuget.org serves them, raise the baselines (the shared one to `0.7.0-preview`, PropertySelectors' own to
+  `0.6.0-preview`) and delete the three `CompatibilitySuppressions.xml`. **Done 2026-12-03:** all three packs validate
+  with no suppressions.
 - [ ] Update the Shapely Shop demo to the new packages and namespaces.
 
 ### Before 1.0 (wanted for the production release)
