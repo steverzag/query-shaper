@@ -1125,6 +1125,42 @@ points below are the recommendations from the discussion, not yet accepted.
     product × order rows; needs a PropertySelectors hook that resolves a member name to a supplied expression (no EF
     dependency). To probe: translation of that correlated subquery on the three providers.
   - Also considered: named sources the client picks by name (`"source": "productSales"`), each built on the server.
+- **Request variables and one report request** (decided 2026-12-03, decision 083). Named selectors on the request
+  (`"let": { "total": "Sum(Quantity)" }`, used as `:total`), a literal or an aggregate, over the filtered rows by
+  default or `"over": "all"`; and one report request with optional `GroupBy` returning `Columns` + `Rows`, for custom
+  reports built in a UI, next to `Apply<TIn, TOut>` for prebuilt ones.
+  - [ ] PropertySelectors: the name-resolution hook (`:name` resolves to an expression the caller supplies), shared
+    with the chain aliases of 031.3 and virtual navigations (Option B above).
+  - [ ] QueryShaper: `let` on `QueryRequest` and the report request; literals as parameters; aggregates read once per
+    scope before the cursor and the page; `filtered` variables rejected in filters.
+  - [ ] The report request: per-row columns without `GroupBy`, the grouped rules with it; replaces `GroupRequest`
+    (obsolete first, upgrade notes).
+  - [ ] Settle the open points listed in 083 (names, rules per mode, guard rails, missing variables on the DTO path,
+    literal types, server variables, empty sets).
+- **Values from neighbor rows, `Previous(n)` / `Next(n)`** (decided 2026-12-03, decision 084). Compare a row with
+  the rows around it (percent change from the previous quarter), computed in memory after reading, since EF doesn't
+  translate `LAG`/`LEAD`. Depends on 083's name-resolution hook.
+  - [ ] PropertySelectors: `Previous(n)` / `Next(n)`; split an expression into database parts (hidden values) and an
+    in-memory part compiled for LINQ to Objects; division by zero gives `null`.
+  - [ ] QueryShaper: report table columns only (not DTO maps for now); read `p` rows before and `q` after the page;
+    reject them in filters, order and `Having`; require an order.
+  - [ ] Only the report readers compute them; reading the raw rows throws `NotSupportedException` when present.
+  - [ ] Settle the open points listed in 084 (grouped default order, `Previous` with a cursor, where a DTO map member
+    using them is rejected).
+  - [ ] Later: DTO map members (hidden values projected next to the item, as `CursorRow<T>`; writable members).
+- **Order base search results by relevance** (decided 2026-12-04, decision 085). Best match first: per lookup, a
+  server-set weight times the match quality (exact, starts with, a word starts with, contains), as portable `CASE`
+  expressions. Explicit only (`"field": "Relevance()"`, name open).
+  - [ ] Weights in the search configuration; the score built with the filter's case and accent folding, from the
+    visible lookups only.
+  - [ ] The reserved order field; a 400 without a search text, or for an expression search with no score.
+  - [ ] Cursor fingerprint includes the search text when ordering by relevance.
+  - [ ] Provider probe: the summed `CASE` in `ORDER BY` with paging and cursor, on SQLite, SQL Server and PostgreSQL.
+  - [ ] Expression search with a score expression (any number type), the extension point for provider full-text.
+  - [ ] Full-text recipes in the docs: PostgreSQL (tested on `postgres:17`); SQL Server after a probe of ranking
+    through a mapped function, on an image with `mssql-server-fts`; SQLite stated as not supported.
+- **Word-by-word base search** (split from 085, 2026-12-04). `red pen` finding "Pen, red", and ranking by how many
+  words match. To settle: every word or any word, quoted phrases, how it interacts with relevance weights.
 - **Joins and unions with in-memory collections** (discussed 2026-12-02, after "Joins and unions between database
   sources" above). Use case: join database rows with a spreadsheet read into an `IEnumerable`. On EF 9 (what
   the repo targets), a local list of primitives translates since EF 8 (`skus.Contains(o.Sku)`, sent as one JSON
@@ -1243,7 +1279,9 @@ metadata for UIs.
   small TypeScript request builder, possibly driven by the `PropertiesExplorer` metadata.
 - [ ] **Client-chosen projection.** OData's `$select`/`$expand` let a client pick fields and navigations. Ours is
   fixed by the server's `Mapper`. Evaluate whether this fits the trust model at all (it overlaps the Phase 6
-  projection/`Select` DSL item).
+  projection/`Select` DSL item). *Decided for columns (2026-12-03, decision 083): the report request without
+  `GroupBy` lets a client choose per-row columns, checked by the member filter. Navigations (`$expand`) aren't part
+  of it.*
 - [ ] **Other data sources.** Gridify has an Elasticsearch package; OData and GraphQL reach any source. Evaluate
   against decision 006 (the core uses only `IQueryable`) and the Phase 6 "additional providers" item.
 - [ ] **A standard response type.** Competitors return a paging envelope (Gridify's `Paging<T>`). Ours is the

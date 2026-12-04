@@ -3056,3 +3056,192 @@ root and advanced types in a sub-namespace, and advise against namespaces by kin
 **Consequence:** breaking in all three packages, source and binary (a namespace move can't be forwarded), listed
 under **Breaking** in each changelog; package validation needs CP0001 suppressions until the baselines move. No
 behaviour changes.
+
+### 083: Request variables, and one report request for custom reports (2026-12-03)
+**Status:** accepted; not implemented.
+**Context:** a report often needs a value from outside the row, the way an Excel sheet keeps a total in one cell and
+a column computes each row's percent of it. Today the total can only be repeated inside each row's selector (`Sum`
+over a navigation in the same scope), which computes it once per row, and a literal can't be named at all. Two report
+use cases came out of the discussion: **prebuilt reports**, where the server fixes the columns (the mapped DTO,
+`Apply<TIn, TOut>`) and the user only enters values; and **custom reports**, where a report-builder UI lets the user
+choose the columns. The second is where QueryShaper shows its value. `ApplyGrouped` already serves custom reports for
+groups (`Columns` + `Rows`); there was no checked per-row counterpart (`ApplySelect` with selectors is the trusted,
+unguarded layer).
+**Decision:**
+1. **Variables are named selectors on the request** (`let`), usable wherever a request takes a selector: filters,
+   order, columns, aggregates, and the server's map.
+   ```json
+   "let": {
+     "total":  "Sum(Quantity)",
+     "budget": "2500",
+     "grand":  { "selector": "Sum(Quantity)", "over": "all" }
+   }
+   ```
+   A value is a literal (`2500`) or an aggregate over the source's rows (`Sum(Quantity)`). The engine tells them apart
+   from the selector: a literal is sent as a query parameter; an aggregate is read in a query of its own first, then
+   sent as a parameter. The client writes both the same way.
+2. **Which rows an aggregate covers:** `over: "filtered"` (the default, "share of what I'm looking at") is computed
+   after the filters and base search; `over: "all"` ("share of the whole") before them. Both are computed before the
+   cursor's `after` and before the page, so a total doesn't change from page to page. Per variable, so one request
+   can use both.
+3. **Filters can use literals and `all` variables, not `filtered` ones** (a filter that depends on its own result):
+   a `QueryRequestException` naming the variable.
+4. **One extra query per scope, not per variable:** all `filtered` aggregates are read together, and all `all` ones.
+   At most two extra round trips; none with literals only.
+5. **Syntax `:name`,** shared with the chain aliases of 031.3 (a name scoped to the chain vs to the request). Built
+   on one PropertySelectors hook that resolves a name to an expression the caller supplies; the Phase 6 "virtual
+   navigations" (Option B) need the same hook. `@` stays the property escape (030.4).
+6. **Two entry points, chosen by the endpoint, named by what they return:** `Apply<TIn, TOut>` returns DTOs (prebuilt
+   reports); a report method returns a table (custom reports). No single method that returns either depending on the
+   request, since it would have to return `object`.
+7. **One report request with optional `GroupBy`:** without it, each column is a per-row selector (`Product`,
+   `Quantity / :total * 100`); with it, the columns are keys and aggregates, as `GroupRequest` today. The response is
+   always `Columns` (selector, kind, type) + `Rows` (`object?[]`), the `GroupedQuery`/`GroupedPage` shape: the columns
+   once, not the selector text in every value as `SelectResult` does. A report builder that toggles "group by" keeps
+   one request type and one renderer.
+8. **`let` on both requests:** a prebuilt report is a DTO + `let`, a custom report a table + `let`. Same parsing,
+   scopes and rules.
+**To settle when it's built:**
+- Names: `ReportRequest` / `ReportQuery` / `ReportPage` / `ReportColumn` and `ApplyReport`? The `Group*` types and
+  `ApplyGrouped` become obsolete, with upgrade notes; `GroupColumnKind` gains a per-row kind (`Value`).
+- Rules per mode: without `GroupBy`, `Having` is rejected, and a root aggregate as a column (`Sum(Quantity)`) is
+  rejected with a hint to use `let` (`Reviews|Count()` is per row and fine); with `GroupBy`, the "one value per group"
+  check stays.
+- Guard rails for per-row columns: the member filter on each column, a column limit, possibly a cost cap.
+- Paging: by number first; the table by cursor later.
+- The DTO path: a map that uses `:total` when the request doesn't send it: a 400, or a default the server sets.
+- Literal types: a JSON number is converted at the point of use, as filter values are, or declared.
+- Server variables (current user, tenant): the same mechanism in their own namespace, never overridden by the client.
+- Empty sets: `Sum` over no rows, and a division by it.
+- Later: variables built from variables (needs dependency order and cycle checks); a percent within each group per
+  row (window functions, which EF doesn't translate).
+**Considered:**
+- **Repeating the total inside each row's selector:** works only when the total has the row's scope, and it's
+  computed per row (a correlated subquery, or one that repeats every filter).
+- **`SUM(...) OVER ()`:** one query, but EF Core 9 doesn't translate window functions.
+- **Separate "declared" and "computed" variables:** the client needn't know; a variable is a selector.
+- **A request-wide `over`:** one request may want both readings.
+- **A separate per-row request returning the same shape:** two request types for one report-builder UI.
+- **Client selectors through `ApplySelect`:** skips the member filter and the caps (041.6).
+**Consequence:** breaking for grouped requests when built (renames, with obsoletions first). Closes Section 6's
+"Client-chosen projection" for columns; navigations (`$expand`) aren't part of it.
+
+### 084: Values from neighbor rows, `Previous(n)` and `Next(n)`, computed after reading (2026-12-03)
+**Status:** accepted; not implemented.
+**Context:** some report columns compare a row with the rows around it, which only exist once the result is read and
+ordered. Example: four rows, Q1 to Q4, with total sales and the percent change from the previous quarter (`-` for Q1,
+then `+5.3%`, `-2.1%`, `+6.4%`). In SQL that's a window function (`LAG`/`LEAD`), which EF Core 9 doesn't translate
+(as in 083).
+**Decision:**
+1. **Two functions only:** `Previous(n = 1)` and `Next(n = 1)`, piped onto a value: `Sum(Amount)|Previous()`; the
+   same quarter last year is `Sum(Amount)|Previous(4)`. Everything else is built from them with the existing grammar:
+   percent change is `(Sum(Amount) - Sum(Amount)|Previous()) / Sum(Amount)|Previous() * 100`. Running totals, moving
+   averages and rank are the app's work, not the library's.
+2. **The split:** an expression that contains `Previous`/`Next` runs in memory after the rows are read. Its database
+   parts (`Sum(Amount)`) are fetched as hidden values, each distinct part once however often it appears. The
+   in-memory expression is built by PropertySelectors with the name-resolution hook of 083 (`Sum(Amount)` resolves to
+   the row's value, `Sum(Amount)|Previous(n)` to the value n rows before) and compiled for LINQ to Objects.
+3. **Nulls:** a row with no neighbor at that offset (the first n or the last n rows of the whole result) gives
+   `null`. Null propagates as in 076, and **a division by zero gives `null`**, not an error.
+4. **Order:** neighbors only mean something in a defined order, so the request's order, or the default one, is
+   required when such a value is present.
+5. **Not in filters, order or `Having`:** those run in the database, before the values exist. Rejected when the
+   request is built (a `QueryRequestException` at the part).
+6. **Paging reads around the page:** with the largest offsets `p` (previous) and `q` (next), a page by number reads
+   `Skip(start - p)`, `Take(size + p + q)`, computes, and drops the extra rows. When the table pages by cursor (083,
+   later), `Next` fits its read-ahead (`size + 1`); `Previous` needs a reverse read.
+7. **Table results only (083's report request):** a column such as the percent change in 1; its type is known when
+   the request is built, so `Columns` stays typed. **Not in DTO maps for now:** a map member would need its hidden
+   values projected next to the item (as `CursorRow<T>` carries the order keys, 081.8), a writable member to set
+   after reading, and the `IQueryable` methods (`Apply<TIn, TOut>`, `Map`) to throw when one is present. A map member
+   that uses `Previous`/`Next` is rejected. Can be added later without changing requests.
+8. **Only the report readers compute them:** the paged report readers (sync in the core, async in the EF add-on)
+   apply the step after reading. The report query's raw rows (an `IQueryable`) can't carry in-memory work: with such
+   a column present, reading them directly throws a `NotSupportedException` that names the readers, rather than leave
+   the values empty.
+**To settle when it's built:**
+- Grouped results without an order: the default order of a grouped request (by the keys?).
+- `Previous` with a cursor (reverse read), once the table pages by cursor.
+- Where a DTO map member using `Previous`/`Next` is rejected: at registration (startup) or on first use.
+**Considered:**
+- **A function per calculation** (`PercentChange`, `RunningTotal`, `MovingAverage`, `Rank`): each is arithmetic over
+  neighbors or app work; two primitives cover them.
+- **Only a suffix runs in memory:** arithmetic mixes database values with neighbors, so the whole expression that
+  contains a neighbor runs in memory.
+- **SQL window functions:** one query and no paging rule, but EF doesn't translate them; the EF add-on could push
+  these into SQL later without changing requests.
+- **An error on division by zero:** the first row already gives `null`; a report reads better with a gap than a 400.
+- **DTO maps too** (agreed first, then dropped on 2026-12-04): prebuilt reports could use the same comparisons, but
+  the projection, writable members and throwing `IQueryable` methods cost more than the first cut is worth; see 7.
+**Consequence:** additive. Builds on 083's name-resolution hook and report request.
+
+### 085: Ordering base search results by relevance (2026-12-04)
+**Status:** accepted; not implemented.
+**Context:** base search is a filter: an OR of "contains" across the configured lookups, so every match counts the
+same, and "Pen" as a product's name ranks no higher than "pen" somewhere in its description. A search box is expected
+to put the best match first.
+**Decision:**
+1. **A score per row:** for each lookup, its weight times the quality of the match, summed. Match quality, for the
+   search `pen`: exact (`Pen`) 4, starts with (`Pencil`) 3, a word starts with (`Blue pen`) 2, contains (`Happens`)
+   1, no match 0. Built as one `CASE` per lookup, with the same case and accent folding as the filter (050, 067), so
+   it's portable (`CASE` translates on SQLite, SQL Server and PostgreSQL, 080) and needs no database setup. It's
+   computed only on the rows the search already matched.
+2. **Weights are server configuration,** per lookup, default 1:
+   `ConfigureSearch<Product>([("Sku", 20), ("Name", 10), ("Description", 1)])` (exact form open). Not sent by the
+   client.
+3. **Explicit only:** the client asks for it in the order, with a reserved field (`"field": "Relevance()"`, name open:
+   it must not clash with a property). A search without it keeps today's order. No implicit "relevance when searching
+   and no order", not even as an option.
+4. **Ordering by relevance without a search text** is a 400 at the order field: there's nothing to rank by.
+5. **The member filter applies to the score:** a lookup the filter hides doesn't count, or the ranking would leak what
+   a hidden field contains. The score uses the visible lookups, as the filter does (`VisibleSearch`).
+6. **Ties** fall back to the default order, then the unique key (081.5).
+7. **Cursor paging:** the score depends on the search text, so when the order includes relevance, the cursor's
+   fingerprint includes the search text, and a cursor made under another search is a 400 at `page.after`. (081.3 lets
+   the search change between calls otherwise.)
+8. **A search written as an expression** (`Configure<T>((x, s) => …)`) has no lookups to grade: its author may
+   supply a score expression next to it; without one, ordering by relevance is a 400 that says the type has no
+   relevance. **The score is any number type** (our `CASE` gives an `int`, PostgreSQL's `ts_rank` a `float`),
+   ordered descending.
+9. **Provider full-text goes through 8, with no provider code in the library.** An app writes the match and the
+   score with its provider's functions, and `Relevance()` orders by it, so the request is the same whether the score
+   is ours or the database's:
+   ```csharp
+   b.ConfigureSearch<Product>(
+       (x, s) => x.SearchVector.Matches(EF.Functions.WebSearchToTsQuery("english", s)),
+       score: (x, s) => x.SearchVector.Rank(EF.Functions.WebSearchToTsQuery("english", s)));
+   ```
+   What each provider offers from LINQ (EF Core 9):
+
+   | | PostgreSQL (Npgsql) | SQL Server | SQLite |
+   |---|---|---|---|
+   | Match | `Matches(…TsQuery(…))` | `EF.Functions.Contains` / `FreeText` | not translated (FTS5 `MATCH`) |
+   | Rank | `Rank()` / `RankCoverDensity()` | not translated: `CONTAINSTABLE`/`FREETEXTTABLE` are table functions; needs an app-defined function mapped with `HasDbFunction`, read in a correlated subquery (to probe) | not translated (`bm25()`) |
+   | Setup | `tsvector` column (generated) and a GIN index; optional | full-text catalog and index per table; required | an FTS5 virtual table kept in sync by triggers |
+
+   - **Docs, not packages:** a tested PostgreSQL recipe, a SQL Server recipe once probed, and SQLite stated as not
+     supported. A built-in PostgreSQL strategy would need an Npgsql dependency, which the EF add-on doesn't take;
+     by 006's logic it would be its own package, considered only if apps ask for it.
+   - **Full-text changes what matches, not just the order:** whole words with stemming (`pen` finds "pens", not
+     "Pencil" or "Happens" unless the query asks for a prefix). On PostgreSQL that also gives word-by-word search
+     (see "Out of scope"). The recipes say so.
+   - **The app owns its expression:** an expression search skips the member filter and the case and accent options
+     (as today). A `tsvector` that covers a hidden field leaks it through the ranking; the recipes say so.
+   - **Testing:** PostgreSQL runs on the `postgres:17` container already in use. The `mssql/server:2022-latest` image
+     has no full-text search (it needs `mssql-server-fts`), so the SQL Server recipe needs a custom image before it's
+     promised.
+**Out of scope:**
+- **Word-by-word search** (`red pen` finding "Pen, red", more matching words ranking higher). It changes what the
+  filter matches (every word or any word), a bigger decision than ranking; its own roadmap item. The search stays
+  one phrase.
+- **Built-in provider full-text strategies:** see 9; apps reach full-text through an expression search with a score.
+**Considered:**
+- **A full-text strategy per provider in the library:** a provider dependency (Npgsql) or a package per provider,
+  for what an app can write in two expressions; and SQL Server's ranking and SQLite's FTS5 aren't reachable from
+  LINQ anyway.
+- **Implicit relevance when a search is present and no order is given,** alone or as a `QueryShaperOptions` switch:
+  what users expect from a search box, but it changes today's default order, and the same request would order
+  differently on different servers.
+- **Weights from the request:** clients could rank by fields the server doesn't mean to favour; weights are the
+  server's design of its search (config over request fields).
+**Consequence:** additive.
