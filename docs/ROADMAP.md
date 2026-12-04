@@ -1,6 +1,6 @@
 # Roadmap
 
-> Last reviewed: 2026-12-03. This repository is the **lab** for two products that will each ship
+> Last reviewed: 2026-12-04. This repository is the **lab** for two products that will each ship
 > as their own library. This file explains where things stand and the order of work to get there.
 
 ## 1. The two products
@@ -21,8 +21,8 @@ More detail is in [property-selectors.md](property-selectors.md) and [query-shap
 
 ## 2. Where we are (snapshot)
 
-Released: PropertySelectors `0.6.0-preview`, QueryShaper and the EF add-on `0.7.0-preview` (all 2026-12-03), with
-Grammar 0.5 (decisions 079 and 080, conditions and `If` / `Switch`), cursor paging (081) and the namespaces of 082.
+Released: PropertySelectors `0.7.0-preview`, QueryShaper and the EF add-on `0.8.0-preview` (all 2026-12-04), with
+Grammar 0.6 (caller-supplied names, decision 083), request variables and tables (083) and the method names of 086.
 
 ### PropertySelectors: in preview
 - ✅ Property paths, nested navigation, and collection projection (`Phones.Number`), with null propagation through
@@ -40,9 +40,11 @@ Grammar 0.5 (decisions 079 and 080, conditions and `If` / `Switch`), cursor pagi
 - ✅ Conditions (decision 079): `Price > Cost && Status == "Active"`, `ShippedAt == null`, with literals sent as query parameters.
 - ✅ Conditional values (decision 080): `If(Price < 10, "Cheap", "Other")` and
   `Status|Switch("Open", 1, 2)`, translated to `CASE WHEN`.
+- ✅ Caller-supplied names (decision 083): `Quantity / :total * 100`, resolved through `SelectorNames`.
 - ✅ `SelectorRegistry`: built-ins and custom functions from tables, custom functions also from types (`[SelectorToken]`), one owner per function name
   (`Replace` to take over a built-in), cached compiled factories.
-- ✅ Metadata for UIs: `PropertiesExplorer<T>`, `FunctionCatalog` (`All`, `After`, `Next`) and completions.
+- ✅ Metadata for UIs: `PropertiesExplorer<T>`, `FunctionCatalog` (`All`, `After`, `Next`) and completions
+  (`MemberFilter.Complete`).
 - ✅ Public API curated in Phase 4; package validation against the last release.
 - ⚠️ Known gaps (details in Phase 3):
   - The date/time catalog is incomplete: `DateOnly`/`TimeOnly` converters, full `DateTimeOffset` support, `TimeSpan`.
@@ -53,11 +55,12 @@ Grammar 0.5 (decisions 079 and 080, conditions and `If` / `Switch`), cursor pagi
   tables (custom reports, with or without grouping), with errors reported at the request path, guard rails and member filters.
 - ✅ Filtering: a `FilterNode` tree with And/Or logic and 20 `FilterCondition`s, plus a configurable base (global) search.
 - ✅ Ordering with a stable default order and configurable null placement (`OrderNulls`, decision 073); pagination
-  (`Paginate` in core, `PaginateAsync` in the EF Core add-on), and cursor (keyset) paging (`ApplyCursorPaged` /
-  `ApplyCursorPagedAsync`, decision 081).
-- ✅ Grouping and aggregation (`ApplyGrouping` / `ApplyHaving` / `ApplySelect`, `QueryTable` /
-  `TableAsync` for client requests; the `Group*` API is obsolete).
-- ✅ Descriptions for UIs: `DescribeFields`, `DescribeColumns`, `QueryLimits`, `IQueryShaper.Next`.
+  (`Paginate` / `Page` in core, `PaginateAsync` / `PageAsync` in the EF Core add-on), and cursor (keyset) paging (`CursorPage` /
+  `CursorPageAsync`, decision 081). Method names per decision 086; the old `Apply…` names are obsolete forwarders.
+- ✅ Request variables (`let`, decision 083): literals as parameters, aggregates as subqueries computed once.
+- ✅ Tables for custom reports (`TableRequest`, `QueryTable` / `Table` / `TableAsync`, decision 083), per row or
+  grouped; the trusted `Linq` layer has `GroupBy` / `Having` / `SelectValues`. The `Group*` API is obsolete.
+- ✅ Descriptions for UIs: `DescribeFields`, `DescribeColumns`, `QueryLimits`, `IQueryShaper.Complete`.
 - ✅ Configuration: `QueryShaperConfiguration` + `AddQueryShaper<T>()`, `QueryShaperOptions`, a selector-based
   `Mapper`, and search configuration.
 - ✅ EF add-on: async paging, plus provider fixes (`UseDoubleRoundingAsDecimal`, `UseDateDifferenceTranslation`).
@@ -930,6 +933,25 @@ PropertySelectors to 0.6, QueryShaper and the EF add-on to 0.7. Grammar unchange
   with no suppressions.
 - [x] Update the Shapely Shop demo to the new packages and namespaces. **Done 2026-12-04.**
 
+### Release PropertySelectors `0.7.0-preview`, QueryShaper `0.8.0-preview` (2026-12-04)
+
+Request variables and tables (decision 083: `SelectorNames` and `:name` in PropertySelectors, `let` and
+`TableRequest` in QueryShaper) and the method names of decision 086, shipped together so clients migrate once.
+Additive in all three packages (the old names and the `Group*` API stay as `[Obsolete]` forwarders), but released as
+minors: PropertySelectors adds grammar (0.6), as 079 did, and QueryShaper's range moves with it.
+- [x] Shared `VersionPrefix` `0.8.0`; `Steverzag.PropertySelectors.csproj` overrides it to `0.7.0`. QueryShaper pins
+  PropertySelectors `[0.7.0-preview, 0.8.0-a)`; the EF add-on pins QueryShaper `[0.8.0-preview, 0.9.0-a)`.
+- [x] Changelogs dated 2026-12-04: PropertySelectors `[0.7.0-preview]`, QueryShaper `[0.8.0-preview]` and the EF
+  add-on `[0.8.0-preview]`. `query-shaper.md`'s status names `0.8.0-preview`; `property-selectors.md` names grammar
+  0.6.
+- [ ] Pack (Release) against the current baselines (PropertySelectors `0.6.0-preview`, the others `0.7.0-preview`)
+  and check the nuspecs' ranges; no suppressions expected, since everything is additive.
+- [ ] Publish PropertySelectors, then QueryShaper, then the EF add-on, and tag `propertyselectors-v0.7.0-preview`,
+  `queryshaper-v0.8.0-preview` and `queryshaper-entityframeworkcore-v0.8.0-preview`.
+- [ ] Once nuget.org serves them, raise the baselines: the shared one to `0.8.0-preview`, PropertySelectors' own to
+  `0.7.0-preview`.
+- [ ] Update the Shapely Shop demo to the new packages and names (`TableRequest`, `Page`, `Complete`).
+
 ### Before 1.0 (wanted for the production release)
 
 Items wanted before the production release, discussed 2026-12-02. Each one needs a decision before it's built; the
@@ -1106,6 +1128,8 @@ points below are the recommendations from the discussion, not yet accepted.
   - [x] Rename the unreleased table methods directly: `QueryTable`, `Table`, `TableAsync` (2026-12-04).
   - [x] The rest of the mapping with `[Obsolete]` forwarders, `IQueryShaperPipeline`, docs and upgrade notes
     (2026-12-04; `ObsoleteNamesTests` and `ObsoleteNextTests` cover the forwarders).
+  - [x] Released with the table request in PropertySelectors `0.7.0-preview` and QueryShaper `0.8.0-preview`
+    (2026-12-04).
 
 ### Phase 6: Later
 - Source generator for selector discovery (trimming/AOT).
@@ -1142,18 +1166,18 @@ points below are the recommendations from the discussion, not yet accepted.
   default or `"over": "all"`; and one report request with optional `GroupBy` returning `Columns` + `Rows`, for custom
   reports built in a UI, next to `Apply<TIn, TOut>` for prebuilt ones.
   - [x] PropertySelectors: the name-resolution hook (`:name` resolves to an expression the caller supplies), shared
-    with the chain aliases of 031.3 and virtual navigations (Option B above). **Done 2026-12-04, unreleased** (083
+    with the chain aliases of 031.3 and virtual navigations (Option B above). **Done 2026-12-04, released in PropertySelectors `0.7.0-preview`** (083
     implementation note): `SelectorNames` (`AddValue`, `Add(name, expression)`, `Add<TRow, TValue>`), passed as
     `names.Parse<T>` / `filter.Parse<T>(text, names)`; a reference is written like a property and can be piped onward.
     Additive; package validation passes. Docs: "Caller-supplied names" in `property-selectors.md`. Left: completions
     don't offer names.
   - [x] QueryShaper: `let` on `QueryRequest` and the report request; literals as parameters; aggregates read once per
     scope before the cursor and the page; `filtered` variables rejected in filters. **Done 2026-12-04 for
-    `QueryRequest`, unreleased** (083 amendment note): aggregates are subqueries computed once (plans checked on the
+    `QueryRequest`, released in QueryShaper `0.8.0-preview`** (083 amendment note): aggregates are subqueries computed once (plans checked on the
     three providers) instead of a query read first; literals keep their own type; `MaxVariables`. The report request
     gets `let` with the next item. Deferred: variables in maps, server variables, variables from variables.
   - [x] The report request: per-row columns without `GroupBy`, the grouped rules with it; replaces `GroupRequest`
-    (obsolete first, upgrade notes). **Done 2026-12-04, unreleased** (083 table note): `TableRequest` /
+    (obsolete first, upgrade notes). **Done 2026-12-04, released in QueryShaper `0.8.0-preview`** (083 table note): `TableRequest` /
     `QueryTable` / `Table(Async)` returning `TablePage` (renamed by 086) (`Table*` names, one `columns` list, order by
     column, `MaxAggregates` caps the columns); `let` in both modes; the `Group*` API is `[Obsolete]`, with upgrade
     notes in the CHANGELOG and `query-shaper.md`. Additive. Left: tables by cursor.

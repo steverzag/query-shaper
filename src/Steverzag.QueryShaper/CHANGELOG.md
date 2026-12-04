@@ -7,10 +7,11 @@ minor and an additive or fix-only release bumps the patch. Pre-releases (`0.1.0-
 Every break is listed under **Breaking**, whatever the version. Each release names the Steverzag.PropertySelectors
 range it depends on. Releases are tagged `queryshaper-v<version>`.
 
-## [Unreleased]
+## [0.8.0-preview] - 2026-12-04
 
-Needs the next Steverzag.PropertySelectors (`SelectorNames`, unreleased): raise the pinned minimum when both ship.
-Additive; package validation passes against `0.7.0-preview`.
+Depends on Steverzag.PropertySelectors `[0.7.0-preview, 0.8.0-a)`, for `SelectorNames` (grammar 0.6).
+Additive; package validation passes against `0.7.0-preview`. Added: request variables and tables (decision 083), the
+new names of decision 086. Deprecated: the `Group…` API and the old `Apply…` names (see the upgrade notes).
 
 ### Added
 

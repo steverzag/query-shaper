@@ -1242,8 +1242,8 @@ a 500.
 
 ## Status
 
-QueryShaper and the EF Core add-on are in preview: the latest release is `0.7.0-preview` (2026-12-03), with cursor paging and the
-namespaces of decision 082, for PropertySelectors' Grammar 0.5 (conditions and `If` / `Switch`). Every feature (client
+QueryShaper and the EF Core add-on are in preview: the latest release is `0.8.0-preview` (2026-12-04), with request variables and
+tables (decision 083) and the method names of decision 086, for PropertySelectors' Grammar 0.6 (caller-supplied names). Every feature (client
 requests, filtering, base search, ordering, paging, grouping, select, mapping and the descriptions) is covered by
 tests on SQLite, and the provider tests run on SQLite, SQL Server and PostgreSQL. The public API was shaped in Phase 4
 and is checked against the last release, but as a `0.x` preview it can still change between minor versions; breaking
