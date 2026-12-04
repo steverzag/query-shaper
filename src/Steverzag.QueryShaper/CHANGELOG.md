@@ -22,6 +22,33 @@ Additive; package validation passes against `0.7.0-preview`.
   `docs/query-shaper.md`.
 - `QueryRequest.Let`, `QueryVariable` (with a JSON converter for the string shorthand), `VariableRows`,
   `QueryShaperOptions.MaxVariables` (10) and `QueryLimits.MaxVariables`.
+- **Tables, one request for custom reports** (decision 083.6–7): `TableRequest` (`let`, `search`, `filters`, optional
+  `groupBy`, `columns`, `having`, `order` by column, `page`), applied by `IQueryShaper.QueryTable` (a default
+  interface member) and read by `Table`, as a `TablePage` / `TableQuery` of `TableColumn`s
+  (`TableColumnKind`: `Value`, `Key`, `Aggregate`) and `object?[]` rows. Without `groupBy`, each column is read on one
+  row (`Quantity * 100 / :total`) and the default order, or `QueryTable`'s `fallbackOrder`, breaks ties; a root
+  aggregate as a column is rejected with a hint to use `let`, and so is `having`. With `groupBy`, it works as
+  `GroupRequest` did, plus `let`: a variable over the filtered rows can be used in `having`. `MaxAggregates` caps
+  `columns` in both modes. See "Tables (custom reports)" in `docs/query-shaper.md`.
+
+### Deprecated
+
+- `GroupRequest`, `GroupOrder`, `GroupedQuery`, `GroupedPage`, `GroupColumn`, `GroupColumnKind`,
+  `IQueryShaper.ApplyGrouped` and `ApplyGroupedPaged` are `[Obsolete]` (a warning, an error under
+  `TreatWarningsAsErrors`) and still work; they'll be removed in a later release.
+
+### Upgrade notes
+
+From `GroupRequest` to `TableRequest`:
+- Bind `TableRequest`, and call `Table` (or the EF add-on's `TableAsync`, or `QueryTable`).
+- Rename the JSON's `aggregates` to `columns`; `groupBy`, `having`, `order` and `page` are unchanged. A client that
+  still sends `aggregates` has it ignored (the request then returns the keys only), so move the clients with the
+  endpoint.
+- `GroupColumn` → `TableColumn`, `GroupColumnKind` → `TableColumnKind` (which adds `Value`), `GroupedPage` →
+  `TablePage`, `GroupedQuery` → `TableQuery`, `GroupOrder` → `TableOrder`. A grouped table serializes as a
+  `GroupedPage` did.
+- A request with no `groupBy` was an error at `groupBy`; it's now a per-row table, and an error at `columns` only
+  when it has no columns. The caps' messages say "table" instead of "grouped request".
 
 ### Changed
 

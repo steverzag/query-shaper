@@ -7,6 +7,36 @@ namespace Steverzag.QueryShaper
 {
 	internal static class GroupedRequests
 	{
+		internal sealed class Wording
+		{
+			public static readonly Wording Grouped = new()
+			{
+				ColumnsPath = "aggregates",
+				NullColumn = "An aggregate can't be null.",
+				KeysCount = (max, count) => $"A grouped request needs between 1 and {max} keys, not {count}.",
+				ColumnsCount = (max, count) => $"A grouped request can have at most {max} aggregates, not {count}.",
+				KeyHint = "Aggregates are read on the group's rows, and the keys are already columns.",
+				OrderRange = last => $"The column must be one of the keys or aggregates, from 0 to {last}",
+			};
+
+			public static readonly Wording Table = new()
+			{
+				ColumnsPath = "columns",
+				NullColumn = "A column can't be null.",
+				KeysCount = (max, count) => $"A table can group by at most {max} keys, not {count}.",
+				ColumnsCount = (max, count) => $"A table can have at most {max} columns, not {count}.",
+				KeyHint = "With 'groupBy', columns are read on the group's rows, and the keys are already columns.",
+				OrderRange = last => $"The column must be one of the keys or columns, from 0 to {last}",
+			};
+
+			public required string ColumnsPath { get; init; }
+			public required string NullColumn { get; init; }
+			public required Func<int, int, string> KeysCount { get; init; }
+			public required Func<int, int, string> ColumnsCount { get; init; }
+			public required string KeyHint { get; init; }
+			public required Func<int, string> OrderRange { get; init; }
+		}
+
 		internal sealed class GroupPlan<T>
 		{
 			private readonly ParameterExpression _group = Expression.Parameter(typeof(IGrouping<GroupByKeys, T>), "g");
@@ -16,7 +46,7 @@ namespace Steverzag.QueryShaper
 			public required List<PropertySelector<T>> Keys { get; init; }
 			public required List<Type> KeyTypes { get; init; }
 			public required MemberFilter GroupFilter { get; init; }
-			public List<GroupColumn> Columns { get; } = [];
+			public List<TableColumn> Columns { get; } = [];
 			internal ParameterExpression Group => _group;
 
 			internal Expression KeyValue(int index)
@@ -53,24 +83,25 @@ namespace Steverzag.QueryShaper
 			}
 		}
 
-		public static GroupPlan<T> Plan<T>(GroupRequest request, MemberFilter memberFilter, QueryShaperOptions options)
+		public static GroupPlan<T> Plan<T>(IReadOnlyList<string> groupBy, IReadOnlyList<string> aggregates, IReadOnlyList<(int Column, OrderDirection Direction)?> order,
+			MemberFilter memberFilter, QueryShaperOptions options, Wording wording, SelectorNames? names = null)
 		{
-			if (request.GroupBy.Count == 0 || request.GroupBy.Count > options.MaxGroupKeys)
+			if (groupBy.Count == 0 || groupBy.Count > options.MaxGroupKeys)
 			{
-				throw new QueryRequestException("groupBy", $"A grouped request needs between 1 and {options.MaxGroupKeys} keys, not {request.GroupBy.Count}.");
+				throw new QueryRequestException("groupBy", wording.KeysCount(options.MaxGroupKeys, groupBy.Count));
 			}
-			if (request.Aggregates.Count > options.MaxAggregates)
+			if (aggregates.Count > options.MaxAggregates)
 			{
-				throw new QueryRequestException("aggregates", $"A grouped request can have at most {options.MaxAggregates} aggregates, not {request.Aggregates.Count}.");
+				throw new QueryRequestException(wording.ColumnsPath, wording.ColumnsCount(options.MaxAggregates, aggregates.Count));
 			}
 
 			var row = Expression.Parameter(typeof(T), "x");
 			var keys = new List<PropertySelector<T>>();
 			var keyTypes = new List<Type>();
-			for (var i = 0; i < request.GroupBy.Count; i++)
+			for (var i = 0; i < groupBy.Count; i++)
 			{
-				var text = request.GroupBy[i] ?? throw new QueryRequestException($"groupBy[{i}]", "A key can't be null.");
-				var key = ParseAt(() => memberFilter.Parse<T>(text), $"groupBy[{i}]");
+				var text = groupBy[i] ?? throw new QueryRequestException($"groupBy[{i}]", "A key can't be null.");
+				var key = ParseAt(() => Parse<T>(memberFilter, text, names), $"groupBy[{i}]");
 				var type = SelectorExpressions.CreateMemberAccess(row, key).Type;
 				if (KeyProblem(type) is { } problem)
 				{
@@ -83,29 +114,28 @@ namespace Steverzag.QueryShaper
 			var plan = new GroupPlan<T> { Keys = keys, KeyTypes = keyTypes, GroupFilter = HideKey<T>(memberFilter) };
 			for (var i = 0; i < keys.Count; i++)
 			{
-				plan.Columns.Add(new GroupColumn(request.GroupBy[i], GroupColumnKind.Key, keyTypes[i]));
+				plan.Columns.Add(new TableColumn(groupBy[i], TableColumnKind.Key, keyTypes[i]));
 			}
 
-			for (var i = 0; i < request.Aggregates.Count; i++)
+			for (var i = 0; i < aggregates.Count; i++)
 			{
-				var path = $"aggregates[{i}]";
-				var text = request.Aggregates[i] ?? throw new QueryRequestException(path, "An aggregate can't be null.");
-				var aggregate = ParseOnGroup<T>(text, path, plan.GroupFilter, memberFilter,
-					"Aggregates are read on the group's rows, and the keys are already columns.");
+				var path = $"{wording.ColumnsPath}[{i}]";
+				var text = aggregates[i] ?? throw new QueryRequestException(path, wording.NullColumn);
+				var aggregate = ParseOnGroup<T>(text, path, plan.GroupFilter, memberFilter, wording.KeyHint, names);
 				var value = SelectorExpressions.CreateMemberAccess(plan.Group, aggregate);
 				if (value.Type != typeof(byte[]) && SelectorExpressions.TryGetEnumerableElementType(value.Type, out var element) && element is not null)
 				{
 					throw new QueryRequestException(path, QueryableExtensions.NotOneValuePerGroupMessage(text, value.Type, element));
 				}
 				plan.AddAggregate(value);
-				plan.Columns.Add(new GroupColumn(text, GroupColumnKind.Aggregate, value.Type));
+				plan.Columns.Add(new TableColumn(text, TableColumnKind.Aggregate, value.Type));
 			}
 
-			AddOrders(plan, request.Order, options);
+			AddOrders(plan, order, options, wording);
 			return plan;
 		}
 
-		public static void RejectKeysInHaving<T>(IReadOnlyList<FilterNode> nodes, string path, MemberFilter groupFilter, MemberFilter memberFilter)
+		public static void RejectKeysInHaving<T>(IReadOnlyList<FilterNode> nodes, string path, MemberFilter groupFilter, MemberFilter memberFilter, SelectorNames? names = null)
 		{
 			for (var i = 0; i < nodes.Count; i++)
 			{
@@ -113,16 +143,34 @@ namespace Steverzag.QueryShaper
 				switch (nodes[i])
 				{
 					case GroupNode node:
-						RejectKeysInHaving<T>(node.Filters, nodePath + ".filters", groupFilter, memberFilter);
+						RejectKeysInHaving<T>(node.Filters, nodePath + ".filters", groupFilter, memberFilter, names);
 						break;
-					case ConditionNode condition when ReadsKey<T>(condition.FieldText, groupFilter, memberFilter):
+					case ConditionNode condition when ReadsKey<T>(condition.FieldText, groupFilter, memberFilter, names):
 						throw new QueryRequestException(nodePath + ".field",
 							$"'{condition.FieldText}' reads the group's key. Filter the keys in 'filters', before grouping.");
 				}
 			}
 		}
 
-		private static void AddOrders<T>(GroupPlan<T> plan, IReadOnlyList<GroupOrder> order, QueryShaperOptions options)
+		private static void AddOrders<T>(GroupPlan<T> plan, IReadOnlyList<(int Column, OrderDirection Direction)?> order, QueryShaperOptions options, Wording wording)
+		{
+			var ordered = CheckOrder(order, plan.Columns, options, wording.OrderRange);
+			foreach (var (column, direction) in ordered)
+			{
+				plan.AddOrder(column, direction, options.OrderNulls);
+			}
+
+			for (var key = 0; key < plan.Keys.Count; key++)
+			{
+				if (!ordered.Any(o => o.Column == key) && Sortability.IsSortable(plan.KeyTypes[key], options.UnsortableTypes))
+				{
+					plan.AddOrder(key, OrderDirection.Ascending, options.OrderNulls);
+				}
+			}
+		}
+
+		internal static List<(int Column, OrderDirection Direction)> CheckOrder(IReadOnlyList<(int Column, OrderDirection Direction)?> order,
+			IReadOnlyList<TableColumn> columns, QueryShaperOptions options, Func<int, string> range)
 		{
 			if (order.Count > options.MaxOrders)
 			{
@@ -130,33 +178,26 @@ namespace Steverzag.QueryShaper
 			}
 
 			var ordered = new Dictionary<int, int>();
+			var result = new List<(int Column, OrderDirection Direction)>(order.Count);
 			for (var i = 0; i < order.Count; i++)
 			{
-				var item = order[i] ?? throw new QueryRequestException($"order[{i}]", "An order can't be null.");
-				if (item.Column < 0 || item.Column >= plan.Columns.Count)
+				var (index, direction) = order[i] ?? throw new QueryRequestException($"order[{i}]", "An order can't be null.");
+				if (index < 0 || index >= columns.Count)
 				{
-					throw new QueryRequestException($"order[{i}].column",
-						$"The column must be one of the keys or aggregates, from 0 to {plan.Columns.Count - 1}, not {item.Column}.");
+					throw new QueryRequestException($"order[{i}].column", $"{range(columns.Count - 1)}, not {index}.");
 				}
-				if (!ordered.TryAdd(item.Column, i))
+				if (!ordered.TryAdd(index, i))
 				{
-					throw new QueryRequestException($"order[{i}].column", $"Column {item.Column} is already ordered by order[{ordered[item.Column]}].");
+					throw new QueryRequestException($"order[{i}].column", $"Column {index} is already ordered by order[{ordered[index]}].");
 				}
-				var column = plan.Columns[item.Column];
+				var column = columns[index];
 				if (Sortability.Problem(column.Type, options.UnsortableTypes, column.Selector) is { } problem)
 				{
 					throw new QueryRequestException($"order[{i}].column", $"'{column.Selector}' can't be ordered: {problem}");
 				}
-				plan.AddOrder(item.Column, item.Direction, options.OrderNulls);
+				result.Add((index, direction));
 			}
-
-			for (var key = 0; key < plan.Keys.Count; key++)
-			{
-				if (!ordered.ContainsKey(key) && Sortability.IsSortable(plan.KeyTypes[key], options.UnsortableTypes))
-				{
-					plan.AddOrder(key, OrderDirection.Ascending, options.OrderNulls);
-				}
-			}
+			return result;
 		}
 
 		internal static bool IsGroupable(Type type) => KeyProblem(type) is null;
@@ -172,18 +213,21 @@ namespace Steverzag.QueryShaper
 				: null;
 		}
 
+		internal static PropertySelector<TRoot> Parse<TRoot>(MemberFilter filter, string text, SelectorNames? names)
+			=> names is null ? filter.Parse<TRoot>(text) : filter.Parse<TRoot>(text, names);
+
 		private static MemberFilter HideKey<T>(MemberFilter memberFilter)
 			=> memberFilter.Except((type, property) => type == typeof(IGrouping<GroupByKeys, T>) && property.Name == nameof(IGrouping<GroupByKeys, T>.Key));
 
-		private static PropertySelector<IGrouping<GroupByKeys, T>> ParseOnGroup<T>(string text, string path, MemberFilter groupFilter, MemberFilter memberFilter, string keyHint)
+		private static PropertySelector<IGrouping<GroupByKeys, T>> ParseOnGroup<T>(string text, string path, MemberFilter groupFilter, MemberFilter memberFilter, string keyHint, SelectorNames? names)
 		{
 			try
 			{
-				return groupFilter.Parse<IGrouping<GroupByKeys, T>>(text);
+				return Parse<IGrouping<GroupByKeys, T>>(groupFilter, text, names);
 			}
 			catch (SelectorParseException ex)
 			{
-				if (ReadsKey<T>(text, groupFilter, memberFilter))
+				if (ReadsKey<T>(text, groupFilter, memberFilter, names))
 				{
 					throw new QueryRequestException(path, $"'{text}' reads the group's key. {keyHint}", ex);
 				}
@@ -191,11 +235,11 @@ namespace Steverzag.QueryShaper
 			}
 		}
 
-		private static bool ReadsKey<T>(string text, MemberFilter groupFilter, MemberFilter memberFilter)
+		private static bool ReadsKey<T>(string text, MemberFilter groupFilter, MemberFilter memberFilter, SelectorNames? names)
 		{
 			try
 			{
-				groupFilter.Parse<IGrouping<GroupByKeys, T>>(text);
+				Parse<IGrouping<GroupByKeys, T>>(groupFilter, text, names);
 				return false;
 			}
 			catch (SelectorParseException)
@@ -203,7 +247,7 @@ namespace Steverzag.QueryShaper
 			}
 			try
 			{
-				memberFilter.Parse<IGrouping<GroupByKeys, T>>(text);
+				Parse<IGrouping<GroupByKeys, T>>(memberFilter, text, names);
 				return true;
 			}
 			catch (SelectorParseException)

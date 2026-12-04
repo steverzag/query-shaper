@@ -12,7 +12,7 @@
 | **Audience** | Library authors and anyone who builds dynamic expressions. | Application developers writing data-access APIs (mainly EF Core). |
 | **Dependencies** | **None** (BCL only). This must stay true. | Core: PropertySelectors + `Microsoft.Extensions.DependencyInjection.Abstractions` + `Microsoft.Extensions.Options`. `.EntityFrameworkCore` add-on: EF Core (async pagination). |
 | **Project** | `src/Steverzag.PropertySelectors/` | `src/Steverzag.QueryShaper/` + `src/Steverzag.QueryShaper.EntityFrameworkCore/` |
-| **Tests** | `tests/Steverzag.PropertySelectors.Tests/` (2668 tests, all passing) | `tests/Steverzag.QueryShaper.Tests/` on SQLite (1439 tests covering every feature, all passing); `tests/Steverzag.ProviderTests/` on SQLite, SQL Server and PostgreSQL in containers (840 tests) |
+| **Tests** | `tests/Steverzag.PropertySelectors.Tests/` (2668 tests, all passing) | `tests/Steverzag.QueryShaper.Tests/` on SQLite (1509 tests covering every feature, all passing); `tests/Steverzag.ProviderTests/` on SQLite, SQL Server and PostgreSQL in containers (879 tests) |
 
 **The dependency rule:** QueryShaper depends on PropertySelectors, never the other way round.
 PropertySelectors knows nothing about filtering, EF Core or DI.
@@ -50,13 +50,13 @@ Grammar 0.5 (decisions 079 and 080, conditions and `If` / `Switch`), cursor pagi
 
 ### QueryShaper: in preview
 - ✅ Client requests through `IQueryShaper` + `QueryRequest` (decision 041): filters, base search, order, paging and
-  grouped requests, with errors reported at the request path, guard rails and member filters.
+  tables (custom reports, with or without grouping), with errors reported at the request path, guard rails and member filters.
 - ✅ Filtering: a `FilterNode` tree with And/Or logic and 20 `FilterCondition`s, plus a configurable base (global) search.
 - ✅ Ordering with a stable default order and configurable null placement (`OrderNulls`, decision 073); pagination
   (`Paginate` in core, `PaginateAsync` in the EF Core add-on), and cursor (keyset) paging (`ApplyCursorPaged` /
   `ApplyCursorPagedAsync`, decision 081).
-- ✅ Grouping and aggregation (`ApplyGrouping` / `ApplyHaving` / `ApplySelect`, `ApplyGrouped` /
-  `ApplyGroupedPagedAsync` for client requests).
+- ✅ Grouping and aggregation (`ApplyGrouping` / `ApplyHaving` / `ApplySelect`, `QueryTable` /
+  `TableAsync` for client requests; the `Group*` API is obsolete).
 - ✅ Descriptions for UIs: `DescribeFields`, `DescribeColumns`, `QueryLimits`, `IQueryShaper.Next`.
 - ✅ Configuration: `QueryShaperConfiguration` + `AddQueryShaper<T>()`, `QueryShaperOptions`, a selector-based
   `Mapper`, and search configuration.
@@ -1095,6 +1095,17 @@ points below are the recommendations from the discussion, not yet accepted.
   Docs: "Namespaces" in `query-shaper.md`, the three changelogs.
   - Left: `SelectorsMetaDataTree` keeps its spelling (a type rename, set aside in 082).
 
+- [ ] **Method names say what they return (all three packages)** (accepted 2026-12-04, decision 086). `Query` /
+  `QueryTable` for a checked query that hasn't run; nouns for a result that has (`Page`, `CursorPage`, `Table`, each
+  with `Async` in the EF add-on); the building blocks lose `Apply` (`Search`, `Filter`, `Order`); the trusted `Linq`
+  layer says it's unchecked (`UncheckedWhere`, `UncheckedOrderBy`, `UncheckedGroupBy`, …); the paging plumbing moves
+  to `IQueryShaperPipeline`; `Next` (completion) becomes `Complete`. Obsolete forwarders, all removed before 1.0 with
+  the `Group*` API. Ship with the `TableRequest` move so clients migrate once.
+  - [x] Owner review of the names and the four open points (2026-12-04: nouns, `Complete`, `Unchecked` prefix,
+    removal before 1.0).
+  - [x] Rename the unreleased table methods directly: `QueryTable`, `Table`, `TableAsync` (2026-12-04).
+  - [ ] The rest of the mapping with `[Obsolete]` forwarders, `IQueryShaperPipeline`, docs and upgrade notes.
+
 ### Phase 6: Later
 - Source generator for selector discovery (trimming/AOT).
 - **Move to the 1.0 versioning model** (decision 037): align `Steverzag.QueryShaper.EntityFrameworkCore`'s major with EF Core's, multi-target PropertySelectors and QueryShaper core on every supported .NET, and record in the add-on's CHANGELOG which core versions each add-on major pins.
@@ -1140,10 +1151,13 @@ points below are the recommendations from the discussion, not yet accepted.
     `QueryRequest`, unreleased** (083 amendment note): aggregates are subqueries computed once (plans checked on the
     three providers) instead of a query read first; literals keep their own type; `MaxVariables`. The report request
     gets `let` with the next item. Deferred: variables in maps, server variables, variables from variables.
-  - [ ] The report request: per-row columns without `GroupBy`, the grouped rules with it; replaces `GroupRequest`
-    (obsolete first, upgrade notes).
-  - [ ] Settle the open points listed in 083 (names, rules per mode, guard rails, missing variables on the DTO path,
-    literal types, server variables, empty sets).
+  - [x] The report request: per-row columns without `GroupBy`, the grouped rules with it; replaces `GroupRequest`
+    (obsolete first, upgrade notes). **Done 2026-12-04, unreleased** (083 table note): `TableRequest` /
+    `QueryTable` / `Table(Async)` returning `TablePage` (renamed by 086) (`Table*` names, one `columns` list, order by
+    column, `MaxAggregates` caps the columns); `let` in both modes; the `Group*` API is `[Obsolete]`, with upgrade
+    notes in the CHANGELOG and `query-shaper.md`. Additive. Left: tables by cursor.
+  - [ ] Settle the open points left in 083: missing variables on the DTO path, server variables. (Names, rules per
+    mode, guard rails and paging were settled with the table request; literal types and empty sets with `let`.)
 - **Values from neighbor rows, `Previous(n)` / `Next(n)`** (decided 2026-12-03, decision 084). Compare a row with
   the rows around it (percent change from the previous quarter), computed in memory after reading, since EF doesn't
   translate `LAG`/`LEAD`. Depends on 083's name-resolution hook.

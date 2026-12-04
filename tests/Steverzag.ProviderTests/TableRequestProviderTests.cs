@@ -1,0 +1,71 @@
+using System.Text.Json;
+using Microsoft.Extensions.DependencyInjection;
+using Steverzag.ProviderTests.Infrastructure;
+using Steverzag.QueryShaper;
+using Steverzag.QueryShaper.Configuration;
+using Steverzag.QueryShaper.EntityFrameworkCore;
+
+namespace Steverzag.ProviderTests
+{
+	public sealed class ScalarTableConfiguration : QueryShaperConfiguration
+	{
+		protected override void OnConfiguring(QueryShaperConfigurationBuilder builder) => builder
+			.ConfigureDefaultOrder<Scalar>([new(nameof(Scalar.Id))]);
+	}
+
+	/// <summary>
+	/// A table request (decision 083.6–7), with and without <c>groupBy</c> and with <c>let</c>, runs its columns, order,
+	/// count and page in the database, and gives what LINQ to objects gives over the same rows.
+	/// </summary>
+	public abstract class TableRequestProviderTests<TFixture>(TFixture fixture) : IClassFixture<TFixture>
+		where TFixture : ProviderFixture
+	{
+		private static readonly JsonSerializerOptions Web = new(JsonSerializerDefaults.Web);
+
+		public static readonly TheoryData<string> Requests =
+		[
+			"""{ "columns": ["Id", "Text", "Number", "Level"] }""",
+			"""{ "let": { "n": "Count()" }, "columns": ["Id", "Number * 100 / :n"], "order": [{ "column": 1, "direction": "Descending" }], "page": { "size": 3 } }""",
+			"""{ "let": { "m": { "selector": "Max(Number)", "over": "all" } }, "filters": [{ "field": "Flag", "condition": "Equals", "value": true }], "columns": ["Id", "Number == :m", "Real"], "order": [{ "column": 2 }] }""",
+			"""{ "columns": ["Flag", "Big"], "order": [{ "column": 0, "direction": "Descending" }], "page": { "index": 2, "size": 2 } }""",
+			"""{ "let": { "n": "Count()" }, "groupBy": ["Flag"], "columns": ["Count() * 100 / :n", "Number|Sum()"] }""",
+			"""{ "let": { "avg": { "selector": "Average(Real)", "over": "all" } }, "groupBy": ["Level"], "columns": ["Real|Average()"], "having": [{ "field": "Real|Average() > :avg", "condition": "Equals", "value": true }] }""",
+		];
+
+		private IQueryShaper Shaper()
+		{
+			using var context = fixture.CreateContext();
+			var unsortable = ProviderUnsortableTypes.For(context);
+			return new ServiceCollection()
+				.AddQueryShaper<ScalarTableConfiguration>(o => o.UnsortableTypes.UnionWith(unsortable))
+				.BuildServiceProvider()
+				.GetRequiredService<IQueryShaper>();
+		}
+
+		[Theory]
+		[MemberData(nameof(Requests))]
+		public async Task MatchesLinqToObjects(string json)
+		{
+			var request = JsonSerializer.Deserialize<TableRequest>(json, Web)!;
+			var shaper = Shaper();
+			await using var context = fixture.CreateContext();
+
+			var database = await shaper.TableAsync(context.Scalars, request);
+			var memory = shaper.Table(fixture.Scalars.AsQueryable(), request);
+
+			Assert.Equal(memory.Columns, database.Columns);
+			Assert.Equal(memory.TotalCount, database.TotalCount);
+			Assert.NotEmpty(database.Rows);
+			Assert.Equal(Normalize(memory.Rows), Normalize(database.Rows));
+		}
+
+		private static object?[][] Normalize(IReadOnlyList<object?[]> rows)
+			=> [.. rows.Select(row => row.Select(v => v is double d ? Math.Round(d, 6) : v is float f ? Math.Round(f, 3) : v).ToArray())];
+	}
+
+	public sealed class SqliteTableRequestTests(SqliteFixture fixture) : TableRequestProviderTests<SqliteFixture>(fixture);
+
+	public sealed class SqlServerTableRequestTests(SqlServerFixture fixture) : TableRequestProviderTests<SqlServerFixture>(fixture);
+
+	public sealed class PostgreSqlTableRequestTests(PostgreSqlFixture fixture) : TableRequestProviderTests<PostgreSqlFixture>(fixture);
+}

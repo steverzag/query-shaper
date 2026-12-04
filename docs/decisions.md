@@ -3058,7 +3058,7 @@ under **Breaking** in each changelog; package validation needs CP0001 suppressio
 behaviour changes.
 
 ### 083: Request variables, and one report request for custom reports (2026-12-03)
-**Status:** accepted; amended 2026-12-04 (aggregates as subqueries). Implemented, unreleased: the PropertySelectors hook (5) and `let` on `QueryRequest`; not yet: the report request (6, 7) and variables in maps.
+**Status:** accepted; amended 2026-12-04 (aggregates as subqueries). Implemented, unreleased: the PropertySelectors hook (5), `let` on `QueryRequest`, and the table request (6, 7, 8); not yet: variables in maps, server variables.
 **Context:** a report often needs a value from outside the row, the way an Excel sheet keeps a total in one cell and
 a column computes each row's percent of it. Today the total can only be repeated inside each row's selector (`Sum`
 over a navigation in the same scope), which computes it once per row, and a literal can't be named at all. Two report
@@ -3166,6 +3166,32 @@ piped after it (076). Not done: completions don't offer names. Tests: 49 in `Sel
 - Tests: 29 in `RequestVariableTests` on SQLite (literal types, parameters, `all` in filters, the filtered-variable
   rejection, filtered vs all in an order, the subquery, the page and the cursor, errors, JSON), 7 requests per provider
   in `RequestVariableProviderTests` (database rows = in-memory rows on SQLite, SQL Server and PostgreSQL).
+**Implementation note (2026-12-04), 083.6–8, the table request:** built, unreleased. Settled with the owner before
+building:
+- **Names: `Table*`, not `Report*`** (they name what is returned): `TableRequest`, `TableOrder`, `TableQuery`,
+  `TablePage`, `TableColumn`, `TableColumnKind` (`Value`, `Key`, `Aggregate`); `IQueryShaper.ApplyTable` (a default
+  interface member, with an optional `fallbackOrder`), `ApplyTablePaged`, and the EF add-on's `ApplyTablePagedAsync`
+  (the primary key as the fallback order). Renamed `QueryTable`, `Table` and `TableAsync` by 086 before release.
+- **One `columns` list in both modes:** per-row selectors without `groupBy`, read on a group's rows with it (what
+  `aggregates` was). Column numbers are the keys first, then `columns`.
+- **Order by column number only,** in both modes, so one renderer sorts by a header click. Without `groupBy` the
+  default order, then `fallbackOrder`, breaks ties; with nothing to order by, `InvalidOperationException`, as
+  `ApplyForPaging`. To sort by something the table doesn't show, the client adds it as a column.
+- **Caps: `MaxAggregates` caps `columns` in both modes** (no new option); `MaxGroupKeys` the keys. Per-row pages use
+  `DefaultPageSize` / `MaxPageSize`, grouped ones the group page sizes.
+- **Rules per mode** as proposed: without `groupBy`, `having` is a 400 at `having`, and a root aggregate as a column
+  (`Sum(Quantity)`, recognised by parsing on `IEnumerable<T>` when parsing on `T` fails) is a 400 with a hint to use
+  `let`; a collection or an object as a column is rejected like a key. With `groupBy`, the grouped rules unchanged.
+- **`let` in both modes:** in `filters` as in `QueryRequest`; in `columns`, `groupBy` and `having` every variable,
+  since the filtered rows are known by then.
+- **Paging by number only;** by cursor later.
+- **Obsolete, not removed:** `GroupRequest`, `GroupOrder`, `GroupedQuery`, `GroupedPage`, `GroupColumn`,
+  `GroupColumnKind`, `ApplyGrouped`, `ApplyGroupedPaged`, `ApplyGroupedPagedAsync`. `ApplyGrouped` now runs on the
+  shared plan, with its messages unchanged. Upgrade notes in the QueryShaper CHANGELOG and `query-shaper.md`.
+Additive; package validation passes against `0.7.0-preview`. Tests: 37 in `TableRequestTests` on SQLite (both modes,
+`let` in columns and `having`, order and tie-breakers, paging, serialization, every error path, caps, the member
+filter, the EF fallback, in memory), 6 requests per provider in `TableRequestProviderTests` (database = in-memory on
+SQLite, SQL Server and PostgreSQL). Still open from "To settle": the DTO path (`:total` in a map), server variables.
 
 ### 084: Values from neighbor rows, `Previous(n)` and `Next(n)`, computed after reading (2026-12-03)
 **Status:** accepted; not implemented.
@@ -3286,3 +3312,119 @@ to put the best match first.
 - **Weights from the request:** clients could rank by fields the server doesn't mean to favour; weights are the
   server's design of its search (config over request fields).
 **Consequence:** additive.
+
+### 086: Method names say what they return; completion is `Complete` (2026-12-04)
+**Status:** accepted (owner review, 2026-12-04); not implemented, except the unreleased table methods (6).
+**Context:** QueryShaper exposes about 30 methods named `Apply…` across three layers, and the name says neither what
+comes back nor whether the request is checked:
+- **The same names mean checked and unchecked.** `shaper.ApplyFilters(source, filters)` runs the member filter and the
+  caps; `source.ApplyFilters(...)` in `Steverzag.QueryShaper.Linq` skips them. Decision 082 keeps the second out of the
+  root namespace, but one `using` puts it next to the first, and on a client endpoint that's a hole in the guard rails.
+- **The result is hidden.** `Apply` returns a query that hasn't run, `ApplyPaged` a list with counts that has,
+  `ApplyTable` columns and a query, `ApplyTablePaged` a page; each paged one gets an `Async` twin in the EF add-on, and
+  entity/DTO overloads double them.
+- **Plumbing sits on the endpoint's interface.** `ApplyForPaging`, `ApplyForCursor`, `ResolvePage` and
+  `ResolveGroupPage` exist so the paging extensions and the EF add-on can finish a request; endpoint authors see them
+  in IntelliSense next to the methods they should call.
+- **`Next` doesn't say "completion".** `filter.Next<T>(prefix)` (057) and `shaper.Next<T>(prefix)` (075) list what a
+  UI can offer after a typed prefix. Read cold, `Next` suggests paging or an enumerator, and decision 084 is about to
+  add `Previous(n)` / `Next(n)` as selector functions for neighbor rows: two unrelated `Next`s in one library.
+**Decision:**
+1. **Endpoint methods are named by what they give back.** `Query` (and `QueryTable`) build a checked query that
+   hasn't run, which the caller can compose further; the nouns run it and return the result: `Page`, `CursorPage`,
+   `Table`, each with an `Async` form in the EF add-on. Chosen over a `Read…` verb (`ReadPageAsync`) because the nouns
+   read as what the endpoint returns (`await shaper.PageAsync(…)`). A method named like the type it returns
+   (`CursorPage<T> CursorPage<T>(…)`) compiles in its own class (checked); `Table` returns a `TablePage`, and its docs
+   say it reads one page.
+2. **The building blocks on `IQueryShaper` lose `Apply`:** `Search`, `Filter`, `Order`, next to the existing `Map`.
+   They stay checked.
+3. **The trusted layer (`Steverzag.QueryShaper.Linq`) says it's unchecked in the name:** `UncheckedWhere`,
+   `UncheckedWhereSearch`, `UncheckedOrderBy`, `UncheckedGroupBy`, `UncheckedHaving`, `UncheckedSelectValues`. Every
+   method there that takes selectors or a filter tree, the shapes a client sends, carries the prefix, so a call on a
+   client endpoint stands out in review and no name is shared with a checked method. Two keep plain names, since they
+   take nothing a client writes: `Map<TIn, TOut>(mapper)` (the server's registered map) and `Paginate` /
+   `PaginateAsync` (an index and a size; an endpoint that passes a client's size gets no `MaxPageSize` cap, which their
+   docs say).
+4. **The plumbing moves to its own interface,** `IQueryShaperPipeline` in a new `Steverzag.QueryShaper.Extensibility`
+   namespace, implemented by the default shaper. The noun extensions and the EF add-on use it; a custom shaper or a
+   decorator can implement it to support them. It's out of the endpoint's IntelliSense.
+5. **Completion is `Complete`:** `filter.Complete<T>(prefix)` and `shaper.Complete<T>(prefix)`, with the `Type root`
+   overloads. It matches the word UIs use (autocomplete) and the internal `SelectorCompletion`; `Suggest` was set
+   aside, as it also fits relevance (085) and search. The result type keeps its name, `SelectorContinuations`: it lists
+   the continuations of a prefix, and a type can't be renamed through `[Obsolete]` without a duplicate.
+6. **Migration follows 032:** each old name stays as an `[Obsolete]` forwarder to the new one, with a message naming
+   it, and **all of them are removed before 1.0**, in the same release as the `Group*` API (083), so a consumer that
+   kept up with the warnings has nothing left to change at 1.0. The upgrade notes list every pair. On `IQueryShaper`,
+   each new member is a default interface member that calls the old abstract one, so custom implementations keep
+   compiling; at removal the new ones become the abstract members. **Not yet released, renamed directly with no
+   forwarder (done 2026-12-04):** `ApplyTable` → `QueryTable`, `ApplyTablePaged` → `Table`, `ApplyTablePagedAsync` →
+   `TableAsync`.
+**Name mapping:**
+
+*Endpoint side (checked), `IQueryShaper` and its extensions:*
+
+| Today | New | Returns | Runs the query |
+|---|---|---|---|
+| `Apply<T>(source, QueryRequest)` | `Query<T>` | `IQueryable<T>` | no |
+| `Apply<TIn, TOut>(source, QueryRequest)` | `Query<TIn, TOut>` | `IQueryable<TOut>` | no |
+| `ApplyPaged<T>` / `<TIn, TOut>` | `Page<T>` / `<TIn, TOut>` | `PaginatedList<…>` | yes |
+| `ApplyPagedAsync<T>` / `<TIn, TOut>` (EF) | `PageAsync<T>` / `<TIn, TOut>` | `Task<PaginatedList<…>>` | yes |
+| `ApplyCursorPaged<T>` / `<TIn, TOut>` | `CursorPage<T>` / `<TIn, TOut>` | `CursorPage<…>` | yes |
+| `ApplyCursorPagedAsync<T>` / `<TIn, TOut>` (EF) | `CursorPageAsync<T>` / `<TIn, TOut>` | `Task<CursorPage<…>>` | yes |
+| `ApplyTable<T>` (unreleased) | `QueryTable<T>` | `TableQuery` | no |
+| `ApplyTablePaged<T>` (unreleased) | `Table<T>` | `TablePage` | yes |
+| `ApplyTablePagedAsync<T>` (EF, unreleased) | `TableAsync<T>` | `Task<TablePage>` | yes |
+| `ApplyGrouped`, `ApplyGroupedPaged`, `ApplyGroupedPagedAsync` | already obsolete for the table methods (083) | | |
+| `ApplySearch<T>` | `Search<T>` | `IQueryable<T>` | no |
+| `ApplyFilters<T>` | `Filter<T>` | `IQueryable<T>` | no |
+| `ApplyOrder<T>` | `Order<T>` | `IQueryable<T>` | no |
+| `Map<TIn, TOut>` | unchanged | `IQueryable<TOut>` | no |
+| `DescribeFields`, `DescribeColumns` | unchanged | | |
+| `Next<T>(prefix)`, `Next(Type, prefix)` | `Complete<T>(prefix)`, `Complete(Type, prefix)` | `SelectorContinuations` | |
+
+*Plumbing, moved to `IQueryShaperPipeline` (`Steverzag.QueryShaper.Extensibility`):*
+
+| Today, on `IQueryShaper` | New, on `IQueryShaperPipeline` |
+|---|---|
+| `ApplyForPaging<T>(source, request, fallbackOrder)` | `ForPaging<T>(…)` |
+| `ApplyForCursor<T>` / `<TIn, TOut>` | `ForCursor<T>` / `<TIn, TOut>` |
+| `ResolvePage(page)` | `ResolvePage(page)` |
+| `ResolveGroupPage(page)` | `ResolveGroupPage(page)` |
+
+*Trusted side (`Steverzag.QueryShaper.Linq`, no checks):*
+
+| Today | New |
+|---|---|
+| `ApplyLogicsFilter(nodes)` | `UncheckedWhere(nodes)` |
+| `ApplyBaseFilter(search, configuration)` and the two `(lookups, search, …)` overloads | `UncheckedWhereSearch(…)`, same parameters |
+| `ApplyFilters(lookups, search, nodes, caseSensitive)` | `UncheckedWhereSearch(lookups, search, caseSensitive).UncheckedWhere(nodes)`; the combined form is dropped |
+| `ApplyOrder(selector, direction)`, `ApplyOrder(orders)` | `UncheckedOrderBy(selector, direction)`, `UncheckedOrderBy(orders)` |
+| `ApplyGrouping(keys)` | `UncheckedGroupBy(keys)` |
+| `ApplyHaving(nodes)` | `UncheckedHaving(nodes)` |
+| `ApplySelect(selectors)` on rows or groups | `UncheckedSelectValues(selectors)` |
+| `ApplySelect<TIn, TOut>(mapper)` | `Map<TIn, TOut>(mapper)` |
+| `Paginate`, `PaginateAsync` | unchanged |
+
+*PropertySelectors:*
+
+| Today | New |
+|---|---|
+| `MemberFilter.Next<T>(prefix)`, `Next(Type, prefix)` | `MemberFilter.Complete<T>(prefix)`, `Complete(Type, prefix)` |
+
+**Considered:**
+- **Keep `Apply` and document the layers:** no migration, but it leaves the checked/unchecked name clash, which is a
+  security property, not a style one.
+- **A `Read…` verb for the methods that run** (`ReadPageAsync`, `ReadTableAsync`): says outright that the query runs,
+  but reads as an action rather than what the endpoint returns. The owner chose nouns.
+- **LINQ's verbs for the trusted layer** (`Where(nodes)`, `OrderBy(orders)`): lighter, but they blend in with LINQ, so
+  an unchecked call on a client endpoint wouldn't stand out.
+- **`InternalsVisibleTo` the EF add-on instead of a pipeline interface:** hides the plumbing completely, but a custom
+  `IQueryShaper` or a decorator could no longer use the paging extensions.
+- **Rename `SelectorContinuations` to `SelectorCompletions`:** consistent, but a type rename means a second public type
+  during the transition, for little gain.
+- **Removing the forwarders two minors after they ship:** sooner, but it would land at an arbitrary release; one
+  removal release before 1.0, with the `Group*` API, is one migration step for consumers.
+- **One method that returns a page or a table depending on the request:** rejected by 083.6 (it would return `object`).
+**Consequence:** breaking at removal, obsoletions first (032); every consumer moves once. Best shipped in the same
+release as the `GroupRequest` → `TableRequest` move, so clients migrate once. Docs, READMEs, samples, XML `<example>`s
+and the Shapely Shop upgrade notes change with it. Leaves `Next` free for 084.

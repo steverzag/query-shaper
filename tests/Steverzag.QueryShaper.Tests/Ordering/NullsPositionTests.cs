@@ -1,3 +1,4 @@
+#pragma warning disable CS0618 // GroupRequest and ApplyGrouped are obsolete (decision 083) and still tested until removed.
 using System.Text.Json;
 using Microsoft.Extensions.DependencyInjection;
 using Steverzag.QueryShaper.Configuration;

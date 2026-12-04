@@ -7,6 +7,7 @@ namespace Steverzag.QueryShaper
 	/// A grouped request applied to a query: its columns, and the ordered query that reads one row per group. The page
 	/// isn't applied; <c>ApplyGroupedPaged</c> and <c>ApplyGroupedPagedAsync</c> read it.
 	/// </summary>
+	[Obsolete("Use TableQuery, which IQueryShaper.QueryTable returns. See the upgrade notes in the CHANGELOG.")]
 	public sealed class GroupedQuery
 	{
 		/// <summary>Creates a grouped query.</summary>
@@ -30,6 +31,7 @@ namespace Steverzag.QueryShaper
 
 	/// <summary>Whether a column of a grouped result is a key or an aggregate.</summary>
 	[JsonConverter(typeof(Serialization.NameOnlyEnumConverter<GroupColumnKind>))]
+	[Obsolete("Use TableColumnKind. See the upgrade notes in the CHANGELOG.")]
 	public enum GroupColumnKind
 	{
 		/// <summary>A value the rows are grouped by.</summary>
@@ -42,6 +44,7 @@ namespace Steverzag.QueryShaper
 	/// <param name="Selector">The selector text, as the request gave it.</param>
 	/// <param name="Kind">Whether it's a key or an aggregate.</param>
 	/// <param name="Type">The type of the column's values.</param>
+	[Obsolete("Use TableColumn. See the upgrade notes in the CHANGELOG.")]
 	public sealed record GroupColumn(string Selector, GroupColumnKind Kind, [property: JsonIgnore] Type Type)
 	{
 		/// <summary>The type's name as C# writes it, such as <c>decimal?</c>; written to JSON instead of <see cref="Type"/>.</summary>
@@ -52,6 +55,7 @@ namespace Steverzag.QueryShaper
 	/// One page of a grouped result: the columns once, then one row per group as an array of values, with the counts a
 	/// client needs to page through the rest.
 	/// </summary>
+	[Obsolete("Use TablePage, which Table returns. See the upgrade notes in the CHANGELOG.")]
 	public sealed class GroupedPage
 	{
 		/// <summary>Creates a page from the columns and a page of rows already read.</summary>

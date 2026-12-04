@@ -29,7 +29,7 @@ The namespaces follow the two layers (decision 082):
 
 | Namespace | What's in it | Who imports it |
 |---|---|---|
-| `Steverzag.QueryShaper` | `IQueryShaper`, the requests, the filter tree, orders, pages (`PaginatedList`, `CursorPage`, `GroupedPage`), descriptions, exceptions, `QueryShaperOptions`; with the EF add-on, also `ApplyPagedAsync`, `ApplyCursorPagedAsync` and `ApplyGroupedPagedAsync` | endpoints: usually the only `using` they need |
+| `Steverzag.QueryShaper` | `IQueryShaper`, the requests, the filter tree, orders, pages (`PaginatedList`, `CursorPage`, `TablePage`), descriptions, exceptions, `QueryShaperOptions`; with the EF add-on, also `ApplyPagedAsync`, `ApplyCursorPagedAsync` and `TableAsync` | endpoints: usually the only `using` they need |
 | `Steverzag.QueryShaper.Configuration` | `QueryShaperConfiguration` and its builder, `Mapper` / `IMapper`, search configuration | the configuration class |
 | `Steverzag.QueryShaper.Linq` | the trusted extension methods above, `PaginateAsync` from the EF add-on, and `GroupByKeys`, `SelectResult`, `SelectValue` | trusted code only |
 | `Microsoft.Extensions.DependencyInjection` | `AddQueryShaper` | nothing extra, as with other libraries |
@@ -128,18 +128,18 @@ its position is in the whole selector. A non-blank `search` on a type with no se
 |---|---|
 | `DefaultPageSize` | 10 |
 | `MaxPageSize` | 100. A larger size is rejected, not clamped. |
-| `MaxGroupPageSize` | Not set: a grouped request uses `MaxPageSize`. Set it to let reports ask for more groups per page than grids ask for rows, such as `500` for a 12 months × 24 categories report, without raising the grids' cap. |
-| `DefaultGroupPageSize` | Not set: a grouped request uses `DefaultPageSize`, or `MaxGroupPageSize` if that's smaller. Can't be more than the grouped maximum (checked at startup). |
+| `MaxGroupPageSize` | Not set: a table with `groupBy` uses `MaxPageSize`. Set it to let reports ask for more groups per page than grids ask for rows, such as `500` for a 12 months × 24 categories report, without raising the grids' cap. |
+| `DefaultGroupPageSize` | Not set: a table with `groupBy` uses `DefaultPageSize`, or `MaxGroupPageSize` if that's smaller. Can't be more than the grouped maximum (checked at startup). |
 | `MaxFilters` | 50. Every node of `filters` counts, groups included, so the cap also bounds how deep groups nest. One more is a `QueryRequestException` at `filters`: "A request can have at most 50 filters, groups included." The count is checked before any selector is parsed, and stops at the first node over the cap. |
 | `MaxListValues` | 100. The most values in one `In`, `NotIn`, `ContainsAny` or `ContainsAll` list; each list is counted on its own. One more is a `QueryRequestException` at that condition's value (`filters[1].filters[0].value`): "A list can have at most 100 values, not 101." |
 | `MaxOrders` | 10. One more is a `QueryRequestException` at `order`: "A request can have at most 10 orders, not 11." Checked before any field is parsed. |
 | `MaxSearchLength` | 200 characters. A longer `search`, whitespace included, is a `QueryRequestException` at `search`: "The search can be at most 200 characters long, not 201." |
-| `MaxGroupKeys` | 5, and at most 21 (`GroupByKeys.MaxKeys`). The most `groupBy` keys in a [grouped request](#grouped-requests). |
-| `MaxAggregates` | 20. The most `aggregates` in a grouped request. One more is a `QueryRequestException` at `aggregates`. |
+| `MaxGroupKeys` | 5, and at most 21 (`GroupByKeys.MaxKeys`). The most `groupBy` keys in a [table](#tables-custom-reports). |
+| `MaxAggregates` | 20. The most `columns` in a [table](#tables-custom-reports), with or without `groupBy` (and the most `aggregates` in the obsolete `GroupRequest`). One more is a `QueryRequestException` at `columns`. |
 | `MaxVariables` | 10. The most variables in a request's `let` (see [Request variables](#request-variables-let)). One more is a `QueryRequestException` at `let`: "A request can have at most 10 variables, not 11." |
 | `MemberFilter` | `MemberFilter.All`. Every `field` in `filters` and `order` is parsed through it, so a selector that reaches a hidden member is a `QueryRequestException` at that field's path. Use `MemberFilter.Portable` to accept only date and time members that translate on SQLite, SQL Server and PostgreSQL, or the EF add-on's preset for your provider (below), and `Hide<T>`, `For<T>` or per-entity `MemberRules<T>` classes to hide your own members (see PropertySelectors → "Member filters"). A search configured from lookups skips the lookups it hides; a search written as an expression and the mapper are server configuration and aren't filtered (see [Security](#security)). For a filter per role or tenant, see [A member filter per request](#a-member-filter-per-request). |
 | `UnsortableTypes` | Empty. An `order` field whose built type (nullable unwrapped) is in the set is a `QueryRequestException` at `order[i].field`: "'Price' can't be ordered: the database can't sort decimal values." Without it, the database throws when the query runs, which a server reports as a 500. Fill it from the EF add-on: `o.UnsortableTypes.UnionWith(ProviderUnsortableTypes.Sqlite)`. Filters on those types aren't affected. Whatever the set, an order on a collection (`Tags`, `Reviews.Stars`) or an object (`Category`) is rejected the same way, with a hint: "'Tags' can't be ordered: it's a collection of string values. Order by one value per row, such as 'Tags\|Count()'." A `byte[]` counts as one value. |
-| `UnsupportedConditions` | Empty. A filter (in `filters` or a grouped request's `having`) whose field's built type (nullable unwrapped) and condition are in the set is a `QueryRequestException` at `filters[i].condition`: "'CreatedAt' can't use GreaterThan: the database can't run it on DateTimeOffset values." Without it, the database throws when the query runs (a 500) or returns the wrong rows. Fill it from the EF add-on: `o.UnsupportedConditions.UnionWith(ProviderUnsupportedConditions.Sqlite)`. A collection's element conditions (`ContainsAny`, …) aren't checked. |
+| `UnsupportedConditions` | Empty. A filter (in `filters` or a table's `having`) whose field's built type (nullable unwrapped) and condition are in the set is a `QueryRequestException` at `filters[i].condition`: "'CreatedAt' can't use GreaterThan: the database can't run it on DateTimeOffset values." Without it, the database throws when the query runs (a 500) or returns the wrong rows. Fill it from the EF add-on: `o.UnsupportedConditions.UnionWith(ProviderUnsupportedConditions.Sqlite)`. A collection's element conditions (`ContainsAny`, …) aren't checked. |
 | `OrderNulls` | `null`: the database decides, and providers differ. `NullsPosition.First` or `.Last` puts null values there in every order the shaper builds, whatever the direction, on every provider. See [Empty values in an order](#empty-values-in-an-order). |
 
 Invalid options (a page size or any `Max…` cap below 1, a default above the maximum, `MaxGroupKeys` above 21, or a null `MemberFilter`, `UnsortableTypes` or `UnsupportedConditions`) fail when `IQueryShaper` is first resolved.
@@ -253,7 +253,7 @@ kept in one cell. A variable is a **literal** or an **aggregate over the rows**:
   computed on the server and sent as a query parameter. Its type is the literal's own, as if written inline: `50` is
   `int`, `50m` `decimal`, `2.5` `double`, `"x"` `string`; operators widen as usual, so `Price > :min` compares a
   `decimal` with an `int`.
-- **An aggregate** is read on the rows as a whole, like a grouped request's aggregate: `Sum(Quantity)`, `Count()`,
+- **An aggregate** is read on the rows as a whole, like a grouped table's column: `Sum(Quantity)`, `Count()`,
   `Average(Price)`, `Max(CreatedAt)`. It must be one value; `"Quantity"` is "'Quantity' is a collection of int
   values. A variable is one value: …".
 - **`over`** picks the rows: `"filtered"` (the default, "share of what I'm looking at") is computed after the search
@@ -274,82 +274,126 @@ kept in one cell. A variable is a **literal** or an **aggregate over the rows**:
   nothing to divide, but `If(:total == 0, 0, Quantity / :total)` guards a total that sums to 0.
 - **Cursor paging:** the cursor carries the variables' definitions, so a next page asked with different `let` is
   rejected at `page.after`, like a different order.
-- **Not yet:** the server's map (`ForMember`) can't use variables, grouped requests have no `let`, and the server
+- **Not yet:** the server's map (`ForMember`) can't use variables, and the server
   can't supply variables of its own (the current user, a tenant); see decision 083.
+- **Tables** take `let` too, in their `filters`, `columns`, `groupBy` and `having`: see [Tables](#tables-custom-reports).
 
-### Grouped requests
+### Tables (custom reports)
 
-A report ("revenue per vendor, top 10") takes a `GroupRequest`, which binds from JSON like a `QueryRequest`
-(decision 064, Shapely Shop finding 13):
+A report built in a UI, where the user picks the columns, takes a `TableRequest` (decision 083). It binds from JSON
+like a `QueryRequest`, and returns a table: the columns once, then one array of values per row. With `groupBy` it
+gives one row per group ("revenue per vendor, top 10"); without it, one row per source row ("each order line with its
+share of the total"). A report builder that toggles "group by" keeps one request type and one renderer. For a report
+whose columns the server fixes, use a DTO and `Apply<TIn, TOut>` instead.
 
 ```json
 {
-  "search":     "…",
-  "filters":    [{ "field": "Order.Status", "condition": "Equals", "value": "Delivered" }],
-  "groupBy":    ["Product.Vendor.Name"],
-  "aggregates": ["Sum(Quantity * UnitPrice)", "Count()"],
-  "having":     [{ "field": "Count()", "condition": "GreaterThan", "value": 5 }],
-  "order":      [{ "column": 1, "direction": "Descending" }],
-  "page":       { "index": 1, "size": 10 }
+  "let":     { "total": "Sum(Quantity)" },
+  "filters": [{ "field": "Order.Status", "condition": "Equals", "value": "Delivered" }],
+  "columns": ["Product.Name", "Quantity", "Quantity * 100 / :total"],
+  "order":   [{ "column": 2, "direction": "Descending" }],
+  "page":    { "index": 1, "size": 20 }
+}
+```
+
+```json
+{
+  "search":  "…",
+  "filters": [{ "field": "Order.Status", "condition": "Equals", "value": "Delivered" }],
+  "groupBy": ["Product.Vendor.Name"],
+  "columns": ["Sum(Quantity * UnitPrice)", "Count()"],
+  "having":  [{ "field": "Count()", "condition": "GreaterThan", "value": 5 }],
+  "order":   [{ "column": 1, "direction": "Descending" }],
+  "page":    { "index": 1, "size": 10 }
 }
 ```
 
 ```csharp
-app.MapPost("/reports/sales", async (GroupRequest request, AppDb db, IQueryShaper shaper, CancellationToken ct) =>
-    await shaper.ApplyGroupedPagedAsync(db.OrderLines, request, ct));   // EF add-on; ApplyGroupedPaged is the sync one
+app.MapPost("/reports/custom", async (TableRequest request, AppDb db, IQueryShaper shaper, CancellationToken ct) =>
+    await shaper.TableAsync(db.OrderLines, request, ct));   // EF add-on; Table is the sync one
 ```
 
 The parts apply in this order, and all of it runs in the database:
 
 | Part | Read on | Means |
 |---|---|---|
-| `search`, `filters` | the rows (`T`) | as in a `QueryRequest`, before grouping (SQL `WHERE`) |
-| `groupBy` | the rows | 1 to `MaxGroupKeys` selectors, each one value per row: a collection (`Tags`, `Reviews.Stars`) or an object (`Category`) is rejected |
-| `aggregates` | a group's rows | 0 to `MaxAggregates` selectors, each one value per group: `Count()`, `Price\|Average()`, `Sum(Quantity * UnitPrice)` |
-| `having` | a group's rows | filters on the groups, in the `filters` format, after grouping (SQL `HAVING`). They needn't be columns. `MaxFilters` counts them on their own |
-| `order` | the columns | by column number: the keys first, then the aggregates. The keys not ordered already follow, ascending, so pages are stable; with no order, the keys alone |
-| `page` | the groups | as in a `QueryRequest`, with its own caps when set: `DefaultGroupPageSize`, `MaxGroupPageSize` (otherwise `DefaultPageSize`, `MaxPageSize`) |
+| `let` | the rows as a whole | variables, as in a `QueryRequest` (see [Request variables](#request-variables-let)), usable in `filters`, `columns`, `groupBy` and `having` |
+| `search`, `filters` | the rows (`T`) | as in a `QueryRequest` (SQL `WHERE`) |
+| `groupBy` | the rows | optional, up to `MaxGroupKeys` selectors, each one value per row: a collection (`Tags`, `Reviews.Stars`) or an object (`Category`) is rejected |
+| `columns` | a row, or a group's rows | without `groupBy`, 1 to `MaxAggregates` selectors, each one value per row: `Product.Name`, `Quantity * 100 / :total`, `Reviews\|Count()`. With `groupBy`, 0 to `MaxAggregates`, each one value per group: `Count()`, `Price\|Average()`, `Sum(Quantity * UnitPrice)` |
+| `having` | a group's rows | only with `groupBy`: filters on the groups, in the `filters` format (SQL `HAVING`). They needn't be columns, and they can use any variable. `MaxFilters` counts them on their own |
+| `order` | the columns | by column number: the keys first, then `columns`. With `groupBy`, the keys not ordered already follow, ascending. Without it, the default order (`ConfigureDefaultOrder`; the primary key in `TableAsync`) breaks ties, so pages are stable |
+| `page` | the rows or groups | as in a `QueryRequest`. With `groupBy`, the group caps when set: `DefaultGroupPageSize`, `MaxGroupPageSize` |
 
-The result is a `GroupedPage`: the columns once, then one array of values per group, and the counts of groups.
+The result is a `TablePage`:
 
 ```json
 {
   "columns": [
-    { "selector": "Product.Vendor.Name", "kind": "Key", "typeName": "string" },
-    { "selector": "Sum(Quantity * UnitPrice)", "kind": "Aggregate", "typeName": "decimal" },
-    { "selector": "Count()", "kind": "Aggregate", "typeName": "int" }
+    { "selector": "Product.Name", "kind": "Value", "typeName": "string" },
+    { "selector": "Quantity", "kind": "Value", "typeName": "int" },
+    { "selector": "Quantity * 100 / :total", "kind": "Value", "typeName": "int" }
   ],
-  "rows": [["Acme", 15230.50, 212], ["Globex", 9800.00, 140]],
-  "pageIndex": 1, "pageSize": 10, "totalCount": 38, "totalPages": 4
+  "rows": [["Rake", 200, 57], ["Hammer", 100, 28]],
+  "pageIndex": 1, "pageSize": 20, "totalCount": 4, "totalPages": 1
 }
 ```
 
-Each value keeps its .NET type (`GroupColumn.Type`, written to JSON as `typeName`). How an enum is written is the
-app's JSON setting: by number unless the enum or the serializer has a string converter.
+A column's `kind` is `Value` (a per-row column), `Key` or `Aggregate`. Each value keeps its .NET type
+(`TableColumn.Type`, written to JSON as `typeName`). How an enum is written is the app's JSON setting: by number
+unless the enum or the serializer has a string converter.
 
-`IQueryShaper.ApplyGrouped(source, request)` does the same without the page: it returns the `Columns` and the ordered
-`Rows` query. The trusted-code `ApplyGrouping` / `ApplyHaving` / `ApplySelect` (see
-[Grouping and aggregates](#grouping-and-aggregates)) build the same query without the checks.
+`IQueryShaper.QueryTable(source, request, fallbackOrder)` does the same without the page: it returns the `Columns` and
+the ordered `Rows` query. Without `groupBy`, the rows need an order, as `ApplyPaged`'s do: the request's, the
+source's, the default order or `fallbackOrder`; with none, `InvalidOperationException`. The trusted-code
+`ApplyGrouping` / `ApplyHaving` / `ApplySelect` (see [Grouping and aggregates](#grouping-and-aggregates)) build the
+same queries without the checks.
+
+**A total in a per-row column goes in `let`.** Without `groupBy`, a column is read on one row, so `Sum(Quantity)` as
+a column is rejected with a hint: name it in `let` and use `:total`, which is computed once (see
+[Request variables](#request-variables-let)), or group the rows. An aggregate over a row's own collection, such as
+`Reviews|Count()`, is one value per row and fine.
 
 **Errors**, each a `QueryRequestException` at its part:
 
 | Request | Path | Detail |
 |---|---|---|
-| no keys, or more than `MaxGroupKeys` | `groupBy` | "A grouped request needs between 1 and 5 keys, not 0." |
+| no `columns` and no `groupBy` | `columns` | "A table without 'groupBy' needs between 1 and 20 columns, not 0." |
+| `"columns": ["Sum(Quantity)"]` without `groupBy` | `columns[0]` | "'Sum(Quantity)' is read over all the rows, and a table without 'groupBy' has one value per row. Name it in 'let' and use it as ':name', or group the rows." |
+| `"columns": ["Tags"]` without `groupBy` | `columns[0]` | "'Tags' can't be a column: it's a collection of string values. A column is one value per row: aggregate it, for example 'Tags\|Count()'." |
+| `"columns": ["Category"]` without `groupBy` | `columns[0]` | "'Category' can't be a column: it's an object (Category). Pick one of its members." |
+| `having` without `groupBy` | `having` | "'having' filters groups, and this table has no 'groupBy'. Filter the rows in 'filters'." |
+| more than `MaxGroupKeys` keys | `groupBy` | "A table can group by at most 5 keys, not 6." |
 | `"groupBy": ["Tags"]` | `groupBy[0]` | "'Tags' can't be a key: it's a collection of string values. Group by one value per row." |
-| `"aggregates": ["Quantity"]` | `aggregates[0]` | "'Quantity' gives one value per row (IEnumerable<int>), not one per group. Aggregate it, for example 'Quantity\|Sum()'." |
-| `"aggregates": ["Key.GroupKey0"]` | `aggregates[0]` | "'Key.GroupKey0' reads the group's key. Aggregates are read on the group's rows, and the keys are already columns." |
+| `"columns": ["Quantity"]` with `groupBy` | `columns[0]` | "'Quantity' gives one value per row (IEnumerable<int>), not one per group. Aggregate it, for example 'Quantity\|Sum()'." |
+| `"columns": ["Key.GroupKey0"]` with `groupBy` | `columns[0]` | "'Key.GroupKey0' reads the group's key. With 'groupBy', columns are read on the group's rows, and the keys are already columns." |
 | a key in `having` | `having[0].field` | "'Key.GroupKey0' reads the group's key. Filter the keys in 'filters', before grouping." |
-| `"order": [{ "column": 3 }]` with 3 columns | `order[0].column` | "The column must be one of the keys or aggregates, from 0 to 2, not 3." |
+| `"order": [{ "column": 3 }]` with 3 columns | `order[0].column` | "The column must be one of the keys or columns, from 0 to 2, not 3." (without `groupBy`: "one of the columns") |
 | the same column twice | `order[1].column` | "Column 0 is already ordered by order[0]." |
 | an unsortable column (`decimal` on SQLite) | `order[0].column` | "'Price\|Sum()' can't be ordered: the database can't sort decimal values." |
+| a filtered variable in `filters` | `filters[0].field` | "':total' is computed over the filtered rows, so a filter can't use it. …" |
 
 A hidden member is "not found" in every part, as in a grid request, and a factory-created shaper checks against its
 own filter. An order without `column` fails to bind (`JsonException`), since `column` is required.
 
 A key whose type is in `UnsortableTypes` is grouped by, but left out of the tie-breakers. If every key is unsortable
 and the request has no order, the pages have no stable order. SQLite also can't compute `MIN` / `MAX` on a `decimal`
-(EF's `NotSupportedException` when the query runs).
+(EF's `NotSupportedException` when the query runs). Tables page by number for now; by cursor later.
+
+#### From `GroupRequest` (obsolete)
+
+`GroupRequest`, `GroupOrder`, `GroupedQuery`, `GroupedPage`, `GroupColumn`, `GroupColumnKind`, `ApplyGrouped`,
+`ApplyGroupedPaged` and `ApplyGroupedPagedAsync` are obsolete and still work; they'll be removed in a later
+release. To move:
+
+- Bind `TableRequest` instead of `GroupRequest`, and call `Table` / `TableAsync` / `QueryTable`.
+- In the JSON, rename `aggregates` to `columns`. Everything else (`groupBy`, `having`, `order` by column, `page`)
+  is unchanged. A client that still sends `aggregates` has it ignored, so a request with `groupBy` returns the keys
+  only.
+- In the response, `GroupColumn` becomes `TableColumn` and `GroupColumnKind` `TableColumnKind`, which adds `Value`.
+  The JSON is the same for a grouped table.
+- One difference: a `GroupRequest` with no `groupBy` is an error ("needs between 1 and 5 keys"); a `TableRequest`
+  without it is a per-row table, and without `columns` the error is at `columns`.
 
 ### A member filter per request
 
@@ -417,9 +461,9 @@ app.MapGet("/products/fields", (string? from, IQueryShaperFactory shapers, Claim
   isn't sortable, and lists the aggregates in `Functions`; `DescribeFields<Product>("Reviews.Stars|Sum()")`
   describes the sum (`ChainType` `int`, sortable, comparisons).
 - **`Sortable`** is a single value (not a collection or an object; a `byte[]` counts as one value) whose type isn't in `UnsortableTypes`: exactly what `ApplyOrder` accepts.
-- **`Groupable`** is a single value, whatever `UnsortableTypes` holds: exactly what a [grouped request](#grouped-requests)
+- **`Groupable`** is a single value, whatever `UnsortableTypes` holds: exactly what a [table](#tables-custom-reports)
   accepts in `groupBy`. A `decimal` on SQLite is a key but not `Sortable`.
-- **`Limits`** has the caps a request is checked against, a grouped request's `MaxGroupKeys`, `MaxAggregates`,
+- **`Limits`** has the caps a request is checked against, a table's `MaxGroupKeys`, `MaxAggregates`,
   `MaxGroupPageSize` and `DefaultGroupPageSize` included (the grid values when those aren't set), and `MaxVariables`.
 - **What it doesn't promise:** like `FilterConditions` (decision 054), a listed condition or order builds; whether the
   provider translates it is the provider presets' job.
@@ -497,7 +541,7 @@ still yours to do.
 | Huge or deeply nested filter trees | `MaxFilters` (50 nodes, groups included). Checked before any selector is parsed. |
 | Long lists, searches and orders | `MaxListValues` (100 per list condition), `MaxSearchLength` (200 characters), `MaxOrders` (10). |
 | Returning every row | `MaxPageSize` (100). `ApplyPaged` always pages, at `DefaultPageSize` when the request has no page. |
-| Reports that read whole tables | A grouped request pages its groups like rows, caps `MaxGroupKeys` (5) and `MaxAggregates` (20), and rejects an aggregate that isn't one value per group. |
+| Reports that read whole tables | A table pages its rows or groups like a grid, caps `MaxGroupKeys` (5) and `MaxAggregates` (20), and rejects a column that isn't one value per row or per group. |
 | Reading members a client shouldn't see | `MemberFilter`. Off by default: see below. |
 | A 500 from an order the database can't run | `UnsortableTypes`. Empty by default: fill it from `ProviderUnsortableTypes`. |
 | A 500 or wrong rows from a filter the database can't run | `UnsupportedConditions`. Empty by default: fill it from `ProviderUnsupportedConditions`. |
@@ -921,7 +965,7 @@ The response is a `CursorPage<T>`, written as `{ "items": [ … ], "nextCursor":
   needn't be in the DTO. It needs the registered `IMapper` to project with one `Select`, as the built-in `Mapper` does.
 - **Computed fields** work (`Reviews|Average()`, a condition, `If(…)`), but no index helps them, so a deep page costs
   more than over a column. Binary values (`byte[]`) can't be compared, so ordering by one is a 400.
-- Not yet: a previous page (`before`), and grouped requests by cursor.
+- Not yet: a previous page (`before`), and tables by cursor.
 
 ## Empty values in an order
 
@@ -948,7 +992,7 @@ With that, "best rated" (`Descending`) ends with the unrated products, and an `A
 - `NullsPosition.First` or `NullsPosition.Last`, whatever the direction. `null`, the default, leaves it to the database
   as before.
 - It applies to every order `IQueryShaper` builds: a request's `order`, the default order and its tie-breaker, and a
-  grouped request's `order` and key tie-breakers. A factory-created shaper shares it. The trusted-code extensions
+  table's `order` and key tie-breakers. A factory-created shaper shares it. The trusted-code extensions
   (`ApplyOrder`) have no options and leave it to the database.
 - It's built as a first sort on "is the value null", then the value (`OrderBy(x => x == null).ThenBy(x)`), which every
   provider translates. A value that can't be null is ordered as without it. The type is what counts: a value reached
@@ -963,8 +1007,8 @@ can have, a date literal needs a trailing `Z` on PostgreSQL `timestamptz`, and a
 
 ## Grouping and aggregates
 
-These are the trusted-code extensions. For a client's grouped request, use `IQueryShaper.ApplyGrouped` (see
-[Grouped requests](#grouped-requests)), which checks the request and runs the order and page in the database.
+These are the trusted-code extensions. For a client's report, use `IQueryShaper.QueryTable` (see
+[Tables](#tables-custom-reports)), which checks the request and runs the order and page in the database.
 
 `ApplyGrouping(keys)` groups by 1 to 21 selectors (`GroupByKeys.MaxKeys`). An empty key list, more than 21 keys,
 or a `null` key throws `ArgumentException` when the grouping is built, before the query runs (decision 009).
@@ -1005,7 +1049,7 @@ var totals = db.Products
 the group like `ApplySelect`'s selectors (`Count()`, `Quantity|Sum()`, `Sum(Quantity * Price)`).
 They needn't be selected. A row property that isn't aggregated (`Quantity`) or a key (`Key.GroupKey0`, an `object`)
 throws `FilterNotSupportedException`: filter keys on the rows, before grouping. It's the trusted-code form of a
-grouped request's `having`, with no member filter and no caps.
+table's `having`, with no member filter and no caps.
 
 ```csharp
 var busy = db.OrderLines

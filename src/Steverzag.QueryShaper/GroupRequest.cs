@@ -24,6 +24,7 @@ namespace Steverzag.QueryShaper
 	/// }
 	/// </code>
 	/// </example>
+	[Obsolete("Use TableRequest with IQueryShaper.QueryTable: 'aggregates' becomes 'columns'. See the upgrade notes in the CHANGELOG.")]
 	public sealed record GroupRequest
 	{
 		private readonly IReadOnlyList<FilterNode> _filters = [];
@@ -81,6 +82,7 @@ namespace Steverzag.QueryShaper
 	}
 
 	/// <summary>One order of a <see cref="GroupRequest"/>: a column and a direction.</summary>
+	[Obsolete("Use TableOrder with a TableRequest. See the upgrade notes in the CHANGELOG.")]
 	public sealed record GroupOrder
 	{
 		/// <summary>Creates an order; set <see cref="Column"/>.</summary>

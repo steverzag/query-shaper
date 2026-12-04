@@ -9,6 +9,21 @@ Every break is listed under **Breaking**, whatever the version. Each release nam
 against and the Steverzag.QueryShaper range it depends on. Releases are tagged
 `queryshaper-entityframeworkcore-v<version>`.
 
+## [Unreleased]
+
+Needs the next Steverzag.QueryShaper (`TableRequest`, unreleased): raise the pinned minimum when both ship.
+Additive; package validation passes against `0.7.0-preview`.
+
+### Added
+
+- `TableAsync<T>` (QueryShaper decision 083): applies a `TableRequest` and reads its page in two async
+  queries. Without `groupBy`, the entity's primary key is the fallback order, as in `ApplyPagedAsync`.
+
+### Deprecated
+
+- `ApplyGroupedPagedAsync` is `[Obsolete]`: use `TableAsync` with a `TableRequest`. See the core's upgrade
+  notes.
+
 ## [0.7.0-preview] - 2026-12-03
 
 Built against EF Core 9 (`Microsoft.EntityFrameworkCore` 9.0.10) on `net9.0`.

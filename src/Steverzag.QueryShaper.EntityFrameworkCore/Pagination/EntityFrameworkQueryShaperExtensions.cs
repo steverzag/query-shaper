@@ -82,6 +82,7 @@ namespace Steverzag.QueryShaper
 		///     await shaper.ApplyGroupedPagedAsync(db.OrderLines, request, ct));
 		/// </code>
 		/// </example>
+		[Obsolete("Use TableAsync with a TableRequest: 'aggregates' becomes 'columns', and the result is a TablePage. See the upgrade notes in the CHANGELOG.")]
 		public static async Task<GroupedPage> ApplyGroupedPagedAsync<T>(this IQueryShaper shaper, IQueryable<T> source, GroupRequest request, CancellationToken cancellationToken = default)
 		{
 			ArgumentNullException.ThrowIfNull(shaper);
@@ -90,6 +91,40 @@ namespace Steverzag.QueryShaper
 			var page = ResolvePage(() => shaper.ResolveGroupPage(request.Page));
 			var grouped = shaper.ApplyGrouped(source, request);
 			return new GroupedPage(grouped.Columns, await grouped.Rows.PaginateAsync(page, cancellationToken));
+		}
+
+		/// <summary>
+		/// Applies a table request as <see cref="IQueryShaper.QueryTable{T}"/> does, with the entity's primary key as the
+		/// fallback order of a table without <c>groupBy</c>, then counts the rows and reads one page of them, in two async
+		/// queries. A request with no page gets page 1 at the default size.
+		/// </summary>
+		/// <remarks>
+		/// The primary key breaks ties after the request's order, or orders the rows alone, when no default order is
+		/// configured for <typeparamref name="T"/>. It's found only when <paramref name="source"/> starts from an entity of
+		/// type <typeparamref name="T"/>. With <c>groupBy</c>, the keys break ties instead.
+		/// </remarks>
+		/// <typeparam name="T">The source type.</typeparam>
+		/// <param name="shaper">The shaper.</param>
+		/// <param name="source">The query. It must come from EF Core.</param>
+		/// <param name="request">The request.</param>
+		/// <param name="cancellationToken">Cancels the queries.</param>
+		/// <returns>The columns and the page of rows.</returns>
+		/// <exception cref="QueryRequestException">The request is invalid. A page error's path starts with <c>page</c>, such as <c>page.size</c>.</exception>
+		/// <exception cref="InvalidOperationException">A table without <c>groupBy</c> has nothing to order its rows by, not even a primary key, which is a server error.</exception>
+		/// <example>
+		/// <code>
+		/// app.MapPost("/reports/custom", async (TableRequest request, AppDb db, IQueryShaper shaper, CancellationToken ct) =>
+		///     await shaper.TableAsync(db.OrderLines, request, ct));
+		/// </code>
+		/// </example>
+		public static async Task<TablePage> TableAsync<T>(this IQueryShaper shaper, IQueryable<T> source, TableRequest request, CancellationToken cancellationToken = default)
+		{
+			ArgumentNullException.ThrowIfNull(shaper);
+			ArgumentNullException.ThrowIfNull(source);
+			ArgumentNullException.ThrowIfNull(request);
+			var page = ResolvePage(() => request.GroupBy.Count > 0 ? shaper.ResolveGroupPage(request.Page) : shaper.ResolvePage(request.Page));
+			var table = shaper.QueryTable(source, request, request.GroupBy.Count > 0 ? null : PrimaryKeyOrder.For(source));
+			return new TablePage(table.Columns, await table.Rows.PaginateAsync(page, cancellationToken));
 		}
 
 		/// <summary>

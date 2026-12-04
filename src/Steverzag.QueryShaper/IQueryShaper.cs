@@ -253,7 +253,40 @@ namespace Steverzag.QueryShaper
 		///     await shaper.ApplyGroupedPagedAsync(db.OrderLines, request, ct));
 		/// </code>
 		/// </example>
+		[Obsolete("Use QueryTable with a TableRequest: 'aggregates' becomes 'columns', and the result is a TableQuery. See the upgrade notes in the CHANGELOG.")]
 		GroupedQuery ApplyGrouped<T>(IQueryable<T> source, GroupRequest request) =>
 			throw new NotSupportedException($"{GetType().Name} doesn't implement {nameof(ApplyGrouped)}.");
+
+		/// <summary>
+		/// Applies a table request, for reports built in a UI: the variables, its search and filters on the rows, then
+		/// either one table row per source row (no <c>groupBy</c>) or one per group, with its filters on the groups, and its
+		/// order. The page isn't applied; use <c>Table</c> or, on EF Core, <c>TableAsync</c> for that.
+		/// </summary>
+		/// <remarks>
+		/// Every selector is checked against the member filter, and the columns are capped by
+		/// <see cref="QueryShaperOptions.MaxAggregates"/>. Without <c>groupBy</c>, a column is one value per row, and the
+		/// order is tie-broken by the default order, then <paramref name="fallbackOrder"/>, so pages are stable. With it, a
+		/// key is one value per row, a column one value per group, and the keys break ties. The order, the filters on the
+		/// groups and the page run in the database.
+		/// </remarks>
+		/// <typeparam name="T">The source type.</typeparam>
+		/// <param name="source">The query.</param>
+		/// <param name="request">The request.</param>
+		/// <param name="fallbackOrder">
+		/// The tie-breaker for a table without <c>groupBy</c> when no default order is configured for <typeparamref name="T"/>,
+		/// such as the primary key. Ignored with <c>groupBy</c>.
+		/// </param>
+		/// <returns>The columns and the ordered rows.</returns>
+		/// <exception cref="QueryRequestException">The request is invalid. The path points at the part, such as <c>let.total</c>, <c>columns[1]</c>, <c>groupBy[0]</c>, <c>having[0].field</c> or <c>order[0].column</c>.</exception>
+		/// <exception cref="InvalidOperationException">A table without <c>groupBy</c> has nothing to order its rows by, which is a server error.</exception>
+		/// <exception cref="NotSupportedException">The implementation doesn't apply table requests.</exception>
+		/// <example>
+		/// <code>
+		/// app.MapPost("/reports/custom", async (TableRequest request, AppDb db, IQueryShaper shaper, CancellationToken ct) =>
+		///     await shaper.TableAsync(db.OrderLines, request, ct));   // { columns, rows, pageIndex, … }
+		/// </code>
+		/// </example>
+		TableQuery QueryTable<T>(IQueryable<T> source, TableRequest request, IReadOnlyList<OrderParameters>? fallbackOrder = null) =>
+			throw new NotSupportedException($"{GetType().Name} doesn't implement {nameof(QueryTable)}.");
 	}
 }

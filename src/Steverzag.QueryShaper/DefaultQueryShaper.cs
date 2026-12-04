@@ -159,10 +159,11 @@ namespace Steverzag.QueryShaper
 			}
 
 			EnsureWithinFilterLimit(filters, _options.MaxFilters);
-			var nodes = ValidateNodes<T>(filters, "", _memberFilter, _options.MaxListValues, variables);
+			var nodes = ValidateNodes<T>(filters, "", _memberFilter, _options.MaxListValues, variables?.ForFilters, variables is null ? null : variables.Explain);
 			return source.Where(FilteringExtensions.CreateFilterLambda<T>(nodes, path: ""));
 		}
 
+		[Obsolete("Use QueryTable with a TableRequest.")]
 		public GroupedQuery ApplyGrouped<T>(IQueryable<T> source, GroupRequest request)
 		{
 			ArgumentNullException.ThrowIfNull(source);
@@ -170,19 +171,77 @@ namespace Steverzag.QueryShaper
 
 			var rows = Within("search", () => ApplySearch(source, request.Search));
 			rows = Within("filters", () => ApplyFilters(rows, request.Filters));
-			var plan = GroupedRequests.Plan<T>(request, _memberFilter, _options);
-			var groups = rows.ApplyGrouping(plan.Keys);
-			if (request.Having.Count > 0)
+			var order = request.Order.Select(o => o is null ? ((int, OrderDirection)?)null : (o.Column, o.Direction)).ToList();
+			var plan = GroupedRequests.Plan<T>(request.GroupBy, request.Aggregates, order, _memberFilter, _options, GroupedRequests.Wording.Grouped);
+			var groups = Having(rows.ApplyGrouping(plan.Keys), request.Having, plan, names: null);
+			var columns = plan.Columns.Select(c => new GroupColumn(c.Selector, c.Kind == TableColumnKind.Key ? GroupColumnKind.Key : GroupColumnKind.Aggregate, c.Type)).ToList();
+			return new GroupedQuery(columns, plan.Project(plan.Order(groups)));
+		}
+
+		public TableQuery QueryTable<T>(IQueryable<T> source, TableRequest request, IReadOnlyList<OrderParameters>? fallbackOrder = null)
+		{
+			ArgumentNullException.ThrowIfNull(source);
+			ArgumentNullException.ThrowIfNull(request);
+
+			var variables = Variables(source, request.Let);
+			var rows = Within("search", () => ApplySearch(source, request.Search));
+			rows = Within("filters", () => ApplyFilters(rows, request.Filters, variables));
+			var names = variables?.Complete(rows);
+
+			if (request.GroupBy.Count == 0)
 			{
-				groups = Within("having", () =>
-				{
-					EnsureWithinFilterLimit(request.Having, _options.MaxFilters);
-					GroupedRequests.RejectKeysInHaving<T>(request.Having, "", plan.GroupFilter, _memberFilter);
-					ValidateNodes<IGrouping<GroupByKeys, T>>(request.Having, "", plan.GroupFilter, _options.MaxListValues);
-					return groups.Where(FilteringExtensions.CreateFilterLambda<IGrouping<GroupByKeys, T>>(request.Having, path: ""));
-				});
+				var rowPlan = TableRequests.PlanRows<T>(request, _memberFilter, _options, names);
+				var tieBreaker = _defaultOrders.For<T>() ?? (fallbackOrder is { Count: > 0 } ? fallbackOrder : null);
+				return new TableQuery(rowPlan.Columns, rowPlan.Project(OrderTableRows(rows, rowPlan.Order, tieBreaker)));
 			}
-			return new GroupedQuery(plan.Columns, plan.Project(plan.Order(groups)));
+
+			var order = request.Order.Select(o => o is null ? ((int, OrderDirection)?)null : (o.Column, o.Direction)).ToList();
+			var plan = GroupedRequests.Plan<T>(request.GroupBy, request.Columns, order, _memberFilter, _options, GroupedRequests.Wording.Table, names);
+			var groups = Having(rows.ApplyGrouping(plan.Keys), request.Having, plan, names);
+			return new TableQuery(plan.Columns, plan.Project(plan.Order(groups)));
+		}
+
+		private IQueryable<IGrouping<GroupByKeys, T>> Having<T>(IQueryable<IGrouping<GroupByKeys, T>> groups, IReadOnlyList<FilterNode> having, GroupedRequests.GroupPlan<T> plan, SelectorNames? names)
+		{
+			if (having.Count == 0)
+			{
+				return groups;
+			}
+			return Within("having", () =>
+			{
+				EnsureWithinFilterLimit(having, _options.MaxFilters);
+				GroupedRequests.RejectKeysInHaving<T>(having, "", plan.GroupFilter, _memberFilter, names);
+				var nodes = ValidateNodes<IGrouping<GroupByKeys, T>>(having, "", plan.GroupFilter, _options.MaxListValues, names);
+				return groups.Where(FilteringExtensions.CreateFilterLambda<IGrouping<GroupByKeys, T>>(nodes, path: ""));
+			});
+		}
+
+		private IQueryable<T> OrderTableRows<T>(IQueryable<T> rows, List<OrderParameters<T>> order, IReadOnlyList<OrderParameters>? tieBreaker)
+		{
+			IQueryable<T> query;
+			if (order.Count == 0)
+			{
+				query = tieBreaker is null || IsOrdered(rows.Expression) ? rows : rows.ApplyOrder(tieBreaker, _options.OrderNulls);
+			}
+			else
+			{
+				var requested = order.Select(o => o.Field.ToString()).ToHashSet(StringComparer.Ordinal);
+				var extra = tieBreaker?.Where(t => !requested.Contains(SelectorText<T>(t))) ?? [];
+				query = rows.ApplyOrder([.. order, .. extra], _options.OrderNulls);
+			}
+			if (!IsOrdered(query.Expression))
+			{
+				throw NoStableOrder<T>();
+			}
+			return query;
+		}
+
+		private static InvalidOperationException NoStableOrder<T>()
+		{
+			var name = TypeDisplay.Name(typeof(T));
+			return new InvalidOperationException(
+				$"{name} can't be paged in a stable order: the request has no 'order', the source isn't ordered, and no default "
+				+ $"order is configured. Configure one with ConfigureDefaultOrder<{name}>(…), or order the source.");
 		}
 
 		public IQueryable<T> ApplyOrder<T>(IQueryable<T> source, IReadOnlyList<OrderParameters> order)
@@ -265,7 +324,7 @@ namespace Steverzag.QueryShaper
 			ArgumentNullException.ThrowIfNull(request);
 
 			var (size, after) = Within("page", () => ResolveCursorPage(request.Page));
-			var variables = Variables(source, request);
+			var variables = Variables(source, request.Let);
 			var rows = Within("search", () => ApplySearch(source, request.Search));
 			rows = Within("filters", () => ApplyFilters(rows, request.Filters, variables));
 			var names = variables?.Complete(rows);
@@ -455,25 +514,22 @@ namespace Steverzag.QueryShaper
 			var query = SearchFilterAndOrder(source, request, tieBreaker);
 			if (!IsOrdered(query.Expression))
 			{
-				var name = TypeDisplay.Name(typeof(T));
-				throw new InvalidOperationException(
-					$"{name} can't be paged in a stable order: the request has no 'order', the source isn't ordered, and no default "
-					+ $"order is configured. Configure one with ConfigureDefaultOrder<{name}>(…), or order the source.");
+				throw NoStableOrder<T>();
 			}
 			return query;
 		}
 
 		private IQueryable<T> SearchFilterAndOrder<T>(IQueryable<T> source, QueryRequest request, IReadOnlyList<OrderParameters>? tieBreaker)
 		{
-			var variables = Variables(source, request);
+			var variables = Variables(source, request.Let);
 			var query = Within("search", () => ApplySearch(source, request.Search));
 			query = Within("filters", () => ApplyFilters(query, request.Filters, variables));
 			var names = variables?.Complete(query);
 			return Within("order", () => Order(query, request.Order, tieBreaker, names));
 		}
 
-		private RequestVariables<T>? Variables<T>(IQueryable<T> source, QueryRequest request)
-			=> Within("let", () => RequestVariables<T>.Plan(source, request.Let ?? new Dictionary<string, QueryVariable>(), _memberFilter, _options.MaxVariables));
+		private RequestVariables<T>? Variables<T>(IQueryable<T> source, IReadOnlyDictionary<string, QueryVariable>? let)
+			=> Within("let", () => RequestVariables<T>.Plan(source, let ?? new Dictionary<string, QueryVariable>(), _memberFilter, _options.MaxVariables));
 
 		public IQueryable<TOut> Apply<TIn, TOut>(IQueryable<TIn> source, QueryRequest request)
 			=> Map<TIn, TOut>(Apply(source, request));
@@ -519,9 +575,10 @@ namespace Steverzag.QueryShaper
 			}
 		}
 
-		private IReadOnlyList<FilterNode> ValidateNodes<T>(IReadOnlyList<FilterNode> nodes, string path, MemberFilter filter, int maxListValues, RequestVariables<T>? variables = null)
+		private IReadOnlyList<FilterNode> ValidateNodes<T>(IReadOnlyList<FilterNode> nodes, string path, MemberFilter filter, int maxListValues,
+			SelectorNames? names = null, Func<SelectorParseException, string, QueryRequestException?>? explain = null)
 		{
-			var resolved = variables is null ? null : new List<FilterNode>(nodes.Count);
+			var resolved = names is null ? null : new List<FilterNode>(nodes.Count);
 			for (var i = 0; i < nodes.Count; i++)
 			{
 				var nodePath = $"{path}[{i}]";
@@ -530,18 +587,18 @@ namespace Steverzag.QueryShaper
 					case null:
 						throw new QueryRequestException(nodePath, "A filter can't be null.");
 					case GroupNode group:
-						var filters = ValidateNodes<T>(group.Filters, nodePath + ".filters", filter, maxListValues, variables);
+						var filters = ValidateNodes<T>(group.Filters, nodePath + ".filters", filter, maxListValues, names, explain);
 						resolved?.Add(group with { Filters = filters });
 						break;
 					case ConditionNode condition:
 						PropertySelector<T> field;
 						try
 						{
-							field = variables is null ? filter.Parse<T>(condition.FieldText) : filter.Parse<T>(condition.FieldText, variables.ForFilters);
+							field = GroupedRequests.Parse<T>(filter, condition.FieldText, names);
 						}
 						catch (SelectorParseException ex)
 						{
-							throw variables?.Explain(ex, nodePath + ".field") ?? new QueryRequestException(nodePath + ".field", ex.Message, ex);
+							throw explain?.Invoke(ex, nodePath + ".field") ?? new QueryRequestException(nodePath + ".field", ex.Message, ex);
 						}
 						resolved?.Add(condition with { Field = field });
 						if (_options.UnsupportedConditions.Count > 0)
