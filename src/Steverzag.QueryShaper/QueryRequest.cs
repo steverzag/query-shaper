@@ -43,5 +43,13 @@ namespace Steverzag.QueryShaper
 	/// <summary>The page a request asks for.</summary>
 	/// <param name="Index">The 1-based page number. 1 by default.</param>
 	/// <param name="Size">The number of rows per page, or <see langword="null"/> for the configured default.</param>
-	public sealed record PageRequest(int Index = 1, int? Size = null);
+	public sealed record PageRequest(int Index = 1, int? Size = null)
+	{
+		/// <summary>
+		/// For an endpoint that pages by cursor: the previous page's <c>NextCursor</c>, to read the rows after it, or
+		/// <see langword="null"/> (or empty) for the first page. An endpoint that pages by number rejects it.
+		/// </summary>
+		[System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+		public string? After { get; init; }
+	}
 }

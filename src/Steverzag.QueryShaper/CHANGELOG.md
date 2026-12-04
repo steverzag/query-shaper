@@ -7,6 +7,24 @@ minor and an additive or fix-only release bumps the patch. Pre-releases (`0.1.0-
 Every break is listed under **Breaking**, whatever the version. Each release names the Steverzag.PropertySelectors
 range it depends on. Releases are tagged `queryshaper-v<version>`.
 
+## [Unreleased]
+
+### Added
+
+- Cursor (keyset) paging (decision 081): `ApplyCursorPaged<T>` / `<TIn, TOut>` read a page after `page.after`, the
+  previous page's `NextCursor`, as a `CursorPage<T>` (`Items`, `NextCursor`, `HasMore`, `PageSize`; no total count).
+  The order ends in a unique key (the default order in the core), nulls go where `OrderNulls` says or last, and the
+  cursor's values reach SQL as parameters. A cursor made for another order is a 400 at `page.after`. Filters may
+  change between pages. See "Cursor paging" in `docs/query-shaper.md`.
+- `IQueryShaper.ApplyForCursor<T>` and `<TIn, TOut>`, default interface members that build the query for the EF
+  add-on's `ApplyCursorPagedAsync`, with `CursorQuery<T>` and `CursorRow<T>`.
+- `PageRequest.After`. Not written to JSON when null, so a request serializes as before.
+
+### Changed
+
+- An endpoint that pages by number (`ResolvePage`, `ResolveGroupPage` and the methods that call them) rejects a
+  non-empty `page.after`: "This endpoint pages by number, not by cursor." Before, an unknown `after` was ignored.
+
 ## [0.6.0-preview] - 2026-12-03
 
 Depends on Steverzag.PropertySelectors `[0.5.0-preview, 0.6.0-a)`, for conditions and `If` / `Switch` (its decisions

@@ -12,7 +12,7 @@
 | **Audience** | Library authors and anyone who builds dynamic expressions. | Application developers writing data-access APIs (mainly EF Core). |
 | **Dependencies** | **None** (BCL only). This must stay true. | Core: PropertySelectors + `Microsoft.Extensions.DependencyInjection.Abstractions` + `Microsoft.Extensions.Options`. `.EntityFrameworkCore` add-on: EF Core (async pagination). |
 | **Project** | `src/Steverzag.PropertySelectors/` | `src/Steverzag.QueryShaper/` + `src/Steverzag.QueryShaper.EntityFrameworkCore/` |
-| **Tests** | `tests/Steverzag.PropertySelectors.Tests/` (2668 tests, all passing) | `tests/Steverzag.QueryShaper.Tests/` on SQLite (1340 tests covering every feature, all passing); `tests/Steverzag.ProviderTests/` on SQLite, SQL Server and PostgreSQL in containers (753 tests) |
+| **Tests** | `tests/Steverzag.PropertySelectors.Tests/` (2668 tests, all passing) | `tests/Steverzag.QueryShaper.Tests/` on SQLite (1439 tests covering every feature, all passing); `tests/Steverzag.ProviderTests/` on SQLite, SQL Server and PostgreSQL in containers (840 tests) |
 
 **The dependency rule:** QueryShaper depends on PropertySelectors, never the other way round.
 PropertySelectors knows nothing about filtering, EF Core or DI.
@@ -53,7 +53,8 @@ Grammar 0.5 (decisions 079 and 080, conditions and `If` / `Switch`).
   grouped requests, with errors reported at the request path, guard rails and member filters.
 - ✅ Filtering: a `FilterNode` tree with And/Or logic and 20 `FilterCondition`s, plus a configurable base (global) search.
 - ✅ Ordering with a stable default order and configurable null placement (`OrderNulls`, decision 073); pagination
-  (`Paginate` in core, `PaginateAsync` in the EF Core add-on).
+  (`Paginate` in core, `PaginateAsync` in the EF Core add-on), and cursor (keyset) paging (`ApplyCursorPaged` /
+  `ApplyCursorPagedAsync`, decision 081, implemented, not yet released).
 - ✅ Grouping and aggregation (`ApplyGrouping` / `ApplyHaving` / `ApplySelect`, `ApplyGrouped` /
   `ApplyGroupedPagedAsync` for client requests).
 - ✅ Descriptions for UIs: `DescribeFields`, `DescribeColumns`, `QueryLimits`, `IQueryShaper.Next`.
@@ -1016,29 +1017,21 @@ points below are the recommendations from the discussion, not yet accepted.
     covers part of the `Where` / `Count(cond)` follow-ups above), and mapped columns
     (`ForMember(d => d.Tier, "If(Orders|Count() > 10, \"Gold\", \"Standard\")")`).
 
-- [ ] **Joins and unions between database sources (QueryShaper).** Agreed 2026-12-02: probe and document first, add
-  API only where composing falls short. QueryShaper takes any `IQueryable<T>`, so an app can already build the source
-  itself: a join into a row type (`from o in db.Orders join w in db.WarehouseStock on o.Sku equals w.Sku select new
-  OrderStockRow { … }`) or a union of tables mapped to one DTO (`db.Orders.Select(… FeedItem …).Concat(db.Reviews
-  .Select(… FeedItem …))`, an activity feed, live + archive), and pass it to `IQueryShaper`. EF puts the filter, order
-  and page on top as a subquery. Navigations (`Customer.Name`) already cover most joins.
-  - **Probe** on SQLite, SQL Server and PostgreSQL: inner joins, left joins (`GroupJoin` / `DefaultIfEmpty`), `Concat`
-    and `Union` of mapped DTOs, then filters, order, paging, grouping and base search on top. Watch: selectors over a
-    projected row type, search configured on a DTO, the default order on a source with no key, and EF's limits on set
-    operations (both sides must have the same shape; nested collections in a union).
-  - **Deliverable if it holds:** tests and a "Composed sources" section in `query-shaper.md`.
-  - **API only where the probe shows a need.** Candidate: a named source in configuration, so a joined row type gets
-    its search, default order and member filter in one place.
-  - **Out: joins and unions chosen by the client.** A request that names tables to join could reach any table, which
-    breaks the trust model (same concern as "Client-chosen projection" in section 6). The server defines the source;
-    the client shapes it.
-  - In-memory sources (a spreadsheet) are a Phase 6 item: "Joins and unions with in-memory collections".
-
-- [ ] **Cursor (keyset) pagination (QueryShaper).** Paging by index and size (`Skip`/`Take`) reads and discards every
+- [x] **Cursor (keyset) pagination (QueryShaper).** Paging by index and size (`Skip`/`Take`) reads and discards every
   earlier row on a deep page, and repeats or skips rows when the data changes between calls. A cursor is the order
   values of the last row seen; the next page starts strictly after them, so an index takes the database straight
   there and the pages don't shift. For infinite scroll, feeds, exports and syncs; page numbers stay for grids that jump
   to "page 7 of 40".
+  - **Decided and implemented 2026-12-03 (decision 081); not yet released.** As recommended below, with two changes
+    found while building it: nullable keys are supported rather than rejected (a string's type can't say whether its
+    column allows null, so rejecting would have ruled out every string order); a cursor places nulls where `OrderNulls`
+    says, or last when unset. And the core's "declared unique last field" is the configured default order. API:
+    `ApplyCursorPaged` (core), `ApplyCursorPagedAsync` (EF add-on, always ends with the primary key),
+    `IQueryShaper.ApplyForCursor`, `CursorPage<T>`, `PageRequest.After`. Docs: "Cursor paging" in `query-shaper.md`.
+  - Tests: 99 in `CursorPaginationTests` (SQLite and in memory), 29 per provider in `CursorPaginationProviderTests`.
+  - **Open, found on the way:** a cursor is readable base64 JSON, so it shows the default order's and primary key's
+    values even when the member filter hides them (documented). A protected cursor (signed or encrypted) is a
+    possible later option. Also later: `before`, an optional total count, grouped requests by cursor.
   - **Builds on the stable order.** Keyset needs a complete order ending in a unique key; the default order and its
     tie-breakers already give that. The next page, for `CreatedAt desc, Id asc`, is
     `CreatedAt < @c OR (CreatedAt = @c AND Id > @id)`, generalized to n keys with each key's direction (EF doesn't
@@ -1074,8 +1067,34 @@ points below are the recommendations from the discussion, not yet accepted.
 - Source generator for selector discovery (trimming/AOT).
 - **Move to the 1.0 versioning model** (decision 037): align `Steverzag.QueryShaper.EntityFrameworkCore`'s major with EF Core's, multi-target PropertySelectors and QueryShaper core on every supported .NET, and record in the add-on's CHANGELOG which core versions each add-on major pins.
 - Additional providers (beyond EF Core), and a projection/`Select` DSL.
+- **Joins and unions between database sources (QueryShaper).** Moved here from "Before 1.0" on 2026-12-03: the
+  direction isn't clear yet. What stands:
+  - **Works today:** QueryShaper takes any `IQueryable<T>`, so the server can build a join into a row type (`from o in
+    db.Orders join w in db.WarehouseStock on o.Sku equals w.Sku select new OrderStockRow { … }`) or a union mapped to
+    one DTO (`db.Orders.Select(… FeedItem …).Concat(db.Reviews.Select(… FeedItem …))`) and shape it; EF puts the
+    filter, order and page on top as a subquery. Navigations (`Lines|Sum(Quantity)`) already let a client decide per
+    request whether to join, along relations the model declares. Not yet probed on the three providers: inner and
+    left joins, `Concat` / `Union`, with filters, order, paging, grouping and base search on top; watch search on a
+    DTO, the default order on a source with no key, and EF's limits on set operations.
+  - **The open need (2026-12-03):** one endpoint serving reports that need a join (Products with Orders) and reports
+    that don't (Products only), letting the client choose, for tables the model doesn't relate.
+  - **Fixed whatever the design:** the server decides which tables can be joined and passes each one's queryable
+    (with its row restrictions, e.g. the tenant); a request never names an arbitrary table.
+  - **Option A, `ApplyJoin(source, other, leftSelector, rightSelector)`:** the server joins when the request opts in
+    (`if (request.Joins has "orders") source = source.ApplyJoin(db.Orders, …)`). Issues: the row type changes, and each
+    combination of optional joins is a different type, so the request runs non-generic and the result is dynamic rows
+    rather than a mapped DTO; field names on the pair need aliases (`Left.Left.Name` otherwise); a to-many join gives a
+    row per order, not per product; keys chosen by the client could join any columns (cost), so keep them in server
+    configuration.
+  - **Option B, virtual navigations:** the server declares a relation the model doesn't have, e.g.
+    `c.Relate("Orders", db.Orders, p => p.Sku, o => o.Sku)`, and selectors use it like a navigation
+    (`Orders|Sum(Quantity)`), built as `db.Orders.Where(o => o.Sku == p.Sku)`. The source keeps its type (mapper, DTOs
+    and descriptions unchanged), the client joins only by naming it, and keys stay on the server. Doesn't give flat
+    product × order rows; needs a PropertySelectors hook that resolves a member name to a supplied expression (no EF
+    dependency). To probe: translation of that correlated subquery on the three providers.
+  - Also considered: named sources the client picks by name (`"source": "productSales"`), each built on the server.
 - **Joins and unions with in-memory collections** (discussed 2026-12-02, after "Joins and unions between database
-  sources" in "Before 1.0"). Use case: join database rows with a spreadsheet read into an `IEnumerable`. On EF 9 (what
+  sources" above). Use case: join database rows with a spreadsheet read into an `IEnumerable`. On EF 9 (what
   the repo targets), a local list of primitives translates since EF 8 (`skus.Contains(o.Sku)`, sent as one JSON
   parameter: `OPENJSON`, `json_each`, a PostgreSQL array), but a list of objects or tuples doesn't, so a join with
   `List<SheetRow>` or a `Concat` with a local collection fails. Recheck on each EF version we move to. Options:

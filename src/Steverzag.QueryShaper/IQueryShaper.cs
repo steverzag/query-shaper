@@ -102,6 +102,45 @@ namespace Steverzag.QueryShaper
 		/// <exception cref="InvalidOperationException">Nothing orders the rows: no request order, an unordered source, no default order and no fallback. That's a server error.</exception>
 		IQueryable<T> ApplyForPaging<T>(IQueryable<T> source, QueryRequest request, IReadOnlyList<OrderParameters>? fallbackOrder = null);
 
+		/// <summary>
+		/// Applies a request for cursor (keyset) paging: its search, filters and order, then only the rows after
+		/// <c>page.after</c>, at most one more than the page size. <c>ApplyCursorPaged</c> and the EF add-on's
+		/// <c>ApplyCursorPagedAsync</c> call this, then read it.
+		/// </summary>
+		/// <remarks>
+		/// The order is the request's, then the default order configured for <typeparamref name="T"/>, then
+		/// <paramref name="uniqueKey"/>, each field once; the source's own order is replaced. The last field must be unique,
+		/// or rows are skipped where a page ends: with no <paramref name="uniqueKey"/>, the default order must end in one.
+		/// Nulls go where <see cref="QueryShaperOptions.OrderNulls"/> says, or last when it's unset. A cursor holds the last
+		/// row's order values, the default order's and the key's included, readable by whoever has it.
+		/// </remarks>
+		/// <typeparam name="T">The source type.</typeparam>
+		/// <param name="source">The query.</param>
+		/// <param name="request">The request. Its page has a size and an <c>after</c>, never an index.</param>
+		/// <param name="uniqueKey">A unique key to end the order with, such as the primary key the EF add-on passes. It's trusted: it isn't validated against the member filter.</param>
+		/// <returns>The query to read, and how to build the page from what it reads.</returns>
+		/// <exception cref="Exceptions.QueryRequestException">The request is invalid, such as a page index or a cursor this endpoint didn't return (path <c>page.after</c>).</exception>
+		/// <exception cref="InvalidOperationException">No default order is configured and no <paramref name="uniqueKey"/> is given, which is a server error.</exception>
+		/// <exception cref="NotSupportedException">The implementation doesn't page by cursor.</exception>
+		Pagination.CursorQuery<T> ApplyForCursor<T>(IQueryable<T> source, QueryRequest request, IReadOnlyList<OrderParameters>? uniqueKey = null) =>
+			throw new NotSupportedException($"{GetType().Name} doesn't implement {nameof(ApplyForCursor)}.");
+
+		/// <summary>
+		/// Applies a request for cursor paging as <see cref="ApplyForCursor{T}"/> does, then the registered map. The order
+		/// values are read next to the mapped row, so they needn't be in it.
+		/// </summary>
+		/// <typeparam name="TIn">The source type.</typeparam>
+		/// <typeparam name="TOut">The destination type.</typeparam>
+		/// <param name="source">The query.</param>
+		/// <param name="request">The request.</param>
+		/// <param name="uniqueKey">A unique key to end the order with. It's trusted.</param>
+		/// <returns>The query to read, and how to build the page from what it reads.</returns>
+		/// <exception cref="Exceptions.QueryRequestException">The request is invalid.</exception>
+		/// <exception cref="InvalidOperationException">No default order is configured and no <paramref name="uniqueKey"/> is given, or no map is registered for the pair.</exception>
+		/// <exception cref="NotSupportedException">The implementation doesn't page by cursor, or the registered mapper doesn't project with one <c>Select</c>.</exception>
+		Pagination.CursorQuery<TOut> ApplyForCursor<TIn, TOut>(IQueryable<TIn> source, QueryRequest request, IReadOnlyList<OrderParameters>? uniqueKey = null) =>
+			throw new NotSupportedException($"{GetType().Name} doesn't implement {nameof(ApplyForCursor)}.");
+
 		/// <summary>Applies a request as <see cref="Apply{T}"/> does, then the registered map. Selectors name the source type's properties.</summary>
 		/// <typeparam name="TIn">The source type.</typeparam>
 		/// <typeparam name="TOut">The destination type.</typeparam>

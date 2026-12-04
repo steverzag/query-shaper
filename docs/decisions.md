@@ -2951,3 +2951,57 @@ the open points were settled on 2026-12-03.
 with mixed value types, no else, and parameterized matches, all agree with memory. SQL Server groups by a `CASE` with
 parameters without error. SQLite can't order by a `decimal` result, as with any decimal (QueryShaper's
 `UnsortableTypes`), and PostgreSQL orders nulls last unless `OrderNulls` says otherwise (073).
+
+### 081: Cursor (keyset) pagination (2026-12-03)
+**Status:** accepted; implemented (2026-12-03).
+**Context:** paging by index and size (`Skip`/`Take`) reads and discards every earlier row on a deep page, and repeats
+or skips rows when the data changes between calls. The roadmap's "Before 1.0" item listed the open points; they were
+settled on 2026-12-03.
+**Decision:**
+1. **Separate methods, not an option:** the paging mode is the endpoint's choice. `IQueryShaper.ApplyForCursor<T>` and
+   `<TIn, TOut>` (default interface members, like `DescribeFields`) build the query; `ApplyCursorPaged` (core, sync)
+   and `ApplyCursorPagedAsync` (EF add-on) read it. They return a `CursorPage<T>`: `Items`, `NextCursor` (null at the
+   end), `HasMore` and `PageSize`, and no total count. One query reads `size + 1` rows.
+2. **The request:** `page.after` (`PageRequest.After`, an `init` property, not written to JSON when null). With a cursor
+   endpoint, an `index` other than 1 is a 400 at `page.index`, and `size` is checked as for paging by number. An endpoint
+   that pages by number, grouped requests included, rejects a non-empty `after` at `page.after`. An empty `after` is
+   the first page in both.
+3. **The cursor is opaque text:** base64url of JSON with the last row's order values and a fingerprint of the order
+   (each field and direction, and the nulls position). A cursor with another fingerprint is a 400 at `page.after`
+   ("made for a different order"), as is text that isn't a cursor or values that don't read as their field's type.
+   **Filters and search may change between calls.**
+4. **Not signed:** the values are read as their field's type and sent as query parameters, so editing a cursor only
+   moves where the page starts. It's readable, though: it holds the default order's and the primary key's values even
+   when the member filter hides them. Documented; a protected cursor can be an option later.
+5. **The order ends in a unique key:** the request's order, then the default order, then a `uniqueKey`, each field
+   once. The EF add-on always passes the primary key (`PrimaryKeyOrder`), so its order is always unique. The core can't
+   see a key, so without a `uniqueKey` it requires a default order, whose last field the server declares unique;
+   without either it's an `InvalidOperationException`. The source's own order is replaced.
+6. **Nulls are supported, not rejected:** the agreed first step was to reject a field that can be null, but a string's
+   type can't say whether its column allows null, so that would have rejected every string order. Instead a cursor
+   always places nulls itself: where `OrderNulls` says, or last when it's unset. With the nulls position known, the
+   "is null" key that 073 adds is one more key of the keyset, and a row with a null value compares equal on the value
+   key, so the condition stays correct. The cost: a field that can be null is ordered by an expression, which a plain
+   index doesn't serve.
+7. **The next page's condition,** for keys `k1 … kn` and the cursor's values `c1 … cn`:
+   `k1 > c1 OR (k1 = c1 AND k2 > c2) OR …`, each `>` flipped to `<` for a descending key, plus a redundant `k1 >= c1`
+   when the first key is a value, so an index can be used (EF doesn't translate row-value comparisons). Strings compare
+   with `string.Compare`, enums by their number, `Guid` and `char` with `CompareTo`, `bool` keys by logic; the
+   cursor's values are parameters, `bool` constants aside (two query shapes at most). `byte[]` can't be compared: an
+   order on one is a 400 at its field, and a configured one an `InvalidOperationException`.
+8. **Order values come out next to the row:** the query projects each row as `CursorRow<T>` (`Item`, `Keys`), with the
+   registered map inlined, so the order fields needn't be in the DTO. It takes the map's lambda from the `IMapper`'s
+   `Select`; a mapper that projects another way is a `NotSupportedException`.
+9. **Computed keys are allowed** (`Reviews|Average()`, conditions, `If`), documented as not served by an index.
+10. **Later:** a previous page (`before`), an optional total count, grouped requests by cursor.
+**Considered:**
+- **An option on `ApplyPaged`:** a server-wide switch, while the mode belongs to each endpoint.
+- **Rejecting nullable keys first** (the agreed first step): see 6.
+- **Signing the cursor:** tampering gains nothing a filter can't do; it would need a key and ASP.NET Data Protection,
+  which the core doesn't depend on.
+- **Reading the keys in a second query:** two round trips, and the rows could change between them.
+**Consequence:** additive; package validation passes. 99 tests in `CursorPaginationTests` (walking every page for 34
+orders and four page sizes on SQLite and three in memory, nulls first and last, mapped rows, filters changing between
+pages, the primary key in the SQL, parameters, every 400) and 29 per provider in `CursorPaginationProviderTests`
+(every scalar and date/time column, nullable ones included, both directions and both null positions, walked one row
+per page and compared with the database's own order on SQLite, SQL Server and PostgreSQL).

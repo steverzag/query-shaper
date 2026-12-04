@@ -9,6 +9,7 @@ using Steverzag.QueryShaper.Configuration.Ordering;
 using Steverzag.QueryShaper.Exceptions;
 using Steverzag.QueryShaper.Filtering;
 using Steverzag.QueryShaper.Ordering;
+using Steverzag.QueryShaper.Pagination;
 
 namespace Steverzag.QueryShaper
 {
@@ -201,12 +202,26 @@ namespace Steverzag.QueryShaper
 			{
 				return tieBreaker is null || IsOrdered(source.Expression) ? source : source.ApplyOrder(tieBreaker, _options.OrderNulls);
 			}
+
+			var requested = CheckOrder<T>(order).Select(o => o.Field.ToString()).ToHashSet(StringComparer.Ordinal);
+
+			if (tieBreaker is null)
+			{
+				return source.ApplyOrder(order, _options.OrderNulls);
+			}
+
+			var extra = tieBreaker.Where(t => !requested.Contains(SelectorText<T>(t)));
+			return source.ApplyOrder([.. order, .. extra], _options.OrderNulls);
+		}
+
+		private List<OrderParameters<T>> CheckOrder<T>(IReadOnlyList<OrderParameters> order)
+		{
 			if (order.Count > _options.MaxOrders)
 			{
 				throw new QueryRequestException("", $"A request can have at most {_options.MaxOrders} orders, not {order.Count}.");
 			}
 
-			var requested = new HashSet<string>(StringComparer.Ordinal);
+			var checkedOrder = new List<OrderParameters<T>>(order.Count);
 			var parameter = Expression.Parameter(typeof(T), "p");
 			for (var i = 0; i < order.Count; i++)
 			{
@@ -224,21 +239,133 @@ namespace Steverzag.QueryShaper
 					{
 						throw new QueryRequestException($"[{i}].field", $"'{item.Field}' can't be ordered: {problem}");
 					}
-					requested.Add(selector.ToString());
+					checkedOrder.Add(new OrderParameters<T>(selector, item.Direction));
 				}
 				catch (SelectorParseException ex)
 				{
 					throw new QueryRequestException($"[{i}].field", ex.Message, ex);
 				}
 			}
+			return checkedOrder;
+		}
 
-			if (tieBreaker is null)
+		public CursorQuery<T> ApplyForCursor<T>(IQueryable<T> source, QueryRequest request, IReadOnlyList<OrderParameters>? uniqueKey = null)
+			=> ForCursor<T, T>(source, request, uniqueKey, map: null);
+
+		public CursorQuery<TOut> ApplyForCursor<TIn, TOut>(IQueryable<TIn> source, QueryRequest request, IReadOnlyList<OrderParameters>? uniqueKey = null)
+		{
+			ArgumentNullException.ThrowIfNull(source);
+			ArgumentNullException.ThrowIfNull(request);
+			return ForCursor<TIn, TOut>(source, request, uniqueKey, MapLambda<TIn, TOut>());
+		}
+
+		private CursorQuery<TOut> ForCursor<TIn, TOut>(IQueryable<TIn> source, QueryRequest request, IReadOnlyList<OrderParameters>? uniqueKey, LambdaExpression? map)
+		{
+			ArgumentNullException.ThrowIfNull(source);
+			ArgumentNullException.ThrowIfNull(request);
+
+			var (size, after) = Within("page", () => ResolveCursorPage(request.Page));
+			var rows = Within("search", () => ApplySearch(source, request.Search));
+			rows = Within("filters", () => ApplyFilters(rows, request.Filters));
+			var requested = Within("order", () => CheckCursorOrder<TIn>(request.Order));
+
+			var defaults = _defaultOrders.For<TIn>();
+			if (defaults is null && uniqueKey is not { Count: > 0 })
 			{
-				return source.ApplyOrder(order, _options.OrderNulls);
+				var name = TypeDisplay.Name(typeof(TIn));
+				throw new InvalidOperationException(
+					$"{name} can't be paged by cursor: the order must end in a unique field, and no default order is configured. "
+					+ $"Configure one that ends in a unique field with ConfigureDefaultOrder<{name}>(…).");
+			}
+			var order = Extend(Extend(requested, defaults), uniqueKey);
+			var keyset = new Keyset<TIn>(order, _options.OrderNulls ?? NullsPosition.Last);
+
+			if (after is not null)
+			{
+				var values = Within("page.after", () => keyset.Read(after));
+				rows = rows.Where(keyset.After(values));
 			}
 
-			var extra = tieBreaker.Where(t => !requested.Contains(SelectorText<T>(t)));
-			return source.ApplyOrder([.. order, .. extra], _options.OrderNulls);
+			var parameter = Expression.Parameter(typeof(TIn), "p");
+			var item = map is null ? parameter : new ParameterSwap(map.Parameters[0], parameter).Visit(map.Body);
+			var keys = Expression.NewArrayInit(typeof(object), keyset.Keys(parameter).Select(k => Expression.Convert(k.Key, typeof(object))));
+			var row = Expression.MemberInit(
+				Expression.New(typeof(CursorRow<TOut>)),
+				Expression.Bind(typeof(CursorRow<TOut>).GetProperty(nameof(CursorRow<TOut>.Item))!, item),
+				Expression.Bind(typeof(CursorRow<TOut>).GetProperty(nameof(CursorRow<TOut>.Keys))!, keys));
+			var select = Expression.Lambda<Func<TIn, CursorRow<TOut>>>(row, parameter);
+
+			var page = rows.ApplyOrder(order, keyset.Nulls).Take(size + 1).Select(select);
+			return new CursorQuery<TOut>(page, size, keyset.Write);
+		}
+
+		private List<OrderParameters<T>> CheckCursorOrder<T>(IReadOnlyList<OrderParameters> order)
+		{
+			ArgumentNullException.ThrowIfNull(order);
+			var checkedOrder = CheckOrder<T>(order);
+			var parameter = Expression.Parameter(typeof(T), "p");
+			for (var i = 0; i < checkedOrder.Count; i++)
+			{
+				var type = SelectorExpressions.CreateMemberAccess(parameter, checkedOrder[i].Field).Type;
+				if (Keyset<T>.Problem(type) is { } problem)
+				{
+					throw new QueryRequestException($"[{i}].field", $"'{order[i].Field}' can't be used to page by cursor: {problem}");
+				}
+			}
+			return checkedOrder;
+		}
+
+		private static List<OrderParameters<T>> Extend<T>(List<OrderParameters<T>> order, IReadOnlyList<OrderParameters>? extra)
+		{
+			if (extra is null)
+			{
+				return order;
+			}
+
+			var present = order.Select(o => o.Field.ToString()).ToHashSet(StringComparer.Ordinal);
+			var extended = new List<OrderParameters<T>>(order);
+			var parameter = Expression.Parameter(typeof(T), "p");
+			foreach (var item in extra)
+			{
+				PropertySelector<T> selector;
+				try
+				{
+					selector = item is OrderParameters<T> typed ? typed.Field : item.Field;
+				}
+				catch (SelectorParseException ex)
+				{
+					throw new InvalidOperationException($"The order key '{item.Field}' isn't valid for {TypeDisplay.Name(typeof(T))}: {ex.Message}", ex);
+				}
+				if (Keyset<T>.Problem(SelectorExpressions.CreateMemberAccess(parameter, selector).Type) is { } problem)
+				{
+					throw new InvalidOperationException($"{TypeDisplay.Name(typeof(T))} can't be paged by cursor over '{item.Field}': {problem}");
+				}
+				if (present.Add(selector.ToString()))
+				{
+					extended.Add(new OrderParameters<T>(selector, item.Direction));
+				}
+			}
+			return extended;
+		}
+
+		private LambdaExpression MapLambda<TIn, TOut>()
+		{
+			var probe = Map<TIn, TOut>(Array.Empty<TIn>().AsQueryable());
+			if (probe.Expression is MethodCallExpression { Method.Name: nameof(Queryable.Select) } call
+				&& call.Method.DeclaringType == typeof(Queryable)
+				&& call.Arguments is [ConstantExpression, UnaryExpression { Operand: LambdaExpression { Parameters.Count: 1 } lambda }])
+			{
+				return lambda;
+			}
+			throw new NotSupportedException(
+				$"Paging by cursor needs the map from {TypeDisplay.Name(typeof(TIn))} to {TypeDisplay.Name(typeof(TOut))} as one Select, "
+				+ $"and the registered {nameof(IMapper)} doesn't build it that way.");
+		}
+
+		private sealed class ParameterSwap(ParameterExpression target, Expression replacement) : ExpressionVisitor
+		{
+			protected override Expression VisitParameter(ParameterExpression node)
+				=> node == target ? replacement : base.VisitParameter(node);
 		}
 
 		private static string SelectorText<T>(OrderParameters order)
@@ -275,6 +402,10 @@ namespace Steverzag.QueryShaper
 			{
 				return new PageRequest(1, defaultSize);
 			}
+			if (!string.IsNullOrEmpty(page.After))
+			{
+				throw new QueryRequestException("after", "This endpoint pages by number, not by cursor. Send 'index' instead of 'after'.");
+			}
 			if (page.Index < 1)
 			{
 				throw new QueryRequestException("index", $"The page index must be at least 1, not {page.Index}.");
@@ -289,6 +420,20 @@ namespace Steverzag.QueryShaper
 			}
 
 			return page with { Size = page.Size ?? defaultSize };
+		}
+
+		private (int Size, string? After) ResolveCursorPage(PageRequest? page)
+		{
+			if (page is null)
+			{
+				return (_options.DefaultPageSize, null);
+			}
+			if (page.Index != 1)
+			{
+				throw new QueryRequestException("index", "A page read by cursor has no index. Send the previous page's 'nextCursor' as 'after'.");
+			}
+			var resolved = ResolvePage(page with { After = null }, _options.DefaultPageSize, _options.MaxPageSize);
+			return (resolved.Size!.Value, string.IsNullOrEmpty(page.After) ? null : page.After);
 		}
 
 		public IQueryable<T> Apply<T>(IQueryable<T> source, QueryRequest request)

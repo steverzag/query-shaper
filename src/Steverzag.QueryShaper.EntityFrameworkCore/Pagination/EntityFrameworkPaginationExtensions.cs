@@ -131,6 +131,59 @@ namespace Steverzag.QueryShaper.Pagination
 			return new Aggregating.GroupedPage(grouped.Columns, await grouped.Rows.PaginateAsync(page, cancellationToken));
 		}
 
+		/// <summary>
+		/// Applies a request as <see cref="IQueryShaper.ApplyForCursor{T}"/> does, with the primary key as the order's last
+		/// field, and reads its page asynchronously, in one query with no count: the rows after <c>page.after</c>, or the
+		/// first ones without it.
+		/// </summary>
+		/// <remarks>
+		/// The primary key is added after the request's order and the default order, unless it's already in them, so the
+		/// order is always unique. It's found only when <paramref name="source"/> starts from an entity of type
+		/// <typeparamref name="T"/>; otherwise configure a default order that ends in a unique field.
+		/// </remarks>
+		/// <typeparam name="T">The source type.</typeparam>
+		/// <param name="shaper">The shaper.</param>
+		/// <param name="source">The query. It must come from EF Core.</param>
+		/// <param name="request">The request.</param>
+		/// <param name="cancellationToken">Cancels the query.</param>
+		/// <returns>The page, with the cursor of the next one.</returns>
+		/// <exception cref="QueryRequestException">The request is invalid. A page error's path starts with <c>page</c>, such as <c>page.after</c>.</exception>
+		/// <exception cref="InvalidOperationException">No primary key is found and no default order is configured, which is a server error.</exception>
+		/// <example>
+		/// <code>
+		/// app.MapPost("/feed", (QueryRequest request, AppDb db, IQueryShaper shaper, CancellationToken ct) =>
+		///     shaper.ApplyCursorPagedAsync(db.Posts, request, ct));   // { items, nextCursor, hasMore, pageSize }
+		/// </code>
+		/// </example>
+		public static async Task<CursorPage<T>> ApplyCursorPagedAsync<T>(this IQueryShaper shaper, IQueryable<T> source, QueryRequest request, CancellationToken cancellationToken = default)
+		{
+			ArgumentNullException.ThrowIfNull(shaper);
+			ArgumentNullException.ThrowIfNull(source);
+			var query = shaper.ApplyForCursor(source, request, PrimaryKeyOrder.For(source));
+			return query.ToPage(await query.Rows.ToListAsync(cancellationToken));
+		}
+
+		/// <summary>
+		/// Applies a request as <see cref="ApplyCursorPagedAsync{T}"/> does, primary key included, then the registered map,
+		/// and reads its page asynchronously. The order values are read next to the mapped rows, so they needn't be in them.
+		/// </summary>
+		/// <typeparam name="TIn">The source type.</typeparam>
+		/// <typeparam name="TOut">The destination type.</typeparam>
+		/// <param name="shaper">The shaper.</param>
+		/// <param name="source">The query. It must come from EF Core.</param>
+		/// <param name="request">The request.</param>
+		/// <param name="cancellationToken">Cancels the query.</param>
+		/// <returns>The page, with the cursor of the next one.</returns>
+		/// <exception cref="QueryRequestException">The request is invalid. A page error's path starts with <c>page</c>, such as <c>page.after</c>.</exception>
+		/// <exception cref="InvalidOperationException">No primary key is found and no default order is configured, or no map is registered for the pair.</exception>
+		public static async Task<CursorPage<TOut>> ApplyCursorPagedAsync<TIn, TOut>(this IQueryShaper shaper, IQueryable<TIn> source, QueryRequest request, CancellationToken cancellationToken = default)
+		{
+			ArgumentNullException.ThrowIfNull(shaper);
+			ArgumentNullException.ThrowIfNull(source);
+			var query = shaper.ApplyForCursor<TIn, TOut>(source, request, PrimaryKeyOrder.For(source));
+			return query.ToPage(await query.Rows.ToListAsync(cancellationToken));
+		}
+
 		private static PageRequest ResolvePage(IQueryShaper shaper, QueryRequest request) => ResolvePage(() => shaper.ResolvePage(request.Page));
 
 		private static PageRequest ResolvePage(Func<PageRequest> resolve)
