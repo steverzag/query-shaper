@@ -9,7 +9,11 @@ Every break is listed under **Breaking**, whatever the version. Each release nam
 against and the Steverzag.QueryShaper range it depends on. Releases are tagged
 `queryshaper-entityframeworkcore-v<version>`.
 
-## [Unreleased]
+## [0.7.0-preview] - 2026-12-03
+
+Built against EF Core 9 (`Microsoft.EntityFrameworkCore` 9.0.10) on `net9.0`.
+Depends on Steverzag.QueryShaper `[0.7.0-preview, 0.8.0-a)`. Breaking: the namespaces (QueryShaper decision 082).
+Added: `ApplyCursorPagedAsync` (decision 081).
 
 ### Breaking
 

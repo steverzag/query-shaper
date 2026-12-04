@@ -21,8 +21,8 @@ More detail is in [property-selectors.md](property-selectors.md) and [query-shap
 
 ## 2. Where we are (snapshot)
 
-Released: PropertySelectors `0.5.0-preview`, QueryShaper and the EF add-on `0.6.0-preview` (all 2026-12-03), with
-Grammar 0.5 (decisions 079 and 080, conditions and `If` / `Switch`).
+Released: PropertySelectors `0.6.0-preview`, QueryShaper and the EF add-on `0.7.0-preview` (all 2026-12-03), with
+Grammar 0.5 (decisions 079 and 080, conditions and `If` / `Switch`), cursor paging (081) and the namespaces of 082.
 
 ### PropertySelectors: in preview
 - ✅ Property paths, nested navigation, and collection projection (`Phones.Number`), with null propagation through
@@ -54,7 +54,7 @@ Grammar 0.5 (decisions 079 and 080, conditions and `If` / `Switch`).
 - ✅ Filtering: a `FilterNode` tree with And/Or logic and 20 `FilterCondition`s, plus a configurable base (global) search.
 - ✅ Ordering with a stable default order and configurable null placement (`OrderNulls`, decision 073); pagination
   (`Paginate` in core, `PaginateAsync` in the EF Core add-on), and cursor (keyset) paging (`ApplyCursorPaged` /
-  `ApplyCursorPagedAsync`, decision 081, implemented, not yet released).
+  `ApplyCursorPagedAsync`, decision 081).
 - ✅ Grouping and aggregation (`ApplyGrouping` / `ApplyHaving` / `ApplySelect`, `ApplyGrouped` /
   `ApplyGroupedPagedAsync` for client requests).
 - ✅ Descriptions for UIs: `DescribeFields`, `DescribeColumns`, `QueryLimits`, `IQueryShaper.Next`.
@@ -908,6 +908,26 @@ moves too, and the EF add-on's range follows. Nothing breaks.
 - [x] Once nuget.org serves them, raise the baselines: the shared one to `0.6.0-preview`, PropertySelectors' own to
   `0.5.0-preview`. **Done 2026-12-03:** all three packs validate with no suppressions.
 
+### Release PropertySelectors `0.6.0-preview`, QueryShaper `0.7.0-preview` (2026-12-03)
+
+Cursor (keyset) paging (decision 081) and the namespaces by scenario (decision 082), both from "Before 1.0" below.
+Breaking in all three packages (082 moves types between namespaces; no behaviour change), so each one moves a minor:
+PropertySelectors to 0.6, QueryShaper and the EF add-on to 0.7. Grammar unchanged (0.5).
+- [x] Shared `VersionPrefix` `0.7.0`; `Steverzag.PropertySelectors.csproj` overrides it to `0.6.0`. QueryShaper pins
+  PropertySelectors `[0.6.0-preview, 0.7.0-a)`; the EF add-on pins QueryShaper `[0.7.0-preview, 0.8.0-a)` (checked in
+  the packed nuspecs).
+- [x] Changelogs dated 2026-12-03: PropertySelectors `[0.6.0-preview]`, QueryShaper `[0.7.0-preview]` and the EF
+  add-on `[0.7.0-preview]`. `query-shaper.md`'s status names `0.7.0-preview`.
+- [x] Packed (Release) against the current baselines (PropertySelectors `0.5.0-preview`, the others `0.6.0-preview`):
+  all three validate, with each package's `CompatibilitySuppressions.xml` covering only the namespace moves (CP0001,
+  and CP0002 / CP0006 for members whose signatures name a moved type). 4947 tests passing (2668 PropertySelectors,
+  1439 QueryShaper, 840 provider).
+- [ ] Publish PropertySelectors, then QueryShaper, then the EF add-on, and tag `propertyselectors-v0.6.0-preview`,
+  `queryshaper-v0.7.0-preview` and `queryshaper-entityframeworkcore-v0.7.0-preview`.
+- [ ] Once nuget.org serves them, raise the baselines (the shared one to `0.7.0-preview`, PropertySelectors' own to
+  `0.6.0-preview`) and delete the three `CompatibilitySuppressions.xml`.
+- [ ] Update the Shapely Shop demo to the new packages and namespaces.
+
 ### Before 1.0 (wanted for the production release)
 
 Items wanted before the production release, discussed 2026-12-02. Each one needs a decision before it's built; the
@@ -1022,7 +1042,7 @@ points below are the recommendations from the discussion, not yet accepted.
   values of the last row seen; the next page starts strictly after them, so an index takes the database straight
   there and the pages don't shift. For infinite scroll, feeds, exports and syncs; page numbers stay for grids that jump
   to "page 7 of 40".
-  - **Decided and implemented 2026-12-03 (decision 081); not yet released.** As recommended below, with two changes
+  - **Decided and implemented 2026-12-03 (decision 081); released in QueryShaper `0.7.0-preview`.** As recommended below, with two changes
     found while building it: nullable keys are supported rather than rejected (a string's type can't say whether its
     column allows null, so rejecting would have ruled out every string order); a cursor places nulls where `OrderNulls`
     says, or last when unset. And the core's "declared unique last field" is the configured default order. API:
@@ -1064,16 +1084,14 @@ points below are the recommendations from the discussion, not yet accepted.
     don't.
 
 - [x] **Namespaces by scenario (all three packages).** Raised 2026-12-03: a Shapely Shop endpoint needed six QueryShaper
-  `using`s, because the namespaces followed the folders. **Decided and implemented 2026-12-03 (decision 082); not yet
-  released.** QueryShaper: what a request uses in `Steverzag.QueryShaper`; the trusted extensions in
+  `using`s, because the namespaces followed the folders. **Decided and implemented 2026-12-03 (decision 082); released in
+  PropertySelectors `0.6.0-preview` and QueryShaper `0.7.0-preview`.** QueryShaper: what a request uses in `Steverzag.QueryShaper`; the trusted extensions in
   `Steverzag.QueryShaper.Linq`, so an endpoint isn't offered them; startup setup in `Steverzag.QueryShaper.Configuration`;
   `AddQueryShaper` and the EF add-on's `Use…` options in the Microsoft namespaces callers already import. PropertySelectors
   was already split by scenario; `Extensions` merges into the root, `MetaData` becomes `Metadata`, and the
   function-description enums move from `Registration` to the root. Breaking in all three packages; no behaviour change.
   Docs: "Namespaces" in `query-shaper.md`, the three changelogs.
-  - Left: `SelectorsMetaDataTree` keeps its spelling (a type rename, set aside in 082). At release, PropertySelectors needs
-    a new minor (`0.6.0-preview`), with QueryShaper's range moved to it, and CP0001 suppressions until the baselines are
-    raised.
+  - Left: `SelectorsMetaDataTree` keeps its spelling (a type rename, set aside in 082).
 
 ### Phase 6: Later
 - Source generator for selector discovery (trimming/AOT).
