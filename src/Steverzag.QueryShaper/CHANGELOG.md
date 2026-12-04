@@ -7,6 +7,27 @@ minor and an additive or fix-only release bumps the patch. Pre-releases (`0.1.0-
 Every break is listed under **Breaking**, whatever the version. Each release names the Steverzag.PropertySelectors
 range it depends on. Releases are tagged `queryshaper-v<version>`.
 
+## [Unreleased]
+
+Needs the next Steverzag.PropertySelectors (`SelectorNames`, unreleased): raise the pinned minimum when both ship.
+Additive; package validation passes against `0.7.0-preview`.
+
+### Added
+
+- **Request variables, `let`** (decision 083): `"let": { "total": "Sum(Quantity)", "min": "50", "avg": { "selector":
+  "Average(Price)", "over": "all" } }`, used in the request's filters and orders as `:name`. A literal is sent as a
+  query parameter with its own type; an aggregate is a subquery over the filtered rows (the default) or all rows,
+  computed once and before the page and the cursor. A filter can't use a variable over the filtered rows. Errors are
+  `QueryRequestException`s at `let.<name>`, or at the field that uses a name. See "Request variables" in
+  `docs/query-shaper.md`.
+- `QueryRequest.Let`, `QueryVariable` (with a JSON converter for the string shorthand), `VariableRows`,
+  `QueryShaperOptions.MaxVariables` (10) and `QueryLimits.MaxVariables`.
+
+### Changed
+
+- A serialized `QueryRequest` now writes `"let":{}`, as it writes empty `filters` and `order`.
+- A cursor carries the request's variables: a next page asked with different `let` is rejected at `page.after`.
+
 ## [0.7.0-preview] - 2026-12-03
 
 Depends on Steverzag.PropertySelectors `[0.6.0-preview, 0.7.0-a)`, whose namespaces also moved.

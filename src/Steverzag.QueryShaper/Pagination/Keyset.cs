@@ -16,12 +16,12 @@ namespace Steverzag.QueryShaper
 
 		private readonly IReadOnlyList<OrderParameters<T>> _order;
 
-		public Keyset(IReadOnlyList<OrderParameters<T>> order, NullsPosition nulls)
+		public Keyset(IReadOnlyList<OrderParameters<T>> order, NullsPosition nulls, string? variables = null)
 		{
 			_order = order;
 			Nulls = nulls;
 			Types = [.. Keys(Expression.Parameter(typeof(T), "p")).Select(k => k.Key.Type)];
-			Fingerprint = Hash(string.Join("\n", order.Select(o => $"{o.Field}:{o.Direction}")) + "\n" + nulls);
+			Fingerprint = Hash(string.Join("\n", order.Select(o => $"{o.Field}:{o.Direction}")) + "\n" + nulls + (variables is null ? "" : "\n" + variables));
 		}
 
 		public NullsPosition Nulls { get; }

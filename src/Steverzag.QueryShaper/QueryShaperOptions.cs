@@ -49,6 +49,9 @@ namespace Steverzag.QueryShaper
 		/// <summary>The most aggregates a grouped request may compute. 20 by default.</summary>
 		public int MaxAggregates { get; set; } = 20;
 
+		/// <summary>The most variables a request's <c>let</c> may have. 10 by default.</summary>
+		public int MaxVariables { get; set; } = 10;
+
 		/// <summary>
 		/// The members a request's filters and orders may reach. A field that reaches a hidden member is rejected as if
 		/// the member didn't exist. <see cref="MemberFilter.All"/> by default; consider <see cref="MemberFilter.Portable"/>

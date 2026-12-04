@@ -3058,7 +3058,7 @@ under **Breaking** in each changelog; package validation needs CP0001 suppressio
 behaviour changes.
 
 ### 083: Request variables, and one report request for custom reports (2026-12-03)
-**Status:** accepted; not implemented.
+**Status:** accepted; amended 2026-12-04 (aggregates as subqueries). Implemented, unreleased: the PropertySelectors hook (5) and `let` on `QueryRequest`; not yet: the report request (6, 7) and variables in maps.
 **Context:** a report often needs a value from outside the row, the way an Excel sheet keeps a total in one cell and
 a column computes each row's percent of it. Today the total can only be repeated inside each row's selector (`Sum`
 over a navigation in the same scope), which computes it once per row, and a literal can't be named at all. Two report
@@ -3125,6 +3125,47 @@ unguarded layer).
 - **Client selectors through `ApplySelect`:** skips the member filter and the caps (041.6).
 **Consequence:** breaking for grouped requests when built (renames, with obsoletions first). Closes Section 6's
 "Client-chosen projection" for columns; navigations (`$expand`) aren't part of it.
+**Implementation note (2026-12-04), 083.5, the PropertySelectors hook:** built, unreleased. Three choices were made
+before building it:
+- **The caller passes the names to the parse:** an immutable `SelectorNames`, given as `names.Parse<T>(text)` or
+  `filter.Parse<T>(text, names)`, rather than an ambient `using` scope, so each call shows which names it allows.
+  Internally it rides the same thread-static scope as the member filter, so arguments and operands see the names.
+- **A name stands for a value or for something built on the row:** `AddValue` (a query parameter), `Add(name,
+  expression)` (anything not tied to the row, such as a subquery) and `Add<TRow, TValue>(name, row => …)`. The last is
+  what the virtual navigations (roadmap Phase 6, Option B) need; a per-row name used where the row is another type
+  is rejected when parsed.
+- **A reference is written like a property:** it starts a chain anywhere one can start, and can be piped onward
+  (`:total|Round(2)`), but can't follow `|`.
+Found while building it: `:` is now allowed only where a reference can start (start of the text, or after `(`, `,`,
+`|` or an operator, followed by a letter or `_`), so `First():a` stays reserved for the chain aliases of 031.3, and
+`:x` after a pipe gets its own error. Four selectors that were "reserved" now parse (`:a|Age`, `Age|Least(:a|Age)`,
+`Greatest(Age, Least(Age, :b))`, `Name|Concat("a", :x)`): additive under 032.3. The non-generic form keeps a
+reference as text, so a request DTO can carry it; only the generic form resolves it. A nullable name lifts what's
+piped after it (076). Not done: completions don't offer names. Tests: 49 in `SelectorNamesTests`, 4 on SQLite in
+`SelectorNamesSqliteTests` (a value is a parameter, a share column, a per-row name, a subquery).
+**Amendment and implementation note (2026-12-04), `let` on `QueryRequest`:** built, unreleased.
+- **Amends 1 and 4: an aggregate is a subquery, not a query read first.** `Apply`, `ApplyForPaging` and
+  `ApplyForCursor` return a query that hasn't run, and the EF add-on reads it asynchronously afterwards, so reading
+  the aggregates first needed either a synchronous database call or a new build → read → run API. Instead each
+  aggregate is written into the main query as a subquery over the same rows (the source's expression with the search
+  and filters, or the source alone for `all`) that doesn't depend on the row. Plans checked on the three providers:
+  SQLite `SCALAR SUBQUERY`, PostgreSQL `InitPlan`, SQL Server one execution of the aggregate's scan, so each is
+  computed once, not per row, and before the page and the cursor. One round trip instead of up to three; the cost is
+  the filters repeated in the SQL text. Literals are still parameters.
+- **Settled:** literal types are the literal's own (as written inline; `50` is `int`), not converted at the point of
+  use, since a name has one type when parsed. Any row-free selector is computed on the server and sent as a parameter.
+  Guard rails: `MaxVariables` (10), the member filter and the selector limits on each variable, errors at
+  `let.<name>`. Empty sets follow 014 (`Sum` and `Count` 0, the others null); a division by a zero total follows the
+  database (null on SQLite, an error on SQL Server and PostgreSQL), documented with an `If` guard. A cursor's
+  fingerprint includes the variables. Selectors are parsed on `IEnumerable<T>` (not `IGrouping`), so there's no key to
+  hide; EF translates the `Enumerable` calls once the source's own expression is inlined (a constant holding the
+  `IQueryable` didn't translate).
+- **Deferred:** variables in the server's map (maps are built at startup and `Map<TIn, TOut>` never sees the request;
+  with the report request or a server-declared variable with a type and default), `let` on grouped requests (with the
+  report request, which replaces them), server variables, and variables built from variables.
+- Tests: 29 in `RequestVariableTests` on SQLite (literal types, parameters, `all` in filters, the filtered-variable
+  rejection, filtered vs all in an order, the subquery, the page and the cursor, errors, JSON), 7 requests per provider
+  in `RequestVariableProviderTests` (database rows = in-memory rows on SQLite, SQL Server and PostgreSQL).
 
 ### 084: Values from neighbor rows, `Previous(n)` and `Next(n)`, computed after reading (2026-12-03)
 **Status:** accepted; not implemented.

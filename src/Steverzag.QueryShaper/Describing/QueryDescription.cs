@@ -185,5 +185,8 @@ namespace Steverzag.QueryShaper
 
 		/// <summary>The page size of a grouped request that doesn't give one, worked out as <see cref="QueryShaperOptions.DefaultGroupPageSize"/> describes.</summary>
 		public int DefaultGroupPageSize { get; init; } = Math.Min(DefaultPageSize, MaxPageSize);
+
+		/// <summary>See <see cref="QueryShaperOptions.MaxVariables"/>.</summary>
+		public int MaxVariables { get; init; } = 10;
 	}
 }

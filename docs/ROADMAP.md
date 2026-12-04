@@ -928,7 +928,7 @@ PropertySelectors to 0.6, QueryShaper and the EF add-on to 0.7. Grammar unchange
 - [x] Once nuget.org serves them, raise the baselines (the shared one to `0.7.0-preview`, PropertySelectors' own to
   `0.6.0-preview`) and delete the three `CompatibilitySuppressions.xml`. **Done 2026-12-03:** all three packs validate
   with no suppressions.
-- [ ] Update the Shapely Shop demo to the new packages and namespaces.
+- [x] Update the Shapely Shop demo to the new packages and namespaces. **Done 2026-12-04.**
 
 ### Before 1.0 (wanted for the production release)
 
@@ -1129,10 +1129,17 @@ points below are the recommendations from the discussion, not yet accepted.
   (`"let": { "total": "Sum(Quantity)" }`, used as `:total`), a literal or an aggregate, over the filtered rows by
   default or `"over": "all"`; and one report request with optional `GroupBy` returning `Columns` + `Rows`, for custom
   reports built in a UI, next to `Apply<TIn, TOut>` for prebuilt ones.
-  - [ ] PropertySelectors: the name-resolution hook (`:name` resolves to an expression the caller supplies), shared
-    with the chain aliases of 031.3 and virtual navigations (Option B above).
-  - [ ] QueryShaper: `let` on `QueryRequest` and the report request; literals as parameters; aggregates read once per
-    scope before the cursor and the page; `filtered` variables rejected in filters.
+  - [x] PropertySelectors: the name-resolution hook (`:name` resolves to an expression the caller supplies), shared
+    with the chain aliases of 031.3 and virtual navigations (Option B above). **Done 2026-12-04, unreleased** (083
+    implementation note): `SelectorNames` (`AddValue`, `Add(name, expression)`, `Add<TRow, TValue>`), passed as
+    `names.Parse<T>` / `filter.Parse<T>(text, names)`; a reference is written like a property and can be piped onward.
+    Additive; package validation passes. Docs: "Caller-supplied names" in `property-selectors.md`. Left: completions
+    don't offer names.
+  - [x] QueryShaper: `let` on `QueryRequest` and the report request; literals as parameters; aggregates read once per
+    scope before the cursor and the page; `filtered` variables rejected in filters. **Done 2026-12-04 for
+    `QueryRequest`, unreleased** (083 amendment note): aggregates are subqueries computed once (plans checked on the
+    three providers) instead of a query read first; literals keep their own type; `MaxVariables`. The report request
+    gets `let` with the next item. Deferred: variables in maps, server variables, variables from variables.
   - [ ] The report request: per-row columns without `GroupBy`, the grouped rules with it; replaces `GroupRequest`
     (obsolete first, upgrade notes).
   - [ ] Settle the open points listed in 083 (names, rules per mode, guard rails, missing variables on the DTO path,

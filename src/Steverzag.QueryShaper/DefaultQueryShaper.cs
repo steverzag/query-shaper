@@ -147,6 +147,9 @@ namespace Steverzag.QueryShaper
 		}
 
 		public IQueryable<T> ApplyFilters<T>(IQueryable<T> source, IReadOnlyList<FilterNode> filters)
+			=> ApplyFilters(source, filters, variables: null);
+
+		private IQueryable<T> ApplyFilters<T>(IQueryable<T> source, IReadOnlyList<FilterNode> filters, RequestVariables<T>? variables)
 		{
 			ArgumentNullException.ThrowIfNull(source);
 			ArgumentNullException.ThrowIfNull(filters);
@@ -156,8 +159,8 @@ namespace Steverzag.QueryShaper
 			}
 
 			EnsureWithinFilterLimit(filters, _options.MaxFilters);
-			ValidateNodes<T>(filters, "", _memberFilter, _options.MaxListValues);
-			return source.Where(FilteringExtensions.CreateFilterLambda<T>(filters, path: ""));
+			var nodes = ValidateNodes<T>(filters, "", _memberFilter, _options.MaxListValues, variables);
+			return source.Where(FilteringExtensions.CreateFilterLambda<T>(nodes, path: ""));
 		}
 
 		public GroupedQuery ApplyGrouped<T>(IQueryable<T> source, GroupRequest request)
@@ -189,7 +192,7 @@ namespace Steverzag.QueryShaper
 			return Order(source, order, _defaultOrders.For<T>());
 		}
 
-		private IQueryable<T> Order<T>(IQueryable<T> source, IReadOnlyList<OrderParameters> order, IReadOnlyList<OrderParameters>? tieBreaker)
+		private IQueryable<T> Order<T>(IQueryable<T> source, IReadOnlyList<OrderParameters> order, IReadOnlyList<OrderParameters>? tieBreaker, SelectorNames? names = null)
 		{
 			ArgumentNullException.ThrowIfNull(order);
 			if (order.Count == 0)
@@ -197,18 +200,20 @@ namespace Steverzag.QueryShaper
 				return tieBreaker is null || IsOrdered(source.Expression) ? source : source.ApplyOrder(tieBreaker, _options.OrderNulls);
 			}
 
-			var requested = CheckOrder<T>(order).Select(o => o.Field.ToString()).ToHashSet(StringComparer.Ordinal);
+			var checkedOrder = CheckOrder<T>(order, names);
+			var requested = checkedOrder.Select(o => o.Field.ToString()).ToHashSet(StringComparer.Ordinal);
+			IReadOnlyList<OrderParameters> applied = names is null ? order : checkedOrder;
 
 			if (tieBreaker is null)
 			{
-				return source.ApplyOrder(order, _options.OrderNulls);
+				return source.ApplyOrder(applied, _options.OrderNulls);
 			}
 
 			var extra = tieBreaker.Where(t => !requested.Contains(SelectorText<T>(t)));
-			return source.ApplyOrder([.. order, .. extra], _options.OrderNulls);
+			return source.ApplyOrder([.. applied, .. extra], _options.OrderNulls);
 		}
 
-		private List<OrderParameters<T>> CheckOrder<T>(IReadOnlyList<OrderParameters> order)
+		private List<OrderParameters<T>> CheckOrder<T>(IReadOnlyList<OrderParameters> order, SelectorNames? names = null)
 		{
 			if (order.Count > _options.MaxOrders)
 			{
@@ -223,7 +228,8 @@ namespace Steverzag.QueryShaper
 				try
 				{
 					var filter = _memberFilter;
-					PropertySelector<T> selector = item is OrderParameters<T> typed ? typed.Field : filter.Parse<T>(item.Field);
+					PropertySelector<T> selector = item is OrderParameters<T> typed ? typed.Field
+						: names is null ? filter.Parse<T>(item.Field) : filter.Parse<T>(item.Field, names);
 					if (item is OrderParameters<T> && !filter.IsAll)
 					{
 						filter.Parse<T>(selector.ToString());
@@ -259,9 +265,11 @@ namespace Steverzag.QueryShaper
 			ArgumentNullException.ThrowIfNull(request);
 
 			var (size, after) = Within("page", () => ResolveCursorPage(request.Page));
+			var variables = Variables(source, request);
 			var rows = Within("search", () => ApplySearch(source, request.Search));
-			rows = Within("filters", () => ApplyFilters(rows, request.Filters));
-			var requested = Within("order", () => CheckCursorOrder<TIn>(request.Order));
+			rows = Within("filters", () => ApplyFilters(rows, request.Filters, variables));
+			var names = variables?.Complete(rows);
+			var requested = Within("order", () => CheckCursorOrder<TIn>(request.Order, names));
 
 			var defaults = _defaultOrders.For<TIn>();
 			if (defaults is null && uniqueKey is not { Count: > 0 })
@@ -272,7 +280,7 @@ namespace Steverzag.QueryShaper
 					+ $"Configure one that ends in a unique field with ConfigureDefaultOrder<{name}>(…).");
 			}
 			var order = Extend(Extend(requested, defaults), uniqueKey);
-			var keyset = new Keyset<TIn>(order, _options.OrderNulls ?? NullsPosition.Last);
+			var keyset = new Keyset<TIn>(order, _options.OrderNulls ?? NullsPosition.Last, variables?.Fingerprint);
 
 			if (after is not null)
 			{
@@ -293,10 +301,10 @@ namespace Steverzag.QueryShaper
 			return new CursorQuery<TOut>(page, size, keyset.Write);
 		}
 
-		private List<OrderParameters<T>> CheckCursorOrder<T>(IReadOnlyList<OrderParameters> order)
+		private List<OrderParameters<T>> CheckCursorOrder<T>(IReadOnlyList<OrderParameters> order, SelectorNames? names)
 		{
 			ArgumentNullException.ThrowIfNull(order);
-			var checkedOrder = CheckOrder<T>(order);
+			var checkedOrder = CheckOrder<T>(order, names);
 			var parameter = Expression.Parameter(typeof(T), "p");
 			for (var i = 0; i < checkedOrder.Count; i++)
 			{
@@ -457,10 +465,15 @@ namespace Steverzag.QueryShaper
 
 		private IQueryable<T> SearchFilterAndOrder<T>(IQueryable<T> source, QueryRequest request, IReadOnlyList<OrderParameters>? tieBreaker)
 		{
+			var variables = Variables(source, request);
 			var query = Within("search", () => ApplySearch(source, request.Search));
-			query = Within("filters", () => ApplyFilters(query, request.Filters));
-			return Within("order", () => Order(query, request.Order, tieBreaker));
+			query = Within("filters", () => ApplyFilters(query, request.Filters, variables));
+			var names = variables?.Complete(query);
+			return Within("order", () => Order(query, request.Order, tieBreaker, names));
 		}
+
+		private RequestVariables<T>? Variables<T>(IQueryable<T> source, QueryRequest request)
+			=> Within("let", () => RequestVariables<T>.Plan(source, request.Let ?? new Dictionary<string, QueryVariable>(), _memberFilter, _options.MaxVariables));
 
 		public IQueryable<TOut> Apply<TIn, TOut>(IQueryable<TIn> source, QueryRequest request)
 			=> Map<TIn, TOut>(Apply(source, request));
@@ -506,8 +519,9 @@ namespace Steverzag.QueryShaper
 			}
 		}
 
-		private void ValidateNodes<T>(IReadOnlyList<FilterNode> nodes, string path, MemberFilter filter, int maxListValues)
+		private IReadOnlyList<FilterNode> ValidateNodes<T>(IReadOnlyList<FilterNode> nodes, string path, MemberFilter filter, int maxListValues, RequestVariables<T>? variables = null)
 		{
+			var resolved = variables is null ? null : new List<FilterNode>(nodes.Count);
 			for (var i = 0; i < nodes.Count; i++)
 			{
 				var nodePath = $"{path}[{i}]";
@@ -516,18 +530,20 @@ namespace Steverzag.QueryShaper
 					case null:
 						throw new QueryRequestException(nodePath, "A filter can't be null.");
 					case GroupNode group:
-						ValidateNodes<T>(group.Filters, nodePath + ".filters", filter, maxListValues);
+						var filters = ValidateNodes<T>(group.Filters, nodePath + ".filters", filter, maxListValues, variables);
+						resolved?.Add(group with { Filters = filters });
 						break;
 					case ConditionNode condition:
 						PropertySelector<T> field;
 						try
 						{
-							field = filter.Parse<T>(condition.FieldText);
+							field = variables is null ? filter.Parse<T>(condition.FieldText) : filter.Parse<T>(condition.FieldText, variables.ForFilters);
 						}
 						catch (SelectorParseException ex)
 						{
-							throw new QueryRequestException(nodePath + ".field", ex.Message, ex);
+							throw variables?.Explain(ex, nodePath + ".field") ?? new QueryRequestException(nodePath + ".field", ex.Message, ex);
 						}
+						resolved?.Add(condition with { Field = field });
 						if (_options.UnsupportedConditions.Count > 0)
 						{
 							var type = field.Type ?? SelectorExpressions.CreateMemberAccess(Expression.Parameter(typeof(T), "x"), field).Type;
@@ -543,6 +559,7 @@ namespace Steverzag.QueryShaper
 						break;
 				}
 			}
+			return resolved ?? nodes;
 		}
 	}
 }

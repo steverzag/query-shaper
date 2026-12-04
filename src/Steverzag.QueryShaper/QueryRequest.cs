@@ -36,6 +36,24 @@ namespace Steverzag.QueryShaper
 
 		/// <summary>The page, or <see langword="null"/> for page 1 at the default size.</summary>
 		public PageRequest? Page { get; init; }
+
+		/// <summary>
+		/// The request's variables, by name, which its filters and orders use as <c>:name</c>: <c>"let": { "total": "Sum(Quantity)" }</c>
+		/// makes <c>Quantity / :total</c> each row's share. Empty by default; <see langword="null"/> is read as empty.
+		/// </summary>
+		/// <remarks>
+		/// A filter can use a literal or a variable over <see cref="VariableRows.All"/>, but not one over the filtered rows,
+		/// which depends on the filters themselves. See "Request variables" in <c>docs/query-shaper.md</c>.
+		/// </remarks>
+		public IReadOnlyDictionary<string, QueryVariable> Let
+		{
+			get => _let;
+			init => _let = value ?? EmptyLet;
+		}
+
+		private static readonly IReadOnlyDictionary<string, QueryVariable> EmptyLet = new Dictionary<string, QueryVariable>();
+
+		private readonly IReadOnlyDictionary<string, QueryVariable> _let = EmptyLet;
 	}
 
 	/// <summary>The page a request asks for.</summary>

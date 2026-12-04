@@ -85,6 +85,8 @@ runs this endpoint end to end.
 - `search` uses the search configured for the type (`ConfigureSearch<T>`). A client can't choose which columns
   are searched.
 - `page.size` can be left out (the default is used); `page.index` defaults to 1.
+- `let` names values the request's fields use as `:name`: a selector string, or `{ "selector": …, "over": "all" }`.
+  See [Request variables](#request-variables-let).
 - A binding error is a `JsonException`, which ASP.NET turns into a 400. Inside a filter, `Path` points at the
   top-level filter (`$.filters[1]`) and the message names the place inside it
   (`… (at 'filters[0].condition' in this filter)`). An order works the same way: `$.order[1]`, with
@@ -134,6 +136,7 @@ its position is in the whole selector. A non-blank `search` on a type with no se
 | `MaxSearchLength` | 200 characters. A longer `search`, whitespace included, is a `QueryRequestException` at `search`: "The search can be at most 200 characters long, not 201." |
 | `MaxGroupKeys` | 5, and at most 21 (`GroupByKeys.MaxKeys`). The most `groupBy` keys in a [grouped request](#grouped-requests). |
 | `MaxAggregates` | 20. The most `aggregates` in a grouped request. One more is a `QueryRequestException` at `aggregates`. |
+| `MaxVariables` | 10. The most variables in a request's `let` (see [Request variables](#request-variables-let)). One more is a `QueryRequestException` at `let`: "A request can have at most 10 variables, not 11." |
 | `MemberFilter` | `MemberFilter.All`. Every `field` in `filters` and `order` is parsed through it, so a selector that reaches a hidden member is a `QueryRequestException` at that field's path. Use `MemberFilter.Portable` to accept only date and time members that translate on SQLite, SQL Server and PostgreSQL, or the EF add-on's preset for your provider (below), and `Hide<T>`, `For<T>` or per-entity `MemberRules<T>` classes to hide your own members (see PropertySelectors → "Member filters"). A search configured from lookups skips the lookups it hides; a search written as an expression and the mapper are server configuration and aren't filtered (see [Security](#security)). For a filter per role or tenant, see [A member filter per request](#a-member-filter-per-request). |
 | `UnsortableTypes` | Empty. An `order` field whose built type (nullable unwrapped) is in the set is a `QueryRequestException` at `order[i].field`: "'Price' can't be ordered: the database can't sort decimal values." Without it, the database throws when the query runs, which a server reports as a 500. Fill it from the EF add-on: `o.UnsortableTypes.UnionWith(ProviderUnsortableTypes.Sqlite)`. Filters on those types aren't affected. Whatever the set, an order on a collection (`Tags`, `Reviews.Stars`) or an object (`Category`) is rejected the same way, with a hint: "'Tags' can't be ordered: it's a collection of string values. Order by one value per row, such as 'Tags\|Count()'." A `byte[]` counts as one value. |
 | `UnsupportedConditions` | Empty. A filter (in `filters` or a grouped request's `having`) whose field's built type (nullable unwrapped) and condition are in the set is a `QueryRequestException` at `filters[i].condition`: "'CreatedAt' can't use GreaterThan: the database can't run it on DateTimeOffset values." Without it, the database throws when the query runs (a 500) or returns the wrong rows. Fill it from the EF add-on: `o.UnsupportedConditions.UnionWith(ProviderUnsupportedConditions.Sqlite)`. A collection's element conditions (`ContainsAny`, …) aren't checked. |
@@ -228,6 +231,51 @@ builder.Services.AddQueryShaper<AppQueryShaperConfig>(o =>
     o.UnsupportedConditions.UnionWith(ProviderUnsupportedConditions.Sqlite);
 });
 ```
+
+### Request variables (`let`)
+
+A request can name values its fields use as `:name` (decision 083), the way a spreadsheet column refers to a total
+kept in one cell. A variable is a **literal** or an **aggregate over the rows**:
+
+```json
+{
+  "let": {
+    "min":   "50",
+    "avg":   { "selector": "Average(Price)", "over": "all" },
+    "total": "Sum(Quantity)"
+  },
+  "filters": [ { "field": "Price > :avg", "condition": "Equals", "value": true } ],
+  "order":   [ { "field": "Quantity / :total", "direction": "Descending" } ]
+}
+```
+
+- **A literal** (or anything else that doesn't read the rows, such as `DateTime("2026-01-01")` or `50 * 2`) is
+  computed on the server and sent as a query parameter. Its type is the literal's own, as if written inline: `50` is
+  `int`, `50m` `decimal`, `2.5` `double`, `"x"` `string`; operators widen as usual, so `Price > :min` compares a
+  `decimal` with an `int`.
+- **An aggregate** is read on the rows as a whole, like a grouped request's aggregate: `Sum(Quantity)`, `Count()`,
+  `Average(Price)`, `Max(CreatedAt)`. It must be one value; `"Quantity"` is "'Quantity' is a collection of int
+  values. A variable is one value: …".
+- **`over`** picks the rows: `"filtered"` (the default, "share of what I'm looking at") is computed after the search
+  and the filters; `"all"` ("share of the whole") over the whole source the server passed, so its own restrictions
+  (a tenant, soft deletes) still apply. Both are computed before the cursor's `after` and the page, so a total is
+  the same on every page.
+- **One query.** An aggregate is a subquery that doesn't depend on the row, which SQLite (`SCALAR SUBQUERY`),
+  PostgreSQL (`InitPlan`) and SQL Server (one execution) compute once, not per row. A literal adds no query.
+- **Filters** can use literals and `over: "all"` variables. A filtered variable depends on the filters themselves,
+  so it's a `QueryRequestException` at that field: "':total' is computed over the filtered rows, so a filter can't
+  use it. Give it "over": "all" to compute it over every row." Orders can use any variable.
+- **Checks.** A variable's selector goes through the member filter and the selector limits, and its errors are at
+  `let.<name>`. A name is a letter or `_`, then letters, digits or `_`, and case-sensitive. A field that uses an
+  undefined name is "Unknown name ':x'." at that field. A variable can't use another variable yet. At most
+  `MaxVariables` (10).
+- **No rows:** over an empty set `Sum` and `Count` are 0, `Average`, `Min` and `Max` null (decision 014). A division
+  by a zero total follows the database: SQLite gives null; SQL Server and PostgreSQL fail. With no rows there's
+  nothing to divide, but `If(:total == 0, 0, Quantity / :total)` guards a total that sums to 0.
+- **Cursor paging:** the cursor carries the variables' definitions, so a next page asked with different `let` is
+  rejected at `page.after`, like a different order.
+- **Not yet:** the server's map (`ForMember`) can't use variables, grouped requests have no `let`, and the server
+  can't supply variables of its own (the current user, a tenant); see decision 083.
 
 ### Grouped requests
 
@@ -372,7 +420,7 @@ app.MapGet("/products/fields", (string? from, IQueryShaperFactory shapers, Claim
 - **`Groupable`** is a single value, whatever `UnsortableTypes` holds: exactly what a [grouped request](#grouped-requests)
   accepts in `groupBy`. A `decimal` on SQLite is a key but not `Sortable`.
 - **`Limits`** has the caps a request is checked against, a grouped request's `MaxGroupKeys`, `MaxAggregates`,
-  `MaxGroupPageSize` and `DefaultGroupPageSize` included (the grid values when those aren't set).
+  `MaxGroupPageSize` and `DefaultGroupPageSize` included (the grid values when those aren't set), and `MaxVariables`.
 - **What it doesn't promise:** like `FilterConditions` (decision 054), a listed condition or order builds; whether the
   provider translates it is the provider presets' job.
 - **For a grid over a DTO**, `shaper.DescribeColumns<TIn, TOut>()` lists every column the map fills (a property of
