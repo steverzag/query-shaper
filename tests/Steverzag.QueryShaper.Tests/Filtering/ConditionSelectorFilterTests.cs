@@ -22,7 +22,7 @@ namespace Steverzag.QueryShaper.Tests.Filtering
 		private string Sql(string condition)
 		{
 			using var context = Database.CreateContext();
-			return context.Products.ApplyLogicsFilter([Node(condition, FilterCondition.Equals, ToValue(true))]).ToQueryString();
+			return context.Products.Where([Node(condition, FilterCondition.Equals, ToValue(true))]).ToQueryString();
 		}
 
 		[Theory]
@@ -87,7 +87,7 @@ namespace Steverzag.QueryShaper.Tests.Filtering
 		{
 			using var context = Database.CreateContext();
 			var ids = context.Products
-				.ApplyOrder((PropertySelector)"Quantity > 60", OrderDirection.Descending)
+				.OrderBy((PropertySelector)"Quantity > 60", OrderDirection.Descending)
 				.Select(p => p.Id)
 				.ToArray();
 
@@ -99,7 +99,7 @@ namespace Steverzag.QueryShaper.Tests.Filtering
 		public void AConditionGroups_IntoTwoBuckets()
 		{
 			using var context = Database.CreateContext();
-			var groups = context.Products.ApplyGrouping(["Price > 10"]).ApplySelect(["Key.GroupKey0", "Count()"]).ToList();
+			var groups = context.Products.GroupBy(["Price > 10"]).SelectValues(["Key.GroupKey0", "Count()"]).ToList();
 
 			Assert.Equal(2, Assert.Single(groups, g => Equals(g.Values[0].Value, true)).Values[1].Value);
 			Assert.Equal(2, Assert.Single(groups, g => Equals(g.Values[0].Value, false)).Values[1].Value);
@@ -120,7 +120,7 @@ namespace Steverzag.QueryShaper.Tests.Filtering
 				.ForMember(d => d.HasNoDeletion, "DeletedAt == null"));
 
 			using var context = Database.CreateContext();
-			var rows = context.Products.OrderBy(p => p.Id).ApplySelect<Product, ProductFlags>(mapper).ToList();
+			var rows = context.Products.OrderBy(p => p.Id).Map<Product, ProductFlags>(mapper).ToList();
 
 			Assert.Equal([true, false, false, true], rows.Select(r => r.IsBig));
 			Assert.Equal([true, true, false, true], rows.Select(r => r.HasNoDeletion));

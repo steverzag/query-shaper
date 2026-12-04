@@ -35,7 +35,7 @@ namespace Steverzag.QueryShaper.Tests.Configuration
 		private int[] SearchIds(string value, IBaseSearchConfiguration configuration)
 		{
 			using var context = Database.CreateContext();
-			return context.Products.ApplyBaseFilter(value, configuration).OrderBy(p => p.Id).Select(p => p.Id).ToArray();
+			return context.Products.WhereSearch(value, configuration).OrderBy(p => p.Id).Select(p => p.Id).ToArray();
 		}
 
 		// ---- DI registration
@@ -58,7 +58,7 @@ namespace Steverzag.QueryShaper.Tests.Configuration
 
 			using var context = Database.CreateContext();
 			Assert.Equal(["Tools", "Garden", "Tools", "Garden"],
-				context.Products.OrderBy(p => p.Id).ApplySelect<Product, ProductLabel>(mapper).Select(l => l.Name).ToArray());
+				context.Products.OrderBy(p => p.Id).Map<Product, ProductLabel>(mapper).Select(l => l.Name).ToArray());
 			Assert.Equal([2], SearchIds("Sh", search));
 		}
 
@@ -116,7 +116,7 @@ namespace Steverzag.QueryShaper.Tests.Configuration
 			new ServiceCollection().AddQueryShaper<ProductSearchAndMapConfiguration>();
 			using var context = Database.CreateContext();
 
-			var exception = Assert.Throws<ArgumentNullException>(() => context.Products.ApplyBaseFilter("Sh", (IBaseSearchConfiguration)null!));
+			var exception = Assert.Throws<ArgumentNullException>(() => context.Products.WhereSearch("Sh", (IBaseSearchConfiguration)null!));
 			Assert.Equal("configuration", exception.ParamName);
 		}
 
@@ -126,7 +126,7 @@ namespace Steverzag.QueryShaper.Tests.Configuration
 			new ServiceCollection().AddQueryShaper<ProductSearchAndMapConfiguration>();
 			using var context = Database.CreateContext();
 
-			var exception = Assert.Throws<ArgumentNullException>(() => context.Products.ApplySelect<Product, ProductLabel>(null!));
+			var exception = Assert.Throws<ArgumentNullException>(() => context.Products.Map<Product, ProductLabel>(null!));
 			Assert.Equal("mapper", exception.ParamName);
 		}
 	}

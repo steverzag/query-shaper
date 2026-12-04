@@ -20,14 +20,14 @@ curl -X POST http://localhost:5237/products/query -H "Content-Type: application/
 
 | File | |
 |---|---|
-| `Program.cs` | `AddQueryShaper` with SQLite's member filter and unsortable types, the endpoint (`ApplyPagedAsync`), and a response that carries the page counts. |
+| `Program.cs` | `AddQueryShaper` with SQLite's member filter and unsortable types, the endpoint (`PageAsync`), and a response that carries the page counts. |
 | `SampleQueryShaperConfig.cs` | A map from `Product` to `ProductDto`, with aggregates (`Reviews\|Count()`, `Reviews.Stars\|Average()`); the search configuration; `ProductMemberRules`, which hides `InternalNotes` from requests. |
 | `QueryErrors.cs` | Request errors as a 400 with the error's `path`: `QueryRequestException` from an endpoint filter, and JSON binding errors from an exception handler. |
 | `Catalog/` | The EF Core model and seed data. |
 
 Things worth knowing, all visible in the code:
 - A `PaginatedList` serializes as a plain JSON array, so the endpoint wraps it in `PageResponse` to send the counts.
-- Pages are in a stable order with no setup: `ApplyPagedAsync` falls back to the primary key, and breaks ties in a
+- Pages are in a stable order with no setup: `PageAsync` falls back to the primary key, and breaks ties in a
   request's `order` with it. `ConfigureDefaultOrder<Product>(…)` would set a different default.
 - On .NET 9, ASP.NET logs a JSON binding error as an unhandled exception even when the handler turns it into a 400.
 

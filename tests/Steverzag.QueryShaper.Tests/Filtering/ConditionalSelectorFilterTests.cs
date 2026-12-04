@@ -31,7 +31,7 @@ namespace Steverzag.QueryShaper.Tests.Filtering
 		{
 			using var context = Database.CreateContext();
 			var ids = context.Products
-				.ApplyOrder((PropertySelector)"Status|Switch(\"Draft\", 1, \"Active\", 2, 3)", OrderDirection.Ascending)
+				.OrderBy((PropertySelector)"Status|Switch(\"Draft\", 1, \"Active\", 2, 3)", OrderDirection.Ascending)
 				.Select(p => p.Id)
 				.ToArray();
 
@@ -44,7 +44,7 @@ namespace Steverzag.QueryShaper.Tests.Filtering
 		public void AnIf_GroupsIntoBuckets()
 		{
 			using var context = Database.CreateContext();
-			var groups = context.Products.ApplyGrouping([Tier]).ApplySelect(["Key.GroupKey0", "Count()"]).ToList();
+			var groups = context.Products.GroupBy([Tier]).SelectValues(["Key.GroupKey0", "Count()"]).ToList();
 
 			Assert.Equal(2, Assert.Single(groups, g => Equals(g.Values[0].Value, "Cheap")).Values[1].Value);
 			Assert.Equal(1, Assert.Single(groups, g => Equals(g.Values[0].Value, "Mid")).Values[1].Value);
@@ -55,7 +55,7 @@ namespace Steverzag.QueryShaper.Tests.Filtering
 		public void TheSql_IsACase()
 		{
 			using var context = Database.CreateContext();
-			var sql = context.Products.ApplyOrder((PropertySelector)Tier, OrderDirection.Ascending).ToQueryString();
+			var sql = context.Products.OrderBy((PropertySelector)Tier, OrderDirection.Ascending).ToQueryString();
 
 			Assert.Contains("CASE", sql);
 		}
@@ -83,7 +83,7 @@ namespace Steverzag.QueryShaper.Tests.Filtering
 				.ForMember(d => d.Rank, "Status|Switch(\"Active\", 1)"));
 
 			using var context = Database.CreateContext();
-			var rows = context.Products.OrderBy(p => p.Id).ApplySelect<Product, ProductTier>(mapper).ToList();
+			var rows = context.Products.OrderBy(p => p.Id).Map<Product, ProductTier>(mapper).ToList();
 
 			Assert.Equal(["Mid", "Cheap", "Cheap", "Premium"], rows.Select(r => r.Tier));
 			Assert.Equal([2, 0, 0, 2], rows.Select(r => r.GoodReviews));

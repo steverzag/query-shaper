@@ -33,7 +33,7 @@ namespace Steverzag.QueryShaper.Tests.Filtering
 			=> [.. apply(Rows.AsQueryable()).Select(c => c.Id).OrderBy(id => id)];
 
 		private static int[] Search(string text, bool caseSensitive = false)
-			=> Ids(q => q.ApplyBaseFilter([nameof(Customer.Name), nameof(Customer.City)], text, caseSensitive, ignoreAccents: true));
+			=> Ids(q => q.WhereSearch([nameof(Customer.Name), nameof(Customer.City)], text, caseSensitive, ignoreAccents: true));
 
 		[Theory]
 		[InlineData("José", "Jose")]
@@ -84,8 +84,8 @@ namespace Steverzag.QueryShaper.Tests.Filtering
 		[Fact]
 		public void ByDefault_AccentsAreCompared()
 		{
-			Assert.Equal([4], Ids(q => q.ApplyBaseFilter([nameof(Customer.Name)], "jose")));
-			Assert.Equal([4], Ids(q => q.ApplyBaseFilter([nameof(Customer.Name)], "jose", caseSensitive: false, ignoreAccents: false)));
+			Assert.Equal([4], Ids(q => q.WhereSearch([nameof(Customer.Name)], "jose")));
+			Assert.Equal([4], Ids(q => q.WhereSearch([nameof(Customer.Name)], "jose", caseSensitive: false, ignoreAccents: false)));
 		}
 
 		[Fact]
@@ -131,19 +131,19 @@ namespace Steverzag.QueryShaper.Tests.Filtering
 		[Fact]
 		public void ABlankText_LeavesTheQueryUnchanged()
 		{
-			Assert.Equal([1, 2, 3, 4, 5], Ids(q => q.ApplyBaseFilter([nameof(Customer.Name)], "  ", false, true)));
+			Assert.Equal([1, 2, 3, 4, 5], Ids(q => q.WhereSearch([nameof(Customer.Name)], "  ", false, true)));
 		}
 
 		[Fact]
 		public void NullLookups_Throw()
 		{
-			Assert.Throws<ArgumentNullException>(() => Rows.AsQueryable().ApplyBaseFilter(null, "x", false, true));
+			Assert.Throws<ArgumentNullException>(() => Rows.AsQueryable().WhereSearch(null, "x", false, true));
 		}
 
 		[Fact]
 		public void ANonStringLookup_IsRejected()
 		{
-			var exception = Assert.Throws<ArgumentException>(() => Rows.AsQueryable().ApplyBaseFilter([nameof(Customer.Id)], "1", false, true));
+			var exception = Assert.Throws<ArgumentException>(() => Rows.AsQueryable().WhereSearch([nameof(Customer.Id)], "1", false, true));
 			Assert.StartsWith("Search lookups must be strings: 'Id' is int on Customer.", exception.Message);
 		}
 
@@ -165,7 +165,7 @@ namespace Steverzag.QueryShaper.Tests.Filtering
 		{
 			var configuration = new BaseSearchConfiguration().Configure<Customer>([nameof(Customer.Name)], caseSensitive: false, ignoreAccents: true);
 
-			Assert.Equal([1, 4], Ids(q => q.ApplyBaseFilter("jose", configuration)));
+			Assert.Equal([1, 4], Ids(q => q.WhereSearch("jose", configuration)));
 			Assert.Equal([1, 4], Ids(q => q.Where(configuration.GetSearchPredicate<Customer>("JOSÉ"))));
 		}
 
@@ -174,7 +174,7 @@ namespace Steverzag.QueryShaper.Tests.Filtering
 		{
 			var configuration = new BaseSearchConfiguration().Configure<Customer>([nameof(Customer.Name)], caseSensitive: false);
 
-			Assert.Equal([4], Ids(q => q.ApplyBaseFilter("jose", configuration)));
+			Assert.Equal([4], Ids(q => q.WhereSearch("jose", configuration)));
 		}
 
 		[Fact]
@@ -184,7 +184,7 @@ namespace Steverzag.QueryShaper.Tests.Filtering
 				.Configure<Customer>([nameof(Customer.Name)], caseSensitive: false, ignoreAccents: true)
 				.Configure<Customer>([nameof(Customer.Name)]);
 
-			Assert.Equal([4], Ids(q => q.ApplyBaseFilter("jose", configuration)));
+			Assert.Equal([4], Ids(q => q.WhereSearch("jose", configuration)));
 		}
 
 		private static readonly JsonSerializerOptions Web = new(JsonSerializerDefaults.Web);
@@ -192,7 +192,7 @@ namespace Steverzag.QueryShaper.Tests.Filtering
 		private static int[] Shaped(IQueryShaper shaper, string text)
 		{
 			var request = JsonSerializer.Deserialize<QueryRequest>($$"""{ "search": "{{text}}" }""", Web)!;
-			return [.. shaper.Apply(Rows.AsQueryable(), request).Select(c => c.Id).OrderBy(id => id)];
+			return [.. shaper.Query(Rows.AsQueryable(), request).Select(c => c.Id).OrderBy(id => id)];
 		}
 
 		[Fact]

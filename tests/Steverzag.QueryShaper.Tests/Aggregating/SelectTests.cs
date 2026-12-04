@@ -4,7 +4,7 @@ using Steverzag.QueryShaper.Tests.Infrastructure;
 
 namespace Steverzag.QueryShaper.Tests.Aggregating
 {
-	/// <summary>The non-grouped <c>ApplySelect(query, selectors)</c>: one <see cref="SelectResult"/> per row.</summary>
+	/// <summary>The non-grouped <c>SelectValues(query, selectors)</c>: one <see cref="SelectResult"/> per row.</summary>
 	public class SelectTests(SqliteDatabaseFixture database) : DatabaseTestBase(database)
 	{
 		// 1 Hammer Qty 100 (2 reviews) | 2 Shovel Qty 0 (1) | 3 Wrench Qty 50 (0) | 4 Rake Qty 200 (3)
@@ -15,7 +15,7 @@ namespace Steverzag.QueryShaper.Tests.Aggregating
 		private List<SelectResult> Select(List<string> selectors)
 		{
 			using var context = Database.CreateContext();
-			return context.Products.OrderBy(p => p.Id).ApplySelect(selectors).ToList();
+			return context.Products.OrderBy(p => p.Id).SelectValues(selectors).ToList();
 		}
 
 		private static object? Value(SelectResult result, string label)
@@ -88,7 +88,7 @@ namespace Steverzag.QueryShaper.Tests.Aggregating
 		public void Paginate_AfterSelect()
 		{
 			using var context = Database.CreateContext();
-			var page = context.Products.OrderBy(p => p.Id).ApplySelect([nameof(Product.Name)]).Paginate(2, 3);
+			var page = context.Products.OrderBy(p => p.Id).SelectValues([nameof(Product.Name)]).Paginate(2, 3);
 
 			Assert.Equal(2, page.TotalPages);
 			Assert.Equal(["Rake"], page.Select(r => Value(r, nameof(Product.Name))));

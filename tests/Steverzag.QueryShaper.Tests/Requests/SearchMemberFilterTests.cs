@@ -29,7 +29,7 @@ namespace Steverzag.QueryShaper.Tests.Requests
 		private int[] Ids(IQueryShaper shaper, string search)
 		{
 			using var context = Database.CreateContext();
-			return [.. shaper.Apply(context.Products, Search(search)).OrderBy(p => p.Id).Select(p => p.Id)];
+			return [.. shaper.Query(context.Products, Search(search)).OrderBy(p => p.Id).Select(p => p.Id)];
 		}
 
 		[Fact]
@@ -57,7 +57,7 @@ namespace Steverzag.QueryShaper.Tests.Requests
 			using var provider = Provider(o => o.MemberFilter = NoDescription);
 			using var context = Database.CreateContext();
 
-			Assert.Empty(provider.GetRequiredService<IQueryShaper>().Apply(context.Products, Search("steel")));
+			Assert.Empty(provider.GetRequiredService<IQueryShaper>().Query(context.Products, Search("steel")));
 		}
 
 		[Fact]
@@ -65,7 +65,7 @@ namespace Steverzag.QueryShaper.Tests.Requests
 		{
 			using var context = Database.CreateContext();
 
-			var ex = Assert.Throws<QueryRequestException>(() => Shaper(NothingSearchable).Apply(context.Products, Search("hamm")).ToList());
+			var ex = Assert.Throws<QueryRequestException>(() => Shaper(NothingSearchable).Query(context.Products, Search("hamm")).ToList());
 
 			Assert.Equal("search", ex.Path);
 			Assert.Equal("Searching Product isn't allowed.", ex.Detail);
@@ -76,7 +76,7 @@ namespace Steverzag.QueryShaper.Tests.Requests
 		{
 			using var context = Database.CreateContext();
 
-			Assert.Equal(4, Shaper(NothingSearchable).Apply(context.Products, Search(" ")).Count());
+			Assert.Equal(4, Shaper(NothingSearchable).Query(context.Products, Search(" ")).Count());
 		}
 
 		[Fact]
@@ -85,8 +85,8 @@ namespace Steverzag.QueryShaper.Tests.Requests
 			var shaper = Shaper(NothingSearchable);
 			using var context = Database.CreateContext();
 
-			Assert.Equal("", Assert.Throws<QueryRequestException>(() => shaper.ApplySearch(context.Products, "hamm")).Path);
-			Assert.Equal("search", Assert.Throws<QueryRequestException>(() => shaper.ApplyPaged(context.Products.OrderBy(p => p.Id), Search("hamm"))).Path);
+			Assert.Equal("", Assert.Throws<QueryRequestException>(() => shaper.Search(context.Products, "hamm")).Path);
+			Assert.Equal("search", Assert.Throws<QueryRequestException>(() => shaper.Page(context.Products.OrderBy(p => p.Id), Search("hamm"))).Path);
 		}
 
 		[Fact]
@@ -118,7 +118,7 @@ namespace Steverzag.QueryShaper.Tests.Requests
 			Parallel.For(0, 100, i =>
 			{
 				var shaper = factory.Create(i % 2 == 0 ? NoDescription : NoCategoryName);
-				var ids = shaper.Apply(rows, Search("steel")).Select(p => p.Id).ToArray();
+				var ids = shaper.Query(rows, Search("steel")).Select(p => p.Id).ToArray();
 				Assert.Equal(i % 2 == 0 ? [] : [1], ids);
 			});
 		}
@@ -141,7 +141,7 @@ namespace Steverzag.QueryShaper.Tests.Requests
 			var configuration = new BaseSearchConfiguration().Configure<Product>(["Description|Coalesce(\"\")"]);
 			using var context = Database.CreateContext();
 
-			Assert.Equal([1], context.Products.ApplyBaseFilter("steel", configuration).Select(p => p.Id));
+			Assert.Equal([1], context.Products.WhereSearch("steel", configuration).Select(p => p.Id));
 		}
 	}
 

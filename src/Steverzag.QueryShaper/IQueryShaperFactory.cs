@@ -19,7 +19,7 @@ namespace Steverzag.QueryShaper
 	/// app.MapPost("/products/query", (QueryRequest request, AppDb db, IQueryShaperFactory shapers, HttpContext http) =>
 	/// {
 	///     var shaper = shapers.Create(http.User.IsInRole("admin") ? MemberFilter.All : VendorFilter);
-	///     var page = shaper.ApplyPaged&lt;Product, ProductDto&gt;(db.Products, request);
+	///     var page = shaper.Page&lt;Product, ProductDto&gt;(db.Products, request);
 	///     return new { items = page, page.PageIndex, page.PageSize, page.TotalCount, page.TotalPages };
 	/// });
 	/// </code>

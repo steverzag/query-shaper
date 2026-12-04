@@ -5,7 +5,7 @@ using Steverzag.QueryShaper;
 namespace Steverzag.ProviderTests
 {
 	/// <summary>
-	/// <c>ApplyPagedAsync</c> falls back to the primary key (decision 051), as the whole order or as a tie-breaker, and a
+	/// <c>PageAsync</c> falls back to the primary key (decision 051), as the whole order or as a tie-breaker, and a
 	/// request that already orders by the key runs on every provider.
 	/// </summary>
 	public abstract class DefaultOrderProviderTests<TFixture>(TFixture fixture) : IClassFixture<TFixture>
@@ -20,7 +20,7 @@ namespace Steverzag.ProviderTests
 		private async Task<int[]> Ids(params OrderParameters[] order)
 		{
 			await using var context = fixture.CreateContext();
-			var page = await Shaper.ApplyPagedAsync(context.Scalars, new QueryRequest { Order = order });
+			var page = await Shaper.PageAsync(context.Scalars, new QueryRequest { Order = order });
 			return [.. page.Select(s => s.Id)];
 		}
 

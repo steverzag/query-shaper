@@ -91,7 +91,7 @@ namespace Steverzag.QueryShaper.Tests.Mapping
 		private List<TOut> Map<TOut>(IMapper mapper)
 		{
 			using var context = Database.CreateContext();
-			return context.Products.OrderBy(p => p.Id).ApplySelect<Product, TOut>(mapper).ToList();
+			return context.Products.OrderBy(p => p.Id).Map<Product, TOut>(mapper).ToList();
 		}
 
 		// ---- what gets filled
@@ -235,8 +235,8 @@ namespace Steverzag.QueryShaper.Tests.Mapping
 			using var context = Database.CreateContext();
 
 			var bySelector = context.Products
-				.ApplyOrder([new OrderParameters(selector, OrderDirection.Descending), new OrderParameters(nameof(Product.Id))])
-				.ApplySelect<Product, ProductSummary>(mapper).Select(r => r.Id).ToList();
+				.OrderBy([new OrderParameters(selector, OrderDirection.Descending), new OrderParameters(nameof(Product.Id))])
+				.Map<Product, ProductSummary>(mapper).Select(r => r.Id).ToList();
 			var byColumn = Map<ProductSummary>(mapper).OrderByDescending(r => r.ReviewCount).ThenBy(r => r.Id).Select(r => r.Id).ToList();
 
 			Assert.Equal(byColumn, bySelector);
@@ -421,9 +421,9 @@ namespace Steverzag.QueryShaper.Tests.Mapping
 			// active: Hammer, Shovel, Rake. By name desc: Shovel, Rake, Hammer.
 			using var context = Database.CreateContext();
 			var page = context.Products
-				.ApplyLogicsFilter([new ConditionNode { Field = nameof(Product.IsActive), Condition = FilterCondition.Equals, Value = true }])
-				.ApplyOrder([new OrderParameters(nameof(Product.Name), OrderDirection.Descending)])
-				.ApplySelect<Product, ProductSummary>(SummaryMapper())
+				.Where([new ConditionNode { Field = nameof(Product.IsActive), Condition = FilterCondition.Equals, Value = true }])
+				.OrderBy([new OrderParameters(nameof(Product.Name), OrderDirection.Descending)])
+				.Map<Product, ProductSummary>(SummaryMapper())
 				.Paginate(1, 2);
 
 			Assert.Equal(["Shovel", "Rake"], page.Select(r => r.Name));

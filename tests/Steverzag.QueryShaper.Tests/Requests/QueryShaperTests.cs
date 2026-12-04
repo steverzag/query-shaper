@@ -62,8 +62,8 @@ namespace Steverzag.QueryShaper.Tests.Requests
 
 			var shaper = provider.GetRequiredService<IQueryShaper>();
 
-			Assert.Equal(new PageRequest(1, 3), shaper.ResolvePage(null));
-			Assert.Throws<QueryRequestException>(() => shaper.ResolvePage(new PageRequest(1, 6)));
+			Assert.Equal(new PageRequest(1, 3), shaper.Pipeline().ResolvePage(null));
+			Assert.Throws<QueryRequestException>(() => shaper.Pipeline().ResolvePage(new PageRequest(1, 6)));
 		}
 
 		[Theory]
@@ -84,7 +84,7 @@ namespace Steverzag.QueryShaper.Tests.Requests
 		public void AnEmptyRequest_ChangesNothing()
 		{
 			var shaper = Shaper();
-			Assert.Equal(Sql(q => q), Sql(q => shaper.Apply(q, new QueryRequest())));
+			Assert.Equal(Sql(q => q), Sql(q => shaper.Query(q, new QueryRequest())));
 		}
 
 		[Fact]
@@ -102,11 +102,11 @@ namespace Steverzag.QueryShaper.Tests.Requests
 				""");
 
 			var byHand = Sql(q => q
-				.ApplyBaseFilter("e", search)
-				.ApplyLogicsFilter(request.Filters)
-				.ApplyOrder(request.Order));
+				.WhereSearch("e", search)
+				.Where(request.Filters)
+				.OrderBy(request.Order));
 
-			Assert.Equal(byHand, Sql(q => shaper.Apply(q, request)));
+			Assert.Equal(byHand, Sql(q => shaper.Query(q, request)));
 		}
 
 		[Fact]
@@ -119,7 +119,7 @@ namespace Steverzag.QueryShaper.Tests.Requests
 				""");
 
 			// Hammer, Shovel, Wrench and Rake all contain "e"; Shovel has quantity 0.
-			Assert.Equal([1, 4, 3], Ids(q => Shaper().Apply(q, request)));
+			Assert.Equal([1, 4, 3], Ids(q => Shaper().Query(q, request)));
 		}
 
 		[Fact]
@@ -128,7 +128,7 @@ namespace Steverzag.QueryShaper.Tests.Requests
 			var shaper = Shaper();
 			using var context = Database.CreateContext();
 
-			var labels = shaper.Apply<Product, ProductLabel>(context.Products, Bind("""{ "order": [ { "field": "Id", "direction": "Descending" } ] }""")).ToList();
+			var labels = shaper.Query<Product, ProductLabel>(context.Products, Bind("""{ "order": [ { "field": "Id", "direction": "Descending" } ] }""")).ToList();
 
 			Assert.Equal([4, 3, 2, 1], labels.Select(l => l.Id));
 			Assert.Equal(["Garden", "Tools", "Garden", "Tools"], labels.Select(l => l.Name));
@@ -140,7 +140,7 @@ namespace Steverzag.QueryShaper.Tests.Requests
 			var shaper = Shaper();
 			using var context = Database.CreateContext();
 
-			Assert.Throws<InvalidOperationException>(() => shaper.Apply(context.Categories, new QueryRequest { Search = "x" }));
+			Assert.Throws<InvalidOperationException>(() => shaper.Query(context.Categories, new QueryRequest { Search = "x" }));
 		}
 
 		[Theory]
@@ -151,7 +151,7 @@ namespace Steverzag.QueryShaper.Tests.Requests
 		{
 			var shaper = Shaper();
 
-			Assert.Equal(Sql(q => q), Sql(q => shaper.Apply(q, new QueryRequest { Search = search })));
+			Assert.Equal(Sql(q => q), Sql(q => shaper.Query(q, new QueryRequest { Search = search })));
 		}
 
 		// Granular methods: the same SQL as their part of Apply
@@ -163,8 +163,8 @@ namespace Steverzag.QueryShaper.Tests.Requests
 			var search = provider.GetRequiredService<IBaseSearchConfiguration>();
 			var shaper = provider.GetRequiredService<IQueryShaper>();
 
-			Assert.Equal(Sql(q => q.ApplyBaseFilter("ake", search)), Sql(q => shaper.ApplySearch(q, "ake")));
-			Assert.Equal([4], Ids(q => shaper.ApplySearch(q, "ake")));
+			Assert.Equal(Sql(q => q.WhereSearch("ake", search)), Sql(q => shaper.Search(q, "ake")));
+			Assert.Equal([4], Ids(q => shaper.Search(q, "ake")));
 		}
 
 		[Fact]
@@ -173,8 +173,8 @@ namespace Steverzag.QueryShaper.Tests.Requests
 			var shaper = Shaper();
 			FilterNode[] filters = [Node(nameof(Product.Name), FilterCondition.StartsWith, "S"), Node(nameof(Product.Id), FilterCondition.Equals, 4) with { Connector = LogicalConnector.Or }];
 
-			Assert.Equal(Sql(q => q.ApplyLogicsFilter(filters)), Sql(q => shaper.ApplyFilters(q, filters)));
-			Assert.Equal([2, 4], Ids(q => shaper.ApplyFilters(q, filters).OrderBy(p => p.Id)));
+			Assert.Equal(Sql(q => q.Where(filters)), Sql(q => shaper.Filter(q, filters)));
+			Assert.Equal([2, 4], Ids(q => shaper.Filter(q, filters).OrderBy(p => p.Id)));
 		}
 
 		[Fact]
@@ -183,7 +183,7 @@ namespace Steverzag.QueryShaper.Tests.Requests
 			var shaper = Shaper();
 			OrderParameters[] order = [new("Category.Name"), new(nameof(Product.Quantity), OrderDirection.Descending)];
 
-			Assert.Equal(Sql(q => q.ApplyOrder(order)), Sql(q => shaper.ApplyOrder(q, order)));
+			Assert.Equal(Sql(q => q.OrderBy(order)), Sql(q => shaper.Order(q, order)));
 		}
 
 		[Fact]
@@ -192,7 +192,7 @@ namespace Steverzag.QueryShaper.Tests.Requests
 			var shaper = Shaper();
 			PropertySelector<Product> reviews = "Reviews|" + SelectorDefaults.CountAggregateFunction + "()";
 
-			Assert.Equal([3, 2, 1, 4], Ids(q => shaper.ApplyOrder(q, [new OrderParameters<Product>(reviews)])));
+			Assert.Equal([3, 2, 1, 4], Ids(q => shaper.Order(q, [new OrderParameters<Product>(reviews)])));
 		}
 
 		[Fact]
@@ -202,9 +202,9 @@ namespace Steverzag.QueryShaper.Tests.Requests
 			using var context = Database.CreateContext();
 			IQueryable<Product> source = context.Products;
 
-			Assert.Same(source, shaper.ApplyFilters(source, []));
-			Assert.Same(source, shaper.ApplyOrder(source, []));
-			Assert.Same(source, shaper.ApplySearch(source, " "));
+			Assert.Same(source, shaper.Filter(source, []));
+			Assert.Same(source, shaper.Order(source, []));
+			Assert.Same(source, shaper.Search(source, " "));
 		}
 
 		[Fact]
@@ -216,7 +216,7 @@ namespace Steverzag.QueryShaper.Tests.Requests
 			using var context = Database.CreateContext();
 
 			Assert.Equal(
-				context.Products.ApplySelect<Product, ProductLabel>(mapper).ToQueryString(),
+				context.Products.Map<Product, ProductLabel>(mapper).ToQueryString(),
 				shaper.Map<Product, ProductLabel>(context.Products).ToQueryString());
 		}
 
@@ -244,7 +244,7 @@ namespace Steverzag.QueryShaper.Tests.Requests
 			var shaper = Shaper();
 			using var context = Database.CreateContext();
 
-			var ex = Assert.Throws<QueryRequestException>(() => shaper.Apply(context.Products, Bind(json)));
+			var ex = Assert.Throws<QueryRequestException>(() => shaper.Query(context.Products, Bind(json)));
 
 			Assert.Equal(path, ex.Path);
 			Assert.Equal($"{path}: {ex.Detail}", ex.Message);
@@ -259,7 +259,7 @@ namespace Steverzag.QueryShaper.Tests.Requests
 			using var context = Database.CreateContext();
 
 			const string selector = "CreatedAt|AddDays(3)|Missing";
-			var ex = Assert.Throws<QueryRequestException>(() => shaper.ApplyFilters(context.Products, [Node(selector, FilterCondition.IsEmpty)]));
+			var ex = Assert.Throws<QueryRequestException>(() => shaper.Filter(context.Products, [Node(selector, FilterCondition.IsEmpty)]));
 
 			// The extensions' non-generic build reports this at 0 in 'Missing' (roadmap, decision 022); re-parsing
 			// against the source type gives the position in the whole selector.
@@ -274,9 +274,9 @@ namespace Steverzag.QueryShaper.Tests.Requests
 			using var context = Database.CreateContext();
 
 			FilterNode[] filters = [Node(nameof(Product.Name), FilterCondition.IsEmpty), new GroupNode { Filters = [Node("Nope", FilterCondition.IsEmpty)] }];
-			Assert.Equal("[1].filters[0].field", Assert.Throws<QueryRequestException>(() => shaper.ApplyFilters(context.Products, filters)).Path);
-			Assert.Equal("[0].field", Assert.Throws<QueryRequestException>(() => shaper.ApplyOrder(context.Products, [new OrderParameters("Nope")])).Path);
-			Assert.Equal("size", Assert.Throws<QueryRequestException>(() => shaper.ResolvePage(new PageRequest(1, 0))).Path);
+			Assert.Equal("[1].filters[0].field", Assert.Throws<QueryRequestException>(() => shaper.Filter(context.Products, filters)).Path);
+			Assert.Equal("[0].field", Assert.Throws<QueryRequestException>(() => shaper.Order(context.Products, [new OrderParameters("Nope")])).Path);
+			Assert.Equal("size", Assert.Throws<QueryRequestException>(() => shaper.Pipeline().ResolvePage(new PageRequest(1, 0))).Path);
 		}
 
 		[Fact]
@@ -285,8 +285,8 @@ namespace Steverzag.QueryShaper.Tests.Requests
 			var shaper = Shaper();
 			using var context = Database.CreateContext();
 
-			Assert.Equal("[0]", Assert.Throws<QueryRequestException>(() => shaper.ApplyFilters(context.Products, [null!])).Path);
-			Assert.Equal("[1]", Assert.Throws<QueryRequestException>(() => shaper.ApplyOrder(context.Products, [new OrderParameters("Name"), null!])).Path);
+			Assert.Equal("[0]", Assert.Throws<QueryRequestException>(() => shaper.Filter(context.Products, [null!])).Path);
+			Assert.Equal("[1]", Assert.Throws<QueryRequestException>(() => shaper.Order(context.Products, [new OrderParameters("Name"), null!])).Path);
 		}
 
 		[Fact]
@@ -294,8 +294,8 @@ namespace Steverzag.QueryShaper.Tests.Requests
 		{
 			using var context = Database.CreateContext();
 
-			Assert.ThrowsAny<SelectorParseException>(() => context.Products.ApplyLogicsFilter([Node("Nope", FilterCondition.IsEmpty)]));
-			Assert.Throws<FilterNotSupportedException>(() => context.Products.ApplyLogicsFilter([Node(nameof(Product.Quantity), FilterCondition.StartsWith, 1)]));
+			Assert.ThrowsAny<SelectorParseException>(() => context.Products.Where([Node("Nope", FilterCondition.IsEmpty)]));
+			Assert.Throws<FilterNotSupportedException>(() => context.Products.Where([Node(nameof(Product.Quantity), FilterCondition.StartsWith, 1)]));
 		}
 
 		// Paging
@@ -305,9 +305,9 @@ namespace Steverzag.QueryShaper.Tests.Requests
 		{
 			var shaper = Shaper();
 
-			Assert.Equal(new PageRequest(1, 10), shaper.ResolvePage(null));
-			Assert.Equal(new PageRequest(3, 10), shaper.ResolvePage(new PageRequest(3)));
-			Assert.Equal(new PageRequest(2, 100), shaper.ResolvePage(new PageRequest(2, 100)));
+			Assert.Equal(new PageRequest(1, 10), shaper.Pipeline().ResolvePage(null));
+			Assert.Equal(new PageRequest(3, 10), shaper.Pipeline().ResolvePage(new PageRequest(3)));
+			Assert.Equal(new PageRequest(2, 100), shaper.Pipeline().ResolvePage(new PageRequest(2, 100)));
 		}
 
 		[Theory]
@@ -318,7 +318,7 @@ namespace Steverzag.QueryShaper.Tests.Requests
 		[InlineData(1, 101, "size", "The page size can't be more than 100, not 101.")]
 		public void ResolvePage_RejectsWhatItWontServe(int index, int? size, string path, string detail)
 		{
-			var ex = Assert.Throws<QueryRequestException>(() => Shaper().ResolvePage(new PageRequest(index, size)));
+			var ex = Assert.Throws<QueryRequestException>(() => Shaper().Pipeline().ResolvePage(new PageRequest(index, size)));
 
 			Assert.Equal(path, ex.Path);
 			Assert.Equal(detail, ex.Detail);
@@ -327,7 +327,7 @@ namespace Steverzag.QueryShaper.Tests.Requests
 		[Fact]
 		public void ApplyPaged_UsesTheDefaultPage_WhenTheRequestHasNone()
 		{
-			var page = Shaper(o => o.DefaultPageSize = 3).ApplyPaged(Database.CreateContext().Products, Bind("""{ "order": [ { "field": "Id" } ] }"""));
+			var page = Shaper(o => o.DefaultPageSize = 3).Page(Database.CreateContext().Products, Bind("""{ "order": [ { "field": "Id" } ] }"""));
 
 			Assert.Equal([1, 2, 3], page.Select(p => p.Id));
 			Assert.Equal(1, page.PageIndex);
@@ -338,7 +338,7 @@ namespace Steverzag.QueryShaper.Tests.Requests
 		[Fact]
 		public void ApplyPaged_ReportsThePageAtItsPathInTheRequest()
 		{
-			var ex = Assert.Throws<QueryRequestException>(() => Shaper().ApplyPaged(Database.CreateContext().Products, Bind("""{ "page": { "index": 1, "size": 500 } }""")));
+			var ex = Assert.Throws<QueryRequestException>(() => Shaper().Page(Database.CreateContext().Products, Bind("""{ "page": { "index": 1, "size": 500 } }""")));
 
 			Assert.Equal("page.size", ex.Path);
 		}
@@ -346,7 +346,7 @@ namespace Steverzag.QueryShaper.Tests.Requests
 		[Fact]
 		public void ApplyPaged_WithAMap_PagesTheProjection()
 		{
-			var page = Shaper().ApplyPaged<Product, ProductLabel>(Database.CreateContext().Products, Bind("""{ "order": [ { "field": "Id" } ], "page": { "index": 2, "size": 3 } }"""));
+			var page = Shaper().Page<Product, ProductLabel>(Database.CreateContext().Products, Bind("""{ "order": [ { "field": "Id" } ], "page": { "index": 2, "size": 3 } }"""));
 
 			Assert.Equal([4], page.Select(l => l.Id));
 			Assert.Equal(2, page.TotalPages);
@@ -357,7 +357,7 @@ namespace Steverzag.QueryShaper.Tests.Requests
 		{
 			using var context = Database.CreateContext();
 
-			var page = await Shaper().ApplyPagedAsync(context.Products, Bind("""
+			var page = await Shaper().PageAsync(context.Products, Bind("""
 				{ "filters": [ { "field": "Quantity", "condition": "GreaterThan", "value": 0 } ],
 				  "order": [ { "field": "Id", "direction": "Descending" } ],
 				  "page": { "index": 1, "size": 2 } }
@@ -373,10 +373,10 @@ namespace Steverzag.QueryShaper.Tests.Requests
 			using var context = Database.CreateContext();
 			var shaper = Shaper();
 
-			var page = await shaper.ApplyPagedAsync<Product, ProductLabel>(context.Products, Bind("""{ "order": [ { "field": "Id" } ], "page": { "index": 1, "size": 1 } }"""));
+			var page = await shaper.PageAsync<Product, ProductLabel>(context.Products, Bind("""{ "order": [ { "field": "Id" } ], "page": { "index": 1, "size": 1 } }"""));
 			Assert.Equal("Tools", Assert.Single(page).Name);
 
-			var ex = await Assert.ThrowsAsync<QueryRequestException>(() => shaper.ApplyPagedAsync(context.Products, Bind("""{ "page": { "index": 0 } }""")));
+			var ex = await Assert.ThrowsAsync<QueryRequestException>(() => shaper.PageAsync(context.Products, Bind("""{ "page": { "index": 0 } }""")));
 			Assert.Equal("page.index", ex.Path);
 		}
 

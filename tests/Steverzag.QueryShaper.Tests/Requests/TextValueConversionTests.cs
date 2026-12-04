@@ -31,7 +31,7 @@ namespace Steverzag.QueryShaper.Tests.Requests
 			Product local = new() { Id = 2, CreatedAt = new DateTime(2024, 3, 15, 12, 0, 0) };
 
 			var matches = new[] { utc, local }.AsQueryable()
-				.ApplyLogicsFilter([Node(nameof(Product.CreatedAt), FilterCondition.Equals, "2024-03-15T12:00:00+02:00")])
+				.Where([Node(nameof(Product.CreatedAt), FilterCondition.Equals, "2024-03-15T12:00:00+02:00")])
 				.ToArray();
 
 			Assert.Same(utc, Assert.Single(matches));
@@ -156,7 +156,7 @@ namespace Steverzag.QueryShaper.Tests.Requests
 
 		private static int[] EventIndexes(List<object> values)
 		{
-			var matches = Events.AsQueryable().ApplyLogicsFilter([Node(nameof(Event.At), FilterCondition.In, values)]).ToArray();
+			var matches = Events.AsQueryable().Where([Node(nameof(Event.At), FilterCondition.In, values)]).ToArray();
 			return [.. matches.Select(e => Array.IndexOf(Events, e))];
 		}
 

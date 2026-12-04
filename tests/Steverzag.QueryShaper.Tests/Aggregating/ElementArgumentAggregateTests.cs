@@ -25,7 +25,7 @@ namespace Steverzag.QueryShaper.Tests.Aggregating
 		public void OnAGroup_EachAggregateRunsOverThePerRowValue()
 		{
 			using var context = Database.CreateContext();
-			var results = context.Products.ApplyGrouping(["Category.Name"]).ApplySelect([Key0, Sum, Avg, Min, Max]).ToList();
+			var results = context.Products.GroupBy(["Category.Name"]).SelectValues([Key0, Sum, Avg, Min, Max]).ToList();
 
 			var tools = Assert.Single(results, r => Equals(Value(r, Key0), "Tools"));
 			Assert.Equal(562.5, Value(tools, Sum));
@@ -45,7 +45,7 @@ namespace Steverzag.QueryShaper.Tests.Aggregating
 		{
 			const string rounded = "Sum(Quantity * Score)|Round()";
 			using var context = Database.CreateContext();
-			var results = context.Products.ApplyGrouping(["Category.Name"]).ApplySelect([Key0, rounded]).ToList();
+			var results = context.Products.GroupBy(["Category.Name"]).SelectValues([Key0, rounded]).ToList();
 
 			Assert.Equal(563.0, Value(Assert.Single(results, r => Equals(Value(r, Key0), "Tools")), rounded));
 		}
@@ -55,7 +55,7 @@ namespace Steverzag.QueryShaper.Tests.Aggregating
 		{
 			using var context = Database.CreateContext();
 			var names = context.Products
-				.ApplyLogicsFilter([new ConditionNode { Field = "Reviews|Sum(Stars * 10)", Condition = FilterCondition.GreaterThanOrEqual, Value = 90 }])
+				.Where([new ConditionNode { Field = "Reviews|Sum(Stars * 10)", Condition = FilterCondition.GreaterThanOrEqual, Value = 90 }])
 				.Select(p => p.Name).OrderBy(n => n).ToList();
 
 			Assert.Equal(["Hammer", "Rake"], names);
@@ -66,7 +66,7 @@ namespace Steverzag.QueryShaper.Tests.Aggregating
 		{
 			using var context = Database.CreateContext();
 			var names = context.Products
-				.ApplyOrder((PropertySelector)"Reviews|Max(Stars * 10)", OrderDirection.Descending)
+				.OrderBy((PropertySelector)"Reviews|Max(Stars * 10)", OrderDirection.Descending)
 				.Select(p => p.Name).ToList();
 
 			Assert.Equal(["Hammer", "Rake", "Shovel", "Wrench"], names);

@@ -17,7 +17,7 @@ namespace Steverzag.QueryShaper
 			if (from.Length == 0)
 			{
 				var visitedRoot = new HashSet<Type> { typeof(T) };
-				var rootFields = Fields<T>(filter, options, filter.Next<T>(string.Empty), depth, visitedRoot);
+				var rootFields = Fields<T>(filter, options, filter.Complete<T>(string.Empty), depth, visitedRoot);
 				return new QueryDescription(typeof(T), from, null, false, false, [], [], [], rootFields, searchable, limits);
 			}
 
@@ -111,7 +111,7 @@ namespace Steverzag.QueryShaper
 		{
 			try
 			{
-				return filter.Next<T>(prefix);
+				return filter.Complete<T>(prefix);
 			}
 			catch (Exception ex) when (ex is SelectorParseException or ArgumentException)
 			{

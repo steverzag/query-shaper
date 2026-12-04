@@ -18,7 +18,7 @@ namespace Steverzag.QueryShaper.Tests.Ordering
 		{
 			using var context = Database.CreateContext();
 			return context.Products
-				.ApplyOrder(orderParameters)
+				.OrderBy(orderParameters)
 				.Select(p => p.Id)
 				.ToArray();
 		}
@@ -44,7 +44,7 @@ namespace Steverzag.QueryShaper.Tests.Ordering
 		{
 			using var context = Database.CreateContext();
 			var ids = context.Products
-				.ApplyOrder((PropertySelector)nameof(Product.Name), Desc)
+				.OrderBy((PropertySelector)nameof(Product.Name), Desc)
 				.Select(p => p.Id)
 				.ToArray();
 
@@ -168,7 +168,7 @@ namespace Steverzag.QueryShaper.Tests.Ordering
 			using var context = Database.CreateContext();
 			var query = context.Products.AsQueryable();
 
-			Assert.Same(query, query.ApplyOrder((IEnumerable<OrderParameters>)null!));
+			Assert.Same(query, query.OrderBy((IEnumerable<OrderParameters>)null!));
 		}
 
 		[Fact]
@@ -177,7 +177,7 @@ namespace Steverzag.QueryShaper.Tests.Ordering
 			using var context = Database.CreateContext();
 			var query = context.Products.AsQueryable();
 
-			Assert.Same(query, query.ApplyOrder([]));
+			Assert.Same(query, query.OrderBy([]));
 		}
 
 		[Fact]
@@ -186,7 +186,7 @@ namespace Steverzag.QueryShaper.Tests.Ordering
 			using var context = Database.CreateContext();
 			var query = context.Products.AsQueryable();
 
-			Assert.Same(query, query.ApplyOrder((PropertySelector)null!, Asc));
+			Assert.Same(query, query.OrderBy((PropertySelector)null!, Asc));
 		}
 
 		[Fact]

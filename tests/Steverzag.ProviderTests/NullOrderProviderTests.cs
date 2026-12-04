@@ -22,7 +22,7 @@ namespace Steverzag.ProviderTests
 		{
 			await using var context = fixture.CreateContext();
 			var request = new QueryRequest { Order = [new OrderParameters(field, direction)] };
-			return [.. await Shaper(nulls).Apply(context.Moments, request).Select(m => m.Id).ToListAsync()];
+			return [.. await Shaper(nulls).Query(context.Moments, request).Select(m => m.Id).ToListAsync()];
 		}
 
 		[Theory]

@@ -17,12 +17,17 @@ Additive; package validation passes against `0.7.0-preview`.
 ### Added
 
 - `TableAsync<T>` (QueryShaper decision 083): applies a `TableRequest` and reads its page in two async
-  queries. Without `groupBy`, the entity's primary key is the fallback order, as in `ApplyPagedAsync`.
+  queries. Without `groupBy`, the entity's primary key is the fallback order, as in `PageAsync`.
+- `PageAsync<T>`, `PageAsync<TIn, TOut>`, `CursorPageAsync<T>` and `CursorPageAsync<TIn, TOut>` (QueryShaper decision
+  086): the new names of `ApplyPagedAsync` and `ApplyCursorPagedAsync`, unchanged in what they do. They call the
+  shaper's steps through `IQueryShaperPipeline`, so a hand-written shaper keeps working.
 
 ### Deprecated
 
 - `ApplyGroupedPagedAsync` is `[Obsolete]`: use `TableAsync` with a `TableRequest`. See the core's upgrade
   notes.
+- `ApplyPagedAsync` → `PageAsync` and `ApplyCursorPagedAsync` → `CursorPageAsync` are `[Obsolete]` forwarders, to be
+  removed before 1.0.
 
 ## [0.7.0-preview] - 2026-12-03
 

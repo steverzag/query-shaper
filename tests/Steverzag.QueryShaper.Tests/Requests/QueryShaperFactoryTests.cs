@@ -32,13 +32,13 @@ namespace Steverzag.QueryShaper.Tests.Requests
 		private int[] Ids(IQueryShaper shaper, string json)
 		{
 			using var context = Database.CreateContext();
-			return [.. shaper.Apply(context.Products, Bind(json)).Select(p => p.Id)];
+			return [.. shaper.Query(context.Products, Bind(json)).Select(p => p.Id)];
 		}
 
 		private QueryRequestException Rejected(IQueryShaper shaper, string json)
 		{
 			using var context = Database.CreateContext();
-			return Assert.Throws<QueryRequestException>(() => shaper.Apply(context.Products, Bind(json)).ToList());
+			return Assert.Throws<QueryRequestException>(() => shaper.Query(context.Products, Bind(json)).ToList());
 		}
 
 		[Fact]
@@ -67,8 +67,8 @@ namespace Steverzag.QueryShaper.Tests.Requests
 			using var context = Database.CreateContext();
 
 			Assert.Equal("filters[0].field", Rejected(shaper, """{ "filters": [ { "field": "Quantity", "condition": "GreaterThan", "value": 1 } ] }""").Path);
-			Assert.Equal("[0].field", Assert.Throws<QueryRequestException>(() => shaper.ApplyOrder(context.Products, [new("Quantity")])).Path);
-			Assert.Throws<QueryRequestException>(() => shaper.ApplyPaged(context.Products.OrderBy(p => p.Id), Bind(OrderByQuantity)));
+			Assert.Equal("[0].field", Assert.Throws<QueryRequestException>(() => shaper.Order(context.Products, [new("Quantity")])).Path);
+			Assert.Throws<QueryRequestException>(() => shaper.Page(context.Products.OrderBy(p => p.Id), Bind(OrderByQuantity)));
 		}
 
 		[Fact]
@@ -110,9 +110,9 @@ namespace Steverzag.QueryShaper.Tests.Requests
 			var shaper = Factory(o => { o.MaxPageSize = 5; o.DefaultPageSize = 5; }).Create(Vendor);
 			using var context = Database.CreateContext();
 
-			Assert.Throws<QueryRequestException>(() => shaper.ResolvePage(new PageRequest(1, 6)));
-			Assert.Equal(["Hammer"], shaper.Apply(context.Products, Bind("""{ "search": "hamm" }""")).Select(p => p.Name));
-			Assert.Equal(["Tools"], shaper.Apply<Product, ProductLabel>(context.Products.Where(p => p.Id == 1), Bind("{}")).Select(l => l.Name));
+			Assert.Throws<QueryRequestException>(() => shaper.Pipeline().ResolvePage(new PageRequest(1, 6)));
+			Assert.Equal(["Hammer"], shaper.Query(context.Products, Bind("""{ "search": "hamm" }""")).Select(p => p.Name));
+			Assert.Equal(["Tools"], shaper.Query<Product, ProductLabel>(context.Products.Where(p => p.Id == 1), Bind("{}")).Select(l => l.Name));
 		}
 
 		[Fact]
@@ -141,7 +141,7 @@ namespace Steverzag.QueryShaper.Tests.Requests
 				var shaper = factory.Create(i % 2 == 0 ? Vendor : MemberFilter.All);
 				try
 				{
-					shaper.ApplyOrder(Enumerable.Empty<Product>().AsQueryable(), [new("Quantity")]);
+					shaper.Order(Enumerable.Empty<Product>().AsQueryable(), [new("Quantity")]);
 					outcomes[i] = true;
 				}
 				catch (QueryRequestException)

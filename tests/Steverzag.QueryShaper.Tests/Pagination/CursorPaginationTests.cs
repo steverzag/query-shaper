@@ -64,7 +64,7 @@ namespace Steverzag.QueryShaper.Tests.Pagination
 			for (var pages = 0; pages < 10; pages++)
 			{
 				await using var context = Database.CreateContext();
-				var page = await shaper.ApplyCursorPagedAsync(context.Products, WithPage(request, size, after));
+				var page = await shaper.CursorPageAsync(context.Products, WithPage(request, size, after));
 				ids.AddRange(page.Items.Select(p => p.Id));
 				if (page.NextCursor is null)
 				{
@@ -85,7 +85,7 @@ namespace Steverzag.QueryShaper.Tests.Pagination
 			string? after = null;
 			for (var pages = 0; pages < 10; pages++)
 			{
-				var page = shaper.ApplyCursorPaged(source, WithPage(request, size, after));
+				var page = shaper.CursorPage(source, WithPage(request, size, after));
 				ids.AddRange(page.Items.Select(p => p.Id));
 				if (page.NextCursor is null)
 				{
@@ -99,7 +99,7 @@ namespace Steverzag.QueryShaper.Tests.Pagination
 		private List<int> Expected(IQueryShaper shaper, QueryRequest request)
 		{
 			using var context = Database.CreateContext();
-			return [.. shaper.Apply(context.Products, request with { Order = [.. request.Order, new(nameof(Product.Id))] }).Select(p => p.Id)];
+			return [.. shaper.Query(context.Products, request with { Order = [.. request.Order, new(nameof(Product.Id))] }).Select(p => p.Id)];
 		}
 
 		private static QueryRequestException Rejected(Func<object> act) => Assert.Throws<QueryRequestException>(act);
@@ -202,7 +202,7 @@ namespace Steverzag.QueryShaper.Tests.Pagination
 			var shaper = Shaper(withDefault: true);
 			var rows = SeedData.Products().AsQueryable();
 			var request = Ordered(new OrderParameters(field, direction));
-			var expected = shaper.Apply(rows, request).Select(p => p.Id).ToList();
+			var expected = shaper.Query(rows, request).Select(p => p.Id).ToList();
 			foreach (var size in new[] { 1, 2, 3 })
 			{
 				Assert.Equal(expected, Walk(shaper, rows, request, size));
@@ -215,13 +215,13 @@ namespace Steverzag.QueryShaper.Tests.Pagination
 		public async Task ThePage_HasItsRowsAndACursor_UntilTheLast()
 		{
 			await using var context = Database.CreateContext();
-			var first = await Shaper().ApplyCursorPagedAsync(context.Products, WithPage(new QueryRequest(), 3, null));
+			var first = await Shaper().CursorPageAsync(context.Products, WithPage(new QueryRequest(), 3, null));
 			Assert.Equal([1, 2, 3], first.Items.Select(p => p.Id));
 			Assert.True(first.HasMore);
 			Assert.NotNull(first.NextCursor);
 			Assert.Equal(3, first.PageSize);
 
-			var last = await Shaper().ApplyCursorPagedAsync(context.Products, WithPage(new QueryRequest(), 3, first.NextCursor));
+			var last = await Shaper().CursorPageAsync(context.Products, WithPage(new QueryRequest(), 3, first.NextCursor));
 			Assert.Equal([4], last.Items.Select(p => p.Id));
 			Assert.False(last.HasMore);
 			Assert.Null(last.NextCursor);
@@ -231,7 +231,7 @@ namespace Steverzag.QueryShaper.Tests.Pagination
 		public async Task APageThatEndsExactlyAtTheLastRow_HasNoCursor()
 		{
 			await using var context = Database.CreateContext();
-			var page = await Shaper().ApplyCursorPagedAsync(context.Products, WithPage(new QueryRequest(), 4, null));
+			var page = await Shaper().CursorPageAsync(context.Products, WithPage(new QueryRequest(), 4, null));
 			Assert.Equal(4, page.Items.Count);
 			Assert.Null(page.NextCursor);
 		}
@@ -240,7 +240,7 @@ namespace Steverzag.QueryShaper.Tests.Pagination
 		public async Task AnEmptySource_IsOneEmptyPage()
 		{
 			await using var context = Database.CreateContext();
-			var page = await Shaper().ApplyCursorPagedAsync(context.Products.Where(p => p.Id < 0), new QueryRequest());
+			var page = await Shaper().CursorPageAsync(context.Products.Where(p => p.Id < 0), new QueryRequest());
 			Assert.Empty(page.Items);
 			Assert.Null(page.NextCursor);
 		}
@@ -249,7 +249,7 @@ namespace Steverzag.QueryShaper.Tests.Pagination
 		public async Task NoPage_UsesTheDefaultSize()
 		{
 			await using var context = Database.CreateContext();
-			var page = await Shaper(configure: o => o.DefaultPageSize = 2).ApplyCursorPagedAsync(context.Products, new QueryRequest());
+			var page = await Shaper(configure: o => o.DefaultPageSize = 2).CursorPageAsync(context.Products, new QueryRequest());
 			Assert.Equal(2, page.PageSize);
 			Assert.Equal([1, 2], page.Items.Select(p => p.Id));
 		}
@@ -258,7 +258,7 @@ namespace Steverzag.QueryShaper.Tests.Pagination
 		public async Task AnEmptyAfter_IsTheFirstPage()
 		{
 			await using var context = Database.CreateContext();
-			var page = await Shaper().ApplyCursorPagedAsync(context.Products, WithPage(new QueryRequest(), 2, ""));
+			var page = await Shaper().CursorPageAsync(context.Products, WithPage(new QueryRequest(), 2, ""));
 			Assert.Equal([1, 2], page.Items.Select(p => p.Id));
 		}
 
@@ -266,7 +266,7 @@ namespace Steverzag.QueryShaper.Tests.Pagination
 		public async Task TheSourcesOwnOrder_IsReplaced()
 		{
 			await using var context = Database.CreateContext();
-			var page = await Shaper().ApplyCursorPagedAsync(context.Products.OrderByDescending(p => p.Name), WithPage(new QueryRequest(), 2, null));
+			var page = await Shaper().CursorPageAsync(context.Products.OrderByDescending(p => p.Name), WithPage(new QueryRequest(), 2, null));
 			Assert.Equal([1, 2], page.Items.Select(p => p.Id));
 		}
 
@@ -280,7 +280,7 @@ namespace Steverzag.QueryShaper.Tests.Pagination
 			do
 			{
 				await using var context = Database.CreateContext();
-				var page = await shaper.ApplyCursorPagedAsync<Product, ProductName>(context.Products, WithPage(request, 1, after));
+				var page = await shaper.CursorPageAsync<Product, ProductName>(context.Products, WithPage(request, 1, after));
 				names.AddRange(page.Items.Select(p => p.Name));
 				after = page.NextCursor;
 			}
@@ -291,7 +291,7 @@ namespace Steverzag.QueryShaper.Tests.Pagination
 		[Fact]
 		public void MappedRows_InMemory()
 		{
-			var page = Shaper(withDefault: true).ApplyCursorPaged<Product, ProductName>(SeedData.Products().AsQueryable(), WithPage(new QueryRequest(), 2, null));
+			var page = Shaper(withDefault: true).CursorPage<Product, ProductName>(SeedData.Products().AsQueryable(), WithPage(new QueryRequest(), 2, null));
 			Assert.Equal(["Hammer", "Shovel"], page.Items.Select(p => p.Name));
 			Assert.NotNull(page.NextCursor);
 		}
@@ -301,9 +301,9 @@ namespace Steverzag.QueryShaper.Tests.Pagination
 		{
 			var shaper = Shaper();
 			await using var context = Database.CreateContext();
-			var first = await shaper.ApplyCursorPagedAsync(context.Products, WithPage(new QueryRequest(), 1, null));
+			var first = await shaper.CursorPageAsync(context.Products, WithPage(new QueryRequest(), 1, null));
 			var filtered = new QueryRequest { Filters = [new ConditionNode { Field = nameof(Product.IsActive), Condition = FilterCondition.Equals, Value = false }] };
-			var next = await shaper.ApplyCursorPagedAsync(context.Products, WithPage(filtered, 5, first.NextCursor));
+			var next = await shaper.CursorPageAsync(context.Products, WithPage(filtered, 5, first.NextCursor));
 			Assert.Equal([3], next.Items.Select(p => p.Id));
 		}
 
@@ -313,7 +313,7 @@ namespace Steverzag.QueryShaper.Tests.Pagination
 		public void ThePrimaryKey_EndsTheOrder()
 		{
 			using var context = Database.CreateContext();
-			var query = Shaper().ApplyForCursor(context.Products, Ordered(new OrderParameters(nameof(Product.Grade))), [new(nameof(Product.Id))]);
+			var query = Shaper().Pipeline().ForCursor(context.Products, Ordered(new OrderParameters(nameof(Product.Grade))), [new(nameof(Product.Id))]);
 			var sql = query.Rows.ToQueryString();
 			var orderBy = sql[sql.LastIndexOf("ORDER BY", StringComparison.Ordinal)..];
 			Assert.Matches(@"ORDER BY ""p""\.""Grade"", ""p""\.""Id""", orderBy);
@@ -323,7 +323,7 @@ namespace Steverzag.QueryShaper.Tests.Pagination
 		public async Task AnOrderOnThePrimaryKey_IsntRepeated()
 		{
 			using var context = Database.CreateContext();
-			var query = Shaper().ApplyForCursor(context.Products, Ordered(new OrderParameters(nameof(Product.Id), OrderDirection.Descending)), [new(nameof(Product.Id))]);
+			var query = Shaper().Pipeline().ForCursor(context.Products, Ordered(new OrderParameters(nameof(Product.Id), OrderDirection.Descending)), [new(nameof(Product.Id))]);
 			var sql = query.Rows.ToQueryString();
 			Assert.Single(System.Text.RegularExpressions.Regex.Matches(sql[sql.LastIndexOf("ORDER BY", StringComparison.Ordinal)..], "Id"));
 			Assert.Equal([4, 3, 2, 1], await WalkAsync(Shaper(), Ordered(new OrderParameters(nameof(Product.Id), OrderDirection.Descending)), 1));
@@ -340,7 +340,7 @@ namespace Steverzag.QueryShaper.Tests.Pagination
 		[Fact]
 		public void NoDefaultOrderAndNoKey_IsAServerError()
 		{
-			var ex = Assert.Throws<InvalidOperationException>(() => Shaper().ApplyCursorPaged(SeedData.Products().AsQueryable(), new QueryRequest()));
+			var ex = Assert.Throws<InvalidOperationException>(() => Shaper().CursorPage(SeedData.Products().AsQueryable(), new QueryRequest()));
 			Assert.Contains("ConfigureDefaultOrder<Product>", ex.Message);
 		}
 
@@ -349,8 +349,8 @@ namespace Steverzag.QueryShaper.Tests.Pagination
 		{
 			var shaper = Shaper(withDefault: true);
 			using var context = Database.CreateContext();
-			var first = shaper.ApplyCursorPaged(context.Products.AsNoTracking(), WithPage(Ordered(new OrderParameters(nameof(Product.Name))), 1, null));
-			var query = shaper.ApplyForCursor(context.Products, WithPage(Ordered(new OrderParameters(nameof(Product.Name))), 1, first.NextCursor));
+			var first = shaper.CursorPage(context.Products.AsNoTracking(), WithPage(Ordered(new OrderParameters(nameof(Product.Name))), 1, null));
+			var query = shaper.Pipeline().ForCursor(context.Products, WithPage(Ordered(new OrderParameters(nameof(Product.Name))), 1, first.NextCursor));
 			var sql = query.Rows.ToQueryString();
 			var statement = sql[sql.IndexOf("SELECT", StringComparison.Ordinal)..];
 			Assert.Contains(".param set @__Value_0 'Hammer'", sql);
@@ -363,7 +363,7 @@ namespace Steverzag.QueryShaper.Tests.Pagination
 		public void AnIndex_IsRejected()
 		{
 			using var context = Database.CreateContext();
-			var ex = Rejected(() => Shaper(withDefault: true).ApplyForCursor(context.Products, new QueryRequest { Page = new PageRequest(Index: 2, Size: 2) }));
+			var ex = Rejected(() => Shaper(withDefault: true).Pipeline().ForCursor(context.Products, new QueryRequest { Page = new PageRequest(Index: 2, Size: 2) }));
 			Assert.Equal("page.index", ex.Path);
 			Assert.Contains("'nextCursor'", ex.Detail);
 		}
@@ -372,7 +372,7 @@ namespace Steverzag.QueryShaper.Tests.Pagination
 		public void AnOversizedPage_IsRejected()
 		{
 			using var context = Database.CreateContext();
-			var ex = Rejected(() => Shaper(withDefault: true, configure: o => o.MaxPageSize = o.DefaultPageSize = 5).ApplyForCursor(context.Products, WithPage(new QueryRequest(), 6, null)));
+			var ex = Rejected(() => Shaper(withDefault: true, configure: o => o.MaxPageSize = o.DefaultPageSize = 5).Pipeline().ForCursor(context.Products, WithPage(new QueryRequest(), 6, null)));
 			Assert.Equal("page.size", ex.Path);
 		}
 
@@ -383,7 +383,7 @@ namespace Steverzag.QueryShaper.Tests.Pagination
 		public void AnInvalidCursor_IsRejected(string after)
 		{
 			using var context = Database.CreateContext();
-			var ex = Rejected(() => Shaper(withDefault: true).ApplyForCursor(context.Products, WithPage(new QueryRequest(), 2, after)));
+			var ex = Rejected(() => Shaper(withDefault: true).Pipeline().ForCursor(context.Products, WithPage(new QueryRequest(), 2, after)));
 			Assert.Equal("page.after", ex.Path);
 			Assert.StartsWith("This isn't a cursor this endpoint returned.", ex.Detail);
 		}
@@ -393,14 +393,14 @@ namespace Steverzag.QueryShaper.Tests.Pagination
 		{
 			var shaper = Shaper(withDefault: true);
 			using var context = Database.CreateContext();
-			var first = shaper.ApplyCursorPaged(context.Products, WithPage(new QueryRequest(), 1, null));
+			var first = shaper.CursorPage(context.Products, WithPage(new QueryRequest(), 1, null));
 			var json = JsonDocument.Parse(Base64Url.DecodeFromChars(first.NextCursor!)).RootElement;
 			var fingerprint = json.GetProperty("o").GetString();
 
 			foreach (var keys in new[] { "[]", "[1, 2]", "[\"one\"]", "[null]" })
 			{
 				var tampered = Base64Url.EncodeToString(Encoding.UTF8.GetBytes($$"""{"o":"{{fingerprint}}","k":{{keys}}}"""));
-				var ex = Rejected(() => shaper.ApplyForCursor(context.Products, WithPage(new QueryRequest(), 1, tampered)));
+				var ex = Rejected(() => shaper.Pipeline().ForCursor(context.Products, WithPage(new QueryRequest(), 1, tampered)));
 				Assert.Equal("page.after", ex.Path);
 			}
 		}
@@ -410,8 +410,8 @@ namespace Steverzag.QueryShaper.Tests.Pagination
 		{
 			var shaper = Shaper(withDefault: true);
 			using var context = Database.CreateContext();
-			var first = shaper.ApplyCursorPaged(context.Products, WithPage(Ordered(new OrderParameters(nameof(Product.Name))), 1, null));
-			var ex = Rejected(() => shaper.ApplyForCursor(context.Products, WithPage(Ordered(new OrderParameters(nameof(Product.Name), OrderDirection.Descending)), 1, first.NextCursor)));
+			var first = shaper.CursorPage(context.Products, WithPage(Ordered(new OrderParameters(nameof(Product.Name))), 1, null));
+			var ex = Rejected(() => shaper.Pipeline().ForCursor(context.Products, WithPage(Ordered(new OrderParameters(nameof(Product.Name), OrderDirection.Descending)), 1, first.NextCursor)));
 			Assert.Equal("page.after", ex.Path);
 			Assert.StartsWith("The cursor was made for a different order.", ex.Detail);
 		}
@@ -421,8 +421,8 @@ namespace Steverzag.QueryShaper.Tests.Pagination
 		{
 			using var context = Database.CreateContext();
 			var request = Ordered(new OrderParameters(nameof(Product.Description)));
-			var first = Shaper(NullsPosition.Last, withDefault: true).ApplyCursorPaged(context.Products, WithPage(request, 1, null));
-			var ex = Rejected(() => Shaper(NullsPosition.First, withDefault: true).ApplyForCursor(context.Products, WithPage(request, 1, first.NextCursor)));
+			var first = Shaper(NullsPosition.Last, withDefault: true).CursorPage(context.Products, WithPage(request, 1, null));
+			var ex = Rejected(() => Shaper(NullsPosition.First, withDefault: true).Pipeline().ForCursor(context.Products, WithPage(request, 1, first.NextCursor)));
 			Assert.StartsWith("The cursor was made for a different order.", ex.Detail);
 		}
 
@@ -430,7 +430,7 @@ namespace Steverzag.QueryShaper.Tests.Pagination
 		public void AnInvalidOrder_IsReportedAtItsField()
 		{
 			using var context = Database.CreateContext();
-			var ex = Rejected(() => Shaper(withDefault: true).ApplyForCursor(context.Products, Ordered(new OrderParameters("Nope"))));
+			var ex = Rejected(() => Shaper(withDefault: true).Pipeline().ForCursor(context.Products, Ordered(new OrderParameters("Nope"))));
 			Assert.Equal("order[0].field", ex.Path);
 		}
 
@@ -438,7 +438,7 @@ namespace Steverzag.QueryShaper.Tests.Pagination
 		public void AfterOnAnEndpointThatPagesByNumber_IsRejected()
 		{
 			using var context = Database.CreateContext();
-			var ex = Rejected(() => Shaper(withDefault: true).ApplyPaged(context.Products, WithPage(new QueryRequest(), 2, "abc")));
+			var ex = Rejected(() => Shaper(withDefault: true).Page(context.Products, WithPage(new QueryRequest(), 2, "abc")));
 			Assert.Equal("page.after", ex.Path);
 			Assert.Contains("pages by number", ex.Detail);
 		}
@@ -447,7 +447,7 @@ namespace Steverzag.QueryShaper.Tests.Pagination
 		public void AnEmptyAfter_IsAcceptedWhenPagingByNumber()
 		{
 			using var context = Database.CreateContext();
-			var page = Shaper(withDefault: true).ApplyPaged(context.Products, WithPage(new QueryRequest(), 2, ""));
+			var page = Shaper(withDefault: true).Page(context.Products, WithPage(new QueryRequest(), 2, ""));
 			Assert.Equal(2, page.Count);
 		}
 

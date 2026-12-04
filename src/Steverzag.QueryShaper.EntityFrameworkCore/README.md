@@ -3,13 +3,13 @@
 The EF Core add-on for [Steverzag.QueryShaper](https://www.nuget.org/packages/Steverzag.QueryShaper). The core
 works on any `IQueryable`; this package adds what needs EF Core.
 
-- **Async paging:** `shaper.ApplyPagedAsync<TIn, TOut>(source, request, ct)` for client requests, and
-  `PaginateAsync` for queries built in code. When no default order is configured, `ApplyPagedAsync` breaks ties with
+- **Async paging:** `shaper.PageAsync<TIn, TOut>(source, request, ct)` for client requests, and
+  `PaginateAsync` for queries built in code. When no default order is configured, `PageAsync` breaks ties with
   the entity's primary key, so pages are stable with no setup.
   ```csharp
   app.MapPost("/products/query", async (QueryRequest request, AppDb db, IQueryShaper shaper, CancellationToken ct) =>
   {
-      var page = await shaper.ApplyPagedAsync<Product, ProductDto>(db.Products, request, ct);
+      var page = await shaper.PageAsync<Product, ProductDto>(db.Products, request, ct);
       // A PaginatedList serializes as a plain array, so send the counts alongside it.
       return new { items = page, page.PageIndex, page.PageSize, page.TotalCount, page.TotalPages };
   });

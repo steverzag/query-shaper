@@ -22,7 +22,7 @@ namespace Steverzag.QueryShaper.Tests.Filtering
 			return string.Join('\n', sql.Split('\n').Where(line => !line.StartsWith(".param set")));
 		}
 
-		private string SqlBody(ConditionNode node) => SqlBody(q => q.ApplyLogicsFilter([node]));
+		private string SqlBody(ConditionNode node) => SqlBody(q => q.Where([node]));
 
 		private static void AssertParameterized(string sql, string literal)
 		{
@@ -122,13 +122,13 @@ namespace Steverzag.QueryShaper.Tests.Filtering
 		[Fact]
 		public void BaseSearch_IsAParameter()
 		{
-			AssertParameterized(SqlBody(q => q.ApplyBaseFilter([nameof(Product.Name)], Needle)), Needle);
+			AssertParameterized(SqlBody(q => q.WhereSearch([nameof(Product.Name)], Needle)), Needle);
 
 			var fromLookups = new BaseSearchConfiguration().Configure<Product>([nameof(Product.Name)]);
-			AssertParameterized(SqlBody(q => q.ApplyBaseFilter(Needle, fromLookups)), Needle);
+			AssertParameterized(SqlBody(q => q.WhereSearch(Needle, fromLookups)), Needle);
 
 			var fromExpression = new BaseSearchConfiguration().Configure<Product>((p, search) => p.Name.Contains(search));
-			AssertParameterized(SqlBody(q => q.ApplyBaseFilter(Needle, fromExpression)), Needle);
+			AssertParameterized(SqlBody(q => q.WhereSearch(Needle, fromExpression)), Needle);
 		}
 
 		[Fact]
@@ -139,8 +139,8 @@ namespace Steverzag.QueryShaper.Tests.Filtering
 			var configuration = new BaseSearchConfiguration().Configure<Product>(["Description|Coalesce(\"\")"]);
 
 			using var context = Database.CreateContext();
-			Assert.Empty(context.Products.ApplyBaseFilter(Needle, configuration).Select(p => p.Id).ToArray());
-			Assert.Equal([4], context.Products.ApplyBaseFilter("rake", configuration).Select(p => p.Id).ToArray());
+			Assert.Empty(context.Products.WhereSearch(Needle, configuration).Select(p => p.Id).ToArray());
+			Assert.Equal([4], context.Products.WhereSearch("rake", configuration).Select(p => p.Id).ToArray());
 		}
 
 		// ---- the same shape with another value reuses the compiled query
@@ -179,21 +179,21 @@ namespace Steverzag.QueryShaper.Tests.Filtering
 		[Fact]
 		public void ANumberFilter_CompilesOnce()
 			=> Assert.Equal(0, CompilationsAfterTheFirst(
-				q => q.ApplyLogicsFilter([Node(nameof(Product.Quantity), FilterCondition.Equals, 50)]),
-				q => q.ApplyLogicsFilter([Node(nameof(Product.Quantity), FilterCondition.Equals, 51)]),
-				q => q.ApplyLogicsFilter([Node(nameof(Product.Quantity), FilterCondition.Equals, 52)])));
+				q => q.Where([Node(nameof(Product.Quantity), FilterCondition.Equals, 50)]),
+				q => q.Where([Node(nameof(Product.Quantity), FilterCondition.Equals, 51)]),
+				q => q.Where([Node(nameof(Product.Quantity), FilterCondition.Equals, 52)])));
 
 		[Fact]
 		public void AStringFilter_CompilesOnce()
 			=> Assert.Equal(0, CompilationsAfterTheFirst(
-				q => q.ApplyLogicsFilter([Node(nameof(Product.Name), FilterCondition.Contains, "a")]),
-				q => q.ApplyLogicsFilter([Node(nameof(Product.Name), FilterCondition.Contains, "b")])));
+				q => q.Where([Node(nameof(Product.Name), FilterCondition.Contains, "a")]),
+				q => q.Where([Node(nameof(Product.Name), FilterCondition.Contains, "b")])));
 
 		[Fact]
 		public void AnInFilter_CompilesOnce_WhateverTheListLength()
 			=> Assert.Equal(0, CompilationsAfterTheFirst(
-				q => q.ApplyLogicsFilter([Node(nameof(Product.Quantity), FilterCondition.In, new List<object> { 1, 2 })]),
-				q => q.ApplyLogicsFilter([Node(nameof(Product.Quantity), FilterCondition.In, new List<object> { 3, 4, 5 })])));
+				q => q.Where([Node(nameof(Product.Quantity), FilterCondition.In, new List<object> { 1, 2 })]),
+				q => q.Where([Node(nameof(Product.Quantity), FilterCondition.In, new List<object> { 3, 4, 5 })])));
 
 		[Fact]
 		public void TheBaseSearch_CompilesOnce()
@@ -201,8 +201,8 @@ namespace Steverzag.QueryShaper.Tests.Filtering
 			var configuration = new BaseSearchConfiguration().Configure<Product>([nameof(Product.Name), nameof(Product.Description)]);
 
 			Assert.Equal(0, CompilationsAfterTheFirst(
-				q => q.ApplyBaseFilter("a", configuration),
-				q => q.ApplyBaseFilter("b", configuration)));
+				q => q.WhereSearch("a", configuration),
+				q => q.WhereSearch("b", configuration)));
 		}
 
 		// ---- every scalar type still matches through the list parameter

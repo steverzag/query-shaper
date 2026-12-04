@@ -31,7 +31,7 @@ services.AddQueryShaper<AppQueryShaperConfig>(o => o.MaxPageSize = 50);
 
 app.MapPost("/products/query", (QueryRequest request, AppDb db, IQueryShaper shaper) =>
 {
-    var page = shaper.ApplyPaged<Product, ProductDto>(db.Products, request);
+    var page = shaper.Page<Product, ProductDto>(db.Products, request);
     // A PaginatedList serializes as a plain array, so send the counts alongside it.
     return new { items = page, page.PageIndex, page.PageSize, page.TotalCount, page.TotalPages };
 });
@@ -43,7 +43,7 @@ app.MapPost("/products/query", (QueryRequest request, AppDb db, IQueryShaper sha
   (`QueryRequestException`, with a path), and applies the guard rails: page size, member allow-list, and caps on
   orders, search length and list values. For a member allow-list per role or tenant, inject `IQueryShaperFactory`
   and `Create(filter)` a shaper per request.
-- **The extension methods** (`ApplyLogicsFilter`, `ApplyBaseFilter`, `ApplyOrder`, `ApplySelect`, `Paginate`) are
+- **The extension methods** (`Where`, `WhereSearch`, `OrderBy`, `SelectValues`, `Map`, `Paginate`) are
   for trusted input built in code. They have no guard rails: don't pass client input to them directly.
 
 For EF Core (async paging, provider presets, decimal math on SQLite), add

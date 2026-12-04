@@ -36,7 +36,7 @@ namespace Steverzag.ProviderTests
 		{
 			using (context)
 			{
-				return [.. context.Words.ApplyBaseFilter([nameof(Word.Text)], text, caseSensitive, ignoreAccents: true).Select(w => w.Id).OrderBy(id => id)];
+				return [.. context.Words.WhereSearch([nameof(Word.Text)], text, caseSensitive, ignoreAccents: true).Select(w => w.Id).OrderBy(id => id)];
 			}
 		}
 
@@ -54,8 +54,8 @@ namespace Steverzag.ProviderTests
 		public void WithoutTheFlag_AccentsAreCompared_AndTheInterceptorChangesNothing()
 		{
 			using var context = WithSearch();
-			Assert.Equal([1, 4], context.Words.ApplyBaseFilter([nameof(Word.Text)], "jos").Select(w => w.Id).OrderBy(id => id).ToArray());
-			Assert.Empty(context.Words.ApplyBaseFilter([nameof(Word.Text)], "muller").Select(w => w.Id).ToArray());
+			Assert.Equal([1, 4], context.Words.WhereSearch([nameof(Word.Text)], "jos").Select(w => w.Id).OrderBy(id => id).ToArray());
+			Assert.Empty(context.Words.WhereSearch([nameof(Word.Text)], "muller").Select(w => w.Id).ToArray());
 		}
 
 		[Fact]
@@ -135,7 +135,7 @@ namespace Steverzag.ProviderTests
 				return;
 
 			using var context = WithSearch();
-			var sql = context.Words.ApplyBaseFilter([nameof(Word.Text)], "ŁÓDŹ", false, true).ToQueryString();
+			var sql = context.Words.WhereSearch([nameof(Word.Text)], "ŁÓDŹ", false, true).ToQueryString();
 			Assert.Contains(_fixture.Provider == Provider.PostgreSql ? "unaccent(w.\"Text\")" : "COLLATE Latin1_General_100_CS_AI", sql);
 			Assert.Contains("'%LODZ%'", sql);
 			Assert.Contains("'%lodz%'", sql);
@@ -149,7 +149,7 @@ namespace Steverzag.ProviderTests
 
 			var configuration = new BaseSearchConfiguration().Configure<Word>([nameof(Word.Text)], caseSensitive: false, ignoreAccents: true);
 			using var context = WithSearch();
-			Assert.Equal([1, 4], context.Words.ApplyBaseFilter("JOSÉ", configuration).Select(w => w.Id).OrderBy(id => id).ToArray());
+			Assert.Equal([1, 4], context.Words.WhereSearch("JOSÉ", configuration).Select(w => w.Id).OrderBy(id => id).ToArray());
 		}
 
 		[Fact]

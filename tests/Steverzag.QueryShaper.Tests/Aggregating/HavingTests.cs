@@ -5,7 +5,7 @@ using Steverzag.QueryShaper.Tests.Infrastructure;
 namespace Steverzag.QueryShaper.Tests.Aggregating
 {
 	/// <summary>
-	/// <c>ApplyHaving</c>, the trusted-code filter on groups: the same filters <c>having</c> takes in a grouped request,
+	/// <c>Having</c>, the trusted-code filter on groups: the same filters <c>having</c> takes in a grouped request,
 	/// with no member filter and no caps.
 	/// </summary>
 	public class HavingTests(SqliteDatabaseFixture database) : DatabaseTestBase(database)
@@ -22,9 +22,9 @@ namespace Steverzag.QueryShaper.Tests.Aggregating
 		{
 			using var context = Database.CreateContext();
 			return [.. context.Products
-				.ApplyGrouping([groupBy])
-				.ApplyHaving(having)
-				.ApplySelect(["Key.GroupKey0"])
+				.GroupBy([groupBy])
+				.Having(having)
+				.SelectValues(["Key.GroupKey0"])
 				.ToList()
 				.Select(r => r.Values[0].Value)
 				.OrderBy(v => v?.ToString())];
@@ -76,7 +76,7 @@ namespace Steverzag.QueryShaper.Tests.Aggregating
 		{
 			using var context = Database.CreateContext();
 
-			Assert.Throws<ArgumentNullException>(() => context.Products.ApplyGrouping(["Name"]).ApplyHaving(null!));
+			Assert.Throws<ArgumentNullException>(() => context.Products.GroupBy(["Name"]).Having(null!));
 		}
 
 		[Theory]
@@ -87,7 +87,7 @@ namespace Steverzag.QueryShaper.Tests.Aggregating
 			using var context = Database.CreateContext();
 
 			var ex = Assert.Throws<FilterNotSupportedException>(() =>
-				context.Products.ApplyGrouping(["Name"]).ApplyHaving([Condition(field, FilterCondition.GreaterThan, 1)]));
+				context.Products.GroupBy(["Name"]).Having([Condition(field, FilterCondition.GreaterThan, 1)]));
 
 			Assert.Equal(message, ex.Message);
 		}
@@ -98,7 +98,7 @@ namespace Steverzag.QueryShaper.Tests.Aggregating
 			using var context = Database.CreateContext();
 
 			Assert.Throws<SelectorParseException>(() =>
-				context.Products.ApplyGrouping(["Name"]).ApplyHaving([Condition("Nme|Count()", FilterCondition.GreaterThan, 1)]));
+				context.Products.GroupBy(["Name"]).Having([Condition("Nme|Count()", FilterCondition.GreaterThan, 1)]));
 		}
 	}
 }

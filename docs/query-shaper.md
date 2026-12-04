@@ -17,7 +17,7 @@ QueryShaper has two public layers (decision 041.6):
 
 - **`IQueryShaper`** is for **client requests**. It validates its input, reports where a request is wrong, and
   applies the options and the guard rails (see [Security](#security)). Register it with `AddQueryShaper` and inject it.
-- **The extension methods** (`ApplyLogicsFilter`, `ApplyBaseFilter`, `ApplyOrder`, `ApplyGrouping`, `ApplyHaving`, `ApplySelect`, `Paginate`) are
+- **The extension methods** (`Where`, `WhereSearch`, `OrderBy`, `GroupBy`, `Having`, `SelectValues`, `Paginate`) are
   for **trusted input built in code**. They need no dependency injection, and they have no options and no guard
   rails. **Don't pass client input to them directly**: that bypasses what `IQueryShaper` checks.
 
@@ -29,7 +29,7 @@ The namespaces follow the two layers (decision 082):
 
 | Namespace | What's in it | Who imports it |
 |---|---|---|
-| `Steverzag.QueryShaper` | `IQueryShaper`, the requests, the filter tree, orders, pages (`PaginatedList`, `CursorPage`, `TablePage`), descriptions, exceptions, `QueryShaperOptions`; with the EF add-on, also `ApplyPagedAsync`, `ApplyCursorPagedAsync` and `TableAsync` | endpoints: usually the only `using` they need |
+| `Steverzag.QueryShaper` | `IQueryShaper`, the requests, the filter tree, orders, pages (`PaginatedList`, `CursorPage`, `TablePage`), descriptions, exceptions, `QueryShaperOptions`; with the EF add-on, also `PageAsync`, `CursorPageAsync` and `TableAsync` | endpoints: usually the only `using` they need |
 | `Steverzag.QueryShaper.Configuration` | `QueryShaperConfiguration` and its builder, `Mapper` / `IMapper`, search configuration | the configuration class |
 | `Steverzag.QueryShaper.Linq` | the trusted extension methods above, `PaginateAsync` from the EF add-on, and `GroupByKeys`, `SelectResult`, `SelectValue` | trusted code only |
 | `Microsoft.Extensions.DependencyInjection` | `AddQueryShaper` | nothing extra, as with other libraries |
@@ -62,13 +62,13 @@ services.AddQueryShaper<AppQueryShaperConfig>(o => o.MaxPageSize = 50);
 
 app.MapPost("/products/query", async (QueryRequest request, AppDb db, IQueryShaper shaper, CancellationToken ct) =>
 {
-    var page = await shaper.ApplyPagedAsync<Product, ProductDto>(db.Products, request, ct);
+    var page = await shaper.PageAsync<Product, ProductDto>(db.Products, request, ct);
     return new { items = page, page.PageIndex, page.PageSize, page.TotalCount, page.TotalPages };
 });
 ```
 
 The page is wrapped because a `PaginatedList` serializes as a plain array, without its counts (see
-[Pagination](#pagination)). It's in a stable order even when the request has none: `ApplyPagedAsync` breaks ties
+[Pagination](#pagination)). It's in a stable order even when the request has none: `PageAsync` breaks ties
 with `Product`'s primary key (see [Default order](#default-order)). [`samples/QueryShaperSample`](../samples/QueryShaperSample)
 runs this endpoint end to end.
 
@@ -97,25 +97,28 @@ runs this endpoint end to end.
   member, the selector limits) is a `QueryRequestException` at that field, such as `filters[1].filters[0].field`. So
   a UI can outline the field in error from `Path` alone. A `JsonException` means the body's shape is wrong.
 
-**`IQueryShaper`.**
+**`IQueryShaper`.** Methods named `Query…` build a checked query that hasn't run; the extensions named by what they
+return (`Page`, `CursorPage`, `Table`, and the EF add-on's `…Async` forms) run it and return the result (decision 086).
 
 | Method | Does |
 |---|---|
-| `Apply<T>(source, request)` | search → filters → order |
-| `Apply<TIn, TOut>(source, request)` | the same, then the map |
-| `ApplySearch`, `ApplyFilters`, `ApplyOrder`, `Map` | one part on its own, with the same checks |
-| `ResolvePage(page)` | fills the default size; rejects an index below 1 and a size below 1 or above `MaxPageSize` |
-| `ApplyForPaging(source, request, fallbackOrder)` | `Apply`, and makes sure the rows have an order; throws `InvalidOperationException` if nothing orders them (see [Default order](#default-order)) |
-| `ApplyPaged` / `ApplyPagedAsync` (EF add-on) | `ApplyForPaging` (the EF add-on passes the primary key as the fallback), then the resolved page. A request with no page gets page 1 at the default size, so it never returns every row. |
-| `ApplyForCursor(source, request, uniqueKey)` | search → filters → order ending in a unique key → the rows after `page.after`, one more than the page; see [Cursor paging](#cursor-paging) |
-| `ApplyCursorPaged` / `ApplyCursorPagedAsync` (EF add-on) | `ApplyForCursor` (the EF add-on passes the primary key), then reads the page: a `CursorPage<T>` |
+| `Query<T>(source, request)` | search → filters → order; the query hasn't run |
+| `Query<TIn, TOut>(source, request)` | the same, then the map |
+| `Search`, `Filter`, `Order`, `Map` | one part on its own, with the same checks |
+| `Page` / `PageAsync` (EF add-on) | `Query`, making sure the rows have an order (the EF add-on falls back to the primary key), then reads the page. A request with no page gets page 1 at the default size, so it never returns every row. Throws `InvalidOperationException` if nothing orders the rows (see [Default order](#default-order)) |
+| `CursorPage` / `CursorPageAsync` (EF add-on) | search → filters → order ending in a unique key (the EF add-on adds the primary key) → the rows after `page.after`, then reads the page: a `CursorPage<T>`; see [Cursor paging](#cursor-paging) |
+| `QueryTable`, `Table` / `TableAsync` (EF add-on) | a [table](#tables-custom-reports), without and with its page |
+
+The steps those extensions use to finish a request (`ForPaging`, `ForCursor`, `ResolvePage`, `ResolveGroupPage`)
+are on `IQueryShaperPipeline` in `Steverzag.QueryShaper.Extensibility`, which the registered shaper implements. An
+endpoint doesn't call them; a hand-written shaper or a decorator implements them to support the extensions.
 
 Selectors name the **source** type's properties, and the map runs last.
 
 **Errors.** Every error in a request, whether in a selector, a value, a condition or the page, is a
 `QueryRequestException`, so a server maps one type to a 400. It has:
-- `Path`: where the error is, relative to what the method received. `filters[1].filters[0].field` from `Apply`,
-  `[1].filters[0].field` from `ApplyFilters`, `page.size` from `ApplyPaged`, `size` from `ResolvePage`.
+- `Path`: where the error is, relative to what the method received. `filters[1].filters[0].field` from `Query`,
+  `[1].filters[0].field` from `Filter`, `page.size` from `Page`.
 - `Detail`: the message without the path. `InnerException` is the original error.
 
 Each selector is first parsed against the source type, so a type mismatch is caught before anything is built, and
@@ -284,7 +287,7 @@ A report built in a UI, where the user picks the columns, takes a `TableRequest`
 like a `QueryRequest`, and returns a table: the columns once, then one array of values per row. With `groupBy` it
 gives one row per group ("revenue per vendor, top 10"); without it, one row per source row ("each order line with its
 share of the total"). A report builder that toggles "group by" keeps one request type and one renderer. For a report
-whose columns the server fixes, use a DTO and `Apply<TIn, TOut>` instead.
+whose columns the server fixes, use a DTO and `Page<TIn, TOut>` instead.
 
 ```json
 {
@@ -344,9 +347,9 @@ A column's `kind` is `Value` (a per-row column), `Key` or `Aggregate`. Each valu
 unless the enum or the serializer has a string converter.
 
 `IQueryShaper.QueryTable(source, request, fallbackOrder)` does the same without the page: it returns the `Columns` and
-the ordered `Rows` query. Without `groupBy`, the rows need an order, as `ApplyPaged`'s do: the request's, the
+the ordered `Rows` query. Without `groupBy`, the rows need an order, as `Page`'s do: the request's, the
 source's, the default order or `fallbackOrder`; with none, `InvalidOperationException`. The trusted-code
-`ApplyGrouping` / `ApplyHaving` / `ApplySelect` (see [Grouping and aggregates](#grouping-and-aggregates)) build the
+`GroupBy` / `Having` / `SelectValues` (see [Grouping and aggregates](#grouping-and-aggregates)) build the
 same queries without the checks.
 
 **A total in a per-row column goes in `let`.** Without `groupBy`, a column is read on one row, so `Sum(Quantity)` as
@@ -414,7 +417,7 @@ static readonly MemberFilter Vendor = MemberFilter.All
 app.MapPost("/products/query", (QueryRequest request, AppDb db, IQueryShaperFactory shapers, ClaimsPrincipal user) =>
 {
     var shaper = shapers.Create(user.IsInRole("admin") ? MemberFilter.All : Vendor);
-    var page = shaper.ApplyPaged<Product, ProductRow>(db.Products, request);
+    var page = shaper.Page<Product, ProductRow>(db.Products, request);
     return new { items = page, page.PageIndex, page.PageSize, page.TotalCount, page.TotalPages };
 });
 ```
@@ -460,7 +463,7 @@ app.MapGet("/products/fields", (string? from, IQueryShaperFactory shapers, Claim
 - **A field under a collection is a collection.** `Reviews.Stars` offers the collection conditions (`ContainsAny`, …),
   isn't sortable, and lists the aggregates in `Functions`; `DescribeFields<Product>("Reviews.Stars|Sum()")`
   describes the sum (`ChainType` `int`, sortable, comparisons).
-- **`Sortable`** is a single value (not a collection or an object; a `byte[]` counts as one value) whose type isn't in `UnsortableTypes`: exactly what `ApplyOrder` accepts.
+- **`Sortable`** is a single value (not a collection or an object; a `byte[]` counts as one value) whose type isn't in `UnsortableTypes`: exactly what `Order` accepts.
 - **`Groupable`** is a single value, whatever `UnsortableTypes` holds: exactly what a [table](#tables-custom-reports)
   accepts in `groupBy`. A `decimal` on SQLite is a key but not `Sortable`.
 - **`Limits`** has the caps a request is checked against, a table's `MaxGroupKeys`, `MaxAggregates`,
@@ -473,13 +476,13 @@ app.MapGet("/products/fields", (string? from, IQueryShaperFactory shapers, Claim
   selector reaches a hidden member is still listed, since the map's output isn't filtered, with `Queryable` unset;
   map each role to its own DTO to drop it from the output. `IMapper.Describe<TIn, TOut>()` is the same list without
   the filter. A column's own fields or functions: `shaper.DescribeFields<TIn>(column.Selector)`.
-- **Completing a selector as it's typed:** `shaper.Next<T>(prefix)` (or `shaper.Next(type, prefix)`) returns what
-  `MemberFilter.Next` returns, the members, functions and operators that can follow, under this shaper's filter (decision 075,
+- **Completing a selector as it's typed:** `shaper.Complete<T>(prefix)` (or `shaper.Complete(type, prefix)`) returns what
+  `MemberFilter.Complete` returns, the members, functions and operators that can follow, under this shaper's filter (decision 075,
   Shapely Shop finding N2). A factory-created shaper suggests exactly what its requests accept, so the app doesn't
   rebuild the factory's "must pass both filters" rule. A prefix that doesn't parse under the filter, hidden members
   included, is a `QueryRequestException` with path `prefix`:
   ```csharp
-  var next = shapers.Create(Vendor).Next<Product>("Category.");   // Category's members a vendor may use
+  var next = shapers.Create(Vendor).Complete<Product>("Category.");   // Category's members a vendor may use
   ```
 - All three are default interface members: a hand-written `IQueryShaper` throws `NotSupportedException`.
 
@@ -536,11 +539,11 @@ still yours to do.
 | Risk | Guard |
 |---|---|
 | SQL injection | No SQL text is built. Selectors become expression trees, and only registered functions can be called. Every client value is sent as a query parameter, never spliced into SQL (decision 028). |
-| Breaking out of your own filters | `ApplyFilters` adds its own `Where`, which the database ANDs with any `Where` already on the source. An `Or` in the request can't widen a scope you applied first. |
+| Breaking out of your own filters | `Filter` adds its own `Where`, which the database ANDs with any `Where` already on the source. An `Or` in the request can't widen a scope you applied first. |
 | A selector that crashes the process | `SelectorLimits.MaxLength` (2,000 characters) and `MaxDepth` (32) are checked on every parse (PropertySelectors → "Limits"). |
 | Huge or deeply nested filter trees | `MaxFilters` (50 nodes, groups included). Checked before any selector is parsed. |
 | Long lists, searches and orders | `MaxListValues` (100 per list condition), `MaxSearchLength` (200 characters), `MaxOrders` (10). |
-| Returning every row | `MaxPageSize` (100). `ApplyPaged` always pages, at `DefaultPageSize` when the request has no page. |
+| Returning every row | `MaxPageSize` (100). `Page` always pages, at `DefaultPageSize` when the request has no page. |
 | Reports that read whole tables | A table pages its rows or groups like a grid, caps `MaxGroupKeys` (5) and `MaxAggregates` (20), and rejects a column that isn't one value per row or per group. |
 | Reading members a client shouldn't see | `MemberFilter`. Off by default: see below. |
 | A 500 from an order the database can't run | `UnsortableTypes`. Empty by default: fill it from `ProviderUnsortableTypes`. |
@@ -552,7 +555,7 @@ These guards apply only through `IQueryShaper`. The extension methods have none 
 **What is yours to do.**
 
 - **Scope the source before shaping it.** Row-level access (tenant, owner, soft delete) belongs on the source:
-  `shaper.ApplyPaged(db.Orders.Where(o => o.TenantId == tenant), request)`. QueryShaper has no notion of who is
+  `shaper.Page(db.Orders.Where(o => o.TenantId == tenant), request)`. QueryShaper has no notion of who is
   asking.
 - **A scoped source doesn't scope its navigations.** The `Where` limits the root rows only. A client can walk from
   an in-scope row to rows outside the scope and filter, order or aggregate over them. With
@@ -580,7 +583,7 @@ These guards apply only through `IQueryShaper`. The extension methods have none 
   non-blank search is a `QueryRequestException` at `search` ("Searching Customer isn't allowed.") and `DescribeFields`
   reports `Searchable = false`.
 - **A search written as an expression isn't checked.** `ConfigureSearch<T>((c, s) => …)` can read anything, so the
-  shaper can't tell what it reveals; prefer lookups. The `ApplyBaseFilter` extensions are for trusted code and
+  shaper can't tell what it reveals; prefer lookups. The `WhereSearch` extensions are for trusted code and
   aren't checked either. If a role needs a search over different members than the configured one, apply it yourself
   and clear `Search` from the request:
 
@@ -588,13 +591,13 @@ These guards apply only through `IQueryShaper`. The extension methods have none 
   var source = db.Customers.Where(c => c.VendorId == vendorId);
   if (caller.IsVendor)
   {
-      // ApplyBaseFilter is a trusted-code extension, so it doesn't check MaxSearchLength: check it here.
+      // WhereSearch is a trusted-code extension, so it doesn't check MaxSearchLength: check it here.
       if (request.Search?.Length > options.MaxSearchLength)
           return Results.BadRequest(/* "search" */);
-      source = source.ApplyBaseFilter(["Name", "City"], request.Search);
+      source = source.WhereSearch(["Name", "City"], request.Search);
       request = request with { Search = null };
   }
-  return shaper.ApplyPaged(source, request);
+  return shaper.Page(source, request);
   ```
 - **A hidden member looks like a missing one** (decision 047). The client gets "Property 'PasswordHash' was not
   found on type 'Account'.", the same message, position and token as for a name that doesn't exist, and a wrongly
@@ -622,13 +625,13 @@ These guards apply only through `IQueryShaper`. The extension methods have none 
 
 | Feature | Entry point | Input model |
 |---|---|---|
-| Logic filters | `query.ApplyLogicsFilter(nodes)` | `FilterNode` = `ConditionNode { Field, Condition, Value }` or `GroupNode { Filters[] }`, both with `Connector` |
-| Base (global) search | `query.ApplyBaseFilter(searchValue, config)` or `ApplyBaseFilter(lookups, value)` | configured with `ConfigureSearch<T>(…)` |
-| Combined | `query.ApplyFilters(lookups, searchValue, nodes)` | |
-| Ordering | `query.ApplyOrder(orderParameters)` | `OrderParameters(string Field, OrderDirection Direction = Ascending)` |
+| Logic filters | `query.Where(nodes)` | `FilterNode` = `ConditionNode { Field, Condition, Value }` or `GroupNode { Filters[] }`, both with `Connector` |
+| Base (global) search | `query.WhereSearch(searchValue, config)` or `WhereSearch(lookups, value)` | configured with `ConfigureSearch<T>(…)` |
+| Combined | `query.WhereSearch(lookups, searchValue).Where(nodes)` | |
+| Ordering | `query.OrderBy(orderParameters)` | `OrderParameters(string Field, OrderDirection Direction = Ascending)` |
 | Pagination | `query.Paginate(page, size)` or `Paginate(PageRequest)` (sync, core) / `query.PaginateAsync(…, ct)` (from `Steverzag.QueryShaper.EntityFrameworkCore`) | returns `PaginatedList<T>` (see [Pagination](#pagination)) |
-| Grouping / aggregation | `query.ApplyGrouping(keys).ApplyHaving(filters).ApplySelect(aggregates)` | `GroupByKeys`, `SelectResult` |
-| Mapping | `query.ApplySelect<TIn, TOut>(mapper)` | `AddMap<TIn,TOut>(m => m.ForMember(d => d.X, "Selector"))` |
+| Grouping / aggregation | `query.GroupBy(keys).Having(filters).SelectValues(aggregates)` | `GroupByKeys`, `SelectResult` |
+| Mapping | `query.Map<TIn, TOut>(mapper)` | `AddMap<TIn,TOut>(m => m.ForMember(d => d.X, "Selector"))` |
 
 `FilterCondition` values: `Equals`, `NotEquals`, `GreaterThan(OrEqual)`, `LessThan(OrEqual)`,
 `StartsWith`, `DoesNotStartWith`, `EndsWith`, `DoesNotEndWith`, `IsEmpty`, `IsNotEmpty`, `In`, `NotIn`,
@@ -791,7 +794,7 @@ navigation supports only `IsEmpty` / `IsNotEmpty`; any other condition throws `F
 
 ## Base search
 
-`ApplyBaseFilter(value, configuration)` applies the search configured for `T` (`ConfigureSearch<T>(…)` or
+`WhereSearch(value, configuration)` applies the search configured for `T` (`ConfigureSearch<T>(…)` or
 `BaseSearchConfiguration.Configure<T>(…)`). The configuration is required: inject the `IBaseSearchConfiguration`
 that `AddQueryShaper` registers. There is no ambient fallback (decision 038).
 
@@ -800,14 +803,14 @@ that `AddQueryShaper` registers. There is no ambient fallback (decision 038).
   the query runs. It used to return every row, which hid the missing configuration.
 - A `null` configuration throws `ArgumentNullException`.
 
-`ApplyBaseFilter(lookups, value)` builds the search from the given lookups instead and needs no configuration.
+`WhereSearch(lookups, value)` builds the search from the given lookups instead and needs no configuration.
 
 These extensions don't check the lookups against a `MemberFilter`, so search only members every caller may see.
 Through `IQueryShaper`, a search configured from lookups skips the ones its filter hides (see [Security](#security)).
 
 **Case is ignored by default** (decision 050). A lookup matches when it contains the text as written, or when its
 lowercase form contains the text's: `Name.Contains(s) || Name.ToLower().Contains(s.ToLowerInvariant())`. Pass
-`caseSensitive: true` to `ConfigureSearch<T>(lookups, …)`, `Configure<T>(lookups, …)` or `ApplyBaseFilter(lookups, value, …)`
+`caseSensitive: true` to `ConfigureSearch<T>(lookups, …)`, `Configure<T>(lookups, …)` or `WhereSearch(lookups, value, …)`
 to match only the text as written. A search written as an expression compares as its author wrote it. The database
 lowercases the column, so what folds depends on the provider:
 
@@ -824,7 +827,7 @@ three-argument overloads, so `jose` finds "José", `muller` "Müller" and `lodz`
 
 ```csharp
 b.ConfigureSearch<Customer>(["Name", "City"], caseSensitive: false, ignoreAccents: true);
-query.ApplyBaseFilter(["Name", "City"], "jose", caseSensitive: false, ignoreAccents: true);
+query.WhereSearch(["Name", "City"], "jose", caseSensitive: false, ignoreAccents: true);
 ```
 
 Each lookup and the text are wrapped in `SearchText.FoldAccents`, and the case rule above applies on top. In memory
@@ -896,7 +899,7 @@ between pages. Rows that tie on the request's order (many products in one catego
 
 1. **The request's `order`**, validated as usual,
 2. **then a tie-breaker**, added last: the default configured with `ConfigureDefaultOrder<T>`, or, when none is, the
-   fallback passed to `ApplyForPaging`. The EF add-on's `ApplyPagedAsync` passes the entity's primary key. An entry the
+   fallback passed to `ForPaging`. The EF add-on's `PageAsync` passes the entity's primary key. An entry the
    request already orders by isn't repeated.
 
 With no request `order`, a source the caller already ordered (`db.Products.OrderBy(p => p.Name)`) keeps its order;
@@ -909,16 +912,16 @@ b.ConfigureDefaultOrder<Product>([new("CreatedAt", OrderDirection.Descending), n
 - End a default with a unique key, such as `Id`, so no two rows tie.
 - It's server configuration: the `MemberFilter` and `MaxOrders` don't apply to it, and its fields are checked at
   startup (`ArgumentException` from `AddQueryShaper`). Configuring a type again replaces its default.
-- `Apply` and `ApplyOrder` use the default too, but not the fallback, and leave a query with nothing to order by
+- `Query` and `Order` use the default too, but not the fallback, and leave a query with nothing to order by
   unordered, since they don't page.
 
-**When nothing orders the rows**, `ApplyPaged`, `ApplyPagedAsync` and `ApplyForPaging` throw `InvalidOperationException`:
+**When nothing orders the rows**, `Page`, `PageAsync` and `ForPaging` throw `InvalidOperationException`:
 "Product can't be paged in a stable order: the request has no 'order', the source isn't ordered, and no default order
 is configured. Configure one with `ConfigureDefaultOrder<Product>(…)`, or order the source." It's a server error, like a
 search with no configuration. It happens only with no request order, an unordered source, no default, and no key:
 
-- the core's sync `ApplyPaged`, which can't see EF's model (006), so configure a default for each type it pages;
-- `ApplyPagedAsync` on a keyless entity, a key with a shadow property, or a source projected to another type
+- the core's sync `Page`, which can't see EF's model (006), so configure a default for each type it pages;
+- `PageAsync` on a keyless entity, a key with a shadow property, or a source projected to another type
   (`db.Orders.Select(o => o.Customer)`).
 
 ### Cursor paging
@@ -931,7 +934,7 @@ grids that jump to "page 7 of 40". The mode is the endpoint's choice, by the met
 
 ```csharp
 app.MapPost("/feed", (QueryRequest request, AppDb db, IQueryShaper shaper, CancellationToken ct) =>
-    shaper.ApplyCursorPagedAsync<Post, PostDto>(db.Posts, request, ct));
+    shaper.CursorPageAsync<Post, PostDto>(db.Posts, request, ct));
 ```
 
 ```json
@@ -944,8 +947,8 @@ The response is a `CursorPage<T>`, written as `{ "items": [ … ], "nextCursor":
 `size + 1` rows to know whether more follow, in one query.
 
 - **The order ends in a unique key.** Keyset paging skips rows that tie where a page ends, so the order is the
-  request's, then the default order, then the key. `ApplyCursorPagedAsync` adds the primary key unless the order
-  already has it. The core's `ApplyCursorPaged` can't see EF's model, so it needs a default order that ends in a
+  request's, then the default order, then the key. `CursorPageAsync` adds the primary key unless the order
+  already has it. The core's `CursorPage` can't see EF's model, so it needs a default order that ends in a
   unique field (`ConfigureDefaultOrder<T>`), and throws `InvalidOperationException` without one. The source's own
   order is replaced.
 - **Nulls** go where `OrderNulls` says, or **last** when it's unset (decision 073 leaves them to the database, but a
@@ -961,7 +964,7 @@ The response is a `CursorPage<T>`, written as `{ "items": [ … ], "nextCursor":
 - **The page** has a size and an `after`, never an index: `index` other than 1 is a 400 at `page.index`. An empty
   `after` is the first page. An endpoint that pages by number rejects `after` (a 400 at `page.after`), so a client
   can't mix the modes up.
-- **Mapped rows** (`ApplyCursorPaged<TIn, TOut>`) read the order values next to the mapped row, so the order fields
+- **Mapped rows** (`CursorPage<TIn, TOut>`) read the order values next to the mapped row, so the order fields
   needn't be in the DTO. It needs the registered `IMapper` to project with one `Select`, as the built-in `Mapper` does.
 - **Computed fields** work (`Reviews|Average()`, a condition, `If(…)`), but no index helps them, so a deep page costs
   more than over a column. Binary values (`byte[]`) can't be compared, so ordering by one is a 400.
@@ -993,7 +996,7 @@ With that, "best rated" (`Descending`) ends with the unrated products, and an `A
   as before.
 - It applies to every order `IQueryShaper` builds: a request's `order`, the default order and its tie-breaker, and a
   table's `order` and key tie-breakers. A factory-created shaper shares it. The trusted-code extensions
-  (`ApplyOrder`) have no options and leave it to the database.
+  (`OrderBy`) have no options and leave it to the database.
 - It's built as a first sort on "is the value null", then the value (`OrderBy(x => x == null).ThenBy(x)`), which every
   provider translates. A value that can't be null is ordered as without it. The type is what counts: a value reached
   through an optional navigation (`Shipment.ShippedAt` on a `DateTimeOffset`) is typed as not null, so it doesn't move
@@ -1010,9 +1013,9 @@ can have, a date literal needs a trailing `Z` on PostgreSQL `timestamptz`, and a
 These are the trusted-code extensions. For a client's report, use `IQueryShaper.QueryTable` (see
 [Tables](#tables-custom-reports)), which checks the request and runs the order and page in the database.
 
-`ApplyGrouping(keys)` groups by 1 to 21 selectors (`GroupByKeys.MaxKeys`). An empty key list, more than 21 keys,
+`GroupBy(keys)` groups by 1 to 21 selectors (`GroupByKeys.MaxKeys`). An empty key list, more than 21 keys,
 or a `null` key throws `ArgumentException` when the grouping is built, before the query runs (decision 009).
-`ApplySelect(selectors)` on the grouped query then returns
+`SelectValues(selectors)` on the grouped query then returns
 one `SelectResult` per group, and its selectors resolve against the **group**:
 
 | Selector | Means |
@@ -1039,24 +1042,24 @@ the rows (`Quantity`), so a typo in a row property names the row type: "…'Quan
 
 ```csharp
 var totals = db.Products
-    .ApplyGrouping(["Category.Name"])
-    .ApplySelect(["Key.GroupKey0", "Count()", "Quantity|Sum()"])
+    .GroupBy(["Category.Name"])
+    .SelectValues(["Key.GroupKey0", "Count()", "Quantity|Sum()"])
     .ToList();
 ```
 
-**Filtering the groups.** `ApplyHaving(filters)` keeps the groups that pass, as SQL `HAVING`. It goes between
-`ApplyGrouping` and `ApplySelect`, and takes the same `FilterNode` lists as `ApplyLogicsFilter`, with fields read on
-the group like `ApplySelect`'s selectors (`Count()`, `Quantity|Sum()`, `Sum(Quantity * Price)`).
+**Filtering the groups.** `Having(filters)` keeps the groups that pass, as SQL `HAVING`. It goes between
+`GroupBy` and `SelectValues`, and takes the same `FilterNode` lists as `Where`, with fields read on
+the group like `SelectValues`'s selectors (`Count()`, `Quantity|Sum()`, `Sum(Quantity * Price)`).
 They needn't be selected. A row property that isn't aggregated (`Quantity`) or a key (`Key.GroupKey0`, an `object`)
 throws `FilterNotSupportedException`: filter keys on the rows, before grouping. It's the trusted-code form of a
 table's `having`, with no member filter and no caps.
 
 ```csharp
 var busy = db.OrderLines
-    .ApplyLogicsFilter([new ConditionNode { Field = "Order.Status", Condition = FilterCondition.Equals, Value = "Delivered" }])
-    .ApplyGrouping(["Product.Category.Name"])
-    .ApplyHaving([new ConditionNode { Field = "Count()", Condition = FilterCondition.GreaterThan, Value = 5 }])
-    .ApplySelect(["Key.GroupKey0", "Sum(Quantity * UnitPrice)"])
+    .Where([new ConditionNode { Field = "Order.Status", Condition = FilterCondition.Equals, Value = "Delivered" }])
+    .GroupBy(["Product.Category.Name"])
+    .Having([new ConditionNode { Field = "Count()", Condition = FilterCondition.GreaterThan, Value = 5 }])
+    .SelectValues(["Key.GroupKey0", "Sum(Quantity * UnitPrice)"])
     .ToList();
 ```
 
@@ -1064,7 +1067,7 @@ var busy = db.OrderLines
 
 ```csharp
 var page = await db.Persons
-    .ApplyLogicsFilter([
+    .Where([
         new ConditionNode { Field = "Phones.PhoneType", Condition = FilterCondition.ContainsAll,
                 Value = new List<object> { PhoneType.Home, PhoneType.Work } },
         new GroupNode
@@ -1079,7 +1082,7 @@ var page = await db.Persons
             ],
         },
     ])
-    .ApplyOrder([new OrderParameters("Name", OrderDirection.Ascending)])
+    .OrderBy([new OrderParameters("Name", OrderDirection.Ascending)])
     .PaginateAsync(1, 50);
 ```
 
@@ -1099,12 +1102,12 @@ services.AddQueryShaper<AppQueryShaperConfig>();   // multiple configurations me
 // For a client request: inject IQueryShaper (see Client requests)
 app.MapPost("/people/query", (QueryRequest request, AppDb db, IQueryShaper shaper) =>
 {
-    var page = shaper.ApplyPaged<AppPerson, PersonDto>(db.People, request);
+    var page = shaper.Page<AppPerson, PersonDto>(db.People, request);
     return new { items = page, page.PageIndex, page.PageSize, page.TotalCount, page.TotalPages };
 });
 
 // For code-built queries: inject what AddQueryShaper registered and pass it (decision 038)
-app.MapGet("/people", (AppDb db, IMapper mapper) => db.People.ApplySelect<AppPerson, PersonDto>(mapper));
+app.MapGet("/people", (AppDb db, IMapper mapper) => db.People.Map<AppPerson, PersonDto>(mapper));
 ```
 
 **How a map fills the destination.** Each public property of the destination is filled from its `ForMember`

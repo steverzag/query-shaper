@@ -24,7 +24,7 @@ namespace Steverzag.QueryShaper.Tests.Requests
 		private static QueryRequestException Rejected(string json, IQueryShaper? shaper = null)
 		{
 			var request = Bind(json);
-			return Assert.Throws<QueryRequestException>(() => (shaper ?? Shaper()).Apply(Enumerable.Empty<Product>().AsQueryable(), request));
+			return Assert.Throws<QueryRequestException>(() => (shaper ?? Shaper()).Query(Enumerable.Empty<Product>().AsQueryable(), request));
 		}
 
 		private static string FilterOn(string field) => $$"""{ "filters": [ { "field": "{{field}}", "condition": "Equals", "value": "x" } ] }""";
@@ -77,7 +77,7 @@ namespace Steverzag.QueryShaper.Tests.Requests
 		{
 			var request = Bind(FilterOn("Name|"));
 
-			var ex = Assert.Throws<QueryRequestException>(() => Shaper().ApplyFilters(Enumerable.Empty<Product>().AsQueryable(), request.Filters));
+			var ex = Assert.Throws<QueryRequestException>(() => Shaper().Filter(Enumerable.Empty<Product>().AsQueryable(), request.Filters));
 
 			Assert.Equal("[0].field", ex.Path);
 		}

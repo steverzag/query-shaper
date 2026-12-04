@@ -19,7 +19,7 @@ namespace Steverzag.QueryShaper.Tests.Requests
 
 	/// <summary>
 	/// The default order (decision 051): a request's order, then the configured default as a tie-breaker; the default
-	/// alone when the request has none. Paging needs an order, so with none at all <c>ApplyPaged</c> throws.
+	/// alone when the request has none. Paging needs an order, so with none at all <c>Page</c> throws.
 	/// </summary>
 	public class DefaultOrderTests(SqliteDatabaseFixture database) : DatabaseTestBase(database)
 	{
@@ -61,21 +61,21 @@ namespace Steverzag.QueryShaper.Tests.Requests
 		[Fact]
 		public void NoRequestOrder_UsesTheDefault()
 		{
-			Assert.Equal([4, 3, 2, 1], Ids(q => Shaper(withDefault: true).Apply(q, NoOrder)));
+			Assert.Equal([4, 3, 2, 1], Ids(q => Shaper(withDefault: true).Query(q, NoOrder)));
 		}
 
 		[Fact]
 		public void ARequestOrder_GetsTheDefaultAsATieBreaker()
 		{
 			// Garden: 4, 2 (Id descending), then Tools: 3, 1
-			Assert.Equal([4, 2, 3, 1], Ids(q => Shaper(withDefault: true).Apply(q, ByCategory)));
+			Assert.Equal([4, 2, 3, 1], Ids(q => Shaper(withDefault: true).Query(q, ByCategory)));
 		}
 
 		[Fact]
 		public void ADefaultTheRequestAlreadyOrdersBy_IsNotRepeated()
 		{
 			using var context = Database.CreateContext();
-			var query = Shaper(withDefault: true).Apply(context.Products, Bind("""{ "order": [ { "field": "Id" } ] }"""));
+			var query = Shaper(withDefault: true).Query(context.Products, Bind("""{ "order": [ { "field": "Id" } ] }"""));
 
 			Assert.Equal([1, 2, 3, 4], query.Select(p => p.Id).ToArray());
 			Assert.Single(Regex.Matches(OrderByClause(query), "\"Id\""));
@@ -85,20 +85,20 @@ namespace Steverzag.QueryShaper.Tests.Requests
 		public void WithoutADefault_ApplyLeavesTheQueryUnordered()
 		{
 			using var context = Database.CreateContext();
-			Assert.Equal("", OrderByClause(Shaper(withDefault: false).Apply(context.Products, NoOrder)));
+			Assert.Equal("", OrderByClause(Shaper(withDefault: false).Query(context.Products, NoOrder)));
 		}
 
 		[Fact]
 		public void ApplyOrder_AddsTheDefaultToo()
 		{
-			Assert.Equal([4, 2, 3, 1], Ids(q => Shaper(withDefault: true).ApplyOrder(q, ByCategory.Order)));
-			Assert.Equal([4, 3, 2, 1], Ids(q => Shaper(withDefault: true).ApplyOrder(q, [])));
+			Assert.Equal([4, 2, 3, 1], Ids(q => Shaper(withDefault: true).Order(q, ByCategory.Order)));
+			Assert.Equal([4, 3, 2, 1], Ids(q => Shaper(withDefault: true).Order(q, [])));
 		}
 
 		[Fact]
 		public void TheDefault_IsntCountedAgainstMaxOrders()
 		{
-			Assert.Equal([4, 2, 3, 1], Ids(q => Shaper(withDefault: true, o => o.MaxOrders = 1).Apply(q, ByCategory)));
+			Assert.Equal([4, 2, 3, 1], Ids(q => Shaper(withDefault: true, o => o.MaxOrders = 1).Query(q, ByCategory)));
 		}
 
 		[Fact]
@@ -107,8 +107,8 @@ namespace Steverzag.QueryShaper.Tests.Requests
 			var hideId = MemberFilter.All.Except((_, p) => p.Name == nameof(Product.Id));
 			var shaper = Shaper(withDefault: true, o => o.MemberFilter = hideId);
 
-			Assert.Equal([4, 3, 2, 1], Ids(q => shaper.Apply(q, NoOrder)));
-			Assert.Throws<QueryRequestException>(() => shaper.Apply(Database.CreateContext().Products, Bind("""{ "order": [ { "field": "Id" } ] }""")));
+			Assert.Equal([4, 3, 2, 1], Ids(q => shaper.Query(q, NoOrder)));
+			Assert.Throws<QueryRequestException>(() => shaper.Query(Database.CreateContext().Products, Bind("""{ "order": [ { "field": "Id" } ] }""")));
 		}
 
 		// ---- a source the caller already ordered
@@ -120,8 +120,8 @@ namespace Steverzag.QueryShaper.Tests.Requests
 			var byNameDescending = context.Products.OrderByDescending(p => p.Name);
 
 			// Wrench, Shovel, Rake, Hammer: the default isn't used
-			Assert.Equal([3, 2, 4, 1], Shaper(withDefault: true).ApplyPaged(byNameDescending, NoOrder).Select(p => p.Id));
-			Assert.Equal([3, 2, 4, 1], Shaper(withDefault: false).ApplyPaged(byNameDescending, NoOrder).Select(p => p.Id));
+			Assert.Equal([3, 2, 4, 1], Shaper(withDefault: true).Page(byNameDescending, NoOrder).Select(p => p.Id));
+			Assert.Equal([3, 2, 4, 1], Shaper(withDefault: false).Page(byNameDescending, NoOrder).Select(p => p.Id));
 		}
 
 		[Fact]
@@ -130,7 +130,7 @@ namespace Steverzag.QueryShaper.Tests.Requests
 			using var context = Database.CreateContext();
 			var byNameDescending = context.Products.OrderByDescending(p => p.Name);
 
-			Assert.Equal([4, 2, 3, 1], Shaper(withDefault: true).ApplyPaged(byNameDescending, ByCategory).Select(p => p.Id));
+			Assert.Equal([4, 2, 3, 1], Shaper(withDefault: true).Page(byNameDescending, ByCategory).Select(p => p.Id));
 		}
 
 		[Fact]
@@ -139,7 +139,7 @@ namespace Steverzag.QueryShaper.Tests.Requests
 			using var context = Database.CreateContext();
 			var request = Bind("""{ "filters": [ { "field": "Quantity", "condition": "GreaterThan", "value": 0 } ] }""");
 
-			Assert.Equal([3, 4, 1], Shaper(withDefault: false).ApplyPaged(context.Products.OrderByDescending(p => p.Name), request).Select(p => p.Id));
+			Assert.Equal([3, 4, 1], Shaper(withDefault: false).Page(context.Products.OrderByDescending(p => p.Name), request).Select(p => p.Id));
 		}
 
 		// ---- paging needs an order
@@ -149,19 +149,19 @@ namespace Steverzag.QueryShaper.Tests.Requests
 		{
 			using var context = Database.CreateContext();
 
-			var ex = Assert.Throws<InvalidOperationException>(() => Shaper(withDefault: false).ApplyPaged(context.Products, NoOrder));
+			var ex = Assert.Throws<InvalidOperationException>(() => Shaper(withDefault: false).Page(context.Products, NoOrder));
 			Assert.Equal(
 				"Product can't be paged in a stable order: the request has no 'order', the source isn't ordered, and no default "
 				+ "order is configured. Configure one with ConfigureDefaultOrder<Product>(…), or order the source.",
 				ex.Message);
-			Assert.Throws<InvalidOperationException>(() => Shaper(withDefault: false).ApplyPaged<Product, ProductLabel>(context.Products, NoOrder));
+			Assert.Throws<InvalidOperationException>(() => Shaper(withDefault: false).Page<Product, ProductLabel>(context.Products, NoOrder));
 		}
 
 		[Fact]
 		public void ApplyPaged_WithARequestOrderButNoDefault_Works()
 		{
 			using var context = Database.CreateContext();
-			var page = Shaper(withDefault: false).ApplyPaged(context.Products, Bind("""{ "order": [ { "field": "Id", "direction": "Descending" } ] }"""));
+			var page = Shaper(withDefault: false).Page(context.Products, Bind("""{ "order": [ { "field": "Id", "direction": "Descending" } ] }"""));
 
 			Assert.Equal([4, 3, 2, 1], page.Select(p => p.Id));
 		}
@@ -170,7 +170,7 @@ namespace Steverzag.QueryShaper.Tests.Requests
 		public void ApplyPaged_UsesTheDefault_WithAMap()
 		{
 			using var context = Database.CreateContext();
-			var page = Shaper(withDefault: true).ApplyPaged<Product, ProductLabel>(context.Products, NoOrder);
+			var page = Shaper(withDefault: true).Page<Product, ProductLabel>(context.Products, NoOrder);
 
 			Assert.Equal([4, 3, 2, 1], page.Select(p => p.Id));
 		}
@@ -179,7 +179,7 @@ namespace Steverzag.QueryShaper.Tests.Requests
 		public void APageError_IsReportedBeforeTheMissingOrder()
 		{
 			using var context = Database.CreateContext();
-			var ex = Assert.Throws<QueryRequestException>(() => Shaper(withDefault: false).ApplyPaged(context.Products, Bind("""{ "page": { "index": 0 } }""")));
+			var ex = Assert.Throws<QueryRequestException>(() => Shaper(withDefault: false).Page(context.Products, Bind("""{ "page": { "index": 0 } }""")));
 
 			Assert.Equal("page.index", ex.Path);
 		}
@@ -191,8 +191,8 @@ namespace Steverzag.QueryShaper.Tests.Requests
 		{
 			IReadOnlyList<OrderParameters> fallback = [new(nameof(Product.Id))];
 
-			Assert.Equal([1, 2, 3, 4], Ids(q => Shaper(withDefault: false).ApplyForPaging(q, NoOrder, fallback)));
-			Assert.Equal([2, 4, 1, 3], Ids(q => Shaper(withDefault: false).ApplyForPaging(q, ByCategory, fallback)));
+			Assert.Equal([1, 2, 3, 4], Ids(q => Shaper(withDefault: false).Pipeline().ForPaging(q, NoOrder, fallback)));
+			Assert.Equal([2, 4, 1, 3], Ids(q => Shaper(withDefault: false).Pipeline().ForPaging(q, ByCategory, fallback)));
 		}
 
 		[Fact]
@@ -200,7 +200,7 @@ namespace Steverzag.QueryShaper.Tests.Requests
 		{
 			IReadOnlyList<OrderParameters> fallback = [new(nameof(Product.Id))];
 
-			Assert.Equal([4, 3, 2, 1], Ids(q => Shaper(withDefault: true).ApplyForPaging(q, NoOrder, fallback)));
+			Assert.Equal([4, 3, 2, 1], Ids(q => Shaper(withDefault: true).Pipeline().ForPaging(q, NoOrder, fallback)));
 		}
 
 		// ---- the EF add-on: the primary key when nothing else orders the page
@@ -209,7 +209,7 @@ namespace Steverzag.QueryShaper.Tests.Requests
 		public async Task ApplyPagedAsync_FallsBackToThePrimaryKey()
 		{
 			using var context = Database.CreateContext();
-			var page = await Shaper(withDefault: false).ApplyPagedAsync(context.Products, NoOrder);
+			var page = await Shaper(withDefault: false).PageAsync(context.Products, NoOrder);
 
 			Assert.Equal([1, 2, 3, 4], page.Select(p => p.Id));
 		}
@@ -218,7 +218,7 @@ namespace Steverzag.QueryShaper.Tests.Requests
 		public async Task ApplyPagedAsync_UsesThePrimaryKeyAsATieBreaker()
 		{
 			using var context = Database.CreateContext();
-			var page = await Shaper(withDefault: false).ApplyPagedAsync<Product, ProductLabel>(context.Products, ByCategory);
+			var page = await Shaper(withDefault: false).PageAsync<Product, ProductLabel>(context.Products, ByCategory);
 
 			Assert.Equal([2, 4, 1, 3], page.Select(p => p.Id));
 		}
@@ -227,7 +227,7 @@ namespace Steverzag.QueryShaper.Tests.Requests
 		public async Task ApplyPagedAsync_PrefersTheConfiguredDefault()
 		{
 			using var context = Database.CreateContext();
-			var page = await Shaper(withDefault: true).ApplyPagedAsync(context.Products.Where(p => p.Quantity > 0), NoOrder);
+			var page = await Shaper(withDefault: true).PageAsync(context.Products.Where(p => p.Quantity > 0), NoOrder);
 
 			Assert.Equal([4, 3, 1], page.Select(p => p.Id));
 		}
@@ -238,7 +238,7 @@ namespace Steverzag.QueryShaper.Tests.Requests
 			using var context = Database.CreateContext();
 			var categories = context.Products.Select(p => p.Category);
 
-			await Assert.ThrowsAsync<InvalidOperationException>(() => Shaper(withDefault: false).ApplyPagedAsync(categories, NoOrder));
+			await Assert.ThrowsAsync<InvalidOperationException>(() => Shaper(withDefault: false).PageAsync(categories, NoOrder));
 		}
 
 		// ---- configuration is checked at startup
@@ -288,7 +288,7 @@ namespace Steverzag.QueryShaper.Tests.Requests
 			var shaper = new ServiceCollection().AddQueryShaper<ReplacedConfiguration>().BuildServiceProvider().GetRequiredService<IQueryShaper>();
 
 			// Hammer, Rake, Shovel, Wrench
-			Assert.Equal([1, 4, 2, 3], Ids(q => shaper.Apply(q, NoOrder)));
+			Assert.Equal([1, 4, 2, 3], Ids(q => shaper.Query(q, NoOrder)));
 		}
 	}
 }

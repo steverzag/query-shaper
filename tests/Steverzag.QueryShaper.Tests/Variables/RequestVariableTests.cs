@@ -38,7 +38,7 @@ namespace Steverzag.QueryShaper.Tests.Variables
 		private int[] Ids(string json, IQueryShaper? shaper = null)
 		{
 			using var context = Database.CreateContext();
-			return (shaper ?? Shaper()).Apply(context.Products, Request(json)).Select(p => p.Id).ToArray();
+			return (shaper ?? Shaper()).Query(context.Products, Request(json)).Select(p => p.Id).ToArray();
 		}
 
 		private QueryRequestException Rejected(string json, IQueryShaper? shaper = null)
@@ -60,7 +60,7 @@ namespace Steverzag.QueryShaper.Tests.Variables
 			using var context = Database.CreateContext();
 			var request = Request($$"""{ "let": { "min": "987654" }, "filters": [{{Where("Quantity > :min")}}] }""");
 
-			var sql = Shaper().Apply(context.Products, request).ToQueryString();
+			var sql = Shaper().Query(context.Products, request).ToQueryString();
 
 			Assert.DoesNotContain("987654", string.Concat(sql.Split('\n').Where(line => !line.StartsWith(".param set"))));
 		}
@@ -104,7 +104,7 @@ namespace Steverzag.QueryShaper.Tests.Variables
 			using var context = Database.CreateContext();
 			var request = Request($$"""{ "let": { "total": "Sum(Quantity)" }, "filters": [{{Where("IsActive")}}], "order": [{ "field": "Quantity / :total" }] }""");
 
-			var sql = Shaper().Apply(context.Products, request).ToQueryString();
+			var sql = Shaper().Query(context.Products, request).ToQueryString();
 
 			Assert.Contains("SELECT COALESCE(SUM(", sql);
 			Assert.Equal(1, sql.Split("ORDER BY").Length - 1);
@@ -121,7 +121,7 @@ namespace Steverzag.QueryShaper.Tests.Variables
 				  "page": { "index": 2, "size": 1 } }
 				""");
 
-			var page = await Shaper().ApplyPagedAsync(context.Products, request);
+			var page = await Shaper().PageAsync(context.Products, request);
 
 			Assert.Equal([3], page.Select(p => p.Id));
 			Assert.Equal(3, page.TotalCount);
@@ -141,7 +141,7 @@ namespace Steverzag.QueryShaper.Tests.Variables
 			do
 			{
 				await using var context = Database.CreateContext();
-				var page = await shaper.ApplyCursorPagedAsync(context.Products, Request(json) with { Page = new PageRequest(Size: 1) { After = after } });
+				var page = await shaper.CursorPageAsync(context.Products, Request(json) with { Page = new PageRequest(Size: 1) { After = after } });
 				ids.AddRange(page.Items.Select(p => p.Id));
 				after = page.NextCursor;
 			}
@@ -150,9 +150,9 @@ namespace Steverzag.QueryShaper.Tests.Variables
 			Assert.Equal([1, 3, 2], ids);
 
 			await using var other = Database.CreateContext();
-			var first = await shaper.ApplyCursorPagedAsync(other.Products, Request(json) with { Page = new PageRequest(Size: 1) });
+			var first = await shaper.CursorPageAsync(other.Products, Request(json) with { Page = new PageRequest(Size: 1) });
 			var changed = Request(json.Replace("Average(Quantity)", "Max(Quantity)")) with { Page = new PageRequest(Size: 1) { After = first.NextCursor } };
-			var exception = await Assert.ThrowsAsync<QueryRequestException>(() => shaper.ApplyCursorPagedAsync(other.Products, changed));
+			var exception = await Assert.ThrowsAsync<QueryRequestException>(() => shaper.CursorPageAsync(other.Products, changed));
 			Assert.Equal("page.after", exception.Path);
 		}
 

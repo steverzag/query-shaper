@@ -46,7 +46,7 @@ namespace Steverzag.QueryShaper.Tests.Requests
 			var page = shaper.ApplyGroupedPaged(context.Products, Group(""", "page": { "size": 500 }"""));
 			Assert.Equal((500, 4), (page.PageSize, page.Rows.Count()));
 
-			var ex = Assert.Throws<QueryRequestException>(() => shaper.ApplyPaged(context.Products, Grid(""" "page": { "size": 500 }""")));
+			var ex = Assert.Throws<QueryRequestException>(() => shaper.Page(context.Products, Grid(""" "page": { "size": 500 }""")));
 			Assert.Equal("The page size can't be more than 100, not 500.", ex.Detail);
 		}
 
@@ -66,7 +66,7 @@ namespace Steverzag.QueryShaper.Tests.Requests
 			using var context = Database.CreateContext();
 
 			Assert.Equal(300, shaper.ApplyGroupedPaged(context.Products, Group()).PageSize);
-			Assert.Equal(10, shaper.ApplyPaged(context.Products.OrderBy(p => p.Id), Grid()).PageSize);
+			Assert.Equal(10, shaper.Page(context.Products.OrderBy(p => p.Id), Grid()).PageSize);
 		}
 
 		[Fact]

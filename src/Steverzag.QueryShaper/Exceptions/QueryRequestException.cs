@@ -20,7 +20,7 @@ namespace Steverzag.QueryShaper
 
 		/// <summary>
 		/// Where the error is, relative to what the method received: <c>filters[1].filters[0].field</c> from
-		/// <see cref="IQueryShaper.Apply{T}"/>, <c>[1].filters[0].field</c> from <see cref="IQueryShaper.ApplyFilters{T}"/>.
+		/// <see cref="IQueryShaper.Query{T}"/>, <c>[1].filters[0].field</c> from <see cref="IQueryShaper.Filter{T}"/>.
 		/// </summary>
 		public string Path { get; }
 

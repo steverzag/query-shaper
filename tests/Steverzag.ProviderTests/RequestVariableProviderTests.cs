@@ -41,8 +41,8 @@ namespace Steverzag.ProviderTests
 			var request = JsonSerializer.Deserialize<QueryRequest>(json, Web)!;
 			await using var context = fixture.CreateContext();
 
-			var database = await Shaper.Apply(context.Scalars, request).Select(s => s.Id).ToListAsync();
-			var memory = Shaper.Apply((await context.Scalars.AsNoTracking().ToListAsync()).AsQueryable(), request).Select(s => s.Id).ToList();
+			var database = await Shaper.Query(context.Scalars, request).Select(s => s.Id).ToListAsync();
+			var memory = Shaper.Query((await context.Scalars.AsNoTracking().ToListAsync()).AsQueryable(), request).Select(s => s.Id).ToList();
 
 			Assert.Equal(expected, database);
 			Assert.Equal(expected, memory);

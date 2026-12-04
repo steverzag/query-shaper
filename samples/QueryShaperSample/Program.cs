@@ -41,7 +41,7 @@ using (var scope = app.Services.CreateScope())
 app.MapPost("/products/query", async (QueryRequest request, CatalogDb db, IQueryShaper shaper, CancellationToken ct) =>
     {
         // With no "order", and to break ties in one, the page is ordered by Product's primary key.
-        var page = await shaper.ApplyPagedAsync<Product, ProductDto>(db.Products, request, ct);
+        var page = await shaper.PageAsync<Product, ProductDto>(db.Products, request, ct);
         return PageResponse.From(page);
     })
     .AddEndpointFilter<QueryRequestErrorFilter>();

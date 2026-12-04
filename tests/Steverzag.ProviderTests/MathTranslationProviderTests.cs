@@ -40,7 +40,7 @@ namespace Steverzag.ProviderTests
 		private static IEnumerable<string> AllSelectors() => from c in Columns from f in Functions select $"{c}|{f}";
 
 		private static IQueryable<Scalar> Where(MomentContext context, string selector, FilterCondition condition, FilterValue value)
-			=> context.Scalars.ApplyLogicsFilter([new ConditionNode { Field = selector, Condition = condition, Value = value }]);
+			=> context.Scalars.Where([new ConditionNode { Field = selector, Condition = condition, Value = value }]);
 
 		private static string? TranslationError(MomentContext context, string selector)
 		{

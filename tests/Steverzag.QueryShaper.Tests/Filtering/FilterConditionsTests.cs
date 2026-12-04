@@ -124,7 +124,7 @@ namespace Steverzag.QueryShaper.Tests.Filtering
 
 		private static void BuildsFor<T>(FilterCondition condition, FilterValue? value)
 			=> _ = new List<Holder<T>>().AsQueryable()
-				.ApplyLogicsFilter([new ConditionNode { Field = nameof(Holder<T>.Value), Condition = condition, Value = value }]);
+				.Where([new ConditionNode { Field = nameof(Holder<T>.Value), Condition = condition, Value = value }]);
 
 		// A valid value for the condition, so a rejection can only mean the condition isn't supported.
 		private static FilterValue? ValueFor(Type type, FilterCondition condition)

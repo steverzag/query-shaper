@@ -17,7 +17,7 @@ namespace Steverzag.ProviderTests
 		{
 			using var context = fixture.CreateContext();
 			return [.. context.Moments
-				.ApplyLogicsFilter([new ConditionNode { Field = field, Condition = condition, Value = value }])
+				.Where([new ConditionNode { Field = field, Condition = condition, Value = value }])
 				.OrderBy(m => m.Id)
 				.Select(m => m.Id)];
 		}

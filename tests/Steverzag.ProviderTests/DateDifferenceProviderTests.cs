@@ -58,7 +58,7 @@ namespace Steverzag.ProviderTests
 		private MomentContext WithTranslation() => fixture.CreateContext(o => o.UseDateDifferenceTranslation());
 
 		private static IQueryable<Span> Where(MomentContext context, string selector, double value)
-			=> context.Spans.ApplyLogicsFilter([new ConditionNode { Field = selector, Condition = FilterCondition.GreaterThan, Value = value }]);
+			=> context.Spans.Where([new ConditionNode { Field = selector, Condition = FilterCondition.GreaterThan, Value = value }]);
 
 		private Func<Span, double?> InMemory(string selector)
 		{
@@ -189,7 +189,7 @@ namespace Steverzag.ProviderTests
 			foreach (var span in fixture.Spans)
 			{
 				var value = read(span)!.Value;
-				var ids = context.Spans.ApplyLogicsFilter(
+				var ids = context.Spans.Where(
 				[
 					new ConditionNode { Field = selector, Condition = FilterCondition.GreaterThan, Value = value - tolerance },
 					new ConditionNode { Field = selector, Condition = FilterCondition.LessThan, Value = value + tolerance },
@@ -233,7 +233,7 @@ namespace Steverzag.ProviderTests
 		{
 			using var context = fixture.Provider == Provider.PostgreSql ? fixture.CreateContext() : WithTranslation();
 			var ids = context.Spans
-				.ApplyOrder([new OrderParameters($"{nameof(Span.End)}|{SelectorDefaults.DateDiffHours}({nameof(Span.Start)})", OrderDirection.Descending)])
+				.OrderBy([new OrderParameters($"{nameof(Span.End)}|{SelectorDefaults.DateDiffHours}({nameof(Span.Start)})", OrderDirection.Descending)])
 				.Select(s => s.Id)
 				.ToList();
 

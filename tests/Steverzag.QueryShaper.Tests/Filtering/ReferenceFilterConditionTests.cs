@@ -26,7 +26,7 @@ namespace Steverzag.QueryShaper.Tests.Filtering
 		public void IsEmpty_TranslatesToAnIsNullCheck()
 		{
 			using var context = Database.CreateContext();
-			var sql = context.Products.ApplyLogicsFilter([new ConditionNode { Field = Parent, Condition = FilterCondition.IsEmpty }]).ToQueryString();
+			var sql = context.Products.Where([new ConditionNode { Field = Parent, Condition = FilterCondition.IsEmpty }]).ToQueryString();
 
 			Assert.Contains("IS NULL", sql);
 		}

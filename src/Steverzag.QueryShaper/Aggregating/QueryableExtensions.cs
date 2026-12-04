@@ -15,7 +15,7 @@ namespace Steverzag.QueryShaper.Linq
 	{
 		private const string GroupByKeyPrefix = "GroupKey";
 
-		/// <summary>Groups a query by up to 21 selectors. Follow it with <see cref="ApplySelect{T}(IQueryable{IGrouping{GroupByKeys, T}}, List{string})"/>.</summary>
+		/// <summary>Groups a query by up to 21 selectors. Follow it with <see cref="SelectValues{T}(IQueryable{IGrouping{GroupByKeys, T}}, List{string})"/>.</summary>
 		/// <typeparam name="T">The source type.</typeparam>
 		/// <param name="query">The query.</param>
 		/// <param name="groupByParameters">The grouping selectors, in order: the first is <c>Key.GroupKey0</c>, the next <c>Key.GroupKey1</c>, and so on.</param>
@@ -25,11 +25,11 @@ namespace Steverzag.QueryShaper.Linq
 		/// <example>
 		/// <code>
 		/// db.Products
-		///     .ApplyGrouping(["Category.Name"])
-		///     .ApplySelect(["Key.GroupKey0", "Count", "Quantity|Sum()"]);
+		///     .GroupBy(["Category.Name"])
+		///     .SelectValues(["Key.GroupKey0", "Count", "Quantity|Sum()"]);
 		/// </code>
 		/// </example>
-		public static IQueryable<IGrouping<GroupByKeys, T>> ApplyGrouping<T>(this IQueryable<T> query, List<PropertySelector<T>> groupByParameters)
+		public static IQueryable<IGrouping<GroupByKeys, T>> GroupBy<T>(this IQueryable<T> query, List<PropertySelector<T>> groupByParameters)
 		{
 			ArgumentNullException.ThrowIfNull(groupByParameters);
 
@@ -84,11 +84,11 @@ namespace Steverzag.QueryShaper.Linq
 		/// <summary>
 		/// Keeps the groups that pass the filters, which are read on each group's rows, such as <c>Count()</c> or
 		/// <c>Quantity|Sum()</c>. It runs in the database as SQL <c>HAVING</c>, and combines strictly left to right
-		/// like <c>ApplyLogicsFilter</c>.
+		/// like <c>Where</c>.
 		/// </summary>
-		/// <remarks>Filter a key before grouping instead, with <c>ApplyLogicsFilter</c> on the rows: a key's slot is an <see cref="object"/>, which has no conditions.</remarks>
+		/// <remarks>Filter a key before grouping instead, with <c>Where</c> on the rows: a key's slot is an <see cref="object"/>, which has no conditions.</remarks>
 		/// <typeparam name="T">The source type.</typeparam>
-		/// <param name="groupedQuery">The query from <see cref="ApplyGrouping"/>.</param>
+		/// <param name="groupedQuery">The query from <see cref="GroupBy"/>.</param>
 		/// <param name="having">The filters. An empty list leaves the query unchanged.</param>
 		/// <returns>The filtered groups.</returns>
 		/// <exception cref="ArgumentNullException"><paramref name="having"/> is <see langword="null"/>.</exception>
@@ -99,15 +99,15 @@ namespace Steverzag.QueryShaper.Linq
 		/// <example>
 		/// <code>
 		/// db.OrderLines
-		///     .ApplyGrouping(["Product.Category.Name"])
-		///     .ApplyHaving([new ConditionNode { Field = "Count", Condition = FilterCondition.GreaterThan, Value = 5 }])
-		///     .ApplySelect(["Key.GroupKey0", "Sum(Quantity * UnitPrice)"]);
+		///     .GroupBy(["Product.Category.Name"])
+		///     .Having([new ConditionNode { Field = "Count", Condition = FilterCondition.GreaterThan, Value = 5 }])
+		///     .SelectValues(["Key.GroupKey0", "Sum(Quantity * UnitPrice)"]);
 		/// </code>
 		/// </example>
-		public static IQueryable<IGrouping<GroupByKeys, T>> ApplyHaving<T>(this IQueryable<IGrouping<GroupByKeys, T>> groupedQuery, IEnumerable<FilterNode> having)
+		public static IQueryable<IGrouping<GroupByKeys, T>> Having<T>(this IQueryable<IGrouping<GroupByKeys, T>> groupedQuery, IEnumerable<FilterNode> having)
 		{
 			ArgumentNullException.ThrowIfNull(having);
-			return Linq.FilteringExtensions.ApplyLogicsFilter(groupedQuery, having);
+			return Linq.FilteringExtensions.Where(groupedQuery, having);
 		}
 
 		/// <summary>
@@ -116,12 +116,12 @@ namespace Steverzag.QueryShaper.Linq
 		/// group's rows.
 		/// </summary>
 		/// <typeparam name="T">The source type.</typeparam>
-		/// <param name="groupedQuery">The query from <see cref="ApplyGrouping"/>.</param>
+		/// <param name="groupedQuery">The query from <see cref="GroupBy"/>.</param>
 		/// <param name="aggregateSelectors">The selectors, one value each, in order.</param>
 		/// <returns>The projected query.</returns>
 		/// <exception cref="PropertySelectors.SelectorParseException">A selector isn't valid against the group.</exception>
 		/// <exception cref="ArgumentException">A selector gives a collection (one value per row of the group), not one value per group.</exception>
-		public static IQueryable<SelectResult> ApplySelect<T>(this IQueryable<IGrouping<GroupByKeys, T>> groupedQuery, List<string> aggregateSelectors)
+		public static IQueryable<SelectResult> SelectValues<T>(this IQueryable<IGrouping<GroupByKeys, T>> groupedQuery, List<string> aggregateSelectors)
 		{
 			var paramExp = Expression.Parameter(typeof(IGrouping<GroupByKeys, T>), "x");
 			var constructorInfo = typeof(SelectResult).GetConstructor(BindingFlags.Instance | BindingFlags.Public, [typeof(List<SelectValue>)]);
@@ -190,7 +190,7 @@ namespace Steverzag.QueryShaper.Linq
 		/// <param name="selectors">The selectors, one value each, in order.</param>
 		/// <returns>The projected query.</returns>
 		/// <exception cref="PropertySelectors.SelectorParseException">A selector isn't valid for <typeparamref name="T"/>.</exception>
-		public static IQueryable<SelectResult> ApplySelect<T>(this IQueryable<T> query, List<string> selectors)
+		public static IQueryable<SelectResult> SelectValues<T>(this IQueryable<T> query, List<string> selectors)
 		{
 
 			var paramExp = Expression.Parameter(typeof(T), "x");
@@ -248,11 +248,57 @@ namespace Steverzag.QueryShaper.Linq
 		/// <returns>The projected query.</returns>
 		/// <exception cref="ArgumentNullException"><paramref name="mapper"/> is <see langword="null"/>.</exception>
 		/// <exception cref="InvalidOperationException">No map is registered for the pair.</exception>
-		public static IQueryable<TOut> ApplySelect<TIn, TOut>(this IQueryable<TIn> query, IMapper mapper)
+		public static IQueryable<TOut> Map<TIn, TOut>(this IQueryable<TIn> query, IMapper mapper)
 		{
 			ArgumentNullException.ThrowIfNull(mapper);
 
 			return mapper.Map<TIn, TOut>(query);
 		}
+
+		/// <summary>Obsolete: use <see cref="GroupBy{T}"/>.</summary>
+		/// <typeparam name="T">The source type.</typeparam>
+		/// <param name="query">The query.</param>
+		/// <param name="groupByParameters">The grouping selectors.</param>
+		/// <returns>The grouped query.</returns>
+		[Obsolete("Use GroupBy. See the upgrade notes in the CHANGELOG.")]
+		public static IQueryable<IGrouping<GroupByKeys, T>> ApplyGrouping<T>(this IQueryable<T> query, List<PropertySelector<T>> groupByParameters)
+			=> query.GroupBy(groupByParameters);
+
+		/// <summary>Obsolete: use <see cref="Having{T}"/>.</summary>
+		/// <typeparam name="T">The source type.</typeparam>
+		/// <param name="groupedQuery">The grouped query.</param>
+		/// <param name="having">The filters.</param>
+		/// <returns>The filtered groups.</returns>
+		[Obsolete("Use Having. See the upgrade notes in the CHANGELOG.")]
+		public static IQueryable<IGrouping<GroupByKeys, T>> ApplyHaving<T>(this IQueryable<IGrouping<GroupByKeys, T>> groupedQuery, IEnumerable<FilterNode> having)
+			=> groupedQuery.Having(having);
+
+		/// <summary>Obsolete: use <see cref="SelectValues{T}(IQueryable{IGrouping{GroupByKeys, T}}, List{string})"/>.</summary>
+		/// <typeparam name="T">The source type.</typeparam>
+		/// <param name="groupedQuery">The grouped query.</param>
+		/// <param name="aggregateSelectors">The selectors.</param>
+		/// <returns>The projected query.</returns>
+		[Obsolete("Use SelectValues. See the upgrade notes in the CHANGELOG.")]
+		public static IQueryable<SelectResult> ApplySelect<T>(this IQueryable<IGrouping<GroupByKeys, T>> groupedQuery, List<string> aggregateSelectors)
+			=> groupedQuery.SelectValues(aggregateSelectors);
+
+		/// <summary>Obsolete: use <see cref="SelectValues{T}(IQueryable{T}, List{string})"/>.</summary>
+		/// <typeparam name="T">The source type.</typeparam>
+		/// <param name="query">The query.</param>
+		/// <param name="selectors">The selectors.</param>
+		/// <returns>The projected query.</returns>
+		[Obsolete("Use SelectValues. See the upgrade notes in the CHANGELOG.")]
+		public static IQueryable<SelectResult> ApplySelect<T>(this IQueryable<T> query, List<string> selectors)
+			=> query.SelectValues(selectors);
+
+		/// <summary>Obsolete: use <see cref="Map{TIn, TOut}(IQueryable{TIn}, IMapper)"/>.</summary>
+		/// <typeparam name="TIn">The source type.</typeparam>
+		/// <typeparam name="TOut">The destination type.</typeparam>
+		/// <param name="query">The query.</param>
+		/// <param name="mapper">The registered maps.</param>
+		/// <returns>The projected query.</returns>
+		[Obsolete("Use Map. See the upgrade notes in the CHANGELOG.")]
+		public static IQueryable<TOut> ApplySelect<TIn, TOut>(this IQueryable<TIn> query, IMapper mapper)
+			=> query.Map<TIn, TOut>(mapper);
 	}
 }

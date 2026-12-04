@@ -4,7 +4,7 @@ namespace Steverzag.QueryShaper.Configuration
 {
 	/// <summary>
 	/// Gives the base search configured for a type. Inject the one <c>AddQueryShaper</c> registers, and pass it to
-	/// <c>ApplyBaseFilter</c>.
+	/// <c>WhereSearch</c>.
 	/// </summary>
 	public interface IBaseSearchConfiguration
 	{

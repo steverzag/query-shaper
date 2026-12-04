@@ -44,8 +44,8 @@ namespace Steverzag.QueryShaper
 	/// and <see cref="ToPage"/> builds the page from what it read.
 	/// </summary>
 	/// <remarks>
-	/// What <see cref="IQueryShaper.ApplyForCursor{T}"/> returns. <c>ApplyCursorPaged</c> reads <see cref="Rows"/> with
-	/// <c>ToList</c>, the EF add-on's <c>ApplyCursorPagedAsync</c> with <c>ToListAsync</c>.
+	/// What <see cref="Extensibility.IQueryShaperPipeline.ForCursor{T}"/> returns. <c>CursorPage</c> reads <see cref="Rows"/> with
+	/// <c>ToList</c>, the EF add-on's <c>CursorPageAsync</c> with <c>ToListAsync</c>.
 	/// </remarks>
 	/// <typeparam name="T">The row type.</typeparam>
 	public sealed class CursorQuery<T>

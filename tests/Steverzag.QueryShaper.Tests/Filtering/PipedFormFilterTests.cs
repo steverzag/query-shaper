@@ -52,7 +52,7 @@ namespace Steverzag.QueryShaper.Tests.Filtering
 		{
 			using var context = Database.CreateContext();
 			var ids = context.Products
-				.ApplyOrder((PropertySelector)"CreatedAt|AddDays(Quantity)", OrderDirection.Ascending)
+				.OrderBy((PropertySelector)"CreatedAt|AddDays(Quantity)", OrderDirection.Ascending)
 				.Select(p => p.Id)
 				.ToArray();
 
@@ -62,7 +62,7 @@ namespace Steverzag.QueryShaper.Tests.Filtering
 		private string Sql(string field, FilterCondition condition, object value)
 		{
 			using var context = Database.CreateContext();
-			return context.Products.ApplyLogicsFilter([Node(field, condition, ToValue(value))]).ToQueryString();
+			return context.Products.Where([Node(field, condition, ToValue(value))]).ToQueryString();
 		}
 	}
 }

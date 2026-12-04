@@ -24,7 +24,7 @@ namespace Steverzag.ProviderTests
 		];
 
 		private static List<(object? Key, object? Value)> Run(IQueryable<Scalar> source, string aggregate)
-			=> [.. source.ApplyGrouping(["Flag"]).ApplySelect(["Key.GroupKey0", aggregate]).ToList()
+			=> [.. source.GroupBy(["Flag"]).SelectValues(["Key.GroupKey0", aggregate]).ToList()
 				.Select(r => (r.Values[0].Value, r.Values[1].Value))
 				.OrderBy(r => r.Item1)];
 

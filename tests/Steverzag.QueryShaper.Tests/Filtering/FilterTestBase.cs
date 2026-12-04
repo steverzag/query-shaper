@@ -16,7 +16,7 @@ namespace Steverzag.QueryShaper.Tests.Filtering
 		{
 			using var context = Database.CreateContext();
 			return context.Products
-				.ApplyLogicsFilter(filters)
+				.Where(filters)
 				.OrderBy(p => p.Id)
 				.Select(p => p.Id)
 				.ToArray();

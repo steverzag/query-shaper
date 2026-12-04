@@ -8,10 +8,10 @@ using Steverzag.QueryShaper.Tests.Infrastructure;
 namespace Steverzag.QueryShaper.Tests.Requests
 {
 	/// <summary>
-	/// <see cref="IQueryShaper.Next{T}(string)"/>: completion under the shaper's own member filter, so a factory-created
+	/// <see cref="IQueryShaper.Complete{T}(string)"/>: completion under the shaper's own member filter, so a factory-created
 	/// shaper suggests exactly what its requests accept (Shapely Shop finding N2).
 	/// </summary>
-	public class ShaperNextTests
+	public class ShaperCompleteTests
 	{
 		// The global filter hides Description; a vendor also may not see stock quantities.
 		private static readonly MemberFilter Global = MemberFilter.All.Hide<Product>(p => p.Description);
@@ -30,7 +30,7 @@ namespace Steverzag.QueryShaper.Tests.Requests
 		[Fact]
 		public void TheShaper_AnswersUnderTheGlobalFilter()
 		{
-			var names = Names(Shaper().Next<Product>(""));
+			var names = Names(Shaper().Complete<Product>(""));
 
 			Assert.Contains(nameof(Product.Quantity), names);
 			Assert.DoesNotContain(nameof(Product.Description), names);
@@ -39,7 +39,7 @@ namespace Steverzag.QueryShaper.Tests.Requests
 		[Fact]
 		public void AFactoryShaper_AnswersUnderBothFilters()
 		{
-			var names = Names(Factory().Create(Vendor).Next<Product>(""));
+			var names = Names(Factory().Create(Vendor).Complete<Product>(""));
 
 			Assert.Contains(nameof(Product.Name), names);
 			Assert.DoesNotContain(nameof(Product.Quantity), names);
@@ -55,8 +55,8 @@ namespace Steverzag.QueryShaper.Tests.Requests
 			var shaper = Factory().Create(Vendor);
 			foreach (var prefix in new[] { "", "Category.", "Reviews|First()|", "Name|" })
 			{
-				Assert.Equal(Names(combined.Next<Product>(prefix)), Names(shaper.Next<Product>(prefix)));
-				Assert.Equal(combined.Next<Product>(prefix).Functions.Count, shaper.Next<Product>(prefix).Functions.Count);
+				Assert.Equal(Names(combined.Complete<Product>(prefix)), Names(shaper.Complete<Product>(prefix)));
+				Assert.Equal(combined.Complete<Product>(prefix).Functions.Count, shaper.Complete<Product>(prefix).Functions.Count);
 			}
 		}
 
@@ -65,8 +65,8 @@ namespace Steverzag.QueryShaper.Tests.Requests
 		{
 			var shaper = Factory().Create(Vendor);
 
-			Assert.Equal(Names(shaper.Next<Product>("Category.")), Names(shaper.Next(typeof(Product), "Category.")));
-			Assert.DoesNotContain(nameof(Product.Quantity), Names(shaper.Next(typeof(Product), "")));
+			Assert.Equal(Names(shaper.Complete<Product>("Category.")), Names(shaper.Complete(typeof(Product), "Category.")));
+			Assert.DoesNotContain(nameof(Product.Quantity), Names(shaper.Complete(typeof(Product), "")));
 		}
 
 		[Theory]
@@ -76,18 +76,18 @@ namespace Steverzag.QueryShaper.Tests.Requests
 		{
 			var shaper = Factory().Create(Vendor);
 
-			var ex = Assert.Throws<QueryRequestException>(() => shaper.Next<Product>(prefix));
+			var ex = Assert.Throws<QueryRequestException>(() => shaper.Complete<Product>(prefix));
 			Assert.Equal("prefix", ex.Path);
 			Assert.IsType<SelectorParseException>(ex.InnerException);
 
-			var nonGeneric = Assert.Throws<QueryRequestException>(() => shaper.Next(typeof(Product), prefix));
+			var nonGeneric = Assert.Throws<QueryRequestException>(() => shaper.Complete(typeof(Product), prefix));
 			Assert.Equal("prefix", nonGeneric.Path);
 		}
 
 		[Fact]
 		public void AHiddenMember_InThePrefix_FailsLikeAMissingOne()
 		{
-			var ex = Assert.Throws<QueryRequestException>(() => Factory().Create(Vendor).Next<Product>("Quantity|"));
+			var ex = Assert.Throws<QueryRequestException>(() => Factory().Create(Vendor).Complete<Product>("Quantity|"));
 			Assert.Equal("Property 'Quantity' was not found on type 'Product'. Position 0 in 'Quantity'.", ex.Detail);
 		}
 	}

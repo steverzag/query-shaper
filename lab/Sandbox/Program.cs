@@ -100,14 +100,14 @@ var logicFilters = new List<FilterNode>
 
 var persons = await context.Persons
 	.OrderBy(p => p.Id)
-	//.ApplyOrder([
+	//.OrderBy([
 	//	new OrderParameters(nameof(AppPerson.Phones) + "." + nameof(Phone.Id) + "|" + SelectorDefaults.SumAggregateFunction + "()", OrderDirection.Descending),
 	//])
-	//.ApplyBaseFilter(
+	//.WhereSearch(
 	//	[nameof(AppPerson.DateOfBirth), nameof(AppPerson.Email), nameof(AppPerson.Name), string.Join(".", [nameof(AppPerson.Address), nameof(Address.State)])],
 	//	"abel"
 	//)
-	.ApplyLogicsFilter(logicFilters)
+	.Where(logicFilters)
 	.PaginateAsync(1, 50);
 
 var a = new List<PhoneType> { PhoneType.Mobile, PhoneType.Home };
@@ -152,7 +152,7 @@ var persons2 = await context.Persons
 
 
 var aggregate = await context.Persons.Skip(5)
-	.ApplySelect([
+	.SelectValues([
 		nameof(AppPerson.Id), 
 		nameof(AppPerson.Name), 
 		nameof(AppPerson.Name) + SelectorDefaults.PropertyDelimiter

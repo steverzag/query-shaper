@@ -34,7 +34,7 @@ namespace Steverzag.QueryShaper.Tests.Filtering
 		public void AMemberAfterADateFunction_Translates()
 		{
 			using var context = Database.CreateContext();
-			var sql = context.Products.ApplyLogicsFilter([Node("CreatedAt|AddDays(30)|Month", FilterCondition.Equals, 4)]).ToQueryString();
+			var sql = context.Products.Where([Node("CreatedAt|AddDays(30)|Month", FilterCondition.Equals, 4)]).ToQueryString();
 
 			Assert.Contains("strftime('%m', \"p\".\"CreatedAt\", CAST(30.0 AS TEXT) || ' days')", sql);
 		}

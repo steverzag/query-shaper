@@ -13,7 +13,7 @@ namespace Steverzag.QueryShaper.Tests.Filtering
 		private string Sql(string field)
 		{
 			using var context = Database.CreateContext();
-			return context.Products.ApplyLogicsFilter([Node(field, FilterCondition.Equals, 20)]).ToQueryString();
+			return context.Products.Where([Node(field, FilterCondition.Equals, 20)]).ToQueryString();
 		}
 
 		private static TestDbContext ContextWithoutTheFallback()
@@ -37,7 +37,7 @@ namespace Steverzag.QueryShaper.Tests.Filtering
 			using var context = ContextWithoutTheFallback();
 
 			var exception = Assert.Throws<InvalidOperationException>(() =>
-				context.Products.ApplyLogicsFilter([Node(field, FilterCondition.Equals, 20)]).ToQueryString());
+				context.Products.Where([Node(field, FilterCondition.Equals, 20)]).ToQueryString());
 
 			Assert.Contains("could not be translated", exception.Message);
 		}

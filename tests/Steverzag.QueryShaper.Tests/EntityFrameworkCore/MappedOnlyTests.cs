@@ -196,7 +196,7 @@ namespace Steverzag.QueryShaper.Tests.EntityFrameworkCore
 			Assert.False(Accepts(filter, "Customer.Orders.DomainEvents|Count()"));
 
 			var counts = context.Orders
-				.ApplyLogicsFilter([new ConditionNode { Field = "Customer.Orders|Count()", Condition = FilterCondition.Equals, Value = 2 }])
+				.Where([new ConditionNode { Field = "Customer.Orders|Count()", Condition = FilterCondition.Equals, Value = 2 }])
 				.Count();
 			Assert.Equal(2, counts);
 		}
@@ -216,7 +216,7 @@ namespace Steverzag.QueryShaper.Tests.EntityFrameworkCore
 			Assert.False(Accepts(filter, "Tags.DomainEvents|Count()"));
 
 			var tagged = context.Orders
-				.ApplyLogicsFilter([new ConditionNode { Field = "Tags.Name", Condition = FilterCondition.ContainsAny, Value = new List<object> { "urgent" } }])
+				.Where([new ConditionNode { Field = "Tags.Name", Condition = FilterCondition.ContainsAny, Value = new List<object> { "urgent" } }])
 				.Count();
 			Assert.Equal(1, tagged);
 		}
@@ -234,7 +234,7 @@ namespace Steverzag.QueryShaper.Tests.EntityFrameworkCore
 			Assert.True(Accepts(MemberFilter.All, "Customer.Contact.Masked"), "Without the filter the computed member parses.");
 
 			var matched = context.Orders
-				.ApplyLogicsFilter([new ConditionNode { Field = "Customer.Contact.Email", Condition = FilterCondition.StartsWith, Value = "ana@" }])
+				.Where([new ConditionNode { Field = "Customer.Contact.Email", Condition = FilterCondition.StartsWith, Value = "ana@" }])
 				.Count();
 			Assert.Equal(2, matched);
 		}
@@ -287,7 +287,7 @@ namespace Steverzag.QueryShaper.Tests.EntityFrameworkCore
 			using var context = database.CreateContext();
 
 			var ex = Assert.Throws<QueryRequestException>(() =>
-				shaper.ApplyFilters(context.Orders, [new ConditionNode { Field = "DomainEvents|Count()", Condition = FilterCondition.GreaterThan, Value = 0 }]));
+				shaper.Filter(context.Orders, [new ConditionNode { Field = "DomainEvents|Count()", Condition = FilterCondition.GreaterThan, Value = 0 }]));
 
 			Assert.Equal("[0].field", ex.Path);
 			Assert.StartsWith("Property 'DomainEvents' was not found on type 'ShopOrder'.", ex.Detail);
@@ -333,7 +333,7 @@ namespace Steverzag.QueryShaper.Tests.EntityFrameworkCore
 			try
 			{
 				using var context = database.CreateContext();
-				_ = context.Orders.ApplyLogicsFilter([node]).Count();
+				_ = context.Orders.Where([node]).Count();
 				return true;
 			}
 			catch (InvalidOperationException)

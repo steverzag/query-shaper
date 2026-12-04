@@ -3314,7 +3314,8 @@ to put the best match first.
 **Consequence:** additive.
 
 ### 086: Method names say what they return; completion is `Complete` (2026-12-04)
-**Status:** accepted (owner review, 2026-12-04); not implemented, except the unreleased table methods (6).
+**Status:** accepted (owner review, 2026-12-04); implemented 2026-12-04, unreleased: every name in the mapping,
+with `[Obsolete]` forwarders for the old ones, `IQueryShaperPipeline`, docs and upgrade notes in all three CHANGELOGs.
 **Context:** QueryShaper exposes about 30 methods named `Apply…` across three layers, and the name says neither what
 comes back nor whether the request is checked:
 - **The same names mean checked and unchecked.** `shaper.ApplyFilters(source, filters)` runs the member filter and the
@@ -3338,13 +3339,13 @@ comes back nor whether the request is checked:
    say it reads one page.
 2. **The building blocks on `IQueryShaper` lose `Apply`:** `Search`, `Filter`, `Order`, next to the existing `Map`.
    They stay checked.
-3. **The trusted layer (`Steverzag.QueryShaper.Linq`) says it's unchecked in the name:** `UncheckedWhere`,
-   `UncheckedWhereSearch`, `UncheckedOrderBy`, `UncheckedGroupBy`, `UncheckedHaving`, `UncheckedSelectValues`. Every
-   method there that takes selectors or a filter tree, the shapes a client sends, carries the prefix, so a call on a
-   client endpoint stands out in review and no name is shared with a checked method. Two keep plain names, since they
-   take nothing a client writes: `Map<TIn, TOut>(mapper)` (the server's registered map) and `Paginate` /
-   `PaginateAsync` (an index and a size; an endpoint that passes a client's size gets no `MaxPageSize` cap, which their
-   docs say).
+3. **The trusted layer (`Steverzag.QueryShaper.Linq`) uses LINQ's verbs:** `Where`, `WhereSearch`, `OrderBy`,
+   `GroupBy`, `Having`, `SelectValues`, and `Map<TIn, TOut>(mapper)`. They're overloads next to `System.Linq`'s, told
+   apart by their arguments (filter trees and selectors, not lambdas), and no name is shared with a checked method on
+   `IQueryShaper` (`Search`, `Filter`, `Order`). `Paginate` / `PaginateAsync` keep their names. The namespace (082)
+   and the docs mark the layer as trusted; an endpoint that passes a client's input to it skips the checks. (Accepted
+   first with an `Unchecked` prefix, `UncheckedWhere` and so on; the owner dropped the prefix on 2026-12-04, before
+   release, so it never shipped.)
 4. **The plumbing moves to its own interface,** `IQueryShaperPipeline` in a new `Steverzag.QueryShaper.Extensibility`
    namespace, implemented by the default shaper. The noun extensions and the EF add-on use it; a custom shaper or a
    decorator can implement it to support them. It's out of the endpoint's IntelliSense.
@@ -3395,13 +3396,13 @@ comes back nor whether the request is checked:
 
 | Today | New |
 |---|---|
-| `ApplyLogicsFilter(nodes)` | `UncheckedWhere(nodes)` |
-| `ApplyBaseFilter(search, configuration)` and the two `(lookups, search, …)` overloads | `UncheckedWhereSearch(…)`, same parameters |
-| `ApplyFilters(lookups, search, nodes, caseSensitive)` | `UncheckedWhereSearch(lookups, search, caseSensitive).UncheckedWhere(nodes)`; the combined form is dropped |
-| `ApplyOrder(selector, direction)`, `ApplyOrder(orders)` | `UncheckedOrderBy(selector, direction)`, `UncheckedOrderBy(orders)` |
-| `ApplyGrouping(keys)` | `UncheckedGroupBy(keys)` |
-| `ApplyHaving(nodes)` | `UncheckedHaving(nodes)` |
-| `ApplySelect(selectors)` on rows or groups | `UncheckedSelectValues(selectors)` |
+| `ApplyLogicsFilter(nodes)` | `Where(nodes)` |
+| `ApplyBaseFilter(search, configuration)` and the two `(lookups, search, …)` overloads | `WhereSearch(…)`, same parameters |
+| `ApplyFilters(lookups, search, nodes, caseSensitive)` | `WhereSearch(lookups, search, caseSensitive).Where(nodes)`; the combined form is dropped |
+| `ApplyOrder(selector, direction)`, `ApplyOrder(orders)` | `OrderBy(selector, direction)`, `OrderBy(orders)` |
+| `ApplyGrouping(keys)` | `GroupBy(keys)` |
+| `ApplyHaving(nodes)` | `Having(nodes)` |
+| `ApplySelect(selectors)` on rows or groups | `SelectValues(selectors)` |
 | `ApplySelect<TIn, TOut>(mapper)` | `Map<TIn, TOut>(mapper)` |
 | `Paginate`, `PaginateAsync` | unchanged |
 
@@ -3416,8 +3417,9 @@ comes back nor whether the request is checked:
   security property, not a style one.
 - **A `Read…` verb for the methods that run** (`ReadPageAsync`, `ReadTableAsync`): says outright that the query runs,
   but reads as an action rather than what the endpoint returns. The owner chose nouns.
-- **LINQ's verbs for the trusted layer** (`Where(nodes)`, `OrderBy(orders)`): lighter, but they blend in with LINQ, so
-  an unchecked call on a client endpoint wouldn't stand out.
+- **An `Unchecked` prefix for the trusted layer** (`UncheckedWhere`, `UncheckedOrderBy`): makes a trusted call on a
+  client endpoint stand out in review, and was implemented first; the owner dropped it (2026-12-04), and the namespace and the
+  docs carry the warning instead.
 - **`InternalsVisibleTo` the EF add-on instead of a pipeline interface:** hides the plumbing completely, but a custom
   `IQueryShaper` or a decorator could no longer use the paging extensions.
 - **Rename `SelectorContinuations` to `SelectorCompletions`:** consistent, but a type rename means a second public type

@@ -56,12 +56,12 @@ namespace Steverzag.ProviderTests
 			foreach (var column in OrderProbe.Columns())
 			{
 				using var context = fixture.CreateContext();
-				Check(column, () => shaper.ApplyOrder(context.Scalars, [new OrderParameters(column)]).ToList(), OrderProbe.ColumnType(column));
+				Check(column, () => shaper.Order(context.Scalars, [new OrderParameters(column)]).ToList(), OrderProbe.ColumnType(column));
 			}
 			foreach (var column in MomentColumns())
 			{
 				using var context = fixture.CreateContext();
-				Check(column, () => shaper.ApplyOrder(context.Moments, [new OrderParameters(column, OrderDirection.Descending)]).ToList(), MomentType(column));
+				Check(column, () => shaper.Order(context.Moments, [new OrderParameters(column, OrderDirection.Descending)]).ToList(), MomentType(column));
 			}
 
 			Assert.True(failures.Count == 0, string.Join(Environment.NewLine, failures));

@@ -4,10 +4,11 @@ using Steverzag.PropertySelectors;
 using Steverzag.PropertySelectors.Metadata;
 using Steverzag.QueryShaper.Linq;
 using Steverzag.QueryShaper.Configuration;
+using Steverzag.QueryShaper.Extensibility;
 
 namespace Steverzag.QueryShaper
 {
-	internal sealed class DefaultQueryShaper : IQueryShaper
+	internal sealed class DefaultQueryShaper : IQueryShaper, IQueryShaperPipeline
 	{
 		private readonly IMapper _mapper;
 		private readonly IBaseSearchConfiguration _search;
@@ -30,17 +31,17 @@ namespace Steverzag.QueryShaper
 		public ColumnsDescription DescribeColumns<TIn, TOut>() =>
 			QueryDescriber.DescribeColumns<TIn>(_memberFilter, _options, IsSearchable<TIn>(), _mapper.Describe<TIn, TOut>());
 
-		public SelectorContinuations Next<T>(string prefix)
+		public SelectorContinuations Complete<T>(string prefix)
 		{
 			ArgumentNullException.ThrowIfNull(prefix);
-			return AtPrefix(() => _memberFilter.Next<T>(prefix));
+			return AtPrefix(() => _memberFilter.Complete<T>(prefix));
 		}
 
-		public SelectorContinuations Next(Type root, string prefix)
+		public SelectorContinuations Complete(Type root, string prefix)
 		{
 			ArgumentNullException.ThrowIfNull(root);
 			ArgumentNullException.ThrowIfNull(prefix);
-			return AtPrefix(() => _memberFilter.Next(root, prefix));
+			return AtPrefix(() => _memberFilter.Complete(root, prefix));
 		}
 
 		private static SelectorContinuations AtPrefix(Func<SelectorContinuations> next)
@@ -126,7 +127,7 @@ namespace Steverzag.QueryShaper
 			_memberFilter = _options.MemberFilter;
 		}
 
-		public IQueryable<T> ApplySearch<T>(IQueryable<T> source, string? search)
+		public IQueryable<T> Search<T>(IQueryable<T> source, string? search)
 		{
 			ArgumentNullException.ThrowIfNull(source);
 			if (search is not null && search.Length > _options.MaxSearchLength)
@@ -139,17 +140,17 @@ namespace Steverzag.QueryShaper
 			}
 			if (_search is not BaseSearchConfiguration configured || !configured.HasConfiguration<T>())
 			{
-				return source.ApplyBaseFilter(search, _search);
+				return source.WhereSearch(search, _search);
 			}
 			var predicate = configured.GetSearchPredicate<T>(search, _memberFilter)
 				?? throw new QueryRequestException("", $"Searching {TypeDisplay.Name(typeof(T))} isn't allowed.");
 			return source.Where(predicate);
 		}
 
-		public IQueryable<T> ApplyFilters<T>(IQueryable<T> source, IReadOnlyList<FilterNode> filters)
-			=> ApplyFilters(source, filters, variables: null);
+		public IQueryable<T> Filter<T>(IQueryable<T> source, IReadOnlyList<FilterNode> filters)
+			=> Filter(source, filters, variables: null);
 
-		private IQueryable<T> ApplyFilters<T>(IQueryable<T> source, IReadOnlyList<FilterNode> filters, RequestVariables<T>? variables)
+		private IQueryable<T> Filter<T>(IQueryable<T> source, IReadOnlyList<FilterNode> filters, RequestVariables<T>? variables)
 		{
 			ArgumentNullException.ThrowIfNull(source);
 			ArgumentNullException.ThrowIfNull(filters);
@@ -169,11 +170,11 @@ namespace Steverzag.QueryShaper
 			ArgumentNullException.ThrowIfNull(source);
 			ArgumentNullException.ThrowIfNull(request);
 
-			var rows = Within("search", () => ApplySearch(source, request.Search));
-			rows = Within("filters", () => ApplyFilters(rows, request.Filters));
+			var rows = Within("search", () => Search(source, request.Search));
+			rows = Within("filters", () => Filter(rows, request.Filters));
 			var order = request.Order.Select(o => o is null ? ((int, OrderDirection)?)null : (o.Column, o.Direction)).ToList();
 			var plan = GroupedRequests.Plan<T>(request.GroupBy, request.Aggregates, order, _memberFilter, _options, GroupedRequests.Wording.Grouped);
-			var groups = Having(rows.ApplyGrouping(plan.Keys), request.Having, plan, names: null);
+			var groups = Having(rows.GroupBy(plan.Keys), request.Having, plan, names: null);
 			var columns = plan.Columns.Select(c => new GroupColumn(c.Selector, c.Kind == TableColumnKind.Key ? GroupColumnKind.Key : GroupColumnKind.Aggregate, c.Type)).ToList();
 			return new GroupedQuery(columns, plan.Project(plan.Order(groups)));
 		}
@@ -184,8 +185,8 @@ namespace Steverzag.QueryShaper
 			ArgumentNullException.ThrowIfNull(request);
 
 			var variables = Variables(source, request.Let);
-			var rows = Within("search", () => ApplySearch(source, request.Search));
-			rows = Within("filters", () => ApplyFilters(rows, request.Filters, variables));
+			var rows = Within("search", () => Search(source, request.Search));
+			rows = Within("filters", () => Filter(rows, request.Filters, variables));
 			var names = variables?.Complete(rows);
 
 			if (request.GroupBy.Count == 0)
@@ -197,7 +198,7 @@ namespace Steverzag.QueryShaper
 
 			var order = request.Order.Select(o => o is null ? ((int, OrderDirection)?)null : (o.Column, o.Direction)).ToList();
 			var plan = GroupedRequests.Plan<T>(request.GroupBy, request.Columns, order, _memberFilter, _options, GroupedRequests.Wording.Table, names);
-			var groups = Having(rows.ApplyGrouping(plan.Keys), request.Having, plan, names);
+			var groups = Having(rows.GroupBy(plan.Keys), request.Having, plan, names);
 			return new TableQuery(plan.Columns, plan.Project(plan.Order(groups)));
 		}
 
@@ -221,13 +222,13 @@ namespace Steverzag.QueryShaper
 			IQueryable<T> query;
 			if (order.Count == 0)
 			{
-				query = tieBreaker is null || IsOrdered(rows.Expression) ? rows : rows.ApplyOrder(tieBreaker, _options.OrderNulls);
+				query = tieBreaker is null || IsOrdered(rows.Expression) ? rows : rows.OrderBy(tieBreaker, _options.OrderNulls);
 			}
 			else
 			{
 				var requested = order.Select(o => o.Field.ToString()).ToHashSet(StringComparer.Ordinal);
 				var extra = tieBreaker?.Where(t => !requested.Contains(SelectorText<T>(t))) ?? [];
-				query = rows.ApplyOrder([.. order, .. extra], _options.OrderNulls);
+				query = rows.OrderBy([.. order, .. extra], _options.OrderNulls);
 			}
 			if (!IsOrdered(query.Expression))
 			{
@@ -244,7 +245,7 @@ namespace Steverzag.QueryShaper
 				+ $"order is configured. Configure one with ConfigureDefaultOrder<{name}>(…), or order the source.");
 		}
 
-		public IQueryable<T> ApplyOrder<T>(IQueryable<T> source, IReadOnlyList<OrderParameters> order)
+		public IQueryable<T> Order<T>(IQueryable<T> source, IReadOnlyList<OrderParameters> order)
 		{
 			ArgumentNullException.ThrowIfNull(source);
 			ArgumentNullException.ThrowIfNull(order);
@@ -256,7 +257,7 @@ namespace Steverzag.QueryShaper
 			ArgumentNullException.ThrowIfNull(order);
 			if (order.Count == 0)
 			{
-				return tieBreaker is null || IsOrdered(source.Expression) ? source : source.ApplyOrder(tieBreaker, _options.OrderNulls);
+				return tieBreaker is null || IsOrdered(source.Expression) ? source : source.OrderBy(tieBreaker, _options.OrderNulls);
 			}
 
 			var checkedOrder = CheckOrder<T>(order, names);
@@ -265,11 +266,11 @@ namespace Steverzag.QueryShaper
 
 			if (tieBreaker is null)
 			{
-				return source.ApplyOrder(applied, _options.OrderNulls);
+				return source.OrderBy(applied, _options.OrderNulls);
 			}
 
 			var extra = tieBreaker.Where(t => !requested.Contains(SelectorText<T>(t)));
-			return source.ApplyOrder([.. applied, .. extra], _options.OrderNulls);
+			return source.OrderBy([.. applied, .. extra], _options.OrderNulls);
 		}
 
 		private List<OrderParameters<T>> CheckOrder<T>(IReadOnlyList<OrderParameters> order, SelectorNames? names = null)
@@ -308,10 +309,10 @@ namespace Steverzag.QueryShaper
 			return checkedOrder;
 		}
 
-		public CursorQuery<T> ApplyForCursor<T>(IQueryable<T> source, QueryRequest request, IReadOnlyList<OrderParameters>? uniqueKey = null)
+		public CursorQuery<T> ForCursor<T>(IQueryable<T> source, QueryRequest request, IReadOnlyList<OrderParameters>? uniqueKey = null)
 			=> ForCursor<T, T>(source, request, uniqueKey, map: null);
 
-		public CursorQuery<TOut> ApplyForCursor<TIn, TOut>(IQueryable<TIn> source, QueryRequest request, IReadOnlyList<OrderParameters>? uniqueKey = null)
+		public CursorQuery<TOut> ForCursor<TIn, TOut>(IQueryable<TIn> source, QueryRequest request, IReadOnlyList<OrderParameters>? uniqueKey = null)
 		{
 			ArgumentNullException.ThrowIfNull(source);
 			ArgumentNullException.ThrowIfNull(request);
@@ -325,8 +326,8 @@ namespace Steverzag.QueryShaper
 
 			var (size, after) = Within("page", () => ResolveCursorPage(request.Page));
 			var variables = Variables(source, request.Let);
-			var rows = Within("search", () => ApplySearch(source, request.Search));
-			rows = Within("filters", () => ApplyFilters(rows, request.Filters, variables));
+			var rows = Within("search", () => Search(source, request.Search));
+			rows = Within("filters", () => Filter(rows, request.Filters, variables));
 			var names = variables?.Complete(rows);
 			var requested = Within("order", () => CheckCursorOrder<TIn>(request.Order, names));
 
@@ -356,7 +357,7 @@ namespace Steverzag.QueryShaper
 				Expression.Bind(typeof(CursorRow<TOut>).GetProperty(nameof(CursorRow<TOut>.Keys))!, keys));
 			var select = Expression.Lambda<Func<TIn, CursorRow<TOut>>>(row, parameter);
 
-			var page = rows.ApplyOrder(order, keyset.Nulls).Take(size + 1).Select(select);
+			var page = rows.OrderBy(order, keyset.Nulls).Take(size + 1).Select(select);
 			return new CursorQuery<TOut>(page, size, keyset.Write);
 		}
 
@@ -449,7 +450,7 @@ namespace Steverzag.QueryShaper
 		public IQueryable<TOut> Map<TIn, TOut>(IQueryable<TIn> source)
 		{
 			ArgumentNullException.ThrowIfNull(source);
-			return source.ApplySelect<TIn, TOut>(_mapper);
+			return source.Map<TIn, TOut>(_mapper);
 		}
 
 		public PageRequest ResolvePage(PageRequest? page) => ResolvePage(page, _options.DefaultPageSize, _options.MaxPageSize);
@@ -497,7 +498,7 @@ namespace Steverzag.QueryShaper
 			return (resolved.Size!.Value, string.IsNullOrEmpty(page.After) ? null : page.After);
 		}
 
-		public IQueryable<T> Apply<T>(IQueryable<T> source, QueryRequest request)
+		public IQueryable<T> Query<T>(IQueryable<T> source, QueryRequest request)
 		{
 			ArgumentNullException.ThrowIfNull(source);
 			ArgumentNullException.ThrowIfNull(request);
@@ -505,7 +506,7 @@ namespace Steverzag.QueryShaper
 			return SearchFilterAndOrder(source, request, _defaultOrders.For<T>());
 		}
 
-		public IQueryable<T> ApplyForPaging<T>(IQueryable<T> source, QueryRequest request, IReadOnlyList<OrderParameters>? fallbackOrder = null)
+		public IQueryable<T> ForPaging<T>(IQueryable<T> source, QueryRequest request, IReadOnlyList<OrderParameters>? fallbackOrder = null)
 		{
 			ArgumentNullException.ThrowIfNull(source);
 			ArgumentNullException.ThrowIfNull(request);
@@ -522,8 +523,8 @@ namespace Steverzag.QueryShaper
 		private IQueryable<T> SearchFilterAndOrder<T>(IQueryable<T> source, QueryRequest request, IReadOnlyList<OrderParameters>? tieBreaker)
 		{
 			var variables = Variables(source, request.Let);
-			var query = Within("search", () => ApplySearch(source, request.Search));
-			query = Within("filters", () => ApplyFilters(query, request.Filters, variables));
+			var query = Within("search", () => Search(source, request.Search));
+			query = Within("filters", () => Filter(query, request.Filters, variables));
 			var names = variables?.Complete(query);
 			return Within("order", () => Order(query, request.Order, tieBreaker, names));
 		}
@@ -531,8 +532,21 @@ namespace Steverzag.QueryShaper
 		private RequestVariables<T>? Variables<T>(IQueryable<T> source, IReadOnlyDictionary<string, QueryVariable>? let)
 			=> Within("let", () => RequestVariables<T>.Plan(source, let ?? new Dictionary<string, QueryVariable>(), _memberFilter, _options.MaxVariables));
 
-		public IQueryable<TOut> Apply<TIn, TOut>(IQueryable<TIn> source, QueryRequest request)
-			=> Map<TIn, TOut>(Apply(source, request));
+		public IQueryable<TOut> Query<TIn, TOut>(IQueryable<TIn> source, QueryRequest request)
+			=> Map<TIn, TOut>(Query(source, request));
+
+#pragma warning disable CS0618
+		IQueryable<T> IQueryShaper.ApplySearch<T>(IQueryable<T> source, string? search) => Search(source, search);
+		IQueryable<T> IQueryShaper.ApplyFilters<T>(IQueryable<T> source, IReadOnlyList<FilterNode> filters) => Filter(source, filters);
+		IQueryable<T> IQueryShaper.ApplyOrder<T>(IQueryable<T> source, IReadOnlyList<OrderParameters> order) => Order(source, order);
+		IQueryable<T> IQueryShaper.Apply<T>(IQueryable<T> source, QueryRequest request) => Query(source, request);
+		IQueryable<TOut> IQueryShaper.Apply<TIn, TOut>(IQueryable<TIn> source, QueryRequest request) => Query<TIn, TOut>(source, request);
+		IQueryable<T> IQueryShaper.ApplyForPaging<T>(IQueryable<T> source, QueryRequest request, IReadOnlyList<OrderParameters>? fallbackOrder) => ForPaging(source, request, fallbackOrder);
+		CursorQuery<T> IQueryShaper.ApplyForCursor<T>(IQueryable<T> source, QueryRequest request, IReadOnlyList<OrderParameters>? uniqueKey) => ForCursor(source, request, uniqueKey);
+		CursorQuery<TOut> IQueryShaper.ApplyForCursor<TIn, TOut>(IQueryable<TIn> source, QueryRequest request, IReadOnlyList<OrderParameters>? uniqueKey) => ForCursor<TIn, TOut>(source, request, uniqueKey);
+		SelectorContinuations IQueryShaper.Next<T>(string prefix) => Complete<T>(prefix);
+		SelectorContinuations IQueryShaper.Next(Type root, string prefix) => Complete(root, prefix);
+#pragma warning restore CS0618
 
 		internal static TResult Within<TResult>(string parent, Func<TResult> action)
 		{

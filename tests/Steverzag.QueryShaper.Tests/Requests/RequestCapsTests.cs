@@ -35,7 +35,7 @@ namespace Steverzag.QueryShaper.Tests.Requests
 		private QueryRequestException Rejects(IQueryShaper shaper, string json)
 		{
 			using var context = Database.CreateContext();
-			return Assert.Throws<QueryRequestException>(() => shaper.Apply(context.Products, Bind(json)));
+			return Assert.Throws<QueryRequestException>(() => shaper.Query(context.Products, Bind(json)));
 		}
 
 		[Fact]
@@ -53,7 +53,7 @@ namespace Steverzag.QueryShaper.Tests.Requests
 		public void Orders_AtTheLimit_Run()
 		{
 			var shaper = Shaper(o => o.MaxOrders = 3);
-			Assert.Equal([1, 2, 3, 4], Ids(q => shaper.Apply(q, Bind(Orders(3)))));
+			Assert.Equal([1, 2, 3, 4], Ids(q => shaper.Query(q, Bind(Orders(3)))));
 		}
 
 		[Fact]
@@ -68,7 +68,7 @@ namespace Steverzag.QueryShaper.Tests.Requests
 		[Fact]
 		public void Orders_TheDefaultLimit_Applies()
 		{
-			_ = Ids(q => Shaper().Apply(q, Bind(Orders(10))));
+			_ = Ids(q => Shaper().Query(q, Bind(Orders(10))));
 			Assert.Equal("A request can have at most 10 orders, not 11.", Rejects(Shaper(), Orders(11)).Detail);
 		}
 
@@ -78,7 +78,7 @@ namespace Steverzag.QueryShaper.Tests.Requests
 			using var context = Database.CreateContext();
 			OrderParameters[] order = [new("Nope"), new("Id"), new("Id")];
 
-			var ex = Assert.Throws<QueryRequestException>(() => Shaper(o => o.MaxOrders = 2).ApplyOrder(context.Products, order));
+			var ex = Assert.Throws<QueryRequestException>(() => Shaper(o => o.MaxOrders = 2).Order(context.Products, order));
 
 			Assert.Equal("", ex.Path);
 			Assert.Equal("A request can have at most 2 orders, not 3.", ex.Detail);
@@ -90,7 +90,7 @@ namespace Steverzag.QueryShaper.Tests.Requests
 		public void Search_AtTheLimit_Runs()
 		{
 			var shaper = Shaper(o => o.MaxSearchLength = 3);
-			Assert.Empty(Ids(q => shaper.Apply(q, new QueryRequest { Search = "xyz" })));
+			Assert.Empty(Ids(q => shaper.Query(q, new QueryRequest { Search = "xyz" })));
 		}
 
 		[Fact]
@@ -105,7 +105,7 @@ namespace Steverzag.QueryShaper.Tests.Requests
 		[Fact]
 		public void Search_TheDefaultLimit_Applies()
 		{
-			_ = Ids(q => Shaper().Apply(q, new QueryRequest { Search = new string('e', 200) }));
+			_ = Ids(q => Shaper().Query(q, new QueryRequest { Search = new string('e', 200) }));
 			var ex = Rejects(Shaper(), JsonSerializer.Serialize(new { search = new string('e', 201) }));
 			Assert.Equal("The search can be at most 200 characters long, not 201.", ex.Detail);
 		}
@@ -123,7 +123,7 @@ namespace Steverzag.QueryShaper.Tests.Requests
 		{
 			using var context = Database.CreateContext();
 
-			var ex = Assert.Throws<QueryRequestException>(() => Shaper(o => o.MaxSearchLength = 3).ApplySearch(context.Products, "abcd"));
+			var ex = Assert.Throws<QueryRequestException>(() => Shaper(o => o.MaxSearchLength = 3).Search(context.Products, "abcd"));
 
 			Assert.Equal("", ex.Path);
 		}
@@ -138,7 +138,7 @@ namespace Steverzag.QueryShaper.Tests.Requests
 		public void AList_AtTheLimit_Runs(string field, string condition)
 		{
 			var shaper = Shaper(o => o.MaxListValues = 3);
-			_ = Ids(q => shaper.Apply(q, Bind(InList(3, field, condition))));
+			_ = Ids(q => shaper.Query(q, Bind(InList(3, field, condition))));
 		}
 
 		[Theory]
@@ -171,7 +171,7 @@ namespace Steverzag.QueryShaper.Tests.Requests
 		[Fact]
 		public void AList_TheDefaultLimit_Applies()
 		{
-			_ = Ids(q => Shaper().Apply(q, Bind(InList(100))));
+			_ = Ids(q => Shaper().Query(q, Bind(InList(100))));
 			Assert.Equal("A list can have at most 100 values, not 101.", Rejects(Shaper(), InList(101)).Detail);
 		}
 
@@ -183,7 +183,7 @@ namespace Steverzag.QueryShaper.Tests.Requests
 				               { "field": "Id", "condition": "NotIn", "value": [4, 5, 6] } ] }
 				""";
 
-			Assert.Equal([1, 2, 3], Ids(q => Shaper(o => o.MaxListValues = 3).Apply(q, Bind(json)).OrderBy(p => p.Id)));
+			Assert.Equal([1, 2, 3], Ids(q => Shaper(o => o.MaxListValues = 3).Query(q, Bind(json)).OrderBy(p => p.Id)));
 		}
 
 		[Fact]
@@ -192,7 +192,7 @@ namespace Steverzag.QueryShaper.Tests.Requests
 			using var context = Database.CreateContext();
 			FilterNode[] filters = [new ConditionNode { Field = "Id", Condition = FilterCondition.In, Value = new List<object> { 1, 2, 3 } }];
 
-			var ex = Assert.Throws<QueryRequestException>(() => Shaper(o => o.MaxListValues = 2).ApplyFilters(context.Products, filters));
+			var ex = Assert.Throws<QueryRequestException>(() => Shaper(o => o.MaxListValues = 2).Filter(context.Products, filters));
 
 			Assert.Equal("[0].value", ex.Path);
 		}
@@ -201,7 +201,7 @@ namespace Steverzag.QueryShaper.Tests.Requests
 		public void TheTrustedExtensions_DontCheck()
 		{
 			using var context = Database.CreateContext();
-			Assert.Equal([1, 2, 3, 4], Ids(q => q.ApplyLogicsFilter(Bind(InList(500)).Filters).OrderBy(p => p.Id)));
+			Assert.Equal([1, 2, 3, 4], Ids(q => q.Where(Bind(InList(500)).Filters).OrderBy(p => p.Id)));
 		}
 
 		// Options

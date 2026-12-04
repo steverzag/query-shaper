@@ -6,7 +6,7 @@ using Steverzag.QueryShaper.Tests.Infrastructure;
 namespace Steverzag.QueryShaper.Tests.Aggregating
 {
 	/// <summary>
-	/// <see cref="GroupByKeys"/> compares by value, so <c>ApplyGrouping</c> over objects in memory makes the same groups
+	/// <see cref="GroupByKeys"/> compares by value, so <c>GroupBy</c> over objects in memory makes the same groups
 	/// as the database.
 	/// </summary>
 	public class GroupByKeysEqualityTests(SqliteDatabaseFixture database) : DatabaseTestBase(database)
@@ -51,8 +51,8 @@ namespace Steverzag.QueryShaper.Tests.Aggregating
 			using var context = Database.CreateContext();
 			var rows = context.Products.Include(p => p.Category).ToList();
 
-			var inMemory = Flatten(rows.AsQueryable().ApplyGrouping(keys).ApplySelect(select).ToList());
-			var inDatabase = Flatten(context.Products.ApplyGrouping(keys).ApplySelect(select).ToList());
+			var inMemory = Flatten(rows.AsQueryable().GroupBy(keys).SelectValues(select).ToList());
+			var inDatabase = Flatten(context.Products.GroupBy(keys).SelectValues(select).ToList());
 
 			Assert.Equal(3, inMemory.Count);
 			Assert.Equal(inDatabase, inMemory);

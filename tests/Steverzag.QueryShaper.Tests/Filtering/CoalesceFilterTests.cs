@@ -39,7 +39,7 @@ namespace Steverzag.QueryShaper.Tests.Filtering
 		public void TranslatesToSqlCoalesce()
 		{
 			using var context = Database.CreateContext();
-			var sql = context.Products.ApplyLogicsFilter([Node(MaxStarsOrZero, FilterCondition.Equals, ToValue(0))]).ToQueryString();
+			var sql = context.Products.Where([Node(MaxStarsOrZero, FilterCondition.Equals, ToValue(0))]).ToQueryString();
 
 			Assert.Contains("COALESCE", sql);
 		}
@@ -49,7 +49,7 @@ namespace Steverzag.QueryShaper.Tests.Filtering
 		{
 			using var context = Database.CreateContext();
 			var ids = context.Products
-				.ApplyOrder((PropertySelector)MaxStarsOrZero, OrderDirection.Ascending)
+				.OrderBy((PropertySelector)MaxStarsOrZero, OrderDirection.Ascending)
 				.Select(p => p.Id)
 				.ToArray();
 

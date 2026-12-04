@@ -20,7 +20,7 @@ namespace Steverzag.ProviderTests
 		private int[] Ids(string lookup, string search, bool caseSensitive = false)
 		{
 			using var context = fixture.CreateContext();
-			return context.Scalars.ApplyBaseFilter([lookup], search, caseSensitive).Select(s => s.Id).OrderBy(id => id).ToArray();
+			return context.Scalars.WhereSearch([lookup], search, caseSensitive).Select(s => s.Id).OrderBy(id => id).ToArray();
 		}
 
 		[Fact]

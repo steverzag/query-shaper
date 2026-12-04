@@ -41,28 +41,74 @@ namespace Steverzag.QueryShaper.Linq
 		private static readonly MethodInfo FoldAccentsMethodInfo = typeof(SearchText).GetMethod(nameof(SearchText.FoldAccents))!;
 		
 
-		/// <summary>Applies a search over the given lookups, then filters, as <see cref="ApplyBaseFilter{T}(IQueryable{T}, IEnumerable{string}, string, bool)"/> and <see cref="ApplyLogicsFilter"/> do.</summary>
+		/// <summary>
+		/// Obsolete: use <see cref="WhereSearch{T}(IQueryable{T}, IEnumerable{string}, string, bool)"/>, then
+		/// <see cref="Where"/>.
+		/// </summary>
 		/// <typeparam name="T">The source type.</typeparam>
 		/// <param name="query">The query.</param>
 		/// <param name="searchLookups">String selectors to search, or <see langword="null"/>.</param>
 		/// <param name="searchValue">The text to search for. A blank value skips the search.</param>
 		/// <param name="logicFilters">The filters, combined left to right, or <see langword="null"/> for none.</param>
-		/// <param name="caseSensitive">Whether the search compares case; see <see cref="ApplyBaseFilter{T}(IQueryable{T}, IEnumerable{string}, string, bool)"/>.</param>
+		/// <param name="caseSensitive">Whether the search compares case.</param>
 		/// <returns>The filtered query.</returns>
+		[Obsolete("Use WhereSearch(lookups, search, caseSensitive).Where(filters). See the upgrade notes in the CHANGELOG.")]
 		public static IQueryable<T> ApplyFilters<T>(this IQueryable<T> query, IEnumerable<string>? searchLookups, string? searchValue, IEnumerable<FilterNode> logicFilters, bool caseSensitive = false)
 		{
 			if (searchLookups is not null)
 			{
-				query = query.ApplyBaseFilter(searchLookups, searchValue, caseSensitive);
+				query = query.WhereSearch(searchLookups, searchValue, caseSensitive);
 			}
 
 			if (logicFilters is not null)
 			{
-				query = query.ApplyLogicsFilter(logicFilters);
+				query = query.Where(logicFilters);
 			}
 
 			return query;
 		}
+
+		/// <summary>Obsolete: use <see cref="Where"/>.</summary>
+		/// <typeparam name="T">The source type.</typeparam>
+		/// <param name="query">The query.</param>
+		/// <param name="logicFilters">The filters.</param>
+		/// <returns>The filtered query.</returns>
+		[Obsolete("Use Where. See the upgrade notes in the CHANGELOG.")]
+		public static IQueryable<T> ApplyLogicsFilter<T>(this IQueryable<T> query, IEnumerable<FilterNode> logicFilters)
+			=> query.Where(logicFilters);
+
+		/// <summary>Obsolete: use <see cref="WhereSearch{T}(IQueryable{T}, string, IBaseSearchConfiguration)"/>.</summary>
+		/// <typeparam name="T">The source type.</typeparam>
+		/// <param name="query">The query.</param>
+		/// <param name="searchValue">The text to search for.</param>
+		/// <param name="configuration">The configured searches.</param>
+		/// <returns>The searched query.</returns>
+		[Obsolete("Use WhereSearch. See the upgrade notes in the CHANGELOG.")]
+		public static IQueryable<T> ApplyBaseFilter<T>(this IQueryable<T> query, string? searchValue, IBaseSearchConfiguration configuration)
+			=> query.WhereSearch(searchValue, configuration);
+
+		/// <summary>Obsolete: use <see cref="WhereSearch{T}(IQueryable{T}, IEnumerable{string}, string, bool)"/>.</summary>
+		/// <typeparam name="T">The source type.</typeparam>
+		/// <param name="query">The query.</param>
+		/// <param name="searchLookups">Selectors whose type is <see cref="string"/>.</param>
+		/// <param name="searchValue">The text to search for.</param>
+		/// <param name="caseSensitive"><see langword="true"/> to match only the text as written.</param>
+		/// <returns>The searched query.</returns>
+		[Obsolete("Use WhereSearch. See the upgrade notes in the CHANGELOG.")]
+		public static IQueryable<T> ApplyBaseFilter<T>(this IQueryable<T> query, IEnumerable<string>? searchLookups, string? searchValue, bool caseSensitive = false)
+			=> query.WhereSearch(searchLookups, searchValue, caseSensitive);
+
+		/// <summary>Obsolete: use <see cref="WhereSearch{T}(IQueryable{T}, IEnumerable{string}, string, bool, bool)"/>.</summary>
+		/// <typeparam name="T">The source type.</typeparam>
+		/// <param name="query">The query.</param>
+		/// <param name="searchLookups">Selectors whose type is <see cref="string"/>.</param>
+		/// <param name="searchValue">The text to search for.</param>
+		/// <param name="caseSensitive"><see langword="true"/> to match only the text's case as written.</param>
+		/// <param name="ignoreAccents"><see langword="true"/> to match letters whatever their accents.</param>
+		/// <returns>The searched query.</returns>
+		[Obsolete("Use WhereSearch. See the upgrade notes in the CHANGELOG.")]
+		public static IQueryable<T> ApplyBaseFilter<T>(this IQueryable<T> query, IEnumerable<string>? searchLookups, string? searchValue, bool caseSensitive, bool ignoreAccents)
+			=> query.WhereSearch(searchLookups, searchValue, caseSensitive, ignoreAccents);
 
 		/// <summary>Applies filters, combined strictly left to right. Values reach the database as parameters.</summary>
 		/// <typeparam name="T">The source type.</typeparam>
@@ -74,7 +120,7 @@ namespace Steverzag.QueryShaper.Linq
 		/// <exception cref="PropertySelectors.SelectorParseException">A field isn't a valid selector for <typeparamref name="T"/>.</exception>
 		/// <exception cref="FilterConditionAndValueNotSupportedException">A value can't be used with its field and condition.</exception>
 		/// <exception cref="FilterNotSupportedException">A field's type doesn't support its condition.</exception>
-		public static IQueryable<T> ApplyLogicsFilter<T>(this IQueryable<T> query, IEnumerable<FilterNode> logicFilters)
+		public static IQueryable<T> Where<T>(this IQueryable<T> query, IEnumerable<FilterNode> logicFilters)
 		{
 			if (logicFilters is null)
 			{
@@ -110,7 +156,7 @@ namespace Steverzag.QueryShaper.Linq
 				index++;
 			}
 
-			// Callers pass a non-empty list: ApplyLogicsFilter returns early on an empty one, and GroupNode rejects one.
+			// Callers pass a non-empty list: Where returns early on an empty one, and GroupNode rejects one.
 			return combinedExpression!;
 		}
 
@@ -645,7 +691,7 @@ namespace Steverzag.QueryShaper.Linq
 		/// <returns>The searched query.</returns>
 		/// <exception cref="ArgumentNullException"><paramref name="configuration"/> is <see langword="null"/>.</exception>
 		/// <exception cref="InvalidOperationException">The value isn't blank and no search is configured for <typeparamref name="T"/>.</exception>
-		public static IQueryable<T> ApplyBaseFilter<T>(this IQueryable<T> query, string? searchValue, IBaseSearchConfiguration configuration)
+		public static IQueryable<T> WhereSearch<T>(this IQueryable<T> query, string? searchValue, IBaseSearchConfiguration configuration)
 		{
 			ArgumentNullException.ThrowIfNull(configuration);
 
@@ -678,7 +724,7 @@ namespace Steverzag.QueryShaper.Linq
 		/// <param name="caseSensitive"><see langword="true"/> to match only the text as written.</param>
 		/// <returns>The searched query.</returns>
 		/// <exception cref="ArgumentException">A lookup isn't a string, or isn't a valid selector for <typeparamref name="T"/>.</exception>
-		public static IQueryable<T> ApplyBaseFilter<T>(this IQueryable<T> query, IEnumerable<string>? searchLookups, string? searchValue, bool caseSensitive = false)
+		public static IQueryable<T> WhereSearch<T>(this IQueryable<T> query, IEnumerable<string>? searchLookups, string? searchValue, bool caseSensitive = false)
 		{
 			if (searchLookups is null)
 			{
@@ -695,7 +741,7 @@ namespace Steverzag.QueryShaper.Linq
 		}
 
 		/// <summary>
-		/// Applies a search over the given lookups, as <see cref="ApplyBaseFilter{T}(IQueryable{T}, IEnumerable{string}, string, bool)"/>
+		/// Applies a search over the given lookups, as <see cref="WhereSearch{T}(IQueryable{T}, IEnumerable{string}, string, bool)"/>
 		/// does, optionally ignoring accents.
 		/// </summary>
 		/// <remarks>
@@ -711,7 +757,7 @@ namespace Steverzag.QueryShaper.Linq
 		/// <param name="ignoreAccents"><see langword="true"/> to match letters whatever their accents.</param>
 		/// <returns>The searched query.</returns>
 		/// <exception cref="ArgumentException">A lookup isn't a string, or isn't a valid selector for <typeparamref name="T"/>.</exception>
-		public static IQueryable<T> ApplyBaseFilter<T>(this IQueryable<T> query, IEnumerable<string>? searchLookups, string? searchValue, bool caseSensitive, bool ignoreAccents)
+		public static IQueryable<T> WhereSearch<T>(this IQueryable<T> query, IEnumerable<string>? searchLookups, string? searchValue, bool caseSensitive, bool ignoreAccents)
 		{
 			ArgumentNullException.ThrowIfNull(searchLookups);
 			if (string.IsNullOrWhiteSpace(searchValue) || !searchLookups.Any())
@@ -721,7 +767,7 @@ namespace Steverzag.QueryShaper.Linq
 		}
 
 		/// <summary>
-		/// Builds the predicate <see cref="ApplyBaseFilter{T}(IQueryable{T}, IEnumerable{string}, string, bool)"/> applies, to
+		/// Builds the predicate <see cref="WhereSearch{T}(IQueryable{T}, IEnumerable{string}, string, bool)"/> applies, to
 		/// combine it with your own conditions.
 		/// </summary>
 		/// <typeparam name="T">The source type.</typeparam>
@@ -739,7 +785,7 @@ namespace Steverzag.QueryShaper.Linq
 		}
 
 		/// <summary>
-		/// Builds the predicate <see cref="ApplyBaseFilter{T}(IQueryable{T}, IEnumerable{string}, string, bool, bool)"/> applies, to
+		/// Builds the predicate <see cref="WhereSearch{T}(IQueryable{T}, IEnumerable{string}, string, bool, bool)"/> applies, to
 		/// combine it with your own conditions.
 		/// </summary>
 		/// <typeparam name="T">The source type.</typeparam>

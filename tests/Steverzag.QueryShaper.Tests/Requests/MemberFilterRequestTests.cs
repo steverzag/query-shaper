@@ -27,7 +27,7 @@ namespace Steverzag.QueryShaper.Tests.Requests
 		private string Sql(IQueryShaper shaper, string json)
 		{
 			using var context = Database.CreateContext();
-			return shaper.Apply(context.Products, Bind(json)).ToQueryString();
+			return shaper.Query(context.Products, Bind(json)).ToQueryString();
 		}
 
 		[Fact]
@@ -35,7 +35,7 @@ namespace Steverzag.QueryShaper.Tests.Requests
 		{
 			Assert.Same(MemberFilter.All, new QueryShaperOptions().MemberFilter);
 			using var context = Database.CreateContext();
-			var query = Shaper().Apply(context.Products, Bind("""{ "filters": [ { "field": "OpensAt.Ticks", "condition": "GreaterThan", "value": 0 } ] }"""));
+			var query = Shaper().Query(context.Products, Bind("""{ "filters": [ { "field": "OpensAt.Ticks", "condition": "GreaterThan", "value": 0 } ] }"""));
 
 			Assert.Throws<InvalidOperationException>(() => query.ToQueryString());
 		}
@@ -53,7 +53,7 @@ namespace Steverzag.QueryShaper.Tests.Requests
 		{
 			using var context = Database.CreateContext();
 
-			var ex = Assert.Throws<QueryRequestException>(() => Shaper(NoPrice).Apply(context.Products, Bind(json)));
+			var ex = Assert.Throws<QueryRequestException>(() => Shaper(NoPrice).Query(context.Products, Bind(json)));
 
 			Assert.Equal(path, ex.Path);
 			var inner = Assert.IsType<SelectorParseException>(ex.InnerException);
@@ -71,7 +71,7 @@ namespace Steverzag.QueryShaper.Tests.Requests
 			using var context = Database.CreateContext();
 			var json = $$"""{ "order": [ { "field": "{{field}}" } ] }""";
 
-			var ex = Assert.Throws<QueryRequestException>(() => Shaper(NoPrice).Apply(context.Products, Bind(json)));
+			var ex = Assert.Throws<QueryRequestException>(() => Shaper(NoPrice).Query(context.Products, Bind(json)));
 
 			Assert.Equal("order[0].field", ex.Path);
 			Assert.Equal($"{detail} Position 0 in '{field}'.", ex.Detail);
@@ -84,9 +84,9 @@ namespace Steverzag.QueryShaper.Tests.Requests
 			using var context = Database.CreateContext();
 
 			ConditionNode node = new() { Field = "CreatedAt.Ticks", Condition = FilterCondition.GreaterThan, Value = 0 };
-			Assert.Equal("[0].field", Assert.Throws<QueryRequestException>(() => shaper.ApplyFilters(context.Products, [node])).Path);
-			Assert.Equal("[0].field", Assert.Throws<QueryRequestException>(() => shaper.ApplyOrder(context.Products, [new OrderParameters("Price")])).Path);
-			Assert.Equal("[0].field", Assert.Throws<QueryRequestException>(() => shaper.ApplyOrder(context.Products, [new OrderParameters<Product>("CreatedAt.Ticks")])).Path);
+			Assert.Equal("[0].field", Assert.Throws<QueryRequestException>(() => shaper.Filter(context.Products, [node])).Path);
+			Assert.Equal("[0].field", Assert.Throws<QueryRequestException>(() => shaper.Order(context.Products, [new OrderParameters("Price")])).Path);
+			Assert.Equal("[0].field", Assert.Throws<QueryRequestException>(() => shaper.Order(context.Products, [new OrderParameters<Product>("CreatedAt.Ticks")])).Path);
 		}
 
 		[Fact]

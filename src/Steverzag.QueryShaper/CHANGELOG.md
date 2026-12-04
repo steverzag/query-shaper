@@ -30,14 +30,49 @@ Additive; package validation passes against `0.7.0-preview`.
   aggregate as a column is rejected with a hint to use `let`, and so is `having`. With `groupBy`, it works as
   `GroupRequest` did, plus `let`: a variable over the filtered rows can be used in `having`. `MaxAggregates` caps
   `columns` in both modes. See "Tables (custom reports)" in `docs/query-shaper.md`.
+- **New names** (decision 086), with the old ones kept as `[Obsolete]` forwarders (see the upgrade notes):
+  `IQueryShaper.Search`, `Filter`, `Order`, `Query` and `Complete` (default interface members over the old abstract
+  ones, so a hand-written shaper keeps compiling); the `Page`, `CursorPage` and `Table` extensions; and in
+  `Steverzag.QueryShaper.Linq`, `Where`, `WhereSearch`, `OrderBy`, `GroupBy`,
+  `Having`, `SelectValues` and `Map`.
+- `IQueryShaperPipeline` and `QueryShaperPipeline.For(shaper)` in `Steverzag.QueryShaper.Extensibility`: the steps
+  the paging extensions use (`ForPaging`, `ForCursor`, `ResolvePage`, `ResolveGroupPage`), moved off `IQueryShaper`.
+  The registered shaper implements it; for a shaper that doesn't, `For` adapts its old members.
 
 ### Deprecated
 
 - `GroupRequest`, `GroupOrder`, `GroupedQuery`, `GroupedPage`, `GroupColumn`, `GroupColumnKind`,
   `IQueryShaper.ApplyGrouped` and `ApplyGroupedPaged` are `[Obsolete]` (a warning, an error under
   `TreatWarningsAsErrors`) and still work; they'll be removed in a later release.
+- The `Apply…` names and `Next` (decision 086), listed in the upgrade notes, are `[Obsolete]` forwarders with the same
+  behavior, and will be removed before 1.0 together with the `Group…` API. The combined
+  `FilteringExtensions.ApplyFilters(lookups, search, filters)` has no single replacement: chain
+  `WhereSearch(lookups, search).Where(filters)`.
 
 ### Upgrade notes
+
+Renamed by decision 086. Each old name still works, with an obsolete warning naming the new one; the behavior is the
+same. A method named `Query…` returns a query that hasn't run; a method named after a result (`Page`, `CursorPage`,
+`Table`) runs it; the trusted layer in `Steverzag.QueryShaper.Linq` uses LINQ's verbs and skips the shaper's checks.
+
+| Old | New |
+|---|---|
+| `shaper.Apply<T>`, `shaper.Apply<TIn, TOut>` | `shaper.Query<T>`, `shaper.Query<TIn, TOut>` |
+| `shaper.ApplySearch`, `ApplyFilters`, `ApplyOrder` | `shaper.Search`, `Filter`, `Order` |
+| `shaper.Next<T>`, `Next(Type, prefix)` | `shaper.Complete<T>`, `Complete(Type, prefix)` |
+| `shaper.ApplyPaged`, `ApplyCursorPaged` | `shaper.Page`, `CursorPage` |
+| `shaper.ApplyPagedAsync`, `ApplyCursorPagedAsync` (EF add-on) | `shaper.PageAsync`, `CursorPageAsync` |
+| `shaper.ApplyForPaging`, `ApplyForCursor`, `ResolvePage`, `ResolveGroupPage` | `QueryShaperPipeline.For(shaper).ForPaging`, `ForCursor`, `ResolvePage`, `ResolveGroupPage` |
+| `query.ApplyLogicsFilter` | `query.Where` |
+| `query.ApplyBaseFilter` | `query.WhereSearch` |
+| `query.ApplyFilters(lookups, search, filters)` | `query.WhereSearch(lookups, search).Where(filters)` |
+| `query.ApplyOrder` | `query.OrderBy` |
+| `query.ApplyGrouping`, `ApplyHaving` | `query.GroupBy`, `Having` |
+| `query.ApplySelect(selectors)` | `query.SelectValues(selectors)` |
+| `query.ApplySelect<TIn, TOut>(mapper)` | `query.Map<TIn, TOut>(mapper)` |
+
+A hand-written `IQueryShaper` keeps compiling: it still implements the old abstract members, and the new names call
+them. Implement `IQueryShaperPipeline` on it as well to skip the adapter `QueryShaperPipeline.For` puts around it.
 
 From `GroupRequest` to `TableRequest`:
 - Bind `TableRequest`, and call `Table` (or the EF add-on's `TableAsync`, or `QueryTable`).

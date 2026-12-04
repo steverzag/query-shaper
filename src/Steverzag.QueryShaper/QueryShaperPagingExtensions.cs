@@ -1,17 +1,18 @@
+using Steverzag.QueryShaper.Extensibility;
 using Steverzag.QueryShaper.Linq;
 
 namespace Steverzag.QueryShaper
 {
-	/// <summary>Applies a whole request, page included, and reads the page.</summary>
+	/// <summary>Applies a whole request, page included, runs it and returns the page.</summary>
 	public static class QueryShaperPagingExtensions
 	{
 		/// <summary>
-		/// Applies a request as <see cref="IQueryShaper.ApplyForPaging{T}"/> does, then reads its page. A request with no
-		/// page gets page 1 at the default size, so it never returns every row.
+		/// Applies a request as <see cref="IQueryShaper.Query{T}"/> does, then reads its page. A request with no page gets
+		/// page 1 at the default size, so it never returns every row.
 		/// </summary>
 		/// <remarks>
 		/// The rows need an order: the request's, the source's, or the default configured with <c>ConfigureDefaultOrder</c>.
-		/// On EF Core, the add-on's <c>ApplyPagedAsync</c> also falls back to the primary key.
+		/// On EF Core, the add-on's <c>PageAsync</c> also falls back to the primary key.
 		/// </remarks>
 		/// <typeparam name="T">The source type.</typeparam>
 		/// <param name="shaper">The shaper.</param>
@@ -20,19 +21,20 @@ namespace Steverzag.QueryShaper
 		/// <returns>The page.</returns>
 		/// <exception cref="QueryRequestException">The request is invalid. A page error's path starts with <c>page</c>, such as <c>page.size</c>.</exception>
 		/// <exception cref="InvalidOperationException">Nothing orders the rows, which is a server error.</exception>
-		public static PaginatedList<T> ApplyPaged<T>(this IQueryShaper shaper, IQueryable<T> source, QueryRequest request)
+		public static PaginatedList<T> Page<T>(this IQueryShaper shaper, IQueryable<T> source, QueryRequest request)
 		{
 			ArgumentNullException.ThrowIfNull(shaper);
 			ArgumentNullException.ThrowIfNull(request);
-			var page = DefaultQueryShaper.Within("page", () => shaper.ResolvePage(request.Page));
-			return shaper.ApplyForPaging(source, request).Paginate(page);
+			var pipeline = QueryShaperPipeline.For(shaper);
+			var page = DefaultQueryShaper.Within("page", () => pipeline.ResolvePage(request.Page));
+			return pipeline.ForPaging(source, request).Paginate(page);
 		}
 
 		/// <summary>
-		/// Applies a request as <see cref="IQueryShaper.ApplyForPaging{T}"/> does, then the registered map, then reads its
-		/// page. A request with no page gets page 1 at the default size.
+		/// Applies a request as <see cref="IQueryShaper.Query{TIn, TOut}"/> does, then reads its page of mapped rows. A
+		/// request with no page gets page 1 at the default size.
 		/// </summary>
-		/// <remarks>The rows need an order, as for <see cref="ApplyPaged{T}"/>.</remarks>
+		/// <remarks>The rows need an order, as for <see cref="Page{T}"/>.</remarks>
 		/// <typeparam name="TIn">The source type.</typeparam>
 		/// <typeparam name="TOut">The destination type.</typeparam>
 		/// <param name="shaper">The shaper.</param>
@@ -41,21 +43,22 @@ namespace Steverzag.QueryShaper
 		/// <returns>The page.</returns>
 		/// <exception cref="QueryRequestException">The request is invalid. A page error's path starts with <c>page</c>, such as <c>page.size</c>.</exception>
 		/// <exception cref="InvalidOperationException">Nothing orders the rows, which is a server error.</exception>
-		public static PaginatedList<TOut> ApplyPaged<TIn, TOut>(this IQueryShaper shaper, IQueryable<TIn> source, QueryRequest request)
+		public static PaginatedList<TOut> Page<TIn, TOut>(this IQueryShaper shaper, IQueryable<TIn> source, QueryRequest request)
 		{
 			ArgumentNullException.ThrowIfNull(shaper);
 			ArgumentNullException.ThrowIfNull(request);
-			var page = DefaultQueryShaper.Within("page", () => shaper.ResolvePage(request.Page));
-			return shaper.Map<TIn, TOut>(shaper.ApplyForPaging(source, request)).Paginate(page);
+			var pipeline = QueryShaperPipeline.For(shaper);
+			var page = DefaultQueryShaper.Within("page", () => pipeline.ResolvePage(request.Page));
+			return shaper.Map<TIn, TOut>(pipeline.ForPaging(source, request)).Paginate(page);
 		}
 
 		/// <summary>
-		/// Applies a request as <see cref="IQueryShaper.ApplyForCursor{T}"/> does, then reads its page: the rows after
-		/// <c>page.after</c>, or the first ones without it. A request with no page gets the default size.
+		/// Applies a request for cursor (keyset) paging and reads its page: the rows after <c>page.after</c>, or the first
+		/// ones without it. A request with no page gets the default size.
 		/// </summary>
 		/// <remarks>
 		/// The order must end in a unique field: configure a default order that does with <c>ConfigureDefaultOrder</c>. On
-		/// EF Core, the add-on's <c>ApplyCursorPagedAsync</c> ends it with the primary key.
+		/// EF Core, the add-on's <c>CursorPageAsync</c> ends it with the primary key.
 		/// </remarks>
 		/// <typeparam name="T">The source type.</typeparam>
 		/// <param name="shaper">The shaper.</param>
@@ -67,21 +70,21 @@ namespace Steverzag.QueryShaper
 		/// <example>
 		/// <code>
 		/// app.MapPost("/feed", (QueryRequest request, AppDb db, IQueryShaper shaper) =>
-		///     shaper.ApplyCursorPaged(db.Posts, request));   // { items, nextCursor, hasMore, pageSize }
+		///     shaper.CursorPage(db.Posts, request));   // { items, nextCursor, hasMore, pageSize }
 		/// </code>
 		/// </example>
-		public static CursorPage<T> ApplyCursorPaged<T>(this IQueryShaper shaper, IQueryable<T> source, QueryRequest request)
+		public static CursorPage<T> CursorPage<T>(this IQueryShaper shaper, IQueryable<T> source, QueryRequest request)
 		{
 			ArgumentNullException.ThrowIfNull(shaper);
-			var query = shaper.ApplyForCursor(source, request);
+			var query = QueryShaperPipeline.For(shaper).ForCursor(source, request);
 			return query.ToPage([.. query.Rows]);
 		}
 
 		/// <summary>
-		/// Applies a request as <see cref="IQueryShaper.ApplyForCursor{TIn, TOut}"/> does, then reads its page of mapped
-		/// rows. A request with no page gets the default size.
+		/// Applies a request for cursor paging as <see cref="CursorPage{T}"/> does, then reads its page of mapped rows. The
+		/// order values are read next to the mapped rows, so they needn't be in them.
 		/// </summary>
-		/// <remarks>The order must end in a unique field, as for <see cref="ApplyCursorPaged{T}"/>.</remarks>
+		/// <remarks>The order must end in a unique field, as for <see cref="CursorPage{T}"/>.</remarks>
 		/// <typeparam name="TIn">The source type.</typeparam>
 		/// <typeparam name="TOut">The destination type.</typeparam>
 		/// <param name="shaper">The shaper.</param>
@@ -90,36 +93,17 @@ namespace Steverzag.QueryShaper
 		/// <returns>The page, with the cursor of the next one.</returns>
 		/// <exception cref="QueryRequestException">The request is invalid. A page error's path starts with <c>page</c>, such as <c>page.after</c>.</exception>
 		/// <exception cref="InvalidOperationException">No default order is configured for <typeparamref name="TIn"/>, or no map is registered for the pair.</exception>
-		public static CursorPage<TOut> ApplyCursorPaged<TIn, TOut>(this IQueryShaper shaper, IQueryable<TIn> source, QueryRequest request)
+		public static CursorPage<TOut> CursorPage<TIn, TOut>(this IQueryShaper shaper, IQueryable<TIn> source, QueryRequest request)
 		{
 			ArgumentNullException.ThrowIfNull(shaper);
-			var query = shaper.ApplyForCursor<TIn, TOut>(source, request);
+			var query = QueryShaperPipeline.For(shaper).ForCursor<TIn, TOut>(source, request);
 			return query.ToPage([.. query.Rows]);
 		}
 
 		/// <summary>
-		/// Applies a grouped request as <see cref="IQueryShaper.ApplyGrouped{T}"/> does, then reads its page of groups. A
-		/// request with no page gets page 1 at the default size.
-		/// </summary>
-		/// <typeparam name="T">The source type.</typeparam>
-		/// <param name="shaper">The shaper.</param>
-		/// <param name="source">The query.</param>
-		/// <param name="request">The request.</param>
-		/// <returns>The columns and the page of groups.</returns>
-		/// <exception cref="QueryRequestException">The request is invalid. A page error's path starts with <c>page</c>, such as <c>page.size</c>.</exception>
-		[Obsolete("Use Table with a TableRequest: 'aggregates' becomes 'columns', and the result is a TablePage. See the upgrade notes in the CHANGELOG.")]
-		public static GroupedPage ApplyGroupedPaged<T>(this IQueryShaper shaper, IQueryable<T> source, GroupRequest request)
-		{
-			ArgumentNullException.ThrowIfNull(shaper);
-			ArgumentNullException.ThrowIfNull(request);
-			var page = DefaultQueryShaper.Within("page", () => shaper.ResolveGroupPage(request.Page));
-			var grouped = shaper.ApplyGrouped(source, request);
-			return new GroupedPage(grouped.Columns, grouped.Rows.Paginate(page));
-		}
-
-		/// <summary>
-		/// Applies a table request as <see cref="IQueryShaper.QueryTable{T}"/> does, then reads its page. A request with no
-		/// page gets page 1 at the default size: the group page sizes with <c>groupBy</c>, the row page sizes without it.
+		/// Applies a table request as <see cref="IQueryShaper.QueryTable{T}"/> does, then reads one page of it. A request
+		/// with no page gets page 1 at the default size: the group page sizes with <c>groupBy</c>, the row page sizes
+		/// without it.
 		/// </summary>
 		/// <remarks>
 		/// Without <c>groupBy</c>, the rows need an order: the request's, the source's, or the default configured with
@@ -136,12 +120,72 @@ namespace Steverzag.QueryShaper
 		{
 			ArgumentNullException.ThrowIfNull(shaper);
 			ArgumentNullException.ThrowIfNull(request);
-			var page = DefaultQueryShaper.Within("page", () => ResolveTablePage(shaper, request));
+			var pipeline = QueryShaperPipeline.For(shaper);
+			var page = DefaultQueryShaper.Within("page", () => request.GroupBy.Count > 0 ? pipeline.ResolveGroupPage(request.Page) : pipeline.ResolvePage(request.Page));
 			var table = shaper.QueryTable(source, request);
 			return new TablePage(table.Columns, table.Rows.Paginate(page));
 		}
 
-		private static PageRequest ResolveTablePage(IQueryShaper shaper, TableRequest request)
-			=> request.GroupBy.Count > 0 ? shaper.ResolveGroupPage(request.Page) : shaper.ResolvePage(request.Page);
+		/// <summary>Obsolete: use <see cref="Page{T}"/>.</summary>
+		/// <typeparam name="T">The source type.</typeparam>
+		/// <param name="shaper">The shaper.</param>
+		/// <param name="source">The query.</param>
+		/// <param name="request">The request.</param>
+		/// <returns>The page.</returns>
+		[Obsolete("Use Page. See the upgrade notes in the CHANGELOG.")]
+		public static PaginatedList<T> ApplyPaged<T>(this IQueryShaper shaper, IQueryable<T> source, QueryRequest request)
+			=> shaper.Page(source, request);
+
+		/// <summary>Obsolete: use <see cref="Page{TIn, TOut}"/>.</summary>
+		/// <typeparam name="TIn">The source type.</typeparam>
+		/// <typeparam name="TOut">The destination type.</typeparam>
+		/// <param name="shaper">The shaper.</param>
+		/// <param name="source">The query.</param>
+		/// <param name="request">The request.</param>
+		/// <returns>The page.</returns>
+		[Obsolete("Use Page. See the upgrade notes in the CHANGELOG.")]
+		public static PaginatedList<TOut> ApplyPaged<TIn, TOut>(this IQueryShaper shaper, IQueryable<TIn> source, QueryRequest request)
+			=> shaper.Page<TIn, TOut>(source, request);
+
+		/// <summary>Obsolete: use <see cref="CursorPage{T}"/>.</summary>
+		/// <typeparam name="T">The source type.</typeparam>
+		/// <param name="shaper">The shaper.</param>
+		/// <param name="source">The query.</param>
+		/// <param name="request">The request.</param>
+		/// <returns>The page, with the cursor of the next one.</returns>
+		[Obsolete("Use CursorPage. See the upgrade notes in the CHANGELOG.")]
+		public static CursorPage<T> ApplyCursorPaged<T>(this IQueryShaper shaper, IQueryable<T> source, QueryRequest request)
+			=> shaper.CursorPage(source, request);
+
+		/// <summary>Obsolete: use <see cref="CursorPage{TIn, TOut}"/>.</summary>
+		/// <typeparam name="TIn">The source type.</typeparam>
+		/// <typeparam name="TOut">The destination type.</typeparam>
+		/// <param name="shaper">The shaper.</param>
+		/// <param name="source">The query.</param>
+		/// <param name="request">The request.</param>
+		/// <returns>The page, with the cursor of the next one.</returns>
+		[Obsolete("Use CursorPage. See the upgrade notes in the CHANGELOG.")]
+		public static CursorPage<TOut> ApplyCursorPaged<TIn, TOut>(this IQueryShaper shaper, IQueryable<TIn> source, QueryRequest request)
+			=> shaper.CursorPage<TIn, TOut>(source, request);
+
+		/// <summary>
+		/// Applies a grouped request as <see cref="IQueryShaper.ApplyGrouped{T}"/> does, then reads its page of groups. A
+		/// request with no page gets page 1 at the default size.
+		/// </summary>
+		/// <typeparam name="T">The source type.</typeparam>
+		/// <param name="shaper">The shaper.</param>
+		/// <param name="source">The query.</param>
+		/// <param name="request">The request.</param>
+		/// <returns>The columns and the page of groups.</returns>
+		/// <exception cref="QueryRequestException">The request is invalid. A page error's path starts with <c>page</c>, such as <c>page.size</c>.</exception>
+		[Obsolete("Use Table with a TableRequest: 'aggregates' becomes 'columns', and the result is a TablePage. See the upgrade notes in the CHANGELOG.")]
+		public static GroupedPage ApplyGroupedPaged<T>(this IQueryShaper shaper, IQueryable<T> source, GroupRequest request)
+		{
+			ArgumentNullException.ThrowIfNull(shaper);
+			ArgumentNullException.ThrowIfNull(request);
+			var page = DefaultQueryShaper.Within("page", () => QueryShaperPipeline.For(shaper).ResolveGroupPage(request.Page));
+			var grouped = shaper.ApplyGrouped(source, request);
+			return new GroupedPage(grouped.Columns, grouped.Rows.Paginate(page));
+		}
 	}
 }

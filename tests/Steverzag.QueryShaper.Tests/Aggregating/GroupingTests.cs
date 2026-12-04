@@ -25,10 +25,10 @@ namespace Steverzag.QueryShaper.Tests.Aggregating
 			IQueryable<Product> query = context.Products;
 			if (onlyActive)
 			{
-				query = query.ApplyLogicsFilter([new ConditionNode { Field = nameof(Product.IsActive), Condition = FilterCondition.Equals, Value = true }]);
+				query = query.Where([new ConditionNode { Field = nameof(Product.IsActive), Condition = FilterCondition.Equals, Value = true }]);
 			}
 
-			return query.ApplyGrouping(groupBy).ApplySelect(select).ToList();
+			return query.GroupBy(groupBy).SelectValues(select).ToList();
 		}
 
 		/// <summary>Finds the one result whose value under <paramref name="label"/> equals <paramref name="key"/>.</summary>
@@ -168,9 +168,9 @@ namespace Steverzag.QueryShaper.Tests.Aggregating
 		public void ASelectorThatIsNotAnAggregate_IsRejectedBeforeTheQueryRuns()
 		{
 			using var context = Database.CreateContext();
-			var grouped = context.Products.ApplyGrouping([nameof(Product.Status)]);
+			var grouped = context.Products.GroupBy([nameof(Product.Status)]);
 
-			Assert.Throws<ArgumentException>(() => grouped.ApplySelect([nameof(Product.Quantity)]));
+			Assert.Throws<ArgumentException>(() => grouped.SelectValues([nameof(Product.Quantity)]));
 		}
 
 		[Fact]
@@ -215,7 +215,7 @@ namespace Steverzag.QueryShaper.Tests.Aggregating
 		{
 			using var context = Database.CreateContext();
 
-			Assert.Throws<ArgumentException>("groupByParameters", () => context.Products.ApplyGrouping([]));
+			Assert.Throws<ArgumentException>("groupByParameters", () => context.Products.GroupBy([]));
 		}
 
 		[Fact]
@@ -223,7 +223,7 @@ namespace Steverzag.QueryShaper.Tests.Aggregating
 		{
 			using var context = Database.CreateContext();
 
-			Assert.Throws<ArgumentNullException>("groupByParameters", () => context.Products.ApplyGrouping(null!));
+			Assert.Throws<ArgumentNullException>("groupByParameters", () => context.Products.GroupBy(null!));
 		}
 
 		[Fact]
@@ -232,7 +232,7 @@ namespace Steverzag.QueryShaper.Tests.Aggregating
 			using var context = Database.CreateContext();
 			List<PropertySelector<Product>> keys = [nameof(Product.IsActive), null!];
 
-			var exception = Assert.Throws<ArgumentException>("groupByParameters", () => context.Products.ApplyGrouping(keys));
+			var exception = Assert.Throws<ArgumentException>("groupByParameters", () => context.Products.GroupBy(keys));
 			Assert.Contains("null", exception.Message);
 		}
 

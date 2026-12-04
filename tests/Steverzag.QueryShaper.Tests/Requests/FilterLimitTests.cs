@@ -49,7 +49,7 @@ namespace Steverzag.QueryShaper.Tests.Requests
 		public void ExactlyAtTheLimit_Runs()
 		{
 			var shaper = Shaper(3);
-			Assert.Equal([1, 3, 4], Ids(q => shaper.ApplyFilters(q, Flat(3)).OrderBy(p => p.Id)));
+			Assert.Equal([1, 3, 4], Ids(q => shaper.Filter(q, Flat(3)).OrderBy(p => p.Id)));
 		}
 
 		[Fact]
@@ -57,7 +57,7 @@ namespace Steverzag.QueryShaper.Tests.Requests
 		{
 			using var context = Database.CreateContext();
 
-			var ex = Assert.Throws<QueryRequestException>(() => Shaper(3).ApplyFilters(context.Products, Flat(4)));
+			var ex = Assert.Throws<QueryRequestException>(() => Shaper(3).Filter(context.Products, Flat(4)));
 
 			Assert.Equal("", ex.Path);
 			Assert.Equal("A request can have at most 3 filters, groups included.", ex.Detail);
@@ -68,8 +68,8 @@ namespace Steverzag.QueryShaper.Tests.Requests
 		{
 			using var context = Database.CreateContext();
 
-			_ = Shaper().ApplyFilters(context.Products, Flat(50));
-			Assert.Throws<QueryRequestException>(() => Shaper().ApplyFilters(context.Products, Flat(51)));
+			_ = Shaper().Filter(context.Products, Flat(50));
+			Assert.Throws<QueryRequestException>(() => Shaper().Filter(context.Products, Flat(51)));
 		}
 
 		[Fact]
@@ -79,8 +79,8 @@ namespace Steverzag.QueryShaper.Tests.Requests
 			FilterNode[] atLimit = [Positive(), new GroupNode { Filters = [Positive()] }];
 			FilterNode[] overLimit = [Positive(), new GroupNode { Filters = [Positive(), Positive()] }];
 
-			_ = Shaper(3).ApplyFilters(context.Products, atLimit);
-			Assert.Throws<QueryRequestException>(() => Shaper(3).ApplyFilters(context.Products, overLimit));
+			_ = Shaper(3).Filter(context.Products, atLimit);
+			Assert.Throws<QueryRequestException>(() => Shaper(3).Filter(context.Products, overLimit));
 		}
 
 		[Fact]
@@ -88,8 +88,8 @@ namespace Steverzag.QueryShaper.Tests.Requests
 		{
 			using var context = Database.CreateContext();
 
-			_ = Shaper(5).ApplyFilters(context.Products, [Nested(4)]);
-			Assert.Throws<QueryRequestException>(() => Shaper(5).ApplyFilters(context.Products, [Nested(5)]));
+			_ = Shaper(5).Filter(context.Products, [Nested(4)]);
+			Assert.Throws<QueryRequestException>(() => Shaper(5).Filter(context.Products, [Nested(5)]));
 		}
 
 		[Fact]
@@ -97,7 +97,7 @@ namespace Steverzag.QueryShaper.Tests.Requests
 		{
 			using var context = Database.CreateContext();
 
-			var ex = Assert.Throws<QueryRequestException>(() => Shaper().ApplyFilters(context.Products, [Nested(100_000)]));
+			var ex = Assert.Throws<QueryRequestException>(() => Shaper().Filter(context.Products, [Nested(100_000)]));
 
 			Assert.Equal("A request can have at most 50 filters, groups included.", ex.Detail);
 		}
@@ -106,7 +106,7 @@ namespace Steverzag.QueryShaper.Tests.Requests
 		public void AVeryWideTree_IsRejected()
 		{
 			using var context = Database.CreateContext();
-			Assert.Throws<QueryRequestException>(() => Shaper().ApplyFilters(context.Products, Flat(100_000)));
+			Assert.Throws<QueryRequestException>(() => Shaper().Filter(context.Products, Flat(100_000)));
 		}
 
 		[Fact]
@@ -115,7 +115,7 @@ namespace Steverzag.QueryShaper.Tests.Requests
 			using var context = Database.CreateContext();
 			FilterNode[] filters = [Positive("Nope"), Positive(), Positive()];
 
-			var ex = Assert.Throws<QueryRequestException>(() => Shaper(2).ApplyFilters(context.Products, filters));
+			var ex = Assert.Throws<QueryRequestException>(() => Shaper(2).Filter(context.Products, filters));
 
 			Assert.Equal("A request can have at most 2 filters, groups included.", ex.Detail);
 		}
@@ -130,7 +130,7 @@ namespace Steverzag.QueryShaper.Tests.Requests
 				                                                  { "field": "Name", "condition": "IsNotEmpty" } ] } ] }
 				""", Web)!;
 
-			var ex = Assert.Throws<QueryRequestException>(() => Shaper(3).Apply(context.Products, request));
+			var ex = Assert.Throws<QueryRequestException>(() => Shaper(3).Query(context.Products, request));
 
 			Assert.Equal("filters", ex.Path);
 			Assert.Equal("filters: A request can have at most 3 filters, groups included.", ex.Message);
@@ -139,7 +139,7 @@ namespace Steverzag.QueryShaper.Tests.Requests
 		[Fact]
 		public void TheTrustedExtensions_DontCheck()
 		{
-			Assert.Equal([1, 3, 4], Ids(q => q.ApplyLogicsFilter(Flat(60)).OrderBy(p => p.Id)));
+			Assert.Equal([1, 3, 4], Ids(q => q.Where(Flat(60)).OrderBy(p => p.Id)));
 		}
 
 		[Theory]

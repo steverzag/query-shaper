@@ -8,8 +8,8 @@ using System.Threading.Tasks;
 namespace Steverzag.QueryShaper.Linq
 {
 	/// <summary>
-	/// The key of a group built by <see cref="QueryableExtensions.ApplyGrouping"/>: one slot per grouping selector, in
-	/// order. Select a key in <c>ApplySelect</c> as <c>Key.GroupKey0</c>, <c>Key.GroupKey1</c>, and so on. Keys compare by
+	/// The key of a group built by <see cref="QueryableExtensions.GroupBy"/>: one slot per grouping selector, in
+	/// order. Select a key in <c>SelectValues</c> as <c>Key.GroupKey0</c>, <c>Key.GroupKey1</c>, and so on. Keys compare by
 	/// value, so a grouping over objects in memory groups as the database does.
 	/// </summary>
 	/// <remarks>It is public because the grouped query exposes it, and hidden from IntelliSense because code rarely needs it apart from <see cref="MaxKeys"/>.</remarks>

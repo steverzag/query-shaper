@@ -32,7 +32,7 @@ namespace Steverzag.ProviderTests.Infrastructure
 		public static IEnumerable<FilterCondition> ConditionsFor(Column column)
 			=> FilterConditions.For(column.Property.PropertyType).Intersect(ValueConditions);
 
-		/// <param name="shaper">Filters the database query through <see cref="IQueryShaper.ApplyFilters{T}"/>; <see langword="null"/> for the plain extension.</param>
+		/// <param name="shaper">Filters the database query through <see cref="IQueryShaper.Filter{T}"/>; <see langword="null"/> for the plain extension.</param>
 		public static ProbeResult Run(ProviderFixture fixture, Column column, FilterCondition condition, IQueryShaper? shaper = null)
 			=> column.Entity == typeof(Scalar)
 				? Run(fixture.Scalars, c => c.Scalars, s => s.Id, fixture, column, condition, shaper)
@@ -55,8 +55,8 @@ namespace Steverzag.ProviderTests.Infrastructure
 						: ToFilterValue(values[i]!, column.Type);
 					IReadOnlyList<FilterNode> filters = [new ConditionNode { Field = column.Property.Name, Condition = condition, Value = value }];
 
-					var expected = rows.AsQueryable().ApplyLogicsFilter(filters).Select(id).Order().ToList();
-					var query = shaper is null ? set(context).ApplyLogicsFilter(filters) : shaper.ApplyFilters(set(context), filters);
+					var expected = rows.AsQueryable().Where(filters).Select(id).Order().ToList();
+					var query = shaper is null ? set(context).Where(filters) : shaper.Filter(set(context), filters);
 					var actual = query.AsEnumerable().Select(id).Order().ToList();
 					if (!actual.SequenceEqual(expected))
 						return new(label, ProbeOutcome.WrongRows, $"vs {values[i]}: expected [{string.Join(",", expected)}], got [{string.Join(",", actual)}]");

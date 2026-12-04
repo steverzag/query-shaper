@@ -24,7 +24,7 @@ namespace Steverzag.QueryShaper.Tests.Requests
 		private int[] Ids(IQueryShaper shaper, string json)
 		{
 			using var context = Database.CreateContext();
-			return [.. shaper.Apply(context.Products, JsonSerializer.Deserialize<QueryRequest>(json, Web)!).Select(p => p.Id)];
+			return [.. shaper.Query(context.Products, JsonSerializer.Deserialize<QueryRequest>(json, Web)!).Select(p => p.Id)];
 		}
 
 		[Fact]

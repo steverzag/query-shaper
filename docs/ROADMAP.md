@@ -12,7 +12,7 @@
 | **Audience** | Library authors and anyone who builds dynamic expressions. | Application developers writing data-access APIs (mainly EF Core). |
 | **Dependencies** | **None** (BCL only). This must stay true. | Core: PropertySelectors + `Microsoft.Extensions.DependencyInjection.Abstractions` + `Microsoft.Extensions.Options`. `.EntityFrameworkCore` add-on: EF Core (async pagination). |
 | **Project** | `src/Steverzag.PropertySelectors/` | `src/Steverzag.QueryShaper/` + `src/Steverzag.QueryShaper.EntityFrameworkCore/` |
-| **Tests** | `tests/Steverzag.PropertySelectors.Tests/` (2668 tests, all passing) | `tests/Steverzag.QueryShaper.Tests/` on SQLite (1509 tests covering every feature, all passing); `tests/Steverzag.ProviderTests/` on SQLite, SQL Server and PostgreSQL in containers (879 tests) |
+| **Tests** | `tests/Steverzag.PropertySelectors.Tests/` (2718 tests, all passing) | `tests/Steverzag.QueryShaper.Tests/` on SQLite (1512 tests covering every feature, all passing); `tests/Steverzag.ProviderTests/` on SQLite, SQL Server and PostgreSQL in containers (879 tests) |
 
 **The dependency rule:** QueryShaper depends on PropertySelectors, never the other way round.
 PropertySelectors knows nothing about filtering, EF Core or DI.
@@ -1095,16 +1095,17 @@ points below are the recommendations from the discussion, not yet accepted.
   Docs: "Namespaces" in `query-shaper.md`, the three changelogs.
   - Left: `SelectorsMetaDataTree` keeps its spelling (a type rename, set aside in 082).
 
-- [ ] **Method names say what they return (all three packages)** (accepted 2026-12-04, decision 086). `Query` /
+- [x] **Method names say what they return (all three packages)** (accepted 2026-12-04, decision 086). `Query` /
   `QueryTable` for a checked query that hasn't run; nouns for a result that has (`Page`, `CursorPage`, `Table`, each
   with `Async` in the EF add-on); the building blocks lose `Apply` (`Search`, `Filter`, `Order`); the trusted `Linq`
-  layer says it's unchecked (`UncheckedWhere`, `UncheckedOrderBy`, `UncheckedGroupBy`, …); the paging plumbing moves
+  layer uses LINQ's verbs (`Where`, `OrderBy`, `GroupBy`, …); the paging plumbing moves
   to `IQueryShaperPipeline`; `Next` (completion) becomes `Complete`. Obsolete forwarders, all removed before 1.0 with
   the `Group*` API. Ship with the `TableRequest` move so clients migrate once.
-  - [x] Owner review of the names and the four open points (2026-12-04: nouns, `Complete`, `Unchecked` prefix,
-    removal before 1.0).
+  - [x] Owner review of the names and the four open points (2026-12-04: nouns, `Complete`, LINQ verbs for the
+    trusted layer (first `Unchecked…`, dropped the same day), removal before 1.0).
   - [x] Rename the unreleased table methods directly: `QueryTable`, `Table`, `TableAsync` (2026-12-04).
-  - [ ] The rest of the mapping with `[Obsolete]` forwarders, `IQueryShaperPipeline`, docs and upgrade notes.
+  - [x] The rest of the mapping with `[Obsolete]` forwarders, `IQueryShaperPipeline`, docs and upgrade notes
+    (2026-12-04; `ObsoleteNamesTests` and `ObsoleteNextTests` cover the forwarders).
 
 ### Phase 6: Later
 - Source generator for selector discovery (trimming/AOT).

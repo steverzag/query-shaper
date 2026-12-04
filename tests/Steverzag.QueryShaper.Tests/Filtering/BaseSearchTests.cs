@@ -21,25 +21,25 @@ namespace Steverzag.QueryShaper.Tests.Filtering
 			return apply(context.Products).OrderBy(p => p.Id).Select(p => p.Id).ToArray();
 		}
 
-		// ---- ad-hoc lookups: ApplyBaseFilter(lookups, value)
+		// ---- ad-hoc lookups: WhereSearch(lookups, value)
 
 		[Fact]
 		public void SingleLookup()
 		{
-			Assert.Equal([1, 4], Ids(q => q.ApplyBaseFilter([nameof(Product.Name)], "a")));
+			Assert.Equal([1, 4], Ids(q => q.WhereSearch([nameof(Product.Name)], "a")));
 		}
 
 		[Fact]
 		public void SeveralLookups_AreOred()
 		{
 			// "en": Wrench (name), Garden (category of 2 and 4)
-			Assert.Equal([2, 3, 4], Ids(q => q.ApplyBaseFilter([nameof(Product.Name), "Category.Name"], "en")));
+			Assert.Equal([2, 3, 4], Ids(q => q.WhereSearch([nameof(Product.Name), "Category.Name"], "en")));
 		}
 
 		[Fact]
 		public void NullableLookup_NullRowsDoNotMatch()
 		{
-			Assert.Equal([1, 4], Ids(q => q.ApplyBaseFilter([nameof(Product.Description)], "e")));
+			Assert.Equal([1, 4], Ids(q => q.WhereSearch([nameof(Product.Description)], "e")));
 		}
 
 		// ---- lookups must be strings (decision 040): a non-string used to be searched through ToString(),
@@ -68,7 +68,7 @@ namespace Steverzag.QueryShaper.Tests.Filtering
 		{
 			using var context = Database.CreateContext();
 
-			var exception = Assert.Throws<ArgumentException>(() => context.Products.ApplyBaseFilter([lookup], "20"));
+			var exception = Assert.Throws<ArgumentException>(() => context.Products.WhereSearch([lookup], "20"));
 			Assert.Equal("searchLookups", exception.ParamName);
 			Assert.StartsWith($"Search lookups must be strings: '{lookup}' is {typeName} on Product.", exception.Message);
 		}
@@ -102,15 +102,15 @@ namespace Steverzag.QueryShaper.Tests.Filtering
 			const string lookup = "Description|Coalesce(\"\")";
 			var configuration = new BaseSearchConfiguration().Configure<Product>([lookup]);
 
-			Assert.Equal([1, 4], Ids(q => q.ApplyBaseFilter([lookup], "e")));
-			Assert.Equal([1, 4], Ids(q => q.ApplyBaseFilter("e", configuration)));
+			Assert.Equal([1, 4], Ids(q => q.WhereSearch([lookup], "e")));
+			Assert.Equal([1, 4], Ids(q => q.WhereSearch("e", configuration)));
 		}
 
 		[Fact]
 		public void StringFunctionLookup_IsAccepted()
 		{
 			// Name lowered: "hammer", "shovel", "wrench", "rake"
-			Assert.Equal([1], Ids(q => q.ApplyBaseFilter(["Name|ToLower()"], "ham")));
+			Assert.Equal([1], Ids(q => q.WhereSearch(["Name|ToLower()"], "ham")));
 		}
 
 		// ---- case: insensitive by default; caseSensitive: true opts out. The expression form compares as it's written.
@@ -122,7 +122,7 @@ namespace Steverzag.QueryShaper.Tests.Filtering
 		[InlineData("Ham")]
 		public void IgnoresCase_ByDefault(string value)
 		{
-			Assert.Equal([1], Ids(q => q.ApplyBaseFilter([nameof(Product.Name)], value)));
+			Assert.Equal([1], Ids(q => q.WhereSearch([nameof(Product.Name)], value)));
 			Assert.Equal([1], Ids(q => q.Where(FilteringExtensions.CreateBaseSearchLambdaExpression<Product>([nameof(Product.Name)], value))));
 		}
 
@@ -130,14 +130,14 @@ namespace Steverzag.QueryShaper.Tests.Filtering
 		public void IgnoresCase_ByDefault_OnEveryLookup()
 		{
 			// "GARDEN": Rake's description, and the category of 2 and 4
-			Assert.Equal([2, 4], Ids(q => q.ApplyBaseFilter([nameof(Product.Description), "Category.Name"], "GARDEN")));
+			Assert.Equal([2, 4], Ids(q => q.WhereSearch([nameof(Product.Description), "Category.Name"], "GARDEN")));
 		}
 
 		[Fact]
 		public void CaseSensitive_OptIn()
 		{
-			Assert.Empty(Ids(q => q.ApplyBaseFilter([nameof(Product.Name)], "hammer", caseSensitive: true)));
-			Assert.Equal([1], Ids(q => q.ApplyBaseFilter([nameof(Product.Name)], "Ham", caseSensitive: true)));
+			Assert.Empty(Ids(q => q.WhereSearch([nameof(Product.Name)], "hammer", caseSensitive: true)));
+			Assert.Equal([1], Ids(q => q.WhereSearch([nameof(Product.Name)], "Ham", caseSensitive: true)));
 			Assert.Empty(Ids(q => q.Where(FilteringExtensions.CreateBaseSearchLambdaExpression<Product>([nameof(Product.Name)], "hammer", caseSensitive: true))));
 		}
 
@@ -146,8 +146,8 @@ namespace Steverzag.QueryShaper.Tests.Filtering
 		{
 			var configuration = new BaseSearchConfiguration().Configure<Product>([nameof(Product.Name), "Category.Name"]);
 
-			Assert.Equal([2], Ids(q => q.ApplyBaseFilter("SHO", configuration)));
-			Assert.Equal([1, 3], Ids(q => q.ApplyBaseFilter("tools", configuration)));
+			Assert.Equal([2], Ids(q => q.WhereSearch("SHO", configuration)));
+			Assert.Equal([1, 3], Ids(q => q.WhereSearch("tools", configuration)));
 		}
 
 		[Fact]
@@ -155,8 +155,8 @@ namespace Steverzag.QueryShaper.Tests.Filtering
 		{
 			var configuration = new BaseSearchConfiguration().Configure<Product>([nameof(Product.Name)], caseSensitive: true);
 
-			Assert.Empty(Ids(q => q.ApplyBaseFilter("SHO", configuration)));
-			Assert.Equal([2], Ids(q => q.ApplyBaseFilter("Sho", configuration)));
+			Assert.Empty(Ids(q => q.WhereSearch("SHO", configuration)));
+			Assert.Equal([2], Ids(q => q.WhereSearch("Sho", configuration)));
 		}
 
 		private class CaseSensitiveSearchConfiguration : QueryShaperConfiguration
@@ -173,8 +173,8 @@ namespace Steverzag.QueryShaper.Tests.Filtering
 				.BuildServiceProvider().GetRequiredService<IBaseSearchConfiguration>();
 			using var context = Database.CreateContext();
 
-			Assert.Empty(Ids(q => q.ApplyBaseFilter("hammer", configuration)));
-			Assert.Equal([2], context.Categories.ApplyBaseFilter("GARDEN", configuration).Select(c => c.Id).ToArray());
+			Assert.Empty(Ids(q => q.WhereSearch("hammer", configuration)));
+			Assert.Equal([2], context.Categories.WhereSearch("GARDEN", configuration).Select(c => c.Id).ToArray());
 		}
 
 		[Fact]
@@ -182,7 +182,7 @@ namespace Steverzag.QueryShaper.Tests.Filtering
 		{
 			var configuration = new BaseSearchConfiguration().Configure<Product>((p, search) => p.Name.Contains(search));
 
-			Assert.Empty(Ids(q => q.ApplyBaseFilter("hammer", configuration)));
+			Assert.Empty(Ids(q => q.WhereSearch("hammer", configuration)));
 		}
 
 		// SQLite's lower() folds ASCII letters only. A row still matches the text as it's written, so a non-ASCII search
@@ -192,17 +192,17 @@ namespace Steverzag.QueryShaper.Tests.Filtering
 		[Fact]
 		public void NonAscii_StillMatchesAsWritten_OnSqlite()
 		{
-			Assert.Equal([1, 2, 3, 4], Ids(q => q.ApplyBaseFilter([NonAsciiLookup], "Ángel")));
-			Assert.Equal([1], Ids(q => q.ApplyBaseFilter([NonAsciiLookup], "Ángel Hammer")));
-			Assert.Equal([1], Ids(q => q.ApplyBaseFilter([NonAsciiLookup], "HAMMER")));
+			Assert.Equal([1, 2, 3, 4], Ids(q => q.WhereSearch([NonAsciiLookup], "Ángel")));
+			Assert.Equal([1], Ids(q => q.WhereSearch([NonAsciiLookup], "Ángel Hammer")));
+			Assert.Equal([1], Ids(q => q.WhereSearch([NonAsciiLookup], "HAMMER")));
 		}
 
 		[Fact]
 		public void NonAscii_CaseIsNotFolded_OnSqlite()
 		{
 			// The value is lowered in .NET ("ángel hammer"), the column by SQLite ("Ángel hammer").
-			Assert.Empty(Ids(q => q.ApplyBaseFilter([NonAsciiLookup], "ángel")));
-			Assert.Empty(Ids(q => q.ApplyBaseFilter([NonAsciiLookup], "Ángel HAMMER")));
+			Assert.Empty(Ids(q => q.WhereSearch([NonAsciiLookup], "ángel")));
+			Assert.Empty(Ids(q => q.WhereSearch([NonAsciiLookup], "Ángel HAMMER")));
 		}
 
 		[Fact]
@@ -210,8 +210,8 @@ namespace Steverzag.QueryShaper.Tests.Filtering
 		{
 			var products = new[] { new Product { Id = 1, Name = "Ángel" }, new Product { Id = 2, Name = "Angel" } }.AsQueryable();
 
-			Assert.Equal([1], products.ApplyBaseFilter([nameof(Product.Name)], "ÁNGEL").Select(p => p.Id).ToArray());
-			Assert.Equal([1], products.ApplyBaseFilter([nameof(Product.Name)], "ángel").Select(p => p.Id).ToArray());
+			Assert.Equal([1], products.WhereSearch([nameof(Product.Name)], "ÁNGEL").Select(p => p.Id).ToArray());
+			Assert.Equal([1], products.WhereSearch([nameof(Product.Name)], "ángel").Select(p => p.Id).ToArray());
 		}
 
 		[Theory]
@@ -223,7 +223,7 @@ namespace Steverzag.QueryShaper.Tests.Filtering
 			using var context = Database.CreateContext();
 			var query = context.Products.AsQueryable();
 
-			Assert.Same(query, query.ApplyBaseFilter([nameof(Product.Name)], value));
+			Assert.Same(query, query.WhereSearch([nameof(Product.Name)], value));
 		}
 
 		[Fact]
@@ -232,24 +232,24 @@ namespace Steverzag.QueryShaper.Tests.Filtering
 			using var context = Database.CreateContext();
 			var query = context.Products.AsQueryable();
 
-			Assert.Same(query, query.ApplyBaseFilter([], "a"));
+			Assert.Same(query, query.WhereSearch([], "a"));
 		}
 
 		[Fact]
 		public void NullLookups_Throw()
 		{
 			using var context = Database.CreateContext();
-			Assert.Throws<ArgumentNullException>(() => context.Products.ApplyBaseFilter((IEnumerable<string>)null!, "a"));
+			Assert.Throws<ArgumentNullException>(() => context.Products.WhereSearch((IEnumerable<string>)null!, "a"));
 		}
 
-		// ---- configured search: BaseSearchConfiguration + ApplyBaseFilter(value, configuration)
+		// ---- configured search: BaseSearchConfiguration + WhereSearch(value, configuration)
 
 		[Fact]
 		public void Configured_FromLookups()
 		{
 			var configuration = new BaseSearchConfiguration().Configure<Product>([nameof(Product.Name), "Category.Name"]);
 
-			Assert.Equal([2, 3, 4], Ids(q => q.ApplyBaseFilter("en", configuration)));
+			Assert.Equal([2, 3, 4], Ids(q => q.WhereSearch("en", configuration)));
 		}
 
 		[Fact]
@@ -258,8 +258,8 @@ namespace Steverzag.QueryShaper.Tests.Filtering
 			// One configuration, two searches: the search text is a parameter, not baked in at configuration time.
 			var configuration = new BaseSearchConfiguration().Configure<Product>([nameof(Product.Name)]);
 
-			Assert.Equal([2], Ids(q => q.ApplyBaseFilter("Sh", configuration)));
-			Assert.Equal([3], Ids(q => q.ApplyBaseFilter("Wr", configuration)));
+			Assert.Equal([2], Ids(q => q.WhereSearch("Sh", configuration)));
+			Assert.Equal([3], Ids(q => q.WhereSearch("Wr", configuration)));
 		}
 
 		[Fact]
@@ -268,7 +268,7 @@ namespace Steverzag.QueryShaper.Tests.Filtering
 			var configuration = new BaseSearchConfiguration()
 				.Configure<Product>((p, search) => p.Name.StartsWith(search) || p.Category.Name == search);
 
-			Assert.Equal([1, 2, 4], Ids(q => q.ApplyBaseFilter("Garden", configuration).Union(q.ApplyBaseFilter("H", configuration))));
+			Assert.Equal([1, 2, 4], Ids(q => q.WhereSearch("Garden", configuration).Union(q.WhereSearch("H", configuration))));
 		}
 
 		[Fact]
@@ -278,7 +278,7 @@ namespace Steverzag.QueryShaper.Tests.Filtering
 				.Configure<Product>([nameof(Product.Name)])
 				.Configure<Product>(["Category.Name"]);
 
-			Assert.Equal([1, 3], Ids(q => q.ApplyBaseFilter("Tools", configuration)));
+			Assert.Equal([1, 3], Ids(q => q.WhereSearch("Tools", configuration)));
 		}
 
 		[Fact]
@@ -287,7 +287,7 @@ namespace Steverzag.QueryShaper.Tests.Filtering
 			// Decision 010.8. This used to return every row, which hid the missing configuration.
 			var configuration = new BaseSearchConfiguration().Configure<Category>([nameof(Category.Name)]);
 
-			var exception = Assert.Throws<InvalidOperationException>(() => Ids(q => q.ApplyBaseFilter("zzz", configuration)));
+			var exception = Assert.Throws<InvalidOperationException>(() => Ids(q => q.WhereSearch("zzz", configuration)));
 			Assert.Contains(nameof(Product), exception.Message);
 			Assert.Contains("ConfigureSearch<Product>", exception.Message);
 		}
@@ -298,7 +298,7 @@ namespace Steverzag.QueryShaper.Tests.Filtering
 			using var context = Database.CreateContext();
 			var configuration = new BaseSearchConfiguration();
 
-			Assert.Throws<InvalidOperationException>(() => context.Products.ApplyBaseFilter("zzz", configuration));
+			Assert.Throws<InvalidOperationException>(() => context.Products.WhereSearch("zzz", configuration));
 		}
 
 		[Theory]
@@ -310,7 +310,7 @@ namespace Steverzag.QueryShaper.Tests.Filtering
 			// A blank search means "no search", so it doesn't need a configuration.
 			var configuration = new BaseSearchConfiguration().Configure<Category>([nameof(Category.Name)]);
 
-			Assert.Equal([1, 2, 3, 4], Ids(q => q.ApplyBaseFilter(value, configuration)));
+			Assert.Equal([1, 2, 3, 4], Ids(q => q.WhereSearch(value, configuration)));
 		}
 
 		[Fact]
@@ -318,7 +318,7 @@ namespace Steverzag.QueryShaper.Tests.Filtering
 		{
 			var configuration = new BaseSearchConfiguration().Configure<Product>([nameof(Product.Name)]);
 
-			Assert.Equal([1, 2, 3, 4], Ids(q => q.ApplyBaseFilter(" ", configuration)));
+			Assert.Equal([1, 2, 3, 4], Ids(q => q.WhereSearch(" ", configuration)));
 		}
 
 		[Fact]
@@ -331,25 +331,6 @@ namespace Steverzag.QueryShaper.Tests.Filtering
 		public void Configured_NoLookups_Throws()
 		{
 			Assert.Throws<ArgumentException>(() => new BaseSearchConfiguration().Configure<Product>([]));
-		}
-
-		// ---- combined: ApplyFilters(lookups, value, filters)
-
-		[Fact]
-		public void ApplyFilters_AndsTheSearchWithTheLogicFilters()
-		{
-			// search "en" → 2, 3, 4. And quantity > 10 → 3, 4.
-			Assert.Equal([3, 4], Ids(q => q.ApplyFilters(
-				[nameof(Product.Name), "Category.Name"], "en",
-				[new ConditionNode { Field = nameof(Product.Quantity), Condition = FilterCondition.GreaterThan, Value = 10 }])));
-		}
-
-		[Fact]
-		public void ApplyFilters_WithoutLookups_OnlyAppliesTheLogicFilters()
-		{
-			Assert.Equal([1, 4], Ids(q => q.ApplyFilters(
-				null, "ignored",
-				[new ConditionNode { Field = nameof(Product.Quantity), Condition = FilterCondition.GreaterThan, Value = 50 }])));
 		}
 	}
 }

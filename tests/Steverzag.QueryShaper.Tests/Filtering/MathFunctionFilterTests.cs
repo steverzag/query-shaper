@@ -38,7 +38,7 @@ namespace Steverzag.QueryShaper.Tests.Filtering
 		public void IntegerMax_IsNotConvertedToDouble()
 		{
 			using var context = Database.CreateContext();
-			var sql = context.Products.ApplyLogicsFilter([Node("Quantity|Greatest(60)", FilterCondition.Equals, ToValue(60))]).ToQueryString();
+			var sql = context.Products.Where([Node("Quantity|Greatest(60)", FilterCondition.Equals, ToValue(60))]).ToQueryString();
 
 			Assert.DoesNotContain("REAL", sql);
 		}

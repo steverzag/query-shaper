@@ -30,7 +30,7 @@ namespace Steverzag.ProviderTests
 			for (var pages = 0; pages < 10; pages++)
 			{
 				await using var context = fixture.CreateContext();
-				var page = await shaper.ApplyCursorPagedAsync(source(context), request with { Page = new PageRequest(Size: 1) { After = after } });
+				var page = await shaper.CursorPageAsync(source(context), request with { Page = new PageRequest(Size: 1) { After = after } });
 				ids.AddRange(page.Items.Select(id));
 				if (page.NextCursor is null)
 				{
@@ -44,7 +44,7 @@ namespace Steverzag.ProviderTests
 		private async Task<List<int>> Sorted<T>(Func<MomentContext, IQueryable<T>> source, Func<T, int> id, QueryRequest request, NullsPosition nulls)
 		{
 			await using var context = fixture.CreateContext();
-			var rows = await Shaper(nulls).Apply(source(context), request with { Order = [.. request.Order, new("Id")] }).ToListAsync();
+			var rows = await Shaper(nulls).Query(source(context), request with { Order = [.. request.Order, new("Id")] }).ToListAsync();
 			return [.. rows.Select(id)];
 		}
 
@@ -122,7 +122,7 @@ namespace Steverzag.ProviderTests
 		{
 			await using var context = fixture.CreateContext();
 			var request = new QueryRequest { Order = [new OrderParameters(nameof(Scalar.Blob))] };
-			var ex = await Assert.ThrowsAsync<QueryRequestException>(() => Shaper(NullsPosition.Last).ApplyCursorPagedAsync(context.Scalars, request));
+			var ex = await Assert.ThrowsAsync<QueryRequestException>(() => Shaper(NullsPosition.Last).CursorPageAsync(context.Scalars, request));
 			Assert.Equal("order[0].field", ex.Path);
 		}
 	}

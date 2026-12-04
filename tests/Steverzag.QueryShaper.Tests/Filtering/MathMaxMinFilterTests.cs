@@ -41,7 +41,7 @@ namespace Steverzag.QueryShaper.Tests.Filtering
 		public void DecimalMax_IsAnExactComparison()
 		{
 			using var context = Database.CreateContext();
-			var sql = context.Products.ApplyLogicsFilter([Node("Price|Greatest(1)", FilterCondition.Equals, 20m)]).ToQueryString();
+			var sql = context.Products.Where([Node("Price|Greatest(1)", FilterCondition.Equals, 20m)]).ToQueryString();
 
 			Assert.Contains("WHEN ef_compare(\"p\".\"Price\", '1.0') >= 0 THEN \"p\".\"Price\"", sql);
 			Assert.DoesNotContain("REAL", sql);
