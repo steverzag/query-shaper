@@ -3598,3 +3598,157 @@ hidden values are read by QueryShaper as extra projected values.
   400 at `order`. The cursor 400 has nothing to attach to: tables don't page by cursor yet.
 - Tests: 23 in `InMemoryFunctionTests` (LINQ to objects and SQLite), two requests added to
   `TableRequestProviderTests`. Package validation passes for both packages.
+
+### 089: Named sources and unions chosen by the request (2026-12-04)
+**Status:** accepted; not implemented. Provider probe (10) passed 2026-12-04 (probe note below). Names accepted
+2026-12-04: `source`, `union`, `UnionRow`, `MaxUnionColumns`, `MaxUnionBranches`.
+**Context:** a report-builder UI should let a user compose a report with no data source fixed per report: today
+"leads in the last six months", tomorrow a three-row table with the count of Leads, Tours and Contracts. The second
+needs a union. QueryShaper already shapes any `IQueryable<T>`, so the server can build the union
+(`db.Leads.Select(…).Concat(db.Tours.Select(…))`), but then every new report is a code change, which defeats the
+report builder (083's custom reports). The rule from the roadmap stays: the server decides which tables exist and
+their row restrictions; the request decides what to do with them. Joins stay open (roadmap, Phase 6): they change
+the row shape and a to-many join multiplies rows; unions go first.
+**Decision:**
+1. **Named sources, registered by the server.** Each allowed table is registered once under a name, built per request
+   with its row restrictions (tenant, soft delete):
+   ```csharp
+   sources.Add("Leads",     sp => db.Leads.Where(l => l.TenantId == tenant));
+   sources.Add("Tours",     sp => db.Tours.Where(…));
+   sources.Add("Contracts", sp => db.Contracts.Where(…));
+   ```
+   A request never names anything else. A table request can name one source (`"source": "Leads"`) instead of the
+   endpoint passing one, so a single-source report needs no server code either.
+2. **A union in the request.** Each branch names a source and fills the union's columns with selectors on that
+   source; the union is the row set the rest of the table request (filters, `let`, `groupBy`, columns, order, page)
+   runs on, unchanged:
+   ```json
+   {
+     "union": [
+       { "source": "Leads",     "columns": { "Kind": "\"Leads\"",     "At": "CreatedAt", "Rep": "RepId" },
+         "filters": [{ "field": "Status", "condition": "Equals", "value": "Won" }] },
+       { "source": "Tours",     "columns": { "Kind": "\"Tours\"",     "At": "Date",      "Rep": "RepId" } },
+       { "source": "Contracts", "columns": { "Kind": "\"Contracts\"", "At": "SignedAt",  "Rep": "RepId" } }
+     ],
+     "filters": [{ "field": "At", "condition": "GreaterThanOrEqual", "value": "2026-06-01" }],
+     "groupBy": ["Kind"],
+     "columns": ["Count()"]
+   }
+   ```
+   Read: won leads, all tours and all contracts since June, counted by kind; three rows, `Kind` and the count. With
+   `groupBy` the keys are already columns (083), so `columns` lists only the aggregates. A branch's `filters` (12)
+   use the source's own fields; the request's `filters` use the union's aliases. Every branch fills the same column
+   names; a missing or extra name is a 400 at the branch.
+3. **`Concat`, not `Union`:** branches are appended. Removing duplicates would merge identical rows and miscount, and
+   reports rarely want it.
+4. **One fixed row type with typed slots, no runtime types.** EF needs one CLR type on both sides of a set operation,
+   and the columns are known only per request. Like `GroupByKeys`, a fixed class (`UnionRow`) holds numbered slots,
+   but typed, since the rest of the pipeline filters, orders, aggregates and pipes functions on them, and those choose
+   their behavior by type (an `object` slot, as in `GroupByKeys`, would lose that, and likely not translate inside a
+   set operation). All slots are nullable, so a branch can leave a column `null`. A branch's projection sets the
+   same slots in every branch; slots no branch uses never reach the SQL. No `Reflection.Emit`, which keeps trimming
+   and AOT (the Phase 6 source generator) open.
+5. **Slot types:** `string`, `long` (every integer type widens to it), `decimal`, `double` (`float` widens to it),
+   `bool`, `DateTime`, `DateTimeOffset`, `DateOnly`, `TimeOnly`, `TimeSpan`, `Guid`. A column's type is settled
+   across branches: the same family widens (`int` and `long` → `long`; `T` and `T?` → `T?`), an integer with a
+   `decimal` widens to `decimal`, anything else is a 400 naming the branch and column. Enums go by name in a `string`
+   slot (11).
+6. **Aliases:** the client writes its column names (`At`), never slot names (`D0`). The names resolve to slots before
+   parsing, in filters, `let`, `groupBy`, columns and order (close to how `let` variables resolve), and every error
+   and description uses the client's name.
+7. **One real limit.** The number of slots per type equals the largest allowed value of
+   `QueryShaperOptions.MaxUnionColumns`, so the configured cap is the only one a client can hit; the option can be
+   lowered, not raised past the class (as `MaxGroupKeys` against `GroupByKeys.MaxKeys`). Unused slots cost nothing
+   in SQL, only the size of one hidden class. `MaxUnionBranches` caps the branches. Both go in `QueryLimits`.
+8. **Each branch is checked as its source:** its selectors parse against the source's type, under the member filter
+   for that type (a hidden member stays hidden inside a union), with the usual caps and 400s at
+   `union[i].columns.Name`.
+9. **Description:** the source catalog is describable (each source's name and fields, as `DescribeFields` does), so
+   a builder UI can offer the sources; a union describes its columns by alias and settled type.
+10. **Probe before the API:** on SQLite, SQL Server and PostgreSQL, a `Concat` of three sources projected into one
+    slot class, with a constant column, integers widened to `long`, slots left `null` in some branches, then filter,
+    group, count, order and page on top; also check that a wide class doesn't affect EF's query compilation or
+    caching. If EF can't translate constants or nullable slots inside set operations, this decision is revisited.
+11. **Settled with the owner (2026-12-04):**
+    - **Enums by name:** an enum column goes in a `string` slot, readable in reports and compared by member name as
+      conditions do (079). It orders alphabetically, not as declared.
+    - **Numbers:** an integer with a `decimal` widens to `decimal`; a `decimal` with a `double` (or `float`) is a 400
+      naming the branch and column, since precision would be lost silently.
+    - **Sources are app-wide configuration:** registered on the configuration builder, each with a factory run per
+      request (which gets the `DbContext` and the tenant), so there's one catalog to describe (9).
+    - **Tables only:** `union` is on the table request, not on `QueryRequest`; a union has no DTO to map to. Grids
+      can come later if needed.
+12. **Settled with the owner (2026-12-04), second round:**
+    - **Filters per branch:** a branch takes its own `filters` (same format, caps and checks as the request's,
+      against that branch's source), applied before the rows are appended: "won leads and all tours" can't be a
+      union-wide filter, since the other branches have `null` in that column. The request's `filters` still apply to
+      the union.
+    - **A stable order without a primary key:** after the request's order, hidden tiebreakers are appended: the
+      branch index, then the branch's source key, found as for a single source (081.5: the primary key the EF add-on
+      reads through `PrimaryKeyOrder`, otherwise the source's default order, whose last field is unique). They live in
+      **reserved members of `UnionRow`** apart from the 20 slots per type (a branch index and key slots by type;
+      their number, which bounds a composite key's parts, is settled at implementation), so they count toward no cap
+      and a request using every slot of a type still has room for its key. A branch's key fills its own key slots and
+      leaves the others `null`; the branch index already separates branches, so that doesn't matter. A per-row union
+      pages like any table; grouped union tables keep the group keys (088.11). Cursor paging on a union is a 400 at
+      first.
+    - **Base search per branch:** the search text applies inside each branch with that source's own search
+      configuration (lookups, member filter, case and accent options), before the rows are appended; no union-level
+      search configuration. A source with no search configuration is a 400 naming the branch. Ordering by relevance
+      (085) on a union comes later.
+    - **Caps:** 20 slots per type, so `MaxUnionColumns` is 20 by default and at most; `MaxUnionBranches` is 10. Both
+      can be lowered.
+    - **`Previous` / `Next`:** the same rules as any table; the probe already runs one on a union.
+13. **Implementation leans** (written 2026-12-04 so a later session can start; not owner-reviewed, confirm while
+    building):
+    - **Request shape:** `source` and `union` are both optional on `TableRequest` and mutually exclusive (both is a
+      400 at `union`). With neither, the endpoint passes the source as today (`TableAsync(source, request)`); with
+      either, it calls an overload without a source that resolves it from the catalog (`TableAsync(request)`), and
+      passing a source along with a request that names one is an `ArgumentException` (a server bug, not a 400).
+    - **Unknown names:** a source not in the catalog is a 400 at `source` or `union[i].source` that lists nothing
+      (the catalog is described separately, 9, under the member filter), so a client can't probe for table names.
+    - **Registration:** on `QueryShaperConfigurationBuilder` (11), e.g.
+      `builder.AddSource("Leads", sp => sp.GetRequiredService<AppDb>().Leads.Where(…))`, the factory taking the
+      request's `IServiceProvider`; a duplicate name (case-insensitive) throws at startup. The exact form is open.
+    - **A source with no key and no default order:** the union can't be ordered stably; a per-row union naming it is
+      a 400 at `union[i].source`, while a grouped union is fine (the group keys order it).
+    - **Where the code goes:** the slot class next to `GroupByKeys` (`Aggregating/`), hidden from IntelliSense the
+      same way; the test-only `SlotRow` in the probe stays as the provider tests' fixture, or moves to `UnionRow` once
+      it exists.
+Nothing left for the owner to settle before implementation: literals as parameters inside a set operation were
+checked (probe note), and the leans in 13 are confirmed or changed while building.
+**Considered:**
+- **The server builds each union:** works today, but every report is a code change; no report builder.
+- **`object` slots, as in `GroupByKeys`:** loses typed filters, aggregates and functions, and the store type inside
+  the set operation.
+- **A class emitted at runtime per column set** (as Dynamic LINQ does): flexible, but clashes with trimming and AOT and
+  needs a type cache.
+- **A cap per type below the column cap:** a second limit a client could hit with an all-text report; one configured
+  cap is simpler to explain.
+**Consequence:** additive.
+
+**Probe note (2026-12-04, 089.10):** passed on SQLite, SQL Server and PostgreSQL; the slot design stands. 12 tests per
+provider in `tests/Steverzag.ProviderTests/UnionProviderTests.cs`, over three unrelated tables (`Lead`, `Tour`,
+`Contract`) appended into a test-only `SlotRow` (20 nullable slots for each of the 11 types in 5).
+- **What translates:** `Concat` becomes `UNION ALL`; the constant kind column, a `null` slot, `int` → `long` and
+  `int` → `decimal` (as a `CAST`), a nullable date next to non-nullable ones, and an enum by name (`ToString()` becomes
+  a `CASE` over the members, `ELSE` the number as text) all translate. A table request on top (filters on a date, a
+  number and the enum name, `groupBy` on one and two slots, `Count()`, `Sum`, `Max`, arithmetic, order, page,
+  `Previous`) gives the same rows as LINQ to objects over the same union.
+- **Width is free:** slots no branch sets never appear in the SQL, and EF drops the union's slots the outer query
+  doesn't read (a grouped count reads only the kind, the date and the money). A second run of the same request
+  shape with another value compiles nothing (counted through EF's `QueryCompilationStarting` diagnostics).
+- **Provider limits that carry over, not the union's:** SQLite stores `decimal` as text (the widened `Fee` is
+  `CAST(… AS TEXT)`), can't order by it or `Max`/`Min` it (already in `UnsortableTypes` and the SQLite aggregate
+  limits); SQL Server reads a widened integer back with the decimal column's scale (`50.00`), the same value.
+- **Literals as parameters (checked 2026-12-04):** the request's branch literals will be parameters (079), so the
+  probe also builds the union with each literal behind a holder, as `ParameterHolder` does: a `string` kind per
+  branch, a `decimal` in one branch, a `bool` and a `DateTime` in every branch (`null` stays a constant). On all
+  three providers the values reach the SQL as parameters (no literal in the text), a table request on top
+  (group by the kind or the flag, filter on the kind, compare two dates, arithmetic, order, page) matches LINQ to
+  objects, and other labels and values reuse the compiled query: a report builder's variations share one plan.
+  7 more tests per provider. Base search, order and cursor on a union were settled in 12.
+- **Found on the way (general, not the union's):** in LINQ to objects, the string filter conditions (`Equals`,
+  `Contains`, `StartsWith`, `EndsWith` and their negations) call the method on the value, so a `null` string throws
+  `NullReferenceException`; databases treat it as no match. A union makes `null` strings common, but any nullable
+  string column hits it in memory. The probe filters by enum name in the database only.

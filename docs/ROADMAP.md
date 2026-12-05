@@ -1187,6 +1187,31 @@ points below are the recommendations from the discussion, not yet accepted.
     product × order rows; needs a PropertySelectors hook that resolves a member name to a supplied expression (no EF
     dependency). To probe: translation of that correlated subquery on the three providers.
   - Also considered: named sources the client picks by name (`"source": "productSales"`), each built on the server.
+  - **Unions: decided 2026-12-04 (decision 089).** For a report builder with no data source fixed per report: the
+    server registers named sources (with their row restrictions), and a table request names one source or a `union`
+    of them, each branch filling the same aliased columns; `Concat` into a fixed class with typed, nullable slots
+    (like `GroupByKeys`, no runtime types). Joins stay open as above.
+    - [x] Provider probe (089.10): `Concat` of three sources into one slot class, with a constant column, widened
+      integers and `null` slots, then filter, group, count, order and page, on SQLite, SQL Server and PostgreSQL.
+      **Done 2026-12-04:** passes on all three (089 probe note); unused slots never reach the SQL, the wide class
+      compiles once per shape, an enum by name becomes a `CASE`. 12 tests per provider in `UnionProviderTests`.
+    - [x] When the request supplies branch literals: check a parameter inside a set operation's projection. **Done
+      2026-12-04:** string, decimal, bool and date literals as parameters translate on all three providers, and
+      other values reuse the compiled query (089 probe note); 19 tests per provider in `UnionProviderTests` now.
+    - [ ] Found by the probe (general bug): in LINQ to objects, string filter conditions on a `null` string throw
+      `NullReferenceException` (`CreateEqualsExpression` and siblings in `FilteringExtensions.cs` call the method on
+      the value). Databases treat it as no match; memory should too.
+    - [x] Owner choices (2026-12-04, 089.11): enums by name, integer + `decimal` widens to `decimal`, sources in
+      app-wide configuration, tables only.
+    - [x] Settle 089's remaining points (2026-12-04, 089.12): filters per branch; branch index + source key as hidden
+      tiebreakers (cursor on a union a 400 at first); base search per branch with each source's configuration;
+      20 slots per type (`MaxUnionColumns` 20), `MaxUnionBranches` 10. Names accepted as proposed: `source`,
+      `union`, `UnionRow`, `MaxUnionColumns`, `MaxUnionBranches`.
+    - [ ] Named sources: registration, `"source"` on the table request, the source catalog description. Start with
+      089.13 (implementation leans, to confirm while building).
+    - [ ] Unions: the slot class, type settling across branches, aliases, per-branch checks, filters and base search
+      per branch, the hidden tiebreakers in reserved members (089.12), `MaxUnionColumns` / `MaxUnionBranches` in
+      `QueryLimits`; docs and CHANGELOG.
 - **Request variables and one report request** (decided 2026-12-03, decision 083). Named selectors on the request
   (`"let": { "total": "Sum(Quantity)" }`, used as `:total`), a literal or an aggregate, over the filtered rows by
   default or `"over": "all"`; and one report request with optional `GroupBy` returning `Columns` + `Rows`, for custom

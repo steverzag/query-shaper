@@ -47,6 +47,9 @@ namespace Steverzag.ProviderTests.Infrastructure
 				context.Scalars.AddRange(Scalar.Rows());
 				context.Spans.AddRange(Span.Rows(Provider));
 				context.Words.AddRange(Word.Rows());
+				context.Leads.AddRange(Lead.Rows());
+				context.Tours.AddRange(Tour.Rows());
+				context.Contracts.AddRange(Contract.Rows());
 				await context.SaveChangesAsync();
 			}
 

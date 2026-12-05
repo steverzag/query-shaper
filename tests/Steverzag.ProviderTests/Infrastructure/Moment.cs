@@ -29,6 +29,9 @@ namespace Steverzag.ProviderTests.Infrastructure
 		public DbSet<Scalar> Scalars => Set<Scalar>();
 		public DbSet<Span> Spans => Set<Span>();
 		public DbSet<Word> Words => Set<Word>();
+		public DbSet<Lead> Leads => Set<Lead>();
+		public DbSet<Tour> Tours => Set<Tour>();
+		public DbSet<Contract> Contracts => Set<Contract>();
 
 		protected override void OnModelCreating(ModelBuilder modelBuilder)
 		{
@@ -36,6 +39,10 @@ namespace Steverzag.ProviderTests.Infrastructure
 			modelBuilder.Entity<Scalar>().Property(s => s.Id).ValueGeneratedNever();
 			modelBuilder.Entity<Span>().Property(s => s.Id).ValueGeneratedNever();
 			modelBuilder.Entity<Word>().Property(w => w.Id).ValueGeneratedNever();
+			modelBuilder.Entity<Lead>().Property(l => l.Id).ValueGeneratedNever();
+			modelBuilder.Entity<Tour>().Property(t => t.Id).ValueGeneratedNever();
+			modelBuilder.Entity<Contract>().Property(c => c.Id).ValueGeneratedNever();
+			modelBuilder.Entity<Contract>().Property(c => c.Amount).HasPrecision(18, 2);
 		}
 	}
 
