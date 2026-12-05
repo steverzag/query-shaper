@@ -5,12 +5,14 @@ namespace Steverzag.QueryShaper.EntityFrameworkCore
 {
 	internal static class PrimaryKeyOrder
 	{
-		public static IReadOnlyList<OrderParameters>? For<T>(IQueryable<T> source)
+		public static IReadOnlyList<OrderParameters>? For<T>(IQueryable<T> source) => For((IQueryable)source);
+
+		public static IReadOnlyList<OrderParameters>? For(IQueryable source)
 		{
 			var finder = new RootFinder();
 			finder.Visit(source.Expression);
 
-			var key = finder.Root?.EntityType is { } entityType && entityType.ClrType == typeof(T)
+			var key = finder.Root?.EntityType is { } entityType && entityType.ClrType == source.ElementType
 				? entityType.FindPrimaryKey()
 				: null;
 			if (key is null || key.Properties.Any(p => p.PropertyInfo is null))

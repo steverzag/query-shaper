@@ -3600,7 +3600,7 @@ hidden values are read by QueryShaper as extra projected values.
   `TableRequestProviderTests`. Package validation passes for both packages.
 
 ### 089: Named sources and unions chosen by the request (2026-12-04)
-**Status:** accepted; not implemented. Provider probe (10) passed 2026-12-04 (probe note below). Names accepted
+**Status:** accepted; named sources implemented 2026-12-05 (note below), unions not yet. Provider probe (10) passed 2026-12-04 (probe note below). Names accepted
 2026-12-04: `source`, `union`, `UnionRow`, `MaxUnionColumns`, `MaxUnionBranches`.
 **Context:** a report-builder UI should let a user compose a report with no data source fixed per report: today
 "leads in the last six months", tomorrow a three-row table with the count of Leads, Tours and Contracts. The second
@@ -3775,3 +3775,22 @@ provider in `tests/Steverzag.ProviderTests/UnionProviderTests.cs`, over three un
   `Contains`, `StartsWith`, `EndsWith` and their negations) call the method on the value, so a `null` string throws
   `NullReferenceException`; databases treat it as no match. A union makes `null` strings common, but any nullable
   string column hits it in memory. The probe filters by enum name in the database only.
+
+**Named sources note (2026-12-05, 089.1, 9, 13, 14):** implemented, unions not yet. 15 tests in
+`tests/Steverzag.QueryShaper.Tests/Requests/NamedSourceTests.cs`. How the leans of 13–14 came out:
+- **Registration is `AddSource<TContext, T>(name, Func<TContext, IQueryable<T>>)`,** written
+  `b.AddSource("Leads", (AppDb db) => db.Leads.Where(…))`: the typed lambda parameter infers both types. 14's
+  `AddSource<AppDb>("Leads", db => …)` can't compile, since C# doesn't infer a second type argument once one is given,
+  and the source type must be known at startup to describe the catalog without a context (9). **To confirm with the
+  owner.**
+- **Entry points:** `IQueryShaper.WithContext<TContext>`, `QueryTable(request, fallbackOrder)` (the fallback is a
+  function of the source built for the request, so the EF add-on passes its primary-key lookup), `Table(request)`,
+  `Validate(request)`, and the add-on's `TableAsync(request, ct)`. New `IQueryShaper` members are default interface
+  members that throw `NotSupportedException`.
+- **Errors as 13–14 say:** no `source`, an unknown one (message names only what the client sent), or one sent to an
+  unbound shaper is a 400 at `source`; so is a `source` at an endpoint that passes its own. Another context type is an
+  `InvalidOperationException` when the source is used; a duplicate name (ignoring case) throws at startup.
+- **Description:** `DescribeSources(depth)` (new `SourceDescription`: name and the `QueryDescription` of its type) and
+  `DescribeSource(name, from, depth)` for one level deeper by name; an unknown name there is a 400 at `source`.
+- **Not done yet:** the per-row union's case of a source with no key and no default order (13) comes with unions; a
+  single named source with neither is the existing server error, as with a source the endpoint passes.

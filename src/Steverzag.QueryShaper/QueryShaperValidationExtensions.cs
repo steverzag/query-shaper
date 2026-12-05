@@ -70,5 +70,29 @@ namespace Steverzag.QueryShaper
 				_ = shaper.QueryTable(source, request);
 			}
 		}
+
+		/// <summary>
+		/// Checks a table request that names its source as <c>Table</c> or <c>TableAsync</c> without a source would, page
+		/// included, without reading anything.
+		/// </summary>
+		/// <remarks>As <see cref="Validate{T}(IQueryShaper, IQueryable{T}, TableRequest)"/>. The source is built from the bound context, but nothing is read from it.</remarks>
+		/// <param name="shaper">The shaper, bound with <see cref="IQueryShaper.WithContext{TContext}(TContext)"/>.</param>
+		/// <param name="request">The request.</param>
+		/// <exception cref="QueryRequestException">The request is invalid, such as a missing or unknown source (path <c>source</c>).</exception>
+		/// <exception cref="InvalidOperationException">The source is registered for another context type than the bound one, which is a server error.</exception>
+		public static void Validate(this IQueryShaper shaper, TableRequest request)
+		{
+			ArgumentNullException.ThrowIfNull(shaper);
+			ArgumentNullException.ThrowIfNull(request);
+			QueryShaperPagingExtensions.ResolveTablePage(shaper, request);
+			if (shaper is DefaultQueryShaper known)
+			{
+				known.CheckTable(request);
+			}
+			else
+			{
+				_ = shaper.QueryTable(request);
+			}
+		}
 	}
 }

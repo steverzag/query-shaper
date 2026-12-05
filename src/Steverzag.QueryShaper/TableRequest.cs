@@ -35,6 +35,13 @@ namespace Steverzag.QueryShaper
 		private readonly IReadOnlyList<TableOrder> _order = [];
 		private readonly IReadOnlyDictionary<string, QueryVariable> _let = EmptyLet;
 
+		/// <summary>
+		/// The name of a source the server registered with <c>AddSource</c>, to read the rows from, or
+		/// <see langword="null"/> when the endpoint passes the source. Only an endpoint that calls the overloads without a
+		/// source, on a shaper bound with <see cref="IQueryShaper.WithContext{TContext}(TContext)"/>, accepts it.
+		/// </summary>
+		public string? Source { get; init; }
+
 		/// <summary>The text to search the rows for, with the search configured for the type, or <see langword="null"/> for no search.</summary>
 		public string? Search { get; init; }
 

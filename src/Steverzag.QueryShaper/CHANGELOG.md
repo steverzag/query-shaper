@@ -30,11 +30,19 @@ Additive (decision 087, from the Shapely Shop finding N12).
   in-memory functions included. Default interface members that throw `NotSupportedException`, as for `Complete`.
 - `TableQuery.ForPage(page)`, returning a `TablePageQuery` (`Count`, `Rows`, `ToPage(rows, total)`): what a table reader
   reads for one page. `Table` and the EF add-on's `TableAsync` use it.
+- **Named sources** (decision 089): `builder.AddSource(name, (TContext ctx) => query)` registers a table a request may
+  name in the new `TableRequest.Source`; `shaper.WithContext(context)` binds a shaper to the request's context, and
+  `shaper.QueryTable(request)`, `shaper.Table(request)` and `shaper.Validate(request)` read the named source. A
+  missing, unknown or unbound `source` is a 400 at `source` that lists no names. `DescribeSources()` and
+  `DescribeSource(name, from, depth)` describe the catalog (new `SourceDescription`). The new `IQueryShaper` members are
+  default interface members that throw `NotSupportedException`. See "Named sources" in `docs/query-shaper.md`.
 
 ### Changed
 
 - `TableQuery.Rows` throws `NotSupportedException` when a column is computed after reading; tables without such a
   column are unchanged.
+- `QueryTable(source, request)`, `Table`, `TableAsync` and `Validate` with a source reject a request that names a
+  `source`: a 400 at `source`. Requests without the new field are unchanged.
 - **Dependency:** needs a Steverzag.PropertySelectors release with function sets (its `[Unreleased]` entry). Before
   releasing, publish that minor and move `PinnedMinVersion` / `PinnedUpperBound` in `src/Directory.Build.targets`.
 

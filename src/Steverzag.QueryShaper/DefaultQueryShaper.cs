@@ -15,14 +15,83 @@ namespace Steverzag.QueryShaper
 		private readonly DefaultOrderConfiguration _defaultOrders;
 		private readonly QueryShaperOptions _options;
 		private readonly MemberFilter _memberFilter;
+		private readonly SourceCatalog _sources;
+		private readonly object? _context;
 
-		private DefaultQueryShaper(DefaultQueryShaper basis, MemberFilter memberFilter)
+		private DefaultQueryShaper(DefaultQueryShaper basis, MemberFilter memberFilter, object? context)
 		{
 			_mapper = basis._mapper;
 			_search = basis._search;
 			_defaultOrders = basis._defaultOrders;
 			_options = basis._options;
+			_sources = basis._sources;
 			_memberFilter = memberFilter;
+			_context = context;
+		}
+
+		public IQueryShaper WithContext<TContext>(TContext context)
+		{
+			ArgumentNullException.ThrowIfNull(context);
+			return new DefaultQueryShaper(this, _memberFilter, context);
+		}
+
+		public IReadOnlyList<SourceDescription> DescribeSources(int depth = 2)
+		{
+			ArgumentOutOfRangeException.ThrowIfLessThan(depth, 1);
+			return [.. _sources.All.Select(s => new SourceDescription(s.Name, s.Use(new SourceDescriber(this, from: null, depth))))];
+		}
+
+		public QueryDescription DescribeSource(string name, string? from = null, int depth = 2)
+		{
+			ArgumentNullException.ThrowIfNull(name);
+			var source = _sources.Find(name) ?? throw UnknownSource(name);
+			return source.Use(new SourceDescriber(this, from, depth));
+		}
+
+		private sealed class SourceDescriber(DefaultQueryShaper shaper, string? from, int depth) : ISourceTypeUser<QueryDescription>
+		{
+			public QueryDescription Use<T>() => shaper.DescribeFields<T>(from, depth);
+		}
+
+		public TableQuery QueryTable(TableRequest request, Func<IQueryable, IReadOnlyList<OrderParameters>?>? fallbackOrder = null)
+			=> QueryNamedTable(request, fallbackOrder, stableOrder: true);
+
+		internal void CheckTable(TableRequest request)
+			=> QueryNamedTable(request, fallbackOrder: null, stableOrder: false);
+
+		private TableQuery QueryNamedTable(TableRequest request, Func<IQueryable, IReadOnlyList<OrderParameters>?>? fallbackOrder, bool stableOrder)
+		{
+			ArgumentNullException.ThrowIfNull(request);
+			if (string.IsNullOrWhiteSpace(request.Source))
+			{
+				throw new QueryRequestException("source", "The request needs a 'source'.");
+			}
+			if (_context is null)
+			{
+				throw new QueryRequestException("source", "This endpoint doesn't read from named sources. Send no 'source'.");
+			}
+			var source = _sources.Find(request.Source) ?? throw UnknownSource(request.Source);
+			return source.Use(_context, new NamedTable(this, request, fallbackOrder, stableOrder));
+		}
+
+		private static QueryRequestException UnknownSource(string name) => new("source", $"There's no source named '{name}'.");
+
+		private sealed class NamedTable(DefaultQueryShaper shaper, TableRequest request, Func<IQueryable, IReadOnlyList<OrderParameters>?>? fallbackOrder, bool stableOrder)
+			: ISourceUser<TableQuery>
+		{
+			public TableQuery Use<T>(IQueryable<T> source)
+			{
+				var fallback = request.GroupBy.Count == 0 ? fallbackOrder?.Invoke(source) : null;
+				return shaper.QueryTable(source, request, fallback, stableOrder);
+			}
+		}
+
+		private static void RejectSource(TableRequest request)
+		{
+			if (request.Source is not null)
+			{
+				throw new QueryRequestException("source", "This endpoint chooses its own source. Send no 'source'.");
+			}
 		}
 
 		public QueryDescription DescribeFields<T>(string? from = null, int depth = 2) =>
@@ -79,19 +148,21 @@ namespace Steverzag.QueryShaper
 				return this;
 			}
 			var combined = _memberFilter.IsAll ? memberFilter : _memberFilter.Only(context => memberFilter.Allows(context));
-			return new DefaultQueryShaper(this, combined);
+			return new DefaultQueryShaper(this, combined, _context);
 		}
 
-		public DefaultQueryShaper(IMapper mapper, IBaseSearchConfiguration search, DefaultOrderConfiguration defaultOrders, IOptions<QueryShaperOptions> options)
+		public DefaultQueryShaper(IMapper mapper, IBaseSearchConfiguration search, DefaultOrderConfiguration defaultOrders, SourceCatalog sources, IOptions<QueryShaperOptions> options)
 		{
 			ArgumentNullException.ThrowIfNull(mapper);
 			ArgumentNullException.ThrowIfNull(search);
 			ArgumentNullException.ThrowIfNull(defaultOrders);
+			ArgumentNullException.ThrowIfNull(sources);
 			ArgumentNullException.ThrowIfNull(options);
 
 			_mapper = mapper;
 			_search = search;
 			_defaultOrders = defaultOrders;
+			_sources = sources;
 			_options = options.Value;
 
 			if (_options.DefaultPageSize < 1 || _options.MaxPageSize < 1)
@@ -194,10 +265,18 @@ namespace Steverzag.QueryShaper
 		}
 
 		public TableQuery QueryTable<T>(IQueryable<T> source, TableRequest request, IReadOnlyList<OrderParameters>? fallbackOrder = null)
-			=> QueryTable(source, request, fallbackOrder, stableOrder: true);
+		{
+			ArgumentNullException.ThrowIfNull(request);
+			RejectSource(request);
+			return QueryTable(source, request, fallbackOrder, stableOrder: true);
+		}
 
 		internal void CheckTable<T>(IQueryable<T> source, TableRequest request)
-			=> QueryTable(source, request, fallbackOrder: null, stableOrder: false);
+		{
+			ArgumentNullException.ThrowIfNull(request);
+			RejectSource(request);
+			QueryTable(source, request, fallbackOrder: null, stableOrder: false);
+		}
 
 		private TableQuery QueryTable<T>(IQueryable<T> source, TableRequest request, IReadOnlyList<OrderParameters>? fallbackOrder, bool stableOrder)
 		{

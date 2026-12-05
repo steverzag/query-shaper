@@ -131,6 +131,38 @@ namespace Steverzag.QueryShaper
 		}
 
 		/// <summary>
+		/// Applies a table request on the named source it names, as <see cref="IQueryShaper.QueryTable(TableRequest, Func{IQueryable, IReadOnlyList{OrderParameters}?}?)"/>
+		/// does, with the source's primary key as the fallback order, then counts and reads one page as
+		/// <see cref="TableAsync{T}(IQueryShaper, IQueryable{T}, TableRequest, CancellationToken)"/> does.
+		/// </summary>
+		/// <remarks>
+		/// Call it on a shaper bound with <see cref="IQueryShaper.WithContext{TContext}(TContext)"/>. The primary key is
+		/// found as for the overload with a source: when the named source starts from an entity of its type.
+		/// </remarks>
+		/// <param name="shaper">The shaper, bound to the request's context.</param>
+		/// <param name="request">The request, naming its <c>source</c>.</param>
+		/// <param name="cancellationToken">Cancels the queries.</param>
+		/// <returns>The columns and the page of rows.</returns>
+		/// <exception cref="QueryRequestException">The request is invalid, such as a missing or unknown source (path <c>source</c>).</exception>
+		/// <exception cref="InvalidOperationException">The source is registered for another context type, or a table without <c>groupBy</c> has nothing to order its rows by. Both are server errors.</exception>
+		/// <example>
+		/// <code>
+		/// app.MapPost("/reports", (TableRequest request, AppDb db, IQueryShaper shaper, CancellationToken ct) =>
+		///     shaper.WithContext(db).TableAsync(request, ct));
+		/// </code>
+		/// </example>
+		public static async Task<TablePage> TableAsync(this IQueryShaper shaper, TableRequest request, CancellationToken cancellationToken = default)
+		{
+			ArgumentNullException.ThrowIfNull(shaper);
+			ArgumentNullException.ThrowIfNull(request);
+			var page = ResolvePage(() => request.GroupBy.Count > 0 ? QueryShaperPipeline.For(shaper).ResolveGroupPage(request.Page) : QueryShaperPipeline.For(shaper).ResolvePage(request.Page));
+			var read = shaper.QueryTable(request, PrimaryKeyOrder.For).ForPage(page);
+			var total = await read.Count.CountAsync(cancellationToken);
+			var rows = await read.Rows.ToListAsync(cancellationToken);
+			return read.ToPage(rows, total);
+		}
+
+		/// <summary>
 		/// Applies a request as <see cref="QueryShaperPagingExtensions.CursorPage{T}"/> does, with the primary key as the order's last
 		/// field, and reads its page asynchronously, in one query with no count: the rows after <c>page.after</c>, or the
 		/// first ones without it.

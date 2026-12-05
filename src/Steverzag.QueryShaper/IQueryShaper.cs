@@ -347,5 +347,74 @@ namespace Steverzag.QueryShaper
 		/// </example>
 		TableQuery QueryTable<T>(IQueryable<T> source, TableRequest request, IReadOnlyList<OrderParameters>? fallbackOrder = null) =>
 			throw new NotSupportedException($"{GetType().Name} doesn't implement {nameof(QueryTable)}.");
+
+		/// <summary>
+		/// Applies a table request whose rows come from the source it names, as <see cref="QueryTable{T}"/> does on the
+		/// source registered under <see cref="TableRequest.Source"/>, built from this shaper's context. The page isn't
+		/// applied; use <c>Table</c> or, on EF Core, <c>TableAsync</c> without a source for that.
+		/// </summary>
+		/// <remarks>
+		/// The shaper must be bound with <see cref="WithContext{TContext}(TContext)"/>. A request with no <c>source</c>, or
+		/// one sent to an unbound shaper, is a 400 at <c>source</c>; so is an unknown name, and the message lists no names.
+		/// </remarks>
+		/// <param name="request">The request.</param>
+		/// <param name="fallbackOrder">
+		/// The tie-breaker of a table without <c>groupBy</c> when no default order is configured for the source's type, read
+		/// from the source built for the request, such as its primary key. Ignored with <c>groupBy</c>.
+		/// </param>
+		/// <returns>The columns and the ordered rows.</returns>
+		/// <exception cref="QueryRequestException">The request is invalid. The path points at the part, such as <c>source</c> or <c>columns[1]</c>.</exception>
+		/// <exception cref="InvalidOperationException">The source is registered for another context type than the bound one, or a table without <c>groupBy</c> has nothing to order its rows by. Both are server errors.</exception>
+		/// <exception cref="NotSupportedException">The implementation doesn't apply table requests from named sources.</exception>
+		/// <example>
+		/// <code>
+		/// app.MapPost("/reports", (TableRequest request, AppDb db, IQueryShaper shaper, CancellationToken ct) =>
+		///     shaper.WithContext(db).TableAsync(request, ct));
+		/// </code>
+		/// </example>
+		TableQuery QueryTable(TableRequest request, Func<IQueryable, IReadOnlyList<OrderParameters>?>? fallbackOrder = null) =>
+			throw new NotSupportedException($"{GetType().Name} doesn't implement {nameof(QueryTable)} from named sources.");
+
+		/// <summary>
+		/// A shaper like this one, bound to the request's context, from which the named sources a table request names are
+		/// built. It keeps this shaper's member filter.
+		/// </summary>
+		/// <remarks>
+		/// Bind per request and don't keep the result: it holds the context, such as a scoped <c>DbContext</c>. Creating it
+		/// is cheap. The context is matched against the type each source was registered for when the source is used.
+		/// </remarks>
+		/// <typeparam name="TContext">The context's type, such as the app's <c>DbContext</c>, or a record holding it and the tenant.</typeparam>
+		/// <param name="context">The context.</param>
+		/// <returns>The bound shaper.</returns>
+		/// <exception cref="ArgumentNullException"><paramref name="context"/> is <see langword="null"/>.</exception>
+		/// <exception cref="NotSupportedException">The implementation doesn't support named sources.</exception>
+		IQueryShaper WithContext<TContext>(TContext context) =>
+			throw new NotSupportedException($"{GetType().Name} doesn't implement {nameof(WithContext)}.");
+
+		/// <summary>
+		/// Describes the named sources a table request may name, in the order they were registered: each one's name and
+		/// fields, as <see cref="DescribeFields{T}(string?, int)"/> describes them under this shaper's member filter.
+		/// </summary>
+		/// <remarks>It needs no context: the singleton shaper describes the catalog.</remarks>
+		/// <param name="depth">How many levels of members to list for each source; at least 1.</param>
+		/// <returns>The sources. Each call builds a new list.</returns>
+		/// <exception cref="ArgumentOutOfRangeException"><paramref name="depth"/> is below 1.</exception>
+		/// <exception cref="NotSupportedException">The implementation doesn't support named sources.</exception>
+		IReadOnlyList<SourceDescription> DescribeSources(int depth = 2) =>
+			throw new NotSupportedException($"{GetType().Name} doesn't implement {nameof(DescribeSources)}.");
+
+		/// <summary>
+		/// Describes one named source as <see cref="DescribeFields{T}(string?, int)"/> does, for a source type known only by
+		/// its name, such as to list the fields below one whose <see cref="FieldDescription.HasMore"/> is set.
+		/// </summary>
+		/// <param name="name">The source's name, ignoring case.</param>
+		/// <param name="from">The selector to start from, or <see langword="null"/> for the source type itself.</param>
+		/// <param name="depth">How many levels of members to list below <paramref name="from"/>; at least 1.</param>
+		/// <returns>The description. Each call builds a new one.</returns>
+		/// <exception cref="QueryRequestException">No source has that name (path <c>source</c>), or <paramref name="from"/> doesn't parse under the filter (path <c>from</c>).</exception>
+		/// <exception cref="ArgumentOutOfRangeException"><paramref name="depth"/> is below 1.</exception>
+		/// <exception cref="NotSupportedException">The implementation doesn't support named sources.</exception>
+		QueryDescription DescribeSource(string name, string? from = null, int depth = 2) =>
+			throw new NotSupportedException($"{GetType().Name} doesn't implement {nameof(DescribeSource)}.");
 	}
 }

@@ -11,6 +11,12 @@ against and the Steverzag.QueryShaper range it depends on. Releases are tagged
 
 ## [Unreleased]
 
+### Added
+
+- `shaper.TableAsync(request, ct)` without a source, for a shaper bound with `WithContext`: reads the named source the
+  request chooses (QueryShaper decision 089), with that source's primary key as the fallback order. Needs the
+  QueryShaper release that adds named sources.
+
 ### Changed
 
 - `TableAsync` reads through `TableQuery.ForPage` (QueryShaper decision 088), so a table with `Previous(n)`, `Next(n)`

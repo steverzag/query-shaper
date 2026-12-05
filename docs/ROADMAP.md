@@ -1209,8 +1209,10 @@ points below are the recommendations from the discussion, not yet accepted.
       `union`, `UnionRow`, `MaxUnionColumns`, `MaxUnionBranches`.
     - [x] How a singleton shaper reaches the request's `DbContext` (2026-12-05, 089.14): `shaper.WithContext(context)`, a
       per-request derived shaper; sources register as `AddSource<TContext>`.
-    - [ ] Named sources: registration, `"source"` on the table request, `WithContext<TContext>`, the source catalog
-      description. Start with 089.13 and 089.14 (implementation leans, to confirm while building).
+    - [x] Named sources: registration, `"source"` on the table request, `WithContext<TContext>`, the source catalog
+      description. **Done 2026-12-05** (089 named sources note): `AddSource("Leads", (AppDb db) => …)`,
+      `WithContext(db).TableAsync(request)`, `DescribeSources()` / `DescribeSource(name)`; 15 tests. Left for the
+      owner: the `AddSource<TContext, T>` signature (14's `AddSource<AppDb>` form can't infer the source type).
     - [ ] Unions: the slot class, type settling across branches, aliases, per-branch checks, filters and base search
       per branch, the hidden tiebreakers in reserved members (089.12), `MaxUnionColumns` / `MaxUnionBranches` in
       `QueryLimits`; docs and CHANGELOG.

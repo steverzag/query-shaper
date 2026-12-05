@@ -16,12 +16,14 @@ namespace Steverzag.QueryShaper.Configuration
 		internal Mapper Mapper { get; }
 		internal BaseSearchConfiguration SearchConfiguration { get; }
 		internal DefaultOrderConfiguration DefaultOrders { get; }
+		internal SourceCatalog Sources { get; }
 
-		internal QueryShaperConfigurationBuilder(Mapper mapper, BaseSearchConfiguration searchConfiguration, DefaultOrderConfiguration defaultOrders)
+		internal QueryShaperConfigurationBuilder(Mapper mapper, BaseSearchConfiguration searchConfiguration, DefaultOrderConfiguration defaultOrders, SourceCatalog sources)
 		{
 			Mapper = mapper;
 			SearchConfiguration = searchConfiguration;
 			DefaultOrders = defaultOrders;
+			Sources = sources;
 		}
 
 		/// <summary>Registers a map from <typeparamref name="TIn"/> to <typeparamref name="TOut"/>. The map is checked now, so a bad one fails at startup.</summary>
@@ -105,6 +107,30 @@ namespace Steverzag.QueryShaper.Configuration
 		public QueryShaperConfigurationBuilder ConfigureDefaultOrder<T>(IEnumerable<OrderParameters> order)
 		{
 			DefaultOrders.Configure<T>(order);
+			return this;
+		}
+
+		/// <summary>
+		/// Registers a named source: a table a table request may name in <c>source</c>, built per request from the context
+		/// the endpoint binds with <see cref="IQueryShaper.WithContext{TContext}(TContext)"/>, with the row restrictions
+		/// the server applies, such as the tenant or soft delete.
+		/// </summary>
+		/// <remarks>
+		/// A request never names anything else, and an unknown name is a 400 that lists nothing. The source's type gets its
+		/// search, default order and member filter as when an endpoint passes it. List the catalog for a UI with
+		/// <see cref="IQueryShaper.DescribeSources(int)"/>. See "Named sources" in <c>docs/query-shaper.md</c>.
+		/// </remarks>
+		/// <typeparam name="TContext">The type the shaper is bound to, such as the app's <c>DbContext</c>.</typeparam>
+		/// <typeparam name="T">The source type.</typeparam>
+		/// <param name="name">The name a request uses, unique ignoring case.</param>
+		/// <param name="factory">Builds the source from the bound context, once per request that names it.</param>
+		/// <returns>This builder, to chain more calls.</returns>
+		/// <exception cref="ArgumentException">The name is blank, or starts or ends with white space.</exception>
+		/// <exception cref="InvalidOperationException">A source with the same name, ignoring case, is already registered.</exception>
+		/// <example><code>b.AddSource("Leads", (AppDb db) => db.Leads.Where(l => l.TenantId == db.TenantId));</code></example>
+		public QueryShaperConfigurationBuilder AddSource<TContext, T>(string name, Func<TContext, IQueryable<T>> factory)
+		{
+			Sources.Add(name, factory);
 			return this;
 		}
 

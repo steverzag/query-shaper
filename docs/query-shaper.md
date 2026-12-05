@@ -475,6 +475,45 @@ release. To move:
       throw new QueryRequestException("groupBy", "A report needs at least one key in 'groupBy'.");
   ```
 
+### Named sources
+
+A report builder with no data source fixed per report lets the request choose the table (decision 089). The server
+registers each table a request may read once, under a name, with the row restrictions it always applies (tenant, soft
+delete); a request names one in `source` and never anything else:
+
+```csharp
+public class ReportsConfig : QueryShaperConfiguration
+{
+    protected override void OnConfiguring(QueryShaperConfigurationBuilder b) => b
+        .AddSource("Leads", (AppDb db) => db.Leads.Where(l => l.TenantId == db.TenantId))
+        .AddSource("Tours", (AppDb db) => db.Tours.Where(t => t.TenantId == db.TenantId));
+}
+
+app.MapPost("/reports", (TableRequest request, AppDb db, IQueryShaper shaper, CancellationToken ct)
+    => shaper.WithContext(db).TableAsync(request, ct));
+```
+
+```json
+{ "source": "Leads", "filters": [{ "field": "Status", "condition": "Equals", "value": "Won" }], "columns": ["RepId", "CreatedAt"] }
+```
+
+- **The context.** `IQueryShaper` is a singleton and a source needs the request's `DbContext`, so the endpoint binds the
+  shaper per request with `WithContext(context)`, and each source's factory gets that context. The context is any
+  type: an app whose tenant isn't on the `DbContext` registers its sources for its own
+  (`record ReportContext(AppDb Db, Guid Tenant)`) and binds that. The bound shaper is cheap, keeps the member filter
+  (`shapers.Create(filter).WithContext(db)`), and lives for the request only.
+- **The rest is unchanged.** The source's type gets its search, default order and member filter, as when the endpoint
+  passes the query; on EF Core `TableAsync` falls back to the source's primary key. Names ignore case.
+- **Errors.** No `source`, an unknown one, or a `source` sent to an unbound shaper is a 400 at `source`; the message
+  never lists the catalog, so a client can't probe for table names. A `source` sent to an endpoint that passes its own
+  query (`TableAsync(db.Leads, request)`) is a 400 at `source` too. A source registered for another context type than
+  the bound one is an `InvalidOperationException`, and a duplicate name throws at startup.
+- **Describing the catalog.** `shaper.DescribeSources()` lists each source's name and fields under the member filter,
+  as `DescribeFields` does, and `shaper.DescribeSource(name, from)` goes one level deeper. Neither needs a context.
+- **Checking.** `shaper.WithContext(db).Validate(request)` checks a request that names its source.
+
+Only table requests name sources; a `QueryRequest` maps to a DTO, which a source chosen by the client wouldn't have.
+
 ### Checking a request without running it
 
 `shaper.Validate(source, request)` checks a `QueryRequest` as `Page` / `PageAsync` would, and

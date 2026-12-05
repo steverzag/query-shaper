@@ -20,8 +20,8 @@ namespace Microsoft.Extensions.DependencyInjection
 		/// <param name="services">The service collection.</param>
 		/// <param name="configure">Sets the <see cref="QueryShaperOptions"/>, or <see langword="null"/> to keep the defaults.</param>
 		/// <returns>The service collection, to chain more calls.</returns>
-		/// <exception cref="InvalidOperationException">A map is invalid.</exception>
-		/// <exception cref="ArgumentException">A search lookup or a default order is invalid.</exception>
+		/// <exception cref="InvalidOperationException">A map is invalid, or a source name is taken.</exception>
+		/// <exception cref="ArgumentException">A search lookup, a default order or a source name is invalid.</exception>
 		/// <example><code>services.AddQueryShaper&lt;AppQueryShaperConfig&gt;(o => o.MaxPageSize = 50);</code></example>
 		public static IServiceCollection AddQueryShaper<TConfiguration>(this IServiceCollection services, Action<QueryShaperOptions>? configure = null)
 			where TConfiguration : QueryShaperConfiguration, new()
@@ -29,9 +29,10 @@ namespace Microsoft.Extensions.DependencyInjection
 			var mapper = GetOrCreateSingleton(services, () => new Mapper(), m => services.AddSingleton<IMapper>(m));
 			var search = GetOrCreateSingleton(services, () => new BaseSearchConfiguration(), s => services.AddSingleton<IBaseSearchConfiguration>(s));
 			var defaultOrders = GetOrCreateSingleton(services, () => new DefaultOrderConfiguration(), _ => { });
+			var sources = GetOrCreateSingleton(services, () => new SourceCatalog(), _ => { });
 
 			_ = InMemoryFunctions.Set;
-			var builder = new QueryShaperConfigurationBuilder(mapper, search, defaultOrders);
+			var builder = new QueryShaperConfigurationBuilder(mapper, search, defaultOrders, sources);
 			new TConfiguration().Apply(builder);
 
 			services.AddOptions<QueryShaperOptions>();
