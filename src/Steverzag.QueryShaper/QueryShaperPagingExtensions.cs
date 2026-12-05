@@ -121,8 +121,9 @@ namespace Steverzag.QueryShaper
 			ArgumentNullException.ThrowIfNull(shaper);
 			ArgumentNullException.ThrowIfNull(request);
 			var page = ResolveTablePage(shaper, request);
-			var table = shaper.QueryTable(source, request);
-			return new TablePage(table.Columns, table.Rows.Paginate(page));
+			var read = shaper.QueryTable(source, request).ForPage(page);
+			var total = read.Count.Count();
+			return read.ToPage([.. read.Rows], total);
 		}
 
 		internal static PageRequest ResolveTablePage(IQueryShaper shaper, TableRequest request)

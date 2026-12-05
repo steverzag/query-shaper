@@ -17,6 +17,26 @@ Additive (decision 087, from the Shapely Shop finding N12).
   `TableRequest`, in the root namespace: every check `Page` / `Table` would make, page included, with the same
   `QueryRequestException`s at the same paths, without reading the source. For checking a saved view when it's stored,
   without `QueryShaperPipeline`. See "Checking a request without running it" in `docs/query-shaper.md`.
+- **`Previous(n)` and `Next(n)` in table columns** (decisions 084 and 088): `Sum(Amount)|Previous()`, the percent change
+  `(Sum(Amount) - Sum(Amount)|Previous()) / Sum(Amount)|Previous() * 100`. The database parts are read once each, the
+  rest runs after reading; a row with no neighbor, and a division by zero there, give `null`. A grouped table without
+  an order is ordered by its keys. Not in filters, orders, `having` or DTO maps (a 400, or an error when the map is
+  registered). See "Values from neighbor rows" in `docs/query-shaper.md`.
+- **In-memory functions** (decision 088): `builder.AddInMemoryFunction(name, signatures, options)` and
+  `builder.AddInMemoryFunctions(assembly)` (types implementing the new `Extensibility.IInMemoryFunctionSelector`), for
+  per-row work after reading, in table columns only.
+- `QueryShaperOptions.MaxNeighborOffset` (12) caps how far a column reaches; also in `QueryLimits`.
+- `IQueryShaper.CompleteWithInMemory<T>(prefix)` and `CompleteWithInMemory(Type, prefix)`: completion for table columns,
+  in-memory functions included. Default interface members that throw `NotSupportedException`, as for `Complete`.
+- `TableQuery.ForPage(page)`, returning a `TablePageQuery` (`Count`, `Rows`, `ToPage(rows, total)`): what a table reader
+  reads for one page. `Table` and the EF add-on's `TableAsync` use it.
+
+### Changed
+
+- `TableQuery.Rows` throws `NotSupportedException` when a column is computed after reading; tables without such a
+  column are unchanged.
+- **Dependency:** needs a Steverzag.PropertySelectors release with function sets (its `[Unreleased]` entry). Before
+  releasing, publish that minor and move `PinnedMinVersion` / `PinnedUpperBound` in `src/Directory.Build.targets`.
 
 ## [0.8.0-preview] - 2026-12-04
 

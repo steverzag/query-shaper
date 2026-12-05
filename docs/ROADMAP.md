@@ -1220,18 +1220,22 @@ points below are the recommendations from the discussion, not yet accepted.
     `CompleteWith(Type, …)`; a marked type registered before its set exists moves to the set; null handling kept on
     the parsed selector. Additive; package validation passes against `0.7.0-preview`. Docs: "Function sets" in
     `property-selectors.md`. Release as a PropertySelectors minor before QueryShaper depends on it.
-  - [ ] QueryShaper: the in-memory set (`IInMemoryFunctionSelector`) and `AddInMemoryFunction(…)`, wrapping `Bind` in
+  - [x] QueryShaper: the in-memory set (`IInMemoryFunctionSelector`) and `AddInMemoryFunction(…)`, wrapping `Bind` in
     a marker with `HandlesNull = true`; the visitor split into hidden database values and an in-memory part; division
-    by zero gives `null` (088.6–7).
-  - [ ] QueryShaper: `Previous(n)` / `Next(n)` (across rows, closed to app developers); report table columns only (not
-    DTO maps for now); read `p` rows before and `q` after the page; require an order.
-  - [ ] `IQueryShaper.CompleteWithInMemory`: plain and in-memory suggestions (088.10).
-  - [ ] Only the report readers compute them; reading the raw rows throws `NotSupportedException` when present.
+    by zero gives `null` (088.6–7). **Done 2026-12-04, unreleased** (088 QueryShaper note): also
+    `AddInMemoryFunctions(assembly)`; each function keeps its own `HandlesNull`.
+  - [x] QueryShaper: `Previous(n)` / `Next(n)` (across rows, closed to app developers); report table columns only (not
+    DTO maps for now); read `p` rows before and `q` after the page; require an order. Reach capped by
+    `QueryShaperOptions.MaxNeighborOffset` (12).
+  - [x] `IQueryShaper.CompleteWithInMemory`: plain and in-memory suggestions (088.10).
+  - [x] Only the report readers compute them; reading the raw rows throws `NotSupportedException` when present.
+    Readers go through `TableQuery.ForPage(page)`.
   - [x] Settle the open points in 084 (2026-12-04, 088.11): grouped tables default to the group keys' order;
     `Previous` on a cursor-paged table is a 400 for now; a DTO map member using an in-memory function fails at
     registration.
-  - [ ] Build 088.11: the keys as default order for grouped tables with in-memory functions; the cursor 400; the
-    registration check in the mapper.
+  - [x] Build 088.11: the keys as default order for grouped tables with in-memory functions; the cursor 400; the
+    registration check in the mapper. The cursor 400 waits for cursor-paged tables, which don't exist yet.
+  - [ ] Release: PropertySelectors minor first, then move QueryShaper's pin and release it.
   - [ ] Later: DTO map members (hidden values projected next to the item, as `CursorRow<T>`; writable members).
 - **Order base search results by relevance** (decided 2026-12-04, decision 085). Best match first: per lookup, a
   server-set weight times the match quality (exact, starts with, a word starts with, contains), as portable `CASE`

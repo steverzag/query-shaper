@@ -14,18 +14,131 @@ namespace Steverzag.QueryShaper
 		/// <param name="rows">The rows, with one value per column in the same order.</param>
 		/// <exception cref="ArgumentNullException">An argument is <see langword="null"/>.</exception>
 		public TableQuery(IReadOnlyList<TableColumn> columns, IQueryable<object?[]> rows)
+			: this(columns, rows, null)
+		{
+		}
+
+		internal TableQuery(IReadOnlyList<TableColumn> columns, IQueryable<object?[]> rows, InMemoryTable? inMemory)
 		{
 			ArgumentNullException.ThrowIfNull(columns);
 			ArgumentNullException.ThrowIfNull(rows);
 			Columns = [.. columns];
-			Rows = rows;
+			_rows = rows;
+			_inMemory = inMemory;
 		}
+
+		private readonly IQueryable<object?[]> _rows;
+		private readonly InMemoryTable? _inMemory;
 
 		/// <summary>The columns, the keys first.</summary>
 		public IReadOnlyList<TableColumn> Columns { get; }
 
 		/// <summary>The rows, ordered, with one value per column.</summary>
+		/// <exception cref="NotSupportedException">
+		/// A column is computed after the rows are read, such as one that uses <c>Previous</c>, so the query can't hold its
+		/// values. Read the table with <c>Table</c>, <c>TableAsync</c> or <see cref="ForPage"/>.
+		/// </exception>
+		public IQueryable<object?[]> Rows => _inMemory is null
+			? _rows
+			: throw new NotSupportedException(
+				"A column of this table is computed after the rows are read, so its rows can't be read as a query. Read it with Table, TableAsync or ForPage.");
+
+		/// <summary>
+		/// What to read for one page: the rows to count, the rows to read, and how to build the page from them. The paging
+		/// readers (<c>Table</c>, and <c>TableAsync</c> in the EF Core add-on) use it; a reader for another provider does too.
+		/// </summary>
+		/// <remarks>
+		/// When a column reads neighbor rows (<c>Previous(n)</c>, <c>Next(n)</c>), <see cref="TablePageQuery.Rows"/> also
+		/// reads the rows around the page that those columns need, and <see cref="TablePageQuery.ToPage"/> computes the
+		/// columns and keeps the page's rows.
+		/// </remarks>
+		/// <param name="page">The page. Its size must be set; <see cref="IQueryShaper.ResolvePage"/> fills in the default.</param>
+		/// <returns>What to read.</returns>
+		/// <exception cref="ArgumentNullException"><paramref name="page"/> is <see langword="null"/>.</exception>
+		/// <exception cref="ArgumentException">The page has no size.</exception>
+		/// <exception cref="ArgumentOutOfRangeException">The page's index or size is below 1.</exception>
+		/// <example>
+		/// <code>
+		/// var read = table.ForPage(page);
+		/// var total = await read.Count.CountAsync(ct);
+		/// var rows = await read.Rows.ToListAsync(ct);
+		/// return read.ToPage(rows, total);
+		/// </code>
+		/// </example>
+		public TablePageQuery ForPage(PageRequest page)
+		{
+			ArgumentNullException.ThrowIfNull(page);
+			var size = PaginationGuard.RequireSize(page);
+			PaginationGuard.ValidatePage(page.Index, size);
+
+			if (!PaginationGuard.TryGetSkip(page.Index, size, out var skip))
+			{
+				return new TablePageQuery(this, _rows, _rows.Take(0), page.Index, size, 0, _inMemory);
+			}
+			var from = Math.Max(0, skip - (_inMemory?.Before ?? 0));
+			var lead = skip - from;
+			var take = size + lead + (_inMemory?.After ?? 0);
+			var window = from == 0 ? _rows.Take(take) : _rows.Skip(from).Take(take);
+			return new TablePageQuery(this, _rows, window, page.Index, size, lead, _inMemory);
+		}
+	}
+
+	/// <summary>
+	/// What to read for one page of a table, as <see cref="TableQuery.ForPage"/> returns it: count <see cref="Count"/>,
+	/// read <see cref="Rows"/>, and pass both to <see cref="ToPage"/>.
+	/// </summary>
+	public sealed class TablePageQuery
+	{
+		private readonly TableQuery _table;
+		private readonly int _pageIndex;
+		private readonly int _pageSize;
+		private readonly int _lead;
+		private readonly InMemoryTable? _inMemory;
+
+		internal TablePageQuery(TableQuery table, IQueryable<object?[]> count, IQueryable<object?[]> rows, int pageIndex, int pageSize, int lead, InMemoryTable? inMemory)
+		{
+			_table = table;
+			Count = count;
+			Rows = rows;
+			_pageIndex = pageIndex;
+			_pageSize = pageSize;
+			_lead = lead;
+			_inMemory = inMemory;
+		}
+
+		/// <summary>The rows to count for the page's totals: all of them, unpaged.</summary>
+		public IQueryable<object?[]> Count { get; }
+
+		/// <summary>
+		/// The rows to read: the page, and around it the rows a column that reads neighbor rows needs. Without such a
+		/// column, just the page.
+		/// </summary>
 		public IQueryable<object?[]> Rows { get; }
+
+		/// <summary>Builds the page from what was read.</summary>
+		/// <param name="rows">All of <see cref="Rows"/>, as read.</param>
+		/// <param name="totalCount">The count of <see cref="Count"/>.</param>
+		/// <returns>The page, with one value per column of the table.</returns>
+		/// <exception cref="ArgumentNullException"><paramref name="rows"/> is <see langword="null"/>.</exception>
+		/// <exception cref="ArgumentOutOfRangeException"><paramref name="totalCount"/> is negative.</exception>
+		public TablePage ToPage(IReadOnlyList<object?[]> rows, int totalCount)
+		{
+			ArgumentNullException.ThrowIfNull(rows);
+			ArgumentOutOfRangeException.ThrowIfNegative(totalCount);
+
+			IEnumerable<object?[]> items;
+			if (_inMemory is null)
+			{
+				items = rows.Take(_pageSize);
+			}
+			else
+			{
+				var read = rows as object?[][] ?? [.. rows];
+				var end = Math.Min(read.Length, _lead + _pageSize);
+				items = [.. Enumerable.Range(_lead, Math.Max(0, end - _lead)).Select(i => _inMemory.Compute(read, i))];
+			}
+			return new TablePage(_table.Columns, new PaginatedList<object?[]>(items, totalCount, _pageIndex, _pageSize));
+		}
 	}
 
 	/// <summary>What a column of a table holds.</summary>

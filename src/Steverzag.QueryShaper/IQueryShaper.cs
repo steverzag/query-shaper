@@ -248,6 +248,33 @@ namespace Steverzag.QueryShaper
 		PropertySelectors.Metadata.SelectorContinuations Complete(Type root, string prefix) => Next(root, prefix);
 #pragma warning restore CS0618
 
+		/// <summary>
+		/// What can be written next in a table column being typed: as <see cref="Complete{T}(string)"/>, with the in-memory
+		/// functions too (<c>Previous</c>, <c>Next</c> and the app's own), which only a table request's columns accept.
+		/// </summary>
+		/// <remarks>
+		/// The prefix may already use an in-memory function, as in <c>Sum(Amount)|Previous()|</c>, and the functions listed
+		/// are every one valid there. A suggestion runs in memory when its <c>Set</c> is QueryShaper's in-memory set:
+		/// <c>match.Set == SelectorRegistry.Set&lt;IInMemoryFunctionSelector&gt;()</c>. Use <see cref="Complete{T}(string)"/>
+		/// for filters, orders and <c>having</c>, which don't accept them.
+		/// </remarks>
+		/// <typeparam name="T">The type the selector starts from: the row, or <c>IGrouping&lt;GroupByKeys, T&gt;</c> for a grouped table's columns.</typeparam>
+		/// <param name="prefix">The text typed so far.</param>
+		/// <returns>What can follow the prefix.</returns>
+		/// <exception cref="QueryRequestException">The text before the part being typed doesn't parse under the filter. The path is <c>prefix</c>.</exception>
+		/// <exception cref="NotSupportedException">The implementation doesn't describe its requests.</exception>
+		PropertySelectors.Metadata.SelectorContinuations CompleteWithInMemory<T>(string prefix) =>
+			throw new NotSupportedException($"{GetType().Name} doesn't implement {nameof(CompleteWithInMemory)}.");
+
+		/// <summary>The non-generic form of <see cref="CompleteWithInMemory{T}(string)"/>, for a root type known only at run time.</summary>
+		/// <param name="root">The type the selector starts from.</param>
+		/// <param name="prefix">The text typed so far.</param>
+		/// <returns>What can follow the prefix.</returns>
+		/// <exception cref="QueryRequestException">The text before the part being typed doesn't parse under the filter. The path is <c>prefix</c>.</exception>
+		/// <exception cref="NotSupportedException">The implementation doesn't describe its requests.</exception>
+		PropertySelectors.Metadata.SelectorContinuations CompleteWithInMemory(Type root, string prefix) =>
+			throw new NotSupportedException($"{GetType().Name} doesn't implement {nameof(CompleteWithInMemory)}.");
+
 		/// <summary>Obsolete: use <see cref="Complete{T}(string)"/>.</summary>
 		/// <typeparam name="T">The type the selector starts from.</typeparam>
 		/// <param name="prefix">The text typed so far.</param>

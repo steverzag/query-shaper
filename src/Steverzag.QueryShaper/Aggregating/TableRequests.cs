@@ -14,10 +14,13 @@ namespace Steverzag.QueryShaper
 			public List<Expression> Values { get; } = [];
 			public List<TableColumn> Columns { get; } = [];
 			public List<OrderParameters<T>> Order { get; } = [];
+			public List<bool> Computed { get; } = [];
+			public IReadOnlyList<Expression>? Hidden { get; set; }
+			public InMemoryTable? InMemory { get; set; }
 
 			public IQueryable<object?[]> Project(IQueryable<T> rows)
 			{
-				var values = Expression.NewArrayInit(typeof(object), Values.Select(v => Expression.Convert(v, typeof(object))));
+				var values = Expression.NewArrayInit(typeof(object), (Hidden ?? Values).Select(v => Expression.Convert(v, typeof(object))));
 				return rows.Select(Expression.Lambda<Func<T, object?[]>>(values, Row));
 			}
 		}
@@ -41,7 +44,7 @@ namespace Steverzag.QueryShaper
 				PropertySelector<T> selector;
 				try
 				{
-					selector = GroupedRequests.Parse<T>(memberFilter, text, names);
+					selector = GroupedRequests.ParseColumn<T>(memberFilter, text, names);
 				}
 				catch (SelectorParseException ex)
 				{
@@ -53,19 +56,30 @@ namespace Steverzag.QueryShaper
 					throw new QueryRequestException(path, ex.Message, ex);
 				}
 
-				var value = SelectorExpressions.CreateMemberAccess(plan.Row, selector);
+				var value = GroupedRequests.BuildColumn(plan.Row, selector, text, path);
 				if (ColumnProblem(value.Type, text) is { } problem)
 				{
 					throw new QueryRequestException(path, $"'{text}' can't be a column: {problem}");
 				}
 				plan.Selectors.Add(selector);
 				plan.Values.Add(value);
+				plan.Computed.Add(InMemoryFunctions.HasMarker(value));
 				plan.Columns.Add(new TableColumn(text, TableColumnKind.Value, value.Type));
 			}
 
-			var order = request.Order.Select(o => o is null ? ((int, OrderDirection)?)null : (o.Column, o.Direction)).ToList();
-			foreach (var (column, direction) in GroupedRequests.CheckOrder(order, plan.Columns, options, last => $"The column must be one of the columns, from 0 to {last}"))
+			if (plan.Computed.Contains(true))
 			{
+				var split = GroupedRequests.Split(plan.Row, plan.Values, plan.Columns, i => $"columns[{i}]", options);
+				plan.Hidden = split.Hidden;
+				plan.InMemory = split.Build();
+			}
+
+			var order = request.Order.Select(o => o is null ? ((int, OrderDirection)?)null : (o.Column, o.Direction)).ToList();
+			var ordered = GroupedRequests.CheckOrder(order, plan.Columns, options, last => $"The column must be one of the columns, from 0 to {last}");
+			for (var i = 0; i < ordered.Count; i++)
+			{
+				var (column, direction) = ordered[i];
+				GroupedRequests.RejectComputedOrder(plan.Computed[column], plan.Columns[column], i);
 				plan.Order.Add(new OrderParameters<T>(plan.Selectors[column], direction));
 			}
 			return plan;

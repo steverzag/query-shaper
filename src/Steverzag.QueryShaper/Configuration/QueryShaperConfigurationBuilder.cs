@@ -1,5 +1,9 @@
 using System.Linq.Expressions;
+using System.Reflection;
+using Steverzag.PropertySelectors;
+using Steverzag.PropertySelectors.Registration;
 using Steverzag.QueryShaper;
+using Steverzag.QueryShaper.Extensibility;
 
 namespace Steverzag.QueryShaper.Configuration
 {
@@ -101,6 +105,45 @@ namespace Steverzag.QueryShaper.Configuration
 		public QueryShaperConfigurationBuilder ConfigureDefaultOrder<T>(IEnumerable<OrderParameters> order)
 		{
 			DefaultOrders.Configure<T>(order);
+			return this;
+		}
+
+		/// <summary>
+		/// Registers an in-memory function from its table of overloads: one that runs after the rows are read, on each row's
+		/// own values, such as formatting a date in a way the database can't. Only a table request's columns accept it.
+		/// </summary>
+		/// <remarks>
+		/// Each overload's <see cref="FunctionSignature.Bind"/> builds the function's expression as for any function; it's
+		/// compiled and run in memory, with its arguments and piped value read from the database. Arguments that are
+		/// literals are passed as written. A function across rows isn't possible: <c>Previous</c> and <c>Next</c> are
+		/// QueryShaper's own. Registering the same table again does nothing. See "In-memory functions" in
+		/// <c>docs/query-shaper.md</c>.
+		/// </remarks>
+		/// <param name="name">The function's name, an identifier that isn't a function's in PropertySelectors' main registry.</param>
+		/// <param name="signatures">The function's overloads.</param>
+		/// <param name="options">How the function behaves. Defaults when <see langword="null"/>.</param>
+		/// <returns>This builder, to chain more calls.</returns>
+		/// <exception cref="ArgumentException">The name isn't an identifier, or there are no signatures.</exception>
+		/// <exception cref="InvalidOperationException">The name is taken: by a function in the main registry, by <c>Previous</c> or <c>Next</c>, or by another in-memory function.</exception>
+		public QueryShaperConfigurationBuilder AddInMemoryFunction(string name, IReadOnlyList<FunctionSignature> signatures, FunctionOptions? options = null)
+		{
+			InMemoryFunctions.Register(name, signatures, options);
+			return this;
+		}
+
+		/// <summary>
+		/// Registers the in-memory functions written as selector types in an assembly: every type marked with
+		/// <see cref="SelectorTokenAttribute"/> that implements <see cref="IInMemoryFunctionSelector"/>, as
+		/// <see cref="AddInMemoryFunction"/> does with the type's table and attribute.
+		/// </summary>
+		/// <remarks>It scans the assembly with reflection, so it isn't compatible with trimming or native AOT.</remarks>
+		/// <param name="assembly">The assembly to scan.</param>
+		/// <returns>This builder, to chain more calls.</returns>
+		/// <exception cref="ArgumentException">A marked type declares no signatures.</exception>
+		/// <exception cref="InvalidOperationException">A name is taken.</exception>
+		public QueryShaperConfigurationBuilder AddInMemoryFunctions(Assembly assembly)
+		{
+			InMemoryFunctions.RegisterAssembly(assembly);
 			return this;
 		}
 	}

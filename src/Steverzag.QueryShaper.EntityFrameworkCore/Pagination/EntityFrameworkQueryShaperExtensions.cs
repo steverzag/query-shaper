@@ -124,8 +124,10 @@ namespace Steverzag.QueryShaper
 			ArgumentNullException.ThrowIfNull(source);
 			ArgumentNullException.ThrowIfNull(request);
 			var page = ResolvePage(() => request.GroupBy.Count > 0 ? QueryShaperPipeline.For(shaper).ResolveGroupPage(request.Page) : QueryShaperPipeline.For(shaper).ResolvePage(request.Page));
-			var table = shaper.QueryTable(source, request, request.GroupBy.Count > 0 ? null : PrimaryKeyOrder.For(source));
-			return new TablePage(table.Columns, await table.Rows.PaginateAsync(page, cancellationToken));
+			var read = shaper.QueryTable(source, request, request.GroupBy.Count > 0 ? null : PrimaryKeyOrder.For(source)).ForPage(page);
+			var total = await read.Count.CountAsync(cancellationToken);
+			var rows = await read.Rows.ToListAsync(cancellationToken);
+			return read.ToPage(rows, total);
 		}
 
 		/// <summary>

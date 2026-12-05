@@ -383,6 +383,75 @@ A key whose type is in `UnsortableTypes` is grouped by, but left out of the tie-
 and the request has no order, the pages have no stable order. SQLite also can't compute `MIN` / `MAX` on a `decimal`
 (EF's `NotSupportedException` when the query runs). Tables page by number for now; by cursor later.
 
+#### Values from neighbor rows: `Previous(n)` and `Next(n)`
+
+A column can compare a row with the rows around it (decisions 084 and 088): `Amount|Previous()` is the row before's
+amount, `Sum(Amount)|Previous(4)` over `groupBy: ["Year", "Quarter"]` the same quarter last year, and the percent
+change is built with the usual grammar:
+
+```json
+{
+  "groupBy": ["Year", "Quarter"],
+  "columns": ["Sum(Amount)", "((Sum(Amount) - Sum(Amount)|Previous()) / Sum(Amount)|Previous() * 100)|Round(1)"]
+}
+```
+
+- **Computed after reading.** EF Core doesn't translate `LAG` / `LEAD`, so the database reads each part once
+  (`Sum(Amount)` above, however often it appears), and the rest of the column runs in memory, functions after a
+  `Previous` included. `n` is an integer literal from 1 (default 1).
+- **Nulls.** A row with no neighbor at that offset (the first `n` rows of the whole result for `Previous`, the last `n`
+  for `Next`) gives `null`, and so does a division by zero in the in-memory part. The column's type is nullable.
+- **Order.** Neighbors follow the table's order: the request's, then the default order (without `groupBy`) or the keys
+  in `groupBy` order (with it), so a grouped table needs no explicit order.
+- **Paging.** `Table` and `TableAsync` read `n` rows before and after the page, and the counts are those of the whole
+  result. `QueryShaperOptions.MaxNeighborOffset` (12) caps how far a column may reach, nesting included
+  (`Previous(7)|Previous(6)` reaches 13).
+- **Columns only.** Filters, orders and `having` run in the database, before the values exist, so they don't accept
+  `Previous` / `Next` ("Unknown function 'Previous'. 'Previous' exists, but can't be used here."). Ordering by a
+  computed column is a 400, and so is using one inside an aggregate's argument (`Sum(Amount|Previous())`). A DTO map
+  can't use them either: `ForMember(…, "Amount|Previous()")` fails when the map is registered.
+- **Reading.** `TableQuery.Rows` can't hold these values, so it throws `NotSupportedException` for such a table. A
+  reader for another provider uses `table.ForPage(page)`: count its `Count`, read its `Rows` (the page and the rows
+  around it), and pass both to `ToPage(rows, total)`. `Table` and `TableAsync` do exactly that, for every table.
+
+| Request | Path | Message |
+|---|---|---|
+| `"order": [{ "column": 1 }]` on `Amount\|Previous()` | `order[0].column` | "'Amount\|Previous()' is computed after the rows are read, so it can't be ordered. Order by a column it's computed from." |
+| `Amount\|Previous(13)` | `columns[0]` | "'Amount\|Previous(13)' reads a row 13 rows away, and a column can read at most 12 rows away." |
+| `Amount\|Previous(0)` | `columns[0]` | "Previous counts rows from 1: 'Previous(0)' isn't one." |
+| `Sum(Amount\|Previous())` with `groupBy` | `columns[0]` | "… can't be a column: a function that runs after reading can't be used inside the argument of one that runs in the database." |
+
+#### In-memory functions
+
+`Previous` and `Next` are QueryShaper's in-memory functions. An app adds its own, for per-row work the database can't
+do, such as formatting a date: they run on each row's own values after reading, in table columns only, under the same
+rules as above.
+
+```csharp
+public static readonly IReadOnlyList<FunctionSignature> MonthTable =
+[
+    new([ArgumentConstraint.StringLiteral], (_, _) => typeof(string), p => target => Expression.Call(target!,
+        typeof(DateTime).GetMethod(nameof(DateTime.ToString), [typeof(string), typeof(IFormatProvider)])!,
+        SelectorExpressions.ResolveArgument(target, p[0]), Expression.Constant(CultureInfo.InvariantCulture, typeof(IFormatProvider))))
+    { Target = ArgumentConstraint.Of(typeof(DateTime)) },
+];
+
+builder.AddInMemoryFunction("Month", MonthTable);   // "columns": ["OrderedAt|Month(\"yyyy-MM\")"]
+builder.AddInMemoryFunctions(typeof(Program).Assembly); // types implementing IInMemoryFunctionSelector
+```
+
+- The function is written like any other (see "Extending: custom functions" in `property-selectors.md`). QueryShaper
+  wraps each overload: its arguments and piped value are read from the database, literal arguments are passed as
+  written, and the function's own expression runs in memory. It can't read the row itself, only those values.
+- A function across rows isn't possible: `Previous` and `Next` are QueryShaper's own, and their names are taken.
+- They live in PropertySelectors' function set keyed by `IInMemoryFunctionSelector` (`Steverzag.QueryShaper.Extensibility`),
+  so `FunctionCatalog` and `Complete` don't list them, and their names can't also be in the main registry. Register
+  them through QueryShaper, not the set directly, or they'd run in the database.
+- **Completion.** `shaper.CompleteWithInMemory<T>(prefix)` (and the `Type` form) completes a table column: it parses
+  a prefix that already uses one (`Sum(Amount)|Previous()|`) and lists every function valid there. A suggestion runs
+  in memory when `match.Set == SelectorRegistry.Set<IInMemoryFunctionSelector>()`; send that as a flag, not the set.
+  `Complete` stays the one for filters, orders and `having`.
+
 #### From `GroupRequest` (obsolete)
 
 `GroupRequest`, `GroupOrder`, `GroupedQuery`, `GroupedPage`, `GroupColumn`, `GroupColumnKind`, `ApplyGrouped`,

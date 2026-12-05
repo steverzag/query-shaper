@@ -3474,7 +3474,8 @@ in the 0.8.0 CHANGELOG entry and `query-shaper.md`.
 
 ### 088: Function sets in PropertySelectors; in-memory functions in QueryShaper (2026-12-04)
 **Status:** accepted (owner, 2026-12-04); PropertySelectors part (1–5) built 2026-12-04, unreleased (implementation
-note below); QueryShaper part not implemented. Supersedes 084.2 (the split) and 084.5's check; the rest of 084 stands.
+note below); QueryShaper part (6–11) built 2026-12-04, unreleased (second note). Supersedes 084.2 (the split) and
+084.5's check; the rest of 084 stands.
 **Context:** 084 put `Previous(n)` / `Next(n)` and the database/in-memory split in PropertySelectors, through 083's
 name-resolution hook. Both only mean something once rows are read, which PropertySelectors never does. Registering them
 through the public `SelectorRegistry.Register(token, signatures, options)` (068) instead would make them global: the
@@ -3576,3 +3577,24 @@ hidden values are read by QueryShaper as extra projected values.
   call can't see a set. It's now read from the registration when parsing and kept on the selector.
 - **Not added:** a non-generic `MemberFilter.Parse(Type, …)` with sets; there's no non-generic `Parse` without sets
   either. Tests: 24 in `FunctionSetTests`. Package validation passes against `0.7.0-preview`.
+
+**Implementation note (2026-12-04), QueryShaper (088.6–11):** built, unreleased; needs the PropertySelectors minor.
+- **As decided:** the set keyed by `Extensibility.IInMemoryFunctionSelector`; `AddInMemoryFunction(name, signatures,
+  options)` and `AddInMemoryFunctions(assembly)` on the configuration builder; `Previous(n)` / `Next(n)` with `n` an
+  integer literal from 1; table columns only; `CompleteWithInMemory<T>` and the `Type` form as default interface
+  members; a DTO map member using one fails when the map is registered (the map parses without sets).
+- **Deviation, `HandlesNull` (6):** each wrapped function keeps its own value instead of a forced `true` (owner's
+  choice); `Previous` / `Next` set `true` themselves, so a null value reaches them and a null neighbor is `null`.
+- **The split (7):** every column of a table with an in-memory column goes through it. Each maximal subtree without a
+  marker is projected once (deduplicated by its text) and the rest compiles into one function over the window.
+  Division by zero gives `null` in the in-memory part of the grammar's arithmetic, not inside an app function's own
+  body. A marker inside an aggregate's argument, or inside any lambda, is a 400 at the column.
+- **Reading (8–9):** `TableQuery.ForPage(page)` returns a `TablePageQuery` (`Count`, `Rows`, `ToPage(rows, total)`;
+  working names): `Table` and `TableAsync` read the page with the rows around it through it, for every table.
+  `TableQuery.Rows` throws `NotSupportedException` when a column is computed. `QueryShaperOptions.MaxNeighborOffset`
+  (12; also in `QueryLimits`) caps a column's reach, nested offsets added; above it is a 400 at the column.
+- **Order (11):** ordering by a computed column is a 400 at `order[i].column`. Grouped tables already add the
+  sortable keys as the default order; a table that reads neighbors with no order at all (every key unsortable) is a
+  400 at `order`. The cursor 400 has nothing to attach to: tables don't page by cursor yet.
+- Tests: 23 in `InMemoryFunctionTests` (LINQ to objects and SQLite), two requests added to
+  `TableRequestProviderTests`. Package validation passes for both packages.

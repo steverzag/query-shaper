@@ -47,7 +47,10 @@ namespace Steverzag.QueryShaper
 			public required List<Type> KeyTypes { get; init; }
 			public required MemberFilter GroupFilter { get; init; }
 			public List<TableColumn> Columns { get; } = [];
+			public IReadOnlyList<Expression>? Hidden { get; set; }
+			public InMemoryTable? InMemory { get; set; }
 			internal ParameterExpression Group => _group;
+			internal bool HasOrder => _order.Count > 0;
 
 			internal Expression KeyValue(int index)
 				=> Expression.Property(Expression.Property(_group, nameof(IGrouping<GroupByKeys, T>.Key)), "GroupKey" + index);
@@ -76,15 +79,16 @@ namespace Steverzag.QueryShaper
 
 			public IQueryable<object?[]> Project(IQueryable<IGrouping<GroupByKeys, T>> groups)
 			{
-				var values = Enumerable.Range(0, Keys.Count).Select(KeyValue)
-					.Concat(_aggregates.Select(a => (Expression)Expression.Convert(a, typeof(object))));
+				var values = Hidden?.Select(h => (Expression)Expression.Convert(h, typeof(object)))
+					?? Enumerable.Range(0, Keys.Count).Select(KeyValue)
+						.Concat(_aggregates.Select(a => (Expression)Expression.Convert(a, typeof(object))));
 				var row = Expression.NewArrayInit(typeof(object), values);
 				return groups.Select(Expression.Lambda<Func<IGrouping<GroupByKeys, T>, object?[]>>(row, _group));
 			}
 		}
 
 		public static GroupPlan<T> Plan<T>(IReadOnlyList<string> groupBy, IReadOnlyList<string> aggregates, IReadOnlyList<(int Column, OrderDirection Direction)?> order,
-			MemberFilter memberFilter, QueryShaperOptions options, Wording wording, SelectorNames? names = null)
+			MemberFilter memberFilter, QueryShaperOptions options, Wording wording, SelectorNames? names = null, bool inMemory = false)
 		{
 			if (groupBy.Count == 0 || groupBy.Count > options.MaxGroupKeys)
 			{
@@ -121,8 +125,8 @@ namespace Steverzag.QueryShaper
 			{
 				var path = $"{wording.ColumnsPath}[{i}]";
 				var text = aggregates[i] ?? throw new QueryRequestException(path, wording.NullColumn);
-				var aggregate = ParseOnGroup<T>(text, path, plan.GroupFilter, memberFilter, wording.KeyHint, names);
-				var value = SelectorExpressions.CreateMemberAccess(plan.Group, aggregate);
+				var aggregate = ParseOnGroup<T>(text, path, plan.GroupFilter, memberFilter, wording.KeyHint, names, inMemory);
+				var value = BuildColumn(plan.Group, aggregate, text, path);
 				if (value.Type != typeof(byte[]) && SelectorExpressions.TryGetEnumerableElementType(value.Type, out var element) && element is not null)
 				{
 					throw new QueryRequestException(path, QueryableExtensions.NotOneValuePerGroupMessage(text, value.Type, element));
@@ -131,8 +135,69 @@ namespace Steverzag.QueryShaper
 				plan.Columns.Add(new TableColumn(text, TableColumnKind.Aggregate, value.Type));
 			}
 
-			AddOrders(plan, order, options, wording);
+			var computed = Enumerable.Range(0, plan.Columns.Count).Select(i => InMemoryFunctions.HasMarker(plan.Column(i))).ToList();
+			if (computed.Contains(true))
+			{
+				var values = Enumerable.Range(0, plan.Columns.Count).Select(plan.Column).ToList();
+				var split = Split(plan.Group, values, plan.Columns,
+					i => i < keys.Count ? $"groupBy[{i}]" : $"{wording.ColumnsPath}[{i - keys.Count}]", options);
+				plan.Hidden = split.Hidden;
+				plan.InMemory = split.Build();
+			}
+
+			AddOrders(plan, order, options, wording, computed);
+			if (plan.InMemory is { Before: > 0 } or { After: > 0 } && !plan.HasOrder)
+			{
+				throw new QueryRequestException("order",
+					"A column reads neighbor rows, so the table needs an order: order by a column, or group by a key that can be ordered.");
+			}
 			return plan;
+		}
+
+		internal static Expression BuildColumn<TRoot>(ParameterExpression root, PropertySelector<TRoot> selector, string text, string path)
+		{
+			try
+			{
+				return SelectorExpressions.CreateMemberAccess(root, selector);
+			}
+			catch (InMemoryColumnException ex)
+			{
+				throw new QueryRequestException(path, $"'{text}' can't be a column: {ex.Message}", ex);
+			}
+		}
+
+		internal static InMemorySplit Split(ParameterExpression row, IReadOnlyList<Expression> values, List<TableColumn> columns, Func<int, string> path, QueryShaperOptions options)
+		{
+			var split = new InMemorySplit(row);
+			for (var i = 0; i < values.Count; i++)
+			{
+				int reach;
+				try
+				{
+					var (type, before, after) = split.Add(values[i]);
+					columns[i] = columns[i] with { Type = type };
+					reach = Math.Max(before, after);
+				}
+				catch (InMemoryColumnException ex)
+				{
+					throw new QueryRequestException(path(i), $"'{columns[i].Selector}' can't be a column: {ex.Message}", ex);
+				}
+				if (reach > options.MaxNeighborOffset)
+				{
+					throw new QueryRequestException(path(i),
+						$"'{columns[i].Selector}' reads a row {reach} rows away, and a column can read at most {options.MaxNeighborOffset} rows away.");
+				}
+			}
+			return split;
+		}
+
+		internal static void RejectComputedOrder(bool computed, TableColumn column, int orderIndex)
+		{
+			if (computed)
+			{
+				throw new QueryRequestException($"order[{orderIndex}].column",
+					$"'{column.Selector}' is computed after the rows are read, so it can't be ordered. Order by a column it's computed from.");
+			}
 		}
 
 		public static void RejectKeysInHaving<T>(IReadOnlyList<FilterNode> nodes, string path, MemberFilter groupFilter, MemberFilter memberFilter, SelectorNames? names = null)
@@ -152,11 +217,13 @@ namespace Steverzag.QueryShaper
 			}
 		}
 
-		private static void AddOrders<T>(GroupPlan<T> plan, IReadOnlyList<(int Column, OrderDirection Direction)?> order, QueryShaperOptions options, Wording wording)
+		private static void AddOrders<T>(GroupPlan<T> plan, IReadOnlyList<(int Column, OrderDirection Direction)?> order, QueryShaperOptions options, Wording wording, IReadOnlyList<bool> computed)
 		{
 			var ordered = CheckOrder(order, plan.Columns, options, wording.OrderRange);
-			foreach (var (column, direction) in ordered)
+			for (var i = 0; i < ordered.Count; i++)
 			{
+				var (column, direction) = ordered[i];
+				RejectComputedOrder(computed[column], plan.Columns[column], i);
 				plan.AddOrder(column, direction, options.OrderNulls);
 			}
 
@@ -216,14 +283,19 @@ namespace Steverzag.QueryShaper
 		internal static PropertySelector<TRoot> Parse<TRoot>(MemberFilter filter, string text, SelectorNames? names)
 			=> names is null ? filter.Parse<TRoot>(text) : filter.Parse<TRoot>(text, names);
 
+		internal static PropertySelector<TRoot> ParseColumn<TRoot>(MemberFilter filter, string text, SelectorNames? names)
+			=> filter.Parse<TRoot>(text, names ?? SelectorNames.Empty, InMemoryFunctions.Set);
+
 		private static MemberFilter HideKey<T>(MemberFilter memberFilter)
 			=> memberFilter.Except((type, property) => type == typeof(IGrouping<GroupByKeys, T>) && property.Name == nameof(IGrouping<GroupByKeys, T>.Key));
 
-		private static PropertySelector<IGrouping<GroupByKeys, T>> ParseOnGroup<T>(string text, string path, MemberFilter groupFilter, MemberFilter memberFilter, string keyHint, SelectorNames? names)
+		private static PropertySelector<IGrouping<GroupByKeys, T>> ParseOnGroup<T>(string text, string path, MemberFilter groupFilter, MemberFilter memberFilter, string keyHint, SelectorNames? names, bool inMemory)
 		{
 			try
 			{
-				return Parse<IGrouping<GroupByKeys, T>>(groupFilter, text, names);
+				return inMemory
+					? ParseColumn<IGrouping<GroupByKeys, T>>(groupFilter, text, names)
+					: Parse<IGrouping<GroupByKeys, T>>(groupFilter, text, names);
 			}
 			catch (SelectorParseException ex)
 			{

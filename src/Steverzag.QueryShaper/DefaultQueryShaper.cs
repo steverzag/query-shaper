@@ -44,6 +44,19 @@ namespace Steverzag.QueryShaper
 			return AtPrefix(() => _memberFilter.Complete(root, prefix));
 		}
 
+		public SelectorContinuations CompleteWithInMemory<T>(string prefix)
+		{
+			ArgumentNullException.ThrowIfNull(prefix);
+			return AtPrefix(() => _memberFilter.CompleteWith<T>(prefix, InMemoryFunctions.Set));
+		}
+
+		public SelectorContinuations CompleteWithInMemory(Type root, string prefix)
+		{
+			ArgumentNullException.ThrowIfNull(root);
+			ArgumentNullException.ThrowIfNull(prefix);
+			return AtPrefix(() => _memberFilter.CompleteWith(root, prefix, InMemoryFunctions.Set));
+		}
+
 		private static SelectorContinuations AtPrefix(Func<SelectorContinuations> next)
 		{
 			try
@@ -107,6 +120,7 @@ namespace Steverzag.QueryShaper
 			RequireAtLeastOne(_options.MaxSearchLength, nameof(QueryShaperOptions.MaxSearchLength));
 			RequireAtLeastOne(_options.MaxGroupKeys, nameof(QueryShaperOptions.MaxGroupKeys));
 			RequireAtLeastOne(_options.MaxAggregates, nameof(QueryShaperOptions.MaxAggregates));
+			RequireAtLeastOne(_options.MaxNeighborOffset, nameof(QueryShaperOptions.MaxNeighborOffset));
 			if (_options.MaxGroupKeys > GroupByKeys.MaxKeys)
 			{
 				throw new InvalidOperationException(
@@ -199,13 +213,13 @@ namespace Steverzag.QueryShaper
 			{
 				var rowPlan = TableRequests.PlanRows<T>(request, _memberFilter, _options, names);
 				var tieBreaker = _defaultOrders.For<T>() ?? (fallbackOrder is { Count: > 0 } ? fallbackOrder : null);
-				return new TableQuery(rowPlan.Columns, rowPlan.Project(OrderTableRows(rows, rowPlan.Order, tieBreaker, stableOrder)));
+				return new TableQuery(rowPlan.Columns, rowPlan.Project(OrderTableRows(rows, rowPlan.Order, tieBreaker, stableOrder)), rowPlan.InMemory);
 			}
 
 			var order = request.Order.Select(o => o is null ? ((int, OrderDirection)?)null : (o.Column, o.Direction)).ToList();
-			var plan = GroupedRequests.Plan<T>(request.GroupBy, request.Columns, order, _memberFilter, _options, GroupedRequests.Wording.Table, names);
+			var plan = GroupedRequests.Plan<T>(request.GroupBy, request.Columns, order, _memberFilter, _options, GroupedRequests.Wording.Table, names, inMemory: true);
 			var groups = Having(rows.GroupBy(plan.Keys), request.Having, plan, names);
-			return new TableQuery(plan.Columns, plan.Project(plan.Order(groups)));
+			return new TableQuery(plan.Columns, plan.Project(plan.Order(groups)), plan.InMemory);
 		}
 
 		private IQueryable<IGrouping<GroupByKeys, T>> Having<T>(IQueryable<IGrouping<GroupByKeys, T>> groups, IReadOnlyList<FilterNode> having, GroupedRequests.GroupPlan<T> plan, SelectorNames? names)

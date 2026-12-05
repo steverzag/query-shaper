@@ -9,6 +9,14 @@ Every break is listed under **Breaking**, whatever the version. Each release nam
 against and the Steverzag.QueryShaper range it depends on. Releases are tagged
 `queryshaper-entityframeworkcore-v<version>`.
 
+## [Unreleased]
+
+### Changed
+
+- `TableAsync` reads through `TableQuery.ForPage` (QueryShaper decision 088), so a table with `Previous(n)`, `Next(n)`
+  or an app's in-memory function is computed after reading, with the rows around the page. Needs the QueryShaper
+  release that adds them.
+
 ## [0.8.0-preview] - 2026-12-04
 
 Built against EF Core 9 (`Microsoft.EntityFrameworkCore` 9.0.10) on `net9.0`.

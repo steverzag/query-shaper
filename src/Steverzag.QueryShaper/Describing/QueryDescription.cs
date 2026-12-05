@@ -188,5 +188,8 @@ namespace Steverzag.QueryShaper
 
 		/// <summary>See <see cref="QueryShaperOptions.MaxVariables"/>.</summary>
 		public int MaxVariables { get; init; } = 10;
+
+		/// <summary>See <see cref="QueryShaperOptions.MaxNeighborOffset"/>.</summary>
+		public int MaxNeighborOffset { get; init; } = 12;
 	}
 }

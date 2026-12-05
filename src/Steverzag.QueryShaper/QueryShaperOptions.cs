@@ -53,6 +53,12 @@ namespace Steverzag.QueryShaper
 		public int MaxVariables { get; set; } = 10;
 
 		/// <summary>
+		/// How far a table column may reach with <c>Previous(n)</c> and <c>Next(n)</c>, in rows. The readers read that many
+		/// extra rows on each side of the page. 12 by default (the same month last year).
+		/// </summary>
+		public int MaxNeighborOffset { get; set; } = 12;
+
+		/// <summary>
 		/// The members a request's filters and orders may reach. A field that reaches a hidden member is rejected as if
 		/// the member didn't exist. <see cref="MemberFilter.All"/> by default; consider <see cref="MemberFilter.Portable"/>
 		/// or a provider preset from the EF Core add-on.

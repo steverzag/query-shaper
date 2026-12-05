@@ -30,6 +30,7 @@ namespace Microsoft.Extensions.DependencyInjection
 			var search = GetOrCreateSingleton(services, () => new BaseSearchConfiguration(), s => services.AddSingleton<IBaseSearchConfiguration>(s));
 			var defaultOrders = GetOrCreateSingleton(services, () => new DefaultOrderConfiguration(), _ => { });
 
+			_ = InMemoryFunctions.Set;
 			var builder = new QueryShaperConfigurationBuilder(mapper, search, defaultOrders);
 			new TConfiguration().Apply(builder);
 

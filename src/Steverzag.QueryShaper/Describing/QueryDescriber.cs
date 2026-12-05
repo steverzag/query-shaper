@@ -69,6 +69,7 @@ namespace Steverzag.QueryShaper
 				MaxGroupPageSize = options.EffectiveMaxGroupPageSize,
 				DefaultGroupPageSize = options.EffectiveDefaultGroupPageSize,
 				MaxVariables = options.MaxVariables,
+				MaxNeighborOffset = options.MaxNeighborOffset,
 			};
 
 		private static List<FieldDescription> Fields<T>(MemberFilter filter, QueryShaperOptions options, SelectorContinuations next, int depth, HashSet<Type> visited)
