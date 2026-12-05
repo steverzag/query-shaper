@@ -1207,8 +1207,10 @@ points below are the recommendations from the discussion, not yet accepted.
       tiebreakers (cursor on a union a 400 at first); base search per branch with each source's configuration;
       20 slots per type (`MaxUnionColumns` 20), `MaxUnionBranches` 10. Names accepted as proposed: `source`,
       `union`, `UnionRow`, `MaxUnionColumns`, `MaxUnionBranches`.
-    - [ ] Named sources: registration, `"source"` on the table request, the source catalog description. Start with
-      089.13 (implementation leans, to confirm while building).
+    - [x] How a singleton shaper reaches the request's `DbContext` (2026-12-05, 089.14): `shaper.WithContext(context)`, a
+      per-request derived shaper; sources register as `AddSource<TContext>`.
+    - [ ] Named sources: registration, `"source"` on the table request, `WithContext<TContext>`, the source catalog
+      description. Start with 089.13 and 089.14 (implementation leans, to confirm while building).
     - [ ] Unions: the slot class, type settling across branches, aliases, per-branch checks, filters and base search
       per branch, the hidden tiebreakers in reserved members (089.12), `MaxUnionColumns` / `MaxUnionBranches` in
       `QueryLimits`; docs and CHANGELOG.

@@ -3703,18 +3703,41 @@ the row shape and a to-many join multiplies rows; unions go first.
     building):
     - **Request shape:** `source` and `union` are both optional on `TableRequest` and mutually exclusive (both is a
       400 at `union`). With neither, the endpoint passes the source as today (`TableAsync(source, request)`); with
-      either, it calls an overload without a source that resolves it from the catalog (`TableAsync(request)`), and
-      passing a source along with a request that names one is an `ArgumentException` (a server bug, not a 400).
+      either, it calls an overload without a source that resolves it from the catalog (`TableAsync(request)`) on a
+      shaper bound to a context (14). Superseded by 14: a request naming a source at an endpoint that passes its own
+      is a 400, not an `ArgumentException`.
     - **Unknown names:** a source not in the catalog is a 400 at `source` or `union[i].source` that lists nothing
       (the catalog is described separately, 9, under the member filter), so a client can't probe for table names.
-    - **Registration:** on `QueryShaperConfigurationBuilder` (11), e.g.
-      `builder.AddSource("Leads", sp => sp.GetRequiredService<AppDb>().Leads.Where(…))`, the factory taking the
-      request's `IServiceProvider`; a duplicate name (case-insensitive) throws at startup. The exact form is open.
+    - **Registration:** on `QueryShaperConfigurationBuilder` (11); a duplicate name (case-insensitive) throws at
+      startup. The factory takes the context the shaper is bound to, not an `IServiceProvider` (14).
     - **A source with no key and no default order:** the union can't be ordered stably; a per-row union naming it is
       a 400 at `union[i].source`, while a grouped union is fine (the group keys order it).
     - **Where the code goes:** the slot class next to `GroupByKeys` (`Aggregating/`), hidden from IntelliSense the
       same way; the test-only `SlotRow` in the probe stays as the provider tests' fixture, or moves to `UnionRow` once
       it exists.
+14. **The per-request context (settled with the owner, 2026-12-05):** `IQueryShaper` is a singleton and a source
+    needs the request's scoped `DbContext` and tenant, so the endpoint binds the shaper to them per request:
+    ```csharp
+    builder.AddSource<AppDb>("Leads", db => db.Leads.Where(l => l.TenantId == db.TenantId));
+    app.MapPost("/reports", (IQueryShaper shaper, AppDb db, TableRequest req, CancellationToken ct)
+        => shaper.WithContext(db).TableAsync(req, ct));
+    ```
+    - **Name:** `WithContext`, accepted 2026-12-05: `With…` as for a derived copy (`WithMemberFilter`); `For` read
+      like an entity type (`For<AppDb>`) and is already `ProviderMemberFilters.For(db)`'s provider lookup.
+    - **Generic, in core:** `WithContext<TContext>(TContext context)` takes any object, so it needs no EF add-on seam into
+      the internal shaper, and an app whose tenant isn't on the `DbContext` passes its own
+      (`record ReportContext(AppDb Db, Guid Tenant)`). Sources register as `AddSource<TContext>(name, factory)`.
+    - **A cheap derived shaper,** like `WithMemberFilter`: it composes in either order with a member filter
+      (`factory.Create(filter).WithContext(db)`), and lives for the request only, never cached or held by a singleton.
+    - **Errors:** a request naming `source` or `union` on an unbound shaper, or at an endpoint that passes its own
+      source, is a 400 at that field (the client chose to send it; it must not become a 500). A source registered for
+      another context type than the bound one is an `InvalidOperationException` (a server bug); this also rules out a
+      union across two contexts, which wouldn't translate.
+    - **Describing the catalog (9)** needs no context, so it works on the unbound singleton.
+    - **Considered:** passing the request's `IServiceProvider` per call (a service locator in the signature);
+      `IHttpContextAccessor` in the shaper (ties core to ASP.NET, hidden ambient state); `IServiceScopeFactory` in the
+      shaper (creates a new scope rather than reaching the request's, so the tenant set by middleware is lost and a
+      second `DbContext` misses the request's transaction); a scoped shaper (changes a lifetime consumers rely on).
 Nothing left for the owner to settle before implementation: literals as parameters inside a set operation were
 checked (probe note), and the leans in 13 are confirmed or changed while building.
 **Considered:**
