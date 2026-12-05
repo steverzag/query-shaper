@@ -207,10 +207,22 @@ namespace Steverzag.QueryShaper.Tests.Requests
 
 			Assert.StartsWith("filters", filter.Path);
 			Assert.StartsWith("having", having.Path);
-			Assert.Contains("'Previous' can't be used here.", filter.Detail);
-			Assert.Contains("'Previous' can't be used here.", having.Detail);
+			Assert.Contains("'Previous' can't be used here. It's computed after the rows are read, so it can only be used in a table's columns.", filter.Detail);
+			Assert.Contains("'Previous' can't be used here. It's computed after the rows are read, so it can only be used in a table's columns.", having.Detail);
 			Assert.DoesNotContain("Unknown function", filter.Detail);
 			Assert.DoesNotContain("Unknown function", having.Detail);
+		}
+
+		[Fact]
+		public void InAQueryRequestsOrder_TheFunctionsCantBeUsed()
+		{
+			var request = JsonSerializer.Deserialize<QueryRequest>("""{ "order": [{ "field": "Amount|Previous()" }] }""", Web)!;
+
+			var exception = Assert.Throws<QueryRequestException>(() => Shaper().Page(Sales.AsQueryable(), request));
+
+			Assert.Equal("order[0].field", exception.Path);
+			Assert.Contains("'Previous' can't be used here. It's computed after the rows are read, so it can only be used in a table's columns.", exception.Detail);
+			Assert.DoesNotContain("Unknown function", exception.Detail);
 		}
 
 		[Fact]
@@ -289,7 +301,7 @@ namespace Steverzag.QueryShaper.Tests.Requests
 		{
 			var exception = Assert.Throws<SelectorParseException>(() => new ServiceCollection().AddQueryShaper<InMemoryMapConfiguration>());
 
-			Assert.Contains("'Previous' can't be used here.", exception.Message);
+			Assert.Contains("'Previous' can't be used here. It's computed after the rows are read, so it can only be used in a table's columns.", exception.Message);
 		}
 
 		[Fact]

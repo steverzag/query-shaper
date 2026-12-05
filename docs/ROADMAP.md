@@ -762,7 +762,7 @@ checks call `shaper.Validate(source, request)`, no demo file imports `Extensibil
 (2 new tests, 63/63). N7, N8 and N11 rechecked and fixed; N10 closed by decision 087. `Previous()` checked through the
 endpoints: a report column works, a sort on it and `Previous(13)` are clear 400s. The `.http` files weren't rerun.
 One new finding:
-- [ ] **N13. A function from a set that isn't on reads as unknown, with no reason** (error message). `{ "order":
+- [x] **N13. A function from a set that isn't on reads as unknown, with no reason** (error message). `{ "order":
   [ { "field": "Subtotal|Previous()" } ] }` gives a 400 at `order[0].field`: "Unknown function 'Previous'. 'Previous'
   exists, but can't be used here. Position 9 in 'Subtotal|Previous()'." The same in a filter and in `having`. The path is
   right, but the message contradicts itself and doesn't say why. Expected: "'Previous' is computed after the rows are
@@ -770,6 +770,11 @@ One new finding:
   "Unknown function", and a `FunctionSet` has no reason to give. Suggested: drop "Unknown function" when the name is
   in a set that isn't on, and let a set carry its own reason (set by QueryShaper for its in-memory set). Needs a
   decision on the PropertySelectors API (a PropertySelectors minor, then QueryShaper).
+  **Done 2026-12-05, unreleased:** (1) a name in a set that isn't on reads "'Name' can't be used here." (no "Unknown
+  function"); (2) `FunctionSet.Hint` (working name) adds the reason, and QueryShaper's in-memory set sets "It's
+  computed after the rows are read, so it can only be used in a table's columns." Tests: 3 in `FunctionSetTests`,
+  `InMemoryFunctionTests` updated plus the demo's case (an order on a `QueryRequest`). Release: PropertySelectors
+  first (additive), then QueryShaper's pin.
 
 ### Release `0.2.0-preview` ✅ (2026-12-01)
 

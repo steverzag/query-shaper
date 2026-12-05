@@ -7,6 +7,17 @@ minor and an additive or fix-only release bumps the patch. Pre-releases (`0.1.0-
 Every break is listed under **Breaking**, whatever the version. Each release names the Steverzag.PropertySelectors
 range it depends on. Releases are tagged `queryshaper-v<version>`.
 
+## [Unreleased]
+
+Needs the next Steverzag.PropertySelectors (`FunctionSet.Hint`, unreleased): raise the pinned minimum when both ship.
+
+### Changed
+
+- `Previous`, `Next` or an app's in-memory function used outside a table's columns (a filter, an order, `having`, a
+  DTO map) gives "'Previous' can't be used here. It's computed after the rows are read, so it can only be used in a
+  table's columns." instead of "Unknown function 'Previous'. 'Previous' exists, but can't be used here." Same path and
+  status (Shapely Shop finding N13).
+
 ## [0.9.0-preview] - 2026-12-05
 
 Depends on Steverzag.PropertySelectors `[0.8.0-preview, 0.9.0-a)`, for function sets (decision 088).

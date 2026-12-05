@@ -40,6 +40,7 @@ namespace Steverzag.QueryShaper
 		private static readonly Lazy<FunctionSet> LazySet = new(() =>
 		{
 			var set = SelectorRegistry.Set<IInMemoryFunctionSelector>();
+			set.Hint = "It's computed after the rows are read, so it can only be used in a table's columns.";
 			var options = new FunctionOptions { HandlesNull = true };
 			set.Register(Previous, NeighborTable(Previous, next: false), options);
 			set.Register(Next, NeighborTable(Next, next: true), options);
