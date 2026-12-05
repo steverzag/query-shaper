@@ -725,6 +725,30 @@ unrated products sort last, matching SQL). One new finding, N6:
     change, so PropertySelectors 0.3 and QueryShaper 0.4 at the next release. Not covered: a nullable argument to a
     string function. Tests: 58 in `NullPropagationTests`, 7 in `NullPropagationRequestTests`, 9 more provider cases.
 
+**Against `0.8.0-preview` (2026-12-04).** The demo moved from PropertySelectors `0.6.0-preview` / QueryShaper
+`0.7.0-preview` to `0.7.0-preview` / `0.8.0-preview`. The bump gave 26 CS0618 errors under `TreatWarningsAsErrors`, all
+migrated to the 086 names with no suppressions; nothing needed `Steverzag.QueryShaper.Linq`. Its report endpoint moved
+from `GroupRequest` / `ApplyGroupedPagedAsync` to `TableRequest` / `TableAsync` (with `QueryTable` and the pipeline's
+`ResolveGroupPage` to check saved views), keeping its own JSON (`aggregates`, `sort`, `limit`) and translating to
+`columns` and back for error paths. 61/61 tests and all 99 `.http` requests pass on PostgreSQL. `let` on `/orders/query`
+works, and its errors (a filtered variable in a filter, an unknown name) read clearly. N7 and N8 weren't rechecked.
+Three new findings, all closed 2026-12-04 by decision 087 (N12 implemented, unreleased):
+- [x] **N10. A table no longer requires `groupBy`** (missing option). With `TableRequest`, an empty `groupBy` is a
+  per-row table, so an endpoint that only serves grouped reports had to copy the old check and lost the
+  `MaxGroupKeys` wording. Suggested: an option that requires groups (in `QueryShaperOptions` if it's an app-wide
+  rule, or per call). **Closed without a library change:** the endpoint checks `request.GroupBy.Count` with one `if`,
+  shown in the upgrade notes in `query-shaper.md`. A `TableMode` was built and dropped the same day: API surface for a
+  one-line check (decision 087).
+- [x] **N11. The upgrade notes don't say error paths move** (doc gap). A `QueryRequestException` that pointed at
+  `aggregates[i]` now points at `columns[i]`. Add it to the `GroupRequest` → `TableRequest` notes (CHANGELOG and
+  `query-shaper.md`). **Done:** in the 0.8.0 CHANGELOG entry's upgrade notes and in `query-shaper.md`.
+- [x] **N12. Checking a request without running it needs `Extensibility`** (API). `ResolvePage` / `ResolveGroupPage`
+  moved to `IQueryShaperPipeline` (086), so an endpoint that validates a saved view imports
+  `Steverzag.QueryShaper.Extensibility`. Suggested: a root-namespace `shaper.Validate(request)`. **Done:**
+  `shaper.Validate(source, request)` and `Validate(source, tableRequest, mode)` in the root namespace, the checks of
+  `Page` / `Table` with the page, nothing read. Docs: "Checking a request without running it" in `query-shaper.md`.
+  Tests: 15 in `ValidateTests`.
+
 ### Release `0.2.0-preview` ✅ (2026-12-01)
 
 The Shapely Shop fixes, released as one minor bump for all three packages. PropertySelectors and QueryShaper both had
@@ -951,7 +975,8 @@ minors: PropertySelectors adds grammar (0.6), as 079 did, and QueryShaper's rang
   `eb3ef06`.
 - [x] Once nuget.org serves them, raise the baselines: the shared one to `0.8.0-preview`, PropertySelectors' own to
   `0.7.0-preview`. **Done 2026-12-04.**
-- [ ] Update the Shapely Shop demo to the new packages and names (`TableRequest`, `Page`, `Complete`).
+- [x] Update the Shapely Shop demo to the new packages and names (`TableRequest`, `Page`, `Complete`). **Done
+  2026-12-04:** passes on PostgreSQL; new findings N10–N12 are logged under the Shapely Shop section.
 
 ### Before 1.0 (wanted for the production release)
 
@@ -1184,16 +1209,26 @@ points below are the recommendations from the discussion, not yet accepted.
     notes in the CHANGELOG and `query-shaper.md`. Additive. Left: tables by cursor.
   - [ ] Settle the open points left in 083: missing variables on the DTO path, server variables. (Names, rules per
     mode, guard rails and paging were settled with the table request; literal types and empty sets with `let`.)
-- **Values from neighbor rows, `Previous(n)` / `Next(n)`** (decided 2026-12-03, decision 084). Compare a row with
-  the rows around it (percent change from the previous quarter), computed in memory after reading, since EF doesn't
-  translate `LAG`/`LEAD`. Depends on 083's name-resolution hook.
-  - [ ] PropertySelectors: `Previous(n)` / `Next(n)`; split an expression into database parts (hidden values) and an
-    in-memory part compiled for LINQ to Objects; division by zero gives `null`.
-  - [ ] QueryShaper: report table columns only (not DTO maps for now); read `p` rows before and `q` after the page;
-    reject them in filters, order and `Having`; require an order.
+- **Values from neighbor rows, `Previous(n)` / `Next(n)`** (decided 2026-12-03, decision 084; reshaped 2026-12-04,
+  decision 088). Compare a row with the rows around it (percent change from the previous quarter), computed in memory
+  after reading, since EF doesn't translate `LAG`/`LEAD`. Built as QueryShaper's in-memory functions, on a general
+  function-set mechanism in PropertySelectors.
+  - [ ] PropertySelectors: `SelectorRegistry.Set<TKey>()` returning a `FunctionSet` (`Register`, `RegisterAssembly`;
+    the key interface marks types, and the main scan skips them); `filter.Parse<T>(text, names, sets)` in both forms;
+    `filter.CompleteWith<T>(prefix, sets)`, each `FunctionMatch` with its `Set` (`null` for the main registry); the
+    name clash rules (088.1–5).
+  - [ ] QueryShaper: the in-memory set (`IInMemoryFunctionSelector`) and `AddInMemoryFunction(…)`, wrapping `Bind` in
+    a marker with `HandlesNull = true`; the visitor split into hidden database values and an in-memory part; division
+    by zero gives `null` (088.6–7).
+  - [ ] QueryShaper: `Previous(n)` / `Next(n)` (across rows, closed to app developers); report table columns only (not
+    DTO maps for now); read `p` rows before and `q` after the page; require an order.
+  - [ ] `IQueryShaper.CompleteWithInMemory`: plain and in-memory suggestions (088.10).
   - [ ] Only the report readers compute them; reading the raw rows throws `NotSupportedException` when present.
-  - [ ] Settle the open points listed in 084 (grouped default order, `Previous` with a cursor, where a DTO map member
-    using them is rejected).
+  - [x] Settle the open points in 084 (2026-12-04, 088.11): grouped tables default to the group keys' order;
+    `Previous` on a cursor-paged table is a 400 for now; a DTO map member using an in-memory function fails at
+    registration.
+  - [ ] Build 088.11: the keys as default order for grouped tables with in-memory functions; the cursor 400; the
+    registration check in the mapper.
   - [ ] Later: DTO map members (hidden values projected next to the item, as `CursorRow<T>`; writable members).
 - **Order base search results by relevance** (decided 2026-12-04, decision 085). Best match first: per lookup, a
   server-set weight times the match quality (exact, starts with, a word starts with, contains), as portable `CASE`

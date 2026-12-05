@@ -3194,7 +3194,7 @@ filter, the EF fallback, in memory), 6 requests per provider in `TableRequestPro
 SQLite, SQL Server and PostgreSQL). Still open from "To settle": the DTO path (`:total` in a map), server variables.
 
 ### 084: Values from neighbor rows, `Previous(n)` and `Next(n)`, computed after reading (2026-12-03)
-**Status:** accepted; not implemented.
+**Status:** accepted; not implemented; the split (2) and the check in 5 are superseded by 088.
 **Context:** some report columns compare a row with the rows around it, which only exist once the result is read and
 ordered. Example: four rows, Q1 to Q4, with total sales and the percent change from the previous quarter (`-` for Q1,
 then `+5.3%`, `-2.1%`, `+6.4%`). In SQL that's a window function (`LAG`/`LEAD`), which EF Core 9 doesn't translate
@@ -3430,3 +3430,131 @@ comes back nor whether the request is checked:
 **Consequence:** breaking at removal, obsoletions first (032); every consumer moves once. Best shipped in the same
 release as the `GroupRequest` → `TableRequest` move, so clients migrate once. Docs, READMEs, samples, XML `<example>`s
 and the Shapely Shop upgrade notes change with it. Leaves `Next` free for 084.
+
+### 087: `Validate` in the root namespace; no table modes (2026-12-04)
+**Status:** accepted (owner, 2026-12-04); implemented 2026-12-04, unreleased.
+**Context:** the Shapely Shop demo's move to `0.8.0-preview` (roadmap, "Against `0.8.0-preview`") found two gaps left by
+083 and 086:
+- **N10.** A `GroupRequest` required `groupBy`; a `TableRequest` without it is a per-row table (083.6). An endpoint that
+  serves only grouped reports had to copy the old check, and lost the `MaxGroupKeys` wording.
+- **N12.** Checking a saved view when it's stored, without running it, took `Query` / `QueryTable` plus
+  `QueryShaperPipeline.For(shaper).ResolvePage(…)` for the page, so an endpoint imported
+  `Steverzag.QueryShaper.Extensibility`, which 086 made for the paging plumbing, not for endpoints.
+
+**Decision:**
+1. **No table modes.** An endpoint that takes only grouped (or only per-row) tables checks `request.GroupBy.Count`
+   itself before the call, one `if` that throws a `QueryRequestException` at `groupBy`; the docs show it in the
+   `GroupRequest` → `TableRequest` upgrade notes. It isn't a guard rail: a per-row table on a report endpoint still
+   goes through the member filter, the column caps and the page size, so the library has nothing to protect.
+2. **`shaper.Validate(source, request)` and `shaper.Validate(source, tableRequest)`,** extensions in the root
+   namespace: the checks `Page` / `Table` would make, page included, with the same `QueryRequestException`s at the
+   same paths, and nothing read from the source. They check the request only: whether the server can order the rows
+   (a default order, or the EF add-on's primary key) isn't part of it, so the registered shaper skips that check (a
+   hand-written one may still report it). `Validate` checks against the number-paged forms, so `page.after` is
+   rejected as `Page` rejects it.
+
+**Considered:**
+- **`TableMode` (`Any`, `Grouped`, `Rows`) per call,** on new `QueryTable` / `Table` / `TableAsync` overloads.
+  Implemented first, then dropped by the owner the same day: an interface member and three overloads, kept until 1.0,
+  for what one `if` does, and it covers only one kind of endpoint constraint. Extra configuration makes the product
+  harder to use. If endpoints need several constraints of this kind (no `let`, fewer keys, no `having`), design them
+  together as per-endpoint limits.
+- **An app-wide option** (`QueryShaperOptions.RequireGroupBy`): every table endpoint in the app would follow it, and
+  it's still configuration for a one-line check.
+- **A page check only** (`shaper.CheckPage(request)`): smallest, but an endpoint would still call `Query` /
+  `QueryTable` for the rest, and the two would have to stay in step with what `Page` / `Table` check.
+- **Checking the page in `Query` / `QueryTable`:** no new API, but a behavior change for callers that pass a request
+  whose page they ignore.
+- **Putting `ResolvePage` back on the root namespace:** undoes 086's split of endpoint methods and plumbing.
+
+**Consequence:** additive in QueryShaper only (a patch under 032, or with the next minor); the EF add-on is unchanged.
+The demo can drop its `Extensibility` import, and keeps its own `groupBy` check. N11 (error paths move from
+`aggregates[i]` to `columns[i]`) needed no decision: it's added to the `GroupRequest` → `TableRequest` upgrade notes
+in the 0.8.0 CHANGELOG entry and `query-shaper.md`.
+
+### 088: Function sets in PropertySelectors; in-memory functions in QueryShaper (2026-12-04)
+**Status:** accepted (owner, 2026-12-04); not implemented. Supersedes 084.2 (the split) and 084.5's check; the rest of
+084 stands.
+**Context:** 084 put `Previous(n)` / `Next(n)` and the database/in-memory split in PropertySelectors, through 083's
+name-resolution hook. Both only mean something once rows are read, which PropertySelectors never does. Registering them
+through the public `SelectorRegistry.Register(token, signatures, options)` (068) instead would make them global: the
+registry is one static dictionary, so they'd show in every app's `FunctionCatalog` and completions, parse in filters,
+and take the names `Previous` / `Next` for the whole process. Other libraries built on PropertySelectors may want their
+own kinds of functions kept apart in the same way.
+**Decision:**
+1. **Function sets (PropertySelectors).** `SelectorRegistry.Set<TKey>()` returns the `FunctionSet` for a key, created
+   on first use and the same instance afterwards. The key is a type the owning library defines (QueryShaper's is
+   `IInMemoryFunctionSelector`), so two libraries can't pick the same key by accident. A set registers as the main
+   registry does: `set.Register(token, signatures, options)`, `set.Register(token, genericType, nonGenericType)`,
+   `set.RegisterAssembly(assembly)`. PropertySelectors only stores and looks up a set; it knows nothing of what a set
+   means.
+2. **The key is also the marker on a type.** `set.RegisterAssembly(assembly)` takes only the selector types that
+   implement the set's key, and the main `SelectorRegistry.RegisterAssembly` skips a type that implements the key of a
+   set, so a type lands in one place whichever scan runs first.
+3. **A set is used only where a caller turns it on,** by passing the `FunctionSet` objects:
+   `filter.Parse<T>(text, names, sets)`, in both the generic and the non-generic form. `FunctionCatalog`, `Complete`
+   and the default parse are unchanged and never see a set. A function from a set that isn't on is an unknown function,
+   with a hint that it exists in a set not available here (the set isn't named, so a client doesn't learn library
+   internals).
+4. **Names:** a name in a set can't also be in the main registry (an error when registering, either order). Two sets
+   may share a name; turning both on in one call is an error that names the function.
+5. **Completion with sets:** `filter.CompleteWith<T>(prefix, sets)`, a new method, not an overload of `Complete`. The
+   prefix parses with the sets on, and the suggestions are every function valid at that point, from the main registry
+   and the sets. Each `FunctionMatch` carries its set in a new `FunctionSet? Set` (`null` for the main registry), so
+   PropertySelectors reports which set without knowing what it means. An endpoint that sends suggestions as JSON maps
+   it to what its clients need (`inMemory = match.Set == SelectorRegistry.Set<IInMemoryFunctionSelector>()`), and
+   doesn't send the set or its key type (3).
+6. **In-memory functions (QueryShaper).** An in-memory function runs after the rows are read. QueryShaper owns the
+   set (`IInMemoryFunctionSelector`) and its entry point in its configuration, `AddInMemoryFunction(…)`: a function
+   written as selector types implements `IInMemoryFunctionSelector`; one from a table of signatures is given to the
+   entry point. The entry point wraps each signature's `Bind`, so the built expression is a marker call around the
+   function's arguments, and registers it with `HandlesNull = true`, so null propagation doesn't wrap the call and move
+   a database part outside the marker (checked by reading the code, not yet by a test: `NullPropagation.Guard` wraps
+   only when `HandlesNull` is false; `GuardAll` copies the marker into both branches, which the split handles by
+   replacing every copy; pin both with tests first). The marker keeps what it needs to rebuild the call in memory: for
+   a per-row function, the original `Bind` applied to stand-ins for its arguments, so the function's own expression is
+   the in-memory body; for `Previous` / `Next`, the offset and the direction, resolved by the reader.
+7. **The split (QueryShaper):** after the column is built, a visitor finds the markers. Their arguments are database
+   parts, read as hidden values (each distinct part once); everything from the markers up is compiled for LINQ to
+   Objects and runs after reading. A plain function after an in-memory step (`Sum(Amount)|Previous()|Round(2)`) runs in
+   memory too.
+8. **Two kinds:** per-row in-memory functions (only the row's own values, such as an app's `DateToString(format, x)`)
+   are open to app developers through the entry point. Across-row ones need the row window and the read-around paging
+   (084.6), so they stay closed: QueryShaper's `Previous(n)` and `Next(n)` only.
+9. **Where they're allowed:** QueryShaper turns the in-memory set on for report table columns only. Filters, order and
+   `Having` parse without it, so an in-memory function there is an unknown function at its position (084.5, by
+   construction).
+10. **`CompleteWithInMemory`** on `IQueryShaper`: everything valid at that point, plain and in-memory, with the prefix
+    parsed with the in-memory set on; each suggestion says whether it runs in memory. `Complete` is unchanged.
+11. **084's open points, settled (owner, 2026-12-04):**
+    - **Grouped default order:** a grouped table with an in-memory function and no order is ordered by its group keys,
+      in the order `groupBy` lists them. Requiring an explicit order (a 400) was set aside: "previous quarter" over
+      `[Year, Quarter]` should work without one.
+    - **`Previous` with a cursor:** not supported for now; `Previous(n)` on a cursor-paged table is a 400 at the
+      column, while `Next(n)` reads ahead. A reverse read (a second query for the `p` rows before the cursor) comes
+      when tables page by cursor.
+    - **A DTO map member using an in-memory function** is rejected when the map is registered (at startup), where its
+      selectors are already parsed (053), not on first use.
+**Considered:**
+- **Functions carried in `SelectorNames`** (`names.AddFunction(…)`): per-parse, but every call has to pass the
+  functions themselves, and nothing groups them by owner.
+- **One registry with a flag** (`FunctionOptions.InMemory`): one set of names, but PropertySelectors would know a
+  concept only QueryShaper's readers act on, and other libraries couldn't add their own kinds.
+- **Registry instances** instead of the static registry: the largest change; everything assumes one registry.
+- **Overloads with the key** (`Register<TKey>(…)`, `RegisterAssembly<TKey>(…)`): a twin for every registration method,
+  and the key repeated as a bare type argument wherever the set is registered or turned on.
+- **A set field in `FunctionOptions` / `SelectorTokenAttribute`** (`Set = typeof(…)`): where a function lands depends on
+  one property; a type that implements the key but forgets the property lands in the main registry silently.
+- **Turning sets on through `SelectorNames`** or a new parse-context type: mixes names with functions, or adds a third
+  thing to pass beside `MemberFilter` and `SelectorNames`.
+- **Returning only the in-memory functions from completion,** merged with `Complete` by the endpoint: breaks once the
+  prefix holds an in-memory step. In `Sum(Amount)|Previous()|`, `Complete` can't parse the prefix, and the in-memory
+  list lacks `Round`, so the union misses the plain functions that are valid there.
+- **A flag on the suggestion** (`InMemory`) instead of the set: PropertySelectors can't know "in memory", so it would
+  be `FromSet` (which set?) or a QueryShaper type wrapping `FunctionMatch`, more types for the same information.
+- **Other names:** "Deferred" (the working name; LINQ's "deferred execution" means something else), `AfterRead` /
+  `PostRead` (exact, awkward as an adjective), `ClientSide` (suggests the HTTP client), `Result` (vague).
+**Consequence:** additive in both. PropertySelectors gains `FunctionSet`, `SelectorRegistry.Set<TKey>()`, the
+`Parse` overload with sets and `CompleteWith` (a minor under 032); QueryShaper gains the in-memory set,
+`AddInMemoryFunction`, `Previous` / `Next` and `CompleteWithInMemory`. 084.2's use of the name-resolution hook goes;
+hidden values are read by QueryShaper as extra projected values.

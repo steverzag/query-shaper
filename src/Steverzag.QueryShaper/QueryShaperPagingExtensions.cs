@@ -120,10 +120,15 @@ namespace Steverzag.QueryShaper
 		{
 			ArgumentNullException.ThrowIfNull(shaper);
 			ArgumentNullException.ThrowIfNull(request);
-			var pipeline = QueryShaperPipeline.For(shaper);
-			var page = DefaultQueryShaper.Within("page", () => request.GroupBy.Count > 0 ? pipeline.ResolveGroupPage(request.Page) : pipeline.ResolvePage(request.Page));
+			var page = ResolveTablePage(shaper, request);
 			var table = shaper.QueryTable(source, request);
 			return new TablePage(table.Columns, table.Rows.Paginate(page));
+		}
+
+		internal static PageRequest ResolveTablePage(IQueryShaper shaper, TableRequest request)
+		{
+			var pipeline = QueryShaperPipeline.For(shaper);
+			return DefaultQueryShaper.Within("page", () => request.GroupBy.Count > 0 ? pipeline.ResolveGroupPage(request.Page) : pipeline.ResolvePage(request.Page));
 		}
 
 		/// <summary>Obsolete: use <see cref="Page{T}"/>.</summary>

@@ -7,6 +7,17 @@ minor and an additive or fix-only release bumps the patch. Pre-releases (`0.1.0-
 Every break is listed under **Breaking**, whatever the version. Each release names the Steverzag.PropertySelectors
 range it depends on. Releases are tagged `queryshaper-v<version>`.
 
+## [Unreleased]
+
+Additive (decision 087, from the Shapely Shop finding N12).
+
+### Added
+
+- **`shaper.Validate(source, request)`** for a `QueryRequest` and **`shaper.Validate(source, tableRequest)`** for a
+  `TableRequest`, in the root namespace: every check `Page` / `Table` would make, page included, with the same
+  `QueryRequestException`s at the same paths, without reading the source. For checking a saved view when it's stored,
+  without `QueryShaperPipeline`. See "Checking a request without running it" in `docs/query-shaper.md`.
+
 ## [0.8.0-preview] - 2026-12-04
 
 Depends on Steverzag.PropertySelectors `[0.7.0-preview, 0.8.0-a)`, for `SelectorNames` (grammar 0.6).
@@ -80,6 +91,9 @@ From `GroupRequest` to `TableRequest`:
 - Rename the JSON's `aggregates` to `columns`; `groupBy`, `having`, `order` and `page` are unchanged. A client that
   still sends `aggregates` has it ignored (the request then returns the keys only), so move the clients with the
   endpoint.
+- Error paths follow the JSON: an error that was at `aggregates[i]` is at `columns[i]`. A server that keeps its own
+  `aggregates` JSON and translates it to a `TableRequest` should translate the paths back. (Note added after the
+  release, Shapely Shop N11.)
 - `GroupColumn` → `TableColumn`, `GroupColumnKind` → `TableColumnKind` (which adds `Value`), `GroupedPage` →
   `TablePage`, `GroupedQuery` → `TableQuery`, `GroupOrder` → `TableOrder`. A grouped table serializes as a
   `GroupedPage` did.

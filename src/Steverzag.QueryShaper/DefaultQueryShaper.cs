@@ -180,6 +180,12 @@ namespace Steverzag.QueryShaper
 		}
 
 		public TableQuery QueryTable<T>(IQueryable<T> source, TableRequest request, IReadOnlyList<OrderParameters>? fallbackOrder = null)
+			=> QueryTable(source, request, fallbackOrder, stableOrder: true);
+
+		internal void CheckTable<T>(IQueryable<T> source, TableRequest request)
+			=> QueryTable(source, request, fallbackOrder: null, stableOrder: false);
+
+		private TableQuery QueryTable<T>(IQueryable<T> source, TableRequest request, IReadOnlyList<OrderParameters>? fallbackOrder, bool stableOrder)
 		{
 			ArgumentNullException.ThrowIfNull(source);
 			ArgumentNullException.ThrowIfNull(request);
@@ -193,7 +199,7 @@ namespace Steverzag.QueryShaper
 			{
 				var rowPlan = TableRequests.PlanRows<T>(request, _memberFilter, _options, names);
 				var tieBreaker = _defaultOrders.For<T>() ?? (fallbackOrder is { Count: > 0 } ? fallbackOrder : null);
-				return new TableQuery(rowPlan.Columns, rowPlan.Project(OrderTableRows(rows, rowPlan.Order, tieBreaker)));
+				return new TableQuery(rowPlan.Columns, rowPlan.Project(OrderTableRows(rows, rowPlan.Order, tieBreaker, stableOrder)));
 			}
 
 			var order = request.Order.Select(o => o is null ? ((int, OrderDirection)?)null : (o.Column, o.Direction)).ToList();
@@ -217,7 +223,7 @@ namespace Steverzag.QueryShaper
 			});
 		}
 
-		private IQueryable<T> OrderTableRows<T>(IQueryable<T> rows, List<OrderParameters<T>> order, IReadOnlyList<OrderParameters>? tieBreaker)
+		private IQueryable<T> OrderTableRows<T>(IQueryable<T> rows, List<OrderParameters<T>> order, IReadOnlyList<OrderParameters>? tieBreaker, bool stableOrder)
 		{
 			IQueryable<T> query;
 			if (order.Count == 0)
@@ -230,7 +236,7 @@ namespace Steverzag.QueryShaper
 				var extra = tieBreaker?.Where(t => !requested.Contains(SelectorText<T>(t))) ?? [];
 				query = rows.OrderBy([.. order, .. extra], _options.OrderNulls);
 			}
-			if (!IsOrdered(query.Expression))
+			if (stableOrder && !IsOrdered(query.Expression))
 			{
 				throw NoStableOrder<T>();
 			}

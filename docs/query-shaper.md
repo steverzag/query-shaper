@@ -29,7 +29,7 @@ The namespaces follow the two layers (decision 082):
 
 | Namespace | What's in it | Who imports it |
 |---|---|---|
-| `Steverzag.QueryShaper` | `IQueryShaper`, the requests, the filter tree, orders, pages (`PaginatedList`, `CursorPage`, `TablePage`), descriptions, exceptions, `QueryShaperOptions`; with the EF add-on, also `PageAsync`, `CursorPageAsync` and `TableAsync` | endpoints: usually the only `using` they need |
+| `Steverzag.QueryShaper` | `IQueryShaper`, the requests, the filter tree, orders, pages (`PaginatedList`, `CursorPage`, `TablePage`), `Validate`, descriptions, exceptions, `QueryShaperOptions`; with the EF add-on, also `PageAsync`, `CursorPageAsync` and `TableAsync` | endpoints: usually the only `using` they need |
 | `Steverzag.QueryShaper.Configuration` | `QueryShaperConfiguration` and its builder, `Mapper` / `IMapper`, search configuration | the configuration class |
 | `Steverzag.QueryShaper.Linq` | the trusted extension methods above, `PaginateAsync` from the EF add-on, and `GroupByKeys`, `SelectResult`, `SelectValue` | trusted code only |
 | `Microsoft.Extensions.DependencyInjection` | `AddQueryShaper` | nothing extra, as with other libraries |
@@ -395,8 +395,37 @@ release. To move:
   only.
 - In the response, `GroupColumn` becomes `TableColumn` and `GroupColumnKind` `TableColumnKind`, which adds `Value`.
   The JSON is the same for a grouped table.
+- Error paths follow the JSON: an error that was at `aggregates[1]` is at `columns[1]`. A server that keeps its own
+  JSON with `aggregates` and translates it to a `TableRequest` should translate the paths back.
 - One difference: a `GroupRequest` with no `groupBy` is an error ("needs between 1 and 5 keys"); a `TableRequest`
-  without it is a per-row table, and without `columns` the error is at `columns`.
+  without it is a per-row table, and without `columns` the error is at `columns`. An endpoint that only serves
+  grouped reports keeps the old rule with one check before the call:
+
+  ```csharp
+  if (request.GroupBy.Count == 0)
+      throw new QueryRequestException("groupBy", "A report needs at least one key in 'groupBy'.");
+  ```
+
+### Checking a request without running it
+
+`shaper.Validate(source, request)` checks a `QueryRequest` as `Page` / `PageAsync` would, and
+`shaper.Validate(source, tableRequest)` checks a `TableRequest` as `Table` / `TableAsync` would, page included. Nothing is read from `source`: it only gives the row type, and the variables, filters and columns are
+built on it and dropped. A problem is the same `QueryRequestException`, at the same path, that the request would get
+when it runs, so a saved view can be checked when it's stored:
+
+```csharp
+app.MapPost("/views", async (SavedView view, AppDb db, IQueryShaper shaper) =>
+{
+    shaper.Validate(db.OrderLines, view.Table);   // a 400 at "columns[1]", "page.size", …
+    db.Views.Add(view);
+    await db.SaveChangesAsync();
+    return Results.Created($"/views/{view.Id}", view);
+});
+```
+
+Only the request is checked. Whether the server can order the rows (a default order, or the primary key the EF
+add-on adds) doesn't depend on the request, so `Validate` doesn't report it. It checks against `Page`, which pages by
+number, so a request with `page.after` is rejected there as `Page` would reject it.
 
 ### A member filter per request
 
