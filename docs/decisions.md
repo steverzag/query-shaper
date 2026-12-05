@@ -3473,8 +3473,8 @@ The demo can drop its `Extensibility` import, and keeps its own `groupBy` check.
 in the 0.8.0 CHANGELOG entry and `query-shaper.md`.
 
 ### 088: Function sets in PropertySelectors; in-memory functions in QueryShaper (2026-12-04)
-**Status:** accepted (owner, 2026-12-04); not implemented. Supersedes 084.2 (the split) and 084.5's check; the rest of
-084 stands.
+**Status:** accepted (owner, 2026-12-04); PropertySelectors part (1–5) built 2026-12-04, unreleased (implementation
+note below); QueryShaper part not implemented. Supersedes 084.2 (the split) and 084.5's check; the rest of 084 stands.
 **Context:** 084 put `Previous(n)` / `Next(n)` and the database/in-memory split in PropertySelectors, through 083's
 name-resolution hook. Both only mean something once rows are read, which PropertySelectors never does. Registering them
 through the public `SelectorRegistry.Register(token, signatures, options)` (068) instead would make them global: the
@@ -3558,3 +3558,21 @@ own kinds of functions kept apart in the same way.
 `Parse` overload with sets and `CompleteWith` (a minor under 032); QueryShaper gains the in-memory set,
 `AddInMemoryFunction`, `Previous` / `Next` and `CompleteWithInMemory`. 084.2's use of the name-resolution hook goes;
 hidden values are read by QueryShaper as extra projected values.
+**Implementation note (2026-12-04), PropertySelectors (088.1–5):** built, unreleased.
+- **As decided:** `FunctionSet` with both `Register` forms and `RegisterAssembly`; `SelectorRegistry.Set<TKey>()`;
+  `MemberFilter.Parse<T>(text, names, params sets)`; `CompleteWith<T>(prefix, params sets)` and
+  `CompleteWith(Type, prefix, params sets)`, mirroring `Complete`; `FunctionMatch.Set`. A set is on for the call
+  only (a thread-local scope, as names are), and a set's function resolves wherever the parse reads a function,
+  in the generic chain and in an argument parsed in the non-generic form. `FunctionCatalog`, `Complete` and the other
+  parses turn sets off, also when called inside a set's scope.
+- **"Whichever scan runs first" (2):** the main scan can only skip a key it knows, so a marked type registered in the
+  main registry before `Set<TKey>()` first runs moves to the set when the set is created. Once a set exists, the main
+  `Register` with a type it marks throws `ArgumentException`. The key must be an interface (an `ArgumentException`
+  otherwise), since a selector type can only implement one.
+- **Names (4):** `Replace` doesn't apply in a set. Names that differ only by case are rejected across the main
+  registry and the set being registered into (the main registry checks every set); two sets aren't compared, since
+  they may share names anyway.
+- **Null handling:** the build used to look a piped function's `HandlesNull` up by name, which outside the parse
+  call can't see a set. It's now read from the registration when parsing and kept on the selector.
+- **Not added:** a non-generic `MemberFilter.Parse(Type, …)` with sets; there's no non-generic `Parse` without sets
+  either. Tests: 24 in `FunctionSetTests`. Package validation passes against `0.7.0-preview`.

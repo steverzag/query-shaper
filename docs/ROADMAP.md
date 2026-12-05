@@ -1213,10 +1213,13 @@ points below are the recommendations from the discussion, not yet accepted.
   decision 088). Compare a row with the rows around it (percent change from the previous quarter), computed in memory
   after reading, since EF doesn't translate `LAG`/`LEAD`. Built as QueryShaper's in-memory functions, on a general
   function-set mechanism in PropertySelectors.
-  - [ ] PropertySelectors: `SelectorRegistry.Set<TKey>()` returning a `FunctionSet` (`Register`, `RegisterAssembly`;
+  - [x] PropertySelectors: `SelectorRegistry.Set<TKey>()` returning a `FunctionSet` (`Register`, `RegisterAssembly`;
     the key interface marks types, and the main scan skips them); `filter.Parse<T>(text, names, sets)` in both forms;
     `filter.CompleteWith<T>(prefix, sets)`, each `FunctionMatch` with its `Set` (`null` for the main registry); the
-    name clash rules (088.1–5).
+    name clash rules (088.1–5). **Done 2026-12-04, unreleased** (088 implementation note): also
+    `CompleteWith(Type, …)`; a marked type registered before its set exists moves to the set; null handling kept on
+    the parsed selector. Additive; package validation passes against `0.7.0-preview`. Docs: "Function sets" in
+    `property-selectors.md`. Release as a PropertySelectors minor before QueryShaper depends on it.
   - [ ] QueryShaper: the in-memory set (`IInMemoryFunctionSelector`) and `AddInMemoryFunction(…)`, wrapping `Bind` in
     a marker with `HandlesNull = true`; the visitor split into hidden database values and an in-memory part; division
     by zero gives `null` (088.6–7).
