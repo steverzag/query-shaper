@@ -3989,5 +3989,18 @@ with no lead, one whose lead doesn't exist, one whose lead the `Leads` restricti
 - **Not measured:** query plans and timings (the seed is tiny); index use is assumed from the keys (primary key, and
   the index on `LeadId`), not read from plans. Cursor paging is covered only as its parts (filter and order on a
   relation value).
+
+**Amendment (owner, 2026-12-05), f and 7: members ride on the `MemberFilter`.** `SelectorMembers` isn't passed to the
+parse as its own argument; it's attached to a filter, `filter.WithMembers(members)`, which returns a new filter. The
+filter already decides which members a selector may reach and is passed to every parse, `Complete` and the property
+explorer, in PropertySelectors and throughout QueryShaper, so relations reach filters, order, groups, unions,
+completion and descriptions with no new overloads or parameters, and hiding a member through a relation (5) sits in
+the same class. A filter with members is no longer `IsAll`.
+**Amendment (owner, 2026-12-05), 5 and d: a member reaches the filter as a stand-in `PropertyInfo`.** Each member is
+seen by filter rules as a read-only property declared on its row type (no attributes, no getter or setter), so
+`MemberContext` is unchanged and existing rules apply: `Except(c => c.Property.Name == "Visits")` hides a relation, and
+`c.Source` names the relation for a field read through it (`IpAddress` after `Visits`). Lambda rules
+(`Hide<Contact>(x => x.Visits)`) can't name one, since it isn't a C# member. Set aside: a nullable `Property` with a
+separate member field (breaks every rule), and members outside the filter (no way to hide a field behind one).
 - **`MaxRelationDepth` (c):** each hop is one more correlated subquery on a key, and two hops translated. Default 3
   (owner, 2026-12-05).

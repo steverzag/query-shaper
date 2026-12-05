@@ -1243,7 +1243,9 @@ points below are the recommendations from the discussion, not yet accepted.
       lambdas, names.
     - [x] Provider probe (090.8). **Done 2026-12-05:** passes on all three (090 probe note), 29 cases per provider in
       `RelationProviderTests`; one-to-one is one subquery per member. `MaxRelationDepth` defaults to 3.
-    - [ ] PropertySelectors: `SelectorMembers` (090.7, f).
+    - [x] PropertySelectors: `SelectorMembers` (090.7, f). **Built 2026-12-05, unreleased:** attached with
+      `MemberFilter.WithMembers`, seen by rules as stand-in properties (090 amendments); 43 cases in
+      `SelectorMembersTests`.
     - [ ] QueryShaper: `AddRelationMany` / `AddRelationOne`, member filters through relations, descriptions
       (`RelationKind`) and completion.
   - **Unions: decided 2026-12-04 (decision 089).** For a report builder with no data source fixed per report: the
