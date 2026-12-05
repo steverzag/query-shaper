@@ -834,6 +834,8 @@ namespace Steverzag.QueryShaper.Linq
 						CreateContainsExpression(Expression.Call(lookupValue, StringToLowerMethodInfo), Expression.Call(searchedValue, StringToLowerInvariantMethodInfo)));
 				}
 
+				containingExpression = NotNullAnd(propertyExpression, containingExpression);
+
 				combinedExpression = combinedExpression is null
 					? containingExpression
 					: Expression.OrElse(combinedExpression, containingExpression);
@@ -850,12 +852,15 @@ namespace Steverzag.QueryShaper.Linq
 			return Expression.Call(propertyExpression, method, valueExpression);
 		}
 
-		private static MethodCallExpression CreateContainsExpression(Expression propertyExpression, string value)
+		private static Expression CreateContainsExpression(Expression propertyExpression, string value)
 		{
 			var method = typeof(string).GetMethod(METHOD_NAME_CONTAINS, [typeof(string)])!;
 
-			return Expression.Call(propertyExpression, method, ParameterHolder.Parameter(value, typeof(string)));
+			return NotNullAnd(propertyExpression, Expression.Call(propertyExpression, method, ParameterHolder.Parameter(value, typeof(string))));
 		}
+
+		private static Expression NotNullAnd(Expression propertyExpression, Expression condition)
+			=> Expression.AndAlso(Expression.NotEqual(propertyExpression, Expression.Constant(null, typeof(string))), condition);
 
 		private static MethodCallExpression CreateEnumerableContainsExpression(Expression propertyExpression, string value)
 		{
@@ -870,25 +875,25 @@ namespace Steverzag.QueryShaper.Linq
 			return anyMethodCall;
 		}
 
-		private static MethodCallExpression CreateEqualsExpression(Expression propertyExpression, string value)
+		private static Expression CreateEqualsExpression(Expression propertyExpression, string value)
 		{
 			var method = typeof(string).GetMethod(METHOD_NAME_EQUALS, [typeof(string)])!;
 
-			return Expression.Call(propertyExpression, method, ParameterHolder.Parameter(value, typeof(string)));
+			return NotNullAnd(propertyExpression, Expression.Call(propertyExpression, method, ParameterHolder.Parameter(value, typeof(string))));
 		}
 
-		private static MethodCallExpression CreateStartsWithExpression(Expression propertyExpression, string value)
+		private static Expression CreateStartsWithExpression(Expression propertyExpression, string value)
 		{
 			var method = typeof(string).GetMethod(METHOD_NAME_STARTS_WITH, [typeof(string)])!;
 
-			return Expression.Call(propertyExpression, method, ParameterHolder.Parameter(value, typeof(string)));
+			return NotNullAnd(propertyExpression, Expression.Call(propertyExpression, method, ParameterHolder.Parameter(value, typeof(string))));
 		}
 
-		private static MethodCallExpression CreateEndsWithExpression(Expression propertyExpression, string value)
+		private static Expression CreateEndsWithExpression(Expression propertyExpression, string value)
 		{
 			var method = typeof(string).GetMethod(METHOD_NAME_ENDS_WITH, [typeof(string)])!;
 
-			return Expression.Call(propertyExpression, method, ParameterHolder.Parameter(value, typeof(string)));
+			return NotNullAnd(propertyExpression, Expression.Call(propertyExpression, method, ParameterHolder.Parameter(value, typeof(string))));
 		}
 	}
 }

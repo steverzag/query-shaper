@@ -215,6 +215,21 @@ namespace Steverzag.QueryShaper.Tests.Filtering
 		}
 
 		[Theory]
+		[InlineData(false, false)]
+		[InlineData(true, false)]
+		[InlineData(false, true)]
+		public void NullableLookup_InMemory_MatchesTheDatabase(bool caseSensitive, bool ignoreAccents)
+		{
+			string[] lookups = [nameof(Product.Description), nameof(Product.Name)];
+			using var context = Database.CreateContext();
+			var products = context.Products.ToList().AsQueryable();
+
+			var inMemory = products.WhereSearch(lookups, "e", caseSensitive, ignoreAccents).Select(p => p.Id).OrderBy(id => id).ToArray();
+
+			Assert.Equal(Ids(q => q.WhereSearch(lookups, "e", caseSensitive)), inMemory);
+		}
+
+		[Theory]
 		[InlineData(null)]
 		[InlineData("")]
 		[InlineData("   ")]

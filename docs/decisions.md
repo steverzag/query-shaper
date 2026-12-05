@@ -3774,7 +3774,10 @@ provider in `tests/Steverzag.ProviderTests/UnionProviderTests.cs`, over three un
 - **Found on the way (general, not the union's):** in LINQ to objects, the string filter conditions (`Equals`,
   `Contains`, `StartsWith`, `EndsWith` and their negations) call the method on the value, so a `null` string throws
   `NullReferenceException`; databases treat it as no match. A union makes `null` strings common, but any nullable
-  string column hits it in memory. The probe filters by enum name in the database only.
+  string column hits it in memory. The probe filters by enum name in the database only. **Fixed 2026-12-05:** the
+  condition is now `value != null && value.Method(…)`, and the probe filters by enum name in both. On SQLite, SQL
+  Server and PostgreSQL a negated condition matches a `null` string, and memory now does as well. The base search
+  guards each lookup the same way (a `null` lookup never matches, in memory as in the database).
 
 **Named sources note (2026-12-05, 089.1, 9, 13, 14):** implemented, unions not yet. 15 tests in
 `tests/Steverzag.QueryShaper.Tests/Requests/NamedSourceTests.cs`. How the leans of 13–14 came out:

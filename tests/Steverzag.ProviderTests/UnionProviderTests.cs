@@ -8,6 +8,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Steverzag.ProviderTests.Infrastructure;
 using Steverzag.QueryShaper;
 using Steverzag.QueryShaper.EntityFrameworkCore;
+using Steverzag.QueryShaper.Linq;
 
 namespace Steverzag.ProviderTests
 {
@@ -198,22 +199,58 @@ namespace Steverzag.ProviderTests
 			Assert.Equal(Normalize(memory.Rows, request.Order.Count == 0), Normalize(database.Rows, request.Order.Count == 0));
 		}
 
-		/// <summary>
-		/// Database only: in LINQ to objects a string filter calls <c>Equals</c> on the value, and S1 is null outside the
-		/// Leads branch (a general in-memory gap, not the union's).
-		/// </summary>
 		[Fact]
-		public async Task AnEnumByName_FiltersInTheDatabase()
+		public async Task AnEnumByName_Filters()
 		{
 			var request = JsonSerializer.Deserialize<TableRequest>(
 				"""{ "filters": [{ "field": "S1", "condition": "Equals", "value": "Won" }], "columns": ["S0", "D0", "S1"], "order": [{ "column": 1 }] }""", Web)!;
+			var shaper = Shaper();
 			await using var context = fixture.CreateContext();
 
-			var page = await Shaper().TableAsync(Union(context), request);
+			var database = await shaper.TableAsync(Union(context), request);
+			var memory = shaper.Table(await InMemory(context), request);
 
-			Assert.Equal(
-				["Leads|2026-01-10T00:00:00|Won", "Leads|2026-09-20T00:00:00|Won"],
-				Normalize(page.Rows, unordered: false));
+			string[] expected = ["Leads|2026-01-10T00:00:00|Won", "Leads|2026-09-20T00:00:00|Won"];
+			Assert.Equal(expected, Normalize(database.Rows, unordered: false));
+			Assert.Equal(expected, Normalize(memory.Rows, unordered: false));
+		}
+
+		// S1 is null outside the Leads branch: 7 of the 12 rows.
+		[Theory]
+		[InlineData("Equals", "Won")]
+		[InlineData("NotEquals", "Won")]
+		[InlineData("Contains", "o")]
+		[InlineData("DoesNotContain", "o")]
+		[InlineData("StartsWith", "N")]
+		[InlineData("DoesNotStartWith", "N")]
+		[InlineData("EndsWith", "w")]
+		[InlineData("DoesNotEndWith", "w")]
+		public async Task AStringFilter_OnNullSlots_MatchesLinqToObjects(string condition, string value)
+		{
+			var request = JsonSerializer.Deserialize<TableRequest>(
+				$$"""{ "filters": [{ "field": "S1", "condition": "{{condition}}", "value": "{{value}}" }], "groupBy": ["S0"], "columns": ["Count()"] }""", Web)!;
+			var shaper = Shaper();
+			await using var context = fixture.CreateContext();
+
+			var database = await shaper.TableAsync(Union(context), request);
+			var memory = shaper.Table(await InMemory(context), request);
+
+			Assert.Equal(Normalize(database.Rows, unordered: true), Normalize(memory.Rows, unordered: true));
+		}
+
+		[Theory]
+		[InlineData(false)]
+		[InlineData(true)]
+		public async Task ASearch_OnNullSlots_MatchesLinqToObjects(bool caseSensitive)
+		{
+			string[] lookups = ["S1", "S0"];
+			await using var context = fixture.CreateContext();
+
+			var database = await Union(context).WhereSearch(lookups, "o", caseSensitive).ToListAsync();
+			var memory = (await InMemory(context)).WhereSearch(lookups, "o", caseSensitive).ToList();
+
+			Assert.NotEmpty(database);
+			Assert.Equal(Sorted(memory), Sorted(database));
 		}
 
 		[Fact]
