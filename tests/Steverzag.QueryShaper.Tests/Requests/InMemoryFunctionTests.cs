@@ -200,15 +200,17 @@ namespace Steverzag.QueryShaper.Tests.Requests
 		}
 
 		[Fact]
-		public void InFilters_AndHaving_TheFunctionsAreUnknown()
+		public void InFilters_AndHaving_TheFunctionsCantBeUsed()
 		{
 			var filter = Rejected("""{ "filters": [{ "field": "Amount|Previous()", "condition": "GreaterThan", "value": 1 }], "columns": ["Id"] }""");
 			var having = Rejected("""{ "groupBy": ["Year"], "columns": ["Count()"], "having": [{ "field": "Sum(Amount)|Previous()", "condition": "GreaterThan", "value": 1 }] }""");
 
 			Assert.StartsWith("filters", filter.Path);
 			Assert.StartsWith("having", having.Path);
-			Assert.Contains("Unknown function 'Previous'. 'Previous' exists, but can't be used here.", filter.Detail);
-			Assert.Contains("Unknown function 'Previous'. 'Previous' exists, but can't be used here.", having.Detail);
+			Assert.Contains("'Previous' can't be used here.", filter.Detail);
+			Assert.Contains("'Previous' can't be used here.", having.Detail);
+			Assert.DoesNotContain("Unknown function", filter.Detail);
+			Assert.DoesNotContain("Unknown function", having.Detail);
 		}
 
 		[Fact]
@@ -287,7 +289,7 @@ namespace Steverzag.QueryShaper.Tests.Requests
 		{
 			var exception = Assert.Throws<SelectorParseException>(() => new ServiceCollection().AddQueryShaper<InMemoryMapConfiguration>());
 
-			Assert.Contains("Unknown function 'Previous'. 'Previous' exists, but can't be used here.", exception.Message);
+			Assert.Contains("'Previous' can't be used here.", exception.Message);
 		}
 
 		[Fact]

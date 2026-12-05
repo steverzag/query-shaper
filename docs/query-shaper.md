@@ -407,7 +407,7 @@ change is built with the usual grammar:
   result. `QueryShaperOptions.MaxNeighborOffset` (12) caps how far a column may reach, nesting included
   (`Previous(7)|Previous(6)` reaches 13).
 - **Columns only.** Filters, orders and `having` run in the database, before the values exist, so they don't accept
-  `Previous` / `Next` ("Unknown function 'Previous'. 'Previous' exists, but can't be used here."). Ordering by a
+  `Previous` / `Next` ("'Previous' can't be used here."). Ordering by a
   computed column is a 400, and so is using one inside an aggregate's argument (`Sum(Amount|Previous())`). A DTO map
   can't use them either: `ForMember(…, "Amount|Previous()")` fails when the map is registered.
 - **Reading.** `TableQuery.Rows` can't hold these values, so it throws `NotSupportedException` for such a table. A
