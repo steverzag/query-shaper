@@ -3832,3 +3832,162 @@ Choices made while building, not reviewed by the owner:
   separate describe call for a union yet.
 - **Still open:** the null-string bug in LINQ to objects (probe note) affects in-memory unions, whose empty text
   columns are common.
+
+### 090: Relations between named sources; joins in the request later (2026-12-05)
+**Status:** accepted (owner, 2026-12-05): relations (B) first, targets registered sources only, one-to-one included;
+open points a–f settled the same day (below). Joins in the request (A′) recorded as the next step, not built. Next:
+the provider probe (8), before any API.
+**Context:** the report builder (089) can pick a source and stack sources, but not combine two sources side by side
+when the model doesn't relate them. In a CRM, `WebVisit`, `FormSubmission` and `Communication` point at a contact by
+id (`ContactId`) but aren't navigations of `Contact`: they belong to other parts of the business. "How many visits
+come from contacts created in a period" needs a join. The roadmap (Phase 6, "Joins and unions between database
+sources") weighed a server-side `ApplyJoin` (Option A: the row type changes per join, so rows become dynamic) and
+virtual navigations (Option B). Unions (089) since showed how a request can compose sources without runtime types.
+What stands from the roadmap: the server decides which sources can be combined and on which keys; a request never
+names an arbitrary table or chooses join keys.
+**Decision:**
+1. **Relations are declared by the server, and the target is always a registered source** (089.1), so the related
+   side carries its source's row restrictions (tenant, soft delete): a relation can't reach a row its source wouldn't
+   return. A relation belongs to its row type (e). Declared once, on the configuration builder:
+   ```csharp
+   c.AddSource("Contacts",  (CrmDb db) => db.Contacts.Where(x => x.TenantId == tenant.Id));
+   c.AddSource("WebVisits", (CrmDb db) => db.WebVisits.Where(x => x.TenantId == tenant.Id));
+
+   // one-to-many: a contact's visits
+   c.AddRelationMany("Visits",  to: "WebVisits", (Contact c) => c.Id,         (WebVisit v) => v.ContactId);
+
+   // one-to-one: a visit's contact
+   c.AddRelationOne ("Contact", to: "Contacts",  (WebVisit v) => v.ContactId, (Contact c) => c.Id);
+   ```
+2. **Typed end to end.** Every generic argument is inferred from the typed lambdas; the keys must share an underlying
+   type (`int?` with `int` is lifted, b). When the shaper is built, the target source must exist with row type `TTo`,
+   and the relation's name can't clash with a member of `TFrom` (or differ from one only by case): each is a startup
+   error, never a 400 (e).
+3. **A relation reads like a navigation.** For a request bound with `WithContext` (089.14), the related source's
+   restricted queryable is built and the relation becomes a correlated subquery:
+
+   | Selector | Built as | Type |
+   |---|---|---|
+   | `Visits` on a `Contact` | `visits.Where(v => v.ContactId == contact.Id)` | `IQueryable<WebVisit>` |
+   | `Visits\|Count()` | that, then `.Count()` | `int` |
+   | `Contact` on a `WebVisit` | `contacts.Where(c => c.Id == visit.ContactId).FirstOrDefault()` | `Contact?` |
+   | `Contact.CreatedAt` | member access on that, null-propagated (076) | `DateTime?` |
+
+   After the relation everything is ordinary selector work: pipes, aggregates, conditions, `If`. The source's row
+   type never changes, so the rest of the pipeline is untouched. Only a bound shaper has relations (d).
+4. **Left semantics by nature.** A relation never drops the row it starts from: a contact with no visits has
+   `Visits|Count()` = 0, a visit with no contact has `Contact.Email` = `null`. There is no join kind to choose.
+5. **The related source's rules apply.** Through a relation, fields are checked against the related source's member
+   filter (a field hidden on `WebVisits` stays hidden through `Contacts.Visits`), with the usual caps and 400s at the
+   request path.
+6. **Description and completion.** A bound shaper's descriptions list a relation as a field with
+   `Relation = RelationKind.Many` (a collection of the related row) or `RelationKind.One` (a reference); its
+   `Complete` offers relations as members, and after `Visits|` the collection functions (d, f).
+7. **A PropertySelectors hook, no EF dependency.** PropertySelectors resolves a member name on a type to an
+   expression the caller supplies, through `SelectorMembers` (f), passed to the parse like `SelectorNames` and
+   function sets. QueryShaper supplies the relations. The `:name` hook (083.5) doesn't fit: a per-row name works only
+   on the root row and can't follow `|`, so `Visits|First()|Contact` would fail (a).
+8. **Probe before the API**, on SQLite, SQL Server and PostgreSQL, as 089.10 did:
+   - the captured restricted queryable inlined as a correlated subquery in columns, filters, order, `groupBy`,
+     `having`, paging and cursor paging;
+   - one-to-one: several members of one relation in one request (`Contact.CreatedAt`, `Contact.Email`), one subquery
+     each or merged (`OUTER APPLY` / `LEFT JOIN LATERAL`), with timings; if the cost is high, a one-to-one relation
+     may later be built as a join;
+   - the plans use the key's index (`ContactId`): a seek per row, not a scan;
+   - a relation inside a union branch (089) and inside an aggregate's argument (`Sum(Visits|Count())` per group).
+9. **Joins in the request (A′): direction recorded, not built.** For reports that need one row per matched pair,
+   which a relation can't give:
+   - **Rows from the "one" side with their unmatched partners as rows** (a contact once per visit, and once with no
+     visit), and flat rows through two hops (contact → visit → campaign). Most flat reports don't need A′: they start
+     from the "many" side with a one-to-one relation (`source: WebVisits`, columns `Contact.Email`, `Contact.Source`).
+   - **Joins only along declared relations** (1): a request names a relation and an alias, never keys.
+   - **The row is a typed pair**, `JoinRow<TLeft, TRight>` (`Left`, `Right`; `Right` is `null` on a left join with no
+     match), hidden from IntelliSense like `UnionRow`. Unlike a union, a join has no single-type constraint, so no
+     slots: both sides keep their types, and every selector (members, navigations, relations, aggregates) keeps
+     working after the join. Closed with `MakeGenericType` over registered row types, not emitted (089.4).
+   - **More than two sides nest left-deep:** `JoinRow<JoinRow<Contact, WebVisit>, Campaign>`; each join's relation
+     starts from an earlier alias. No fixed-arity overflow classes (as `ValueTuple`'s `TRest`): nesting has no limit,
+     and the client never sees the shape. `QueryShaperOptions.MaxJoins` caps the depth, for the database's sake.
+   - **Aliases** are rewritten before parsing, as union aliases become slots (089.6): `v.Page` → `Right.Page`, the
+     source's own fields → `Left.…`, deeper sides → `Left.Right.…`. Errors and descriptions use the aliases.
+   - **Kinds:** `inner` and `left`. No right join (swap the sides) and no full outer join (EF 9 doesn't translate it).
+   - **Tables only,** like unions. A union of joins projects each branch's join into `UnionRow`, as any source.
+   - Built when a real report hits one of the cases above; its own probe first (projecting whole entities into the
+     pair without client evaluation, filter/order/group/page on both sides, two-level nesting, AOT with
+     `MakeGenericType` over reference types).
+
+**Open points:**
+a. ~~Syntax~~ **Settled (owner, 2026-12-05): member syntax.** A relation is written as a member (`Visits|Count()`,
+   `Contact.Email`) and resolves on any type, at any depth, not as a caller-supplied name (`:Visits`, root row only).
+   One-to-one reads as a navigation, relations work from a related row and from A′'s aliases, and descriptions list
+   them as fields.
+b. ~~Nullable keys~~ **Settled (owner, 2026-12-05): lifted at registration.** With `int` on one side and `int?` on the
+   other (`Contact.Id` vs `WebVisit.ContactId`, an optional link), registration lifts both keys to the nullable type;
+   the caller writes no cast. A `null` key matches nothing. Keys whose underlying types differ are a startup error.
+c. ~~Depth cap~~ **Settled (owner, 2026-12-05):** `QueryShaperOptions.MaxRelationDepth` caps the relations one
+   selector crosses (`Visits|First()|Contact|Visits` crosses three), each a subquery; in `QueryLimits`, a 400 at the
+   field when exceeded. Its default is set from the probe (8).
+d. ~~Where relations work~~ **Settled (owner, 2026-12-05): wherever a shaper bound with `WithContext` parses.** A
+   relation's target is a source factory that needs the request's `DbContext`, so only a bound shaper has relations:
+   table requests (named source, union branches, explicit source), `QueryRequest` filters and order, `let` and
+   `having`. An unbound shaper doesn't offer them: using one is a 400 ("'Visits' can't be used here."), and its
+   `Complete` and descriptions don't list them, so a plain grid never sees them, with no separate completion API. A
+   bound endpoint that shouldn't expose a relation hides it with the per-call member filter, like any member. Later,
+   each a clear error until then: DTO maps and base search lookups (both configured once at startup, with no context;
+   they'd need a placeholder swapped for the bound queryable per request). Not now: the EF add-on reading the
+   `DbContext` from an EF source to bind automatically (implicit, EF-only, can be added later without breaking).
+e. ~~Registration shape~~ **Settled (owner, 2026-12-05): keyed by row type, typed lambdas, checked at build.**
+   Member syntax (a) resolves a relation mid-chain (`Visits|First()|Contact`), where no source name is known, so a
+   relation belongs to its row type ("every `WebVisit` has a `Contact`") and applies to derived types; only the
+   target is a named source, which is where the row restrictions come from. Two sources with the same row type share
+   its relations; an endpoint hides one with the member filter (d). One method per kind, every generic argument
+   inferred from typed lambdas (`TFrom`, `TTo`, `TFromKey`, `TToKey`; two key types so `int` and `int?` both infer,
+   lifted per b); this supersedes the `Relate<TFrom, TTo, TKey>` sketch in 1:
+   ```csharp
+   c.AddRelationMany("Visits",  to: "WebVisits", (Contact c) => c.Id,         (WebVisit v) => v.ContactId);
+   c.AddRelationOne ("Contact", to: "Contacts",  (WebVisit v) => v.ContactId, (Contact c) => c.Id);
+   ```
+   Checked once everything is registered (a relation may name a source registered after it), each a startup error:
+   the target source exists and its row type is `TTo`; the name isn't a member of `TFrom` nor differs from one only
+   by case, and is declared once per type; the keys share an underlying type. The fluent form
+   (`c.Relation<Contact>("Visits").ToMany(…)`) was set aside: two calls and more surface for the same thing.
+f. ~~Names~~ **Settled (owner, 2026-12-05):**
+   - `AddRelationMany` / `AddRelationOne` on the configuration builder, with the target source as `to:`.
+   - `QueryShaperOptions.MaxRelationDepth`, also in `QueryLimits`.
+   - Descriptions mark a relation with a `Relation` property of type `RelationKind { Many, One }` (`null` for a
+     plain member), so a UI knows whether to offer aggregates or members.
+   - The PropertySelectors hook (7) is `SelectorMembers`, shaped like `SelectorNames`:
+     `members.Add<Contact, IQueryable<WebVisit>>("Visits", contact => …)`, passed to the parse.
+   - A′'s names (`JoinRow`, `MaxJoins`, the request's `join`, `relation`, `as`, `kind`) stay open until A′ is built.
+
+**Probe note (2026-12-05, 090.8):** passed on SQLite, SQL Server and PostgreSQL; the design stands. 29 cases per
+provider in `RelationProviderTests` (87 in all), each comparing the database with LINQ to objects over the same
+restricted rows. Relations were built as per-row names (`SelectorNames.Add<TRow, TValue>`) over restricted sources
+captured in a closure, as a bound shaper will hold them, so PropertySelectors built the aggregates and null handling
+on top. The model gained `Visit` (nullable `LeadId`, indexed; a `Bot` flag the restricted source leaves out; a visit
+with no lead, one whose lead doesn't exist, one whose lead the `Leads` restriction leaves out).
+- **Translates everywhere it was asked to:** many relations in columns (`Count`, `Max`, `Min`, `Sum`, arithmetic over
+  two relations, `If`), in filters (including two relations compared), in the order with paging, ordered by a nullable
+  value, inside an aggregate per group, in `having`, and as a group key; one-to-one in columns, in filters and as a
+  group key; two hops (a tour's lead's visits); a one-to-one value in a union slot, filtered and grouped.
+- **The restrictions reach the SQL:** each subquery carries its source's `Where` (`Status <> 2`, `Bot = 0`), with the
+  lifted key (`l.Id = v.LeadId`, b) as the correlation.
+- **Compiled once:** a different restriction value (the closure's date) reuses the compiled query.
+- **One-to-one is one subquery per member:** `Contact.CreatedAt` and `Contact.RepId` in one row give two
+  `SELECT … LIMIT 1` / `TOP(1)` subqueries; EF doesn't merge them into `OUTER APPLY` / `LATERAL`. Each is keyed on the
+  target's key (here its primary key), so it's a lookup per row and member. Acceptable for report columns; if it
+  shows in real use, a one-to-one relation can later be built as a left join (as A′'s pair). The design stays (owner,
+  2026-12-05); the join is tracked in the roadmap's Phase 6 "Query optimization", to measure at volume first.
+- **Null handling comes for free:** a one-to-one member through a name with no explicit guard was null-safe in memory
+  and gave the same SQL as the guarded form: PropertySelectors' null propagation (076) moves the member into the
+  subquery (`Select(l => (DateTime?)l.CreatedAt).FirstOrDefault()`). The hook needs no nullability flag.
+- **Known provider rules, not relation-specific:** PostgreSQL needs UTC date literals (`DateTime("…Z")`), and null
+  placement in an order differs by provider (073, `OrderNulls`); the probe follows both.
+- **Probe pitfall, for later probes:** EF can't translate a member of a type built through its constructor
+  (`new KeySum(g.Key, …)` then `OrderBy(k => k.Key)`). The first runs failed every grouped case that way, which looked
+  like a grouping limit. Order before projecting, or project with member initializers.
+- **Not measured:** query plans and timings (the seed is tiny); index use is assumed from the keys (primary key, and
+  the index on `LeadId`), not read from plans. Cursor paging is covered only as its parts (filter and order on a
+  relation value).
+- **`MaxRelationDepth` (c):** each hop is one more correlated subquery on a key, and two hops translated. Default 3
+  (owner, 2026-12-05).

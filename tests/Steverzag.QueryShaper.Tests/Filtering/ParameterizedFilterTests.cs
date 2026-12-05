@@ -1,6 +1,7 @@
 using System.Linq.Expressions;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
+using Microsoft.Extensions.Caching.Memory;
 using Microsoft.Extensions.Logging;
 using Steverzag.QueryShaper.Configuration;
 using Steverzag.QueryShaper.Linq;
@@ -148,8 +149,9 @@ namespace Steverzag.QueryShaper.Tests.Filtering
 		private int CompilationsAfterTheFirst(params Func<IQueryable<Product>, IQueryable<Product>>[] queries)
 		{
 			var count = 0;
-			var options = Database.CreateOptions(builder =>
-				builder.LogTo(_ => Interlocked.Increment(ref count), [CoreEventId.QueryCompilationStarting], LogLevel.Debug));
+			var options = Database.CreateOptions(builder => builder
+				.UseMemoryCache(new MemoryCache(new MemoryCacheOptions()))
+				.LogTo(_ => Interlocked.Increment(ref count), [CoreEventId.QueryCompilationStarting], LogLevel.Debug));
 
 			for (var i = 0; i < queries.Length; i++)
 			{

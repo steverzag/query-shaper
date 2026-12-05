@@ -32,6 +32,7 @@ namespace Steverzag.ProviderTests.Infrastructure
 		public DbSet<Lead> Leads => Set<Lead>();
 		public DbSet<Tour> Tours => Set<Tour>();
 		public DbSet<Contract> Contracts => Set<Contract>();
+		public DbSet<Visit> Visits => Set<Visit>();
 
 		protected override void OnModelCreating(ModelBuilder modelBuilder)
 		{
@@ -43,6 +44,8 @@ namespace Steverzag.ProviderTests.Infrastructure
 			modelBuilder.Entity<Tour>().Property(t => t.Id).ValueGeneratedNever();
 			modelBuilder.Entity<Contract>().Property(c => c.Id).ValueGeneratedNever();
 			modelBuilder.Entity<Contract>().Property(c => c.Amount).HasPrecision(18, 2);
+			modelBuilder.Entity<Visit>().Property(v => v.Id).ValueGeneratedNever();
+			modelBuilder.Entity<Visit>().HasIndex(v => v.LeadId);
 		}
 	}
 

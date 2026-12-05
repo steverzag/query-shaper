@@ -1233,6 +1233,19 @@ points below are the recommendations from the discussion, not yet accepted.
     product × order rows; needs a PropertySelectors hook that resolves a member name to a supplied expression (no EF
     dependency). To probe: translation of that correlated subquery on the three providers.
   - Also considered: named sources the client picks by name (`"source": "productSales"`), each built on the server.
+  - **Joins: decided 2026-12-05 (decision 090).** Option B first, as relations to registered sources
+    (`AddRelationMany`, `AddRelationOne`, one-to-one included, keyed by row type, written as members, only on a
+    shaper bound with `WithContext`; CRM case: contacts and their web visits, form submissions, communications).
+    Joins in the request (A′, a typed `JoinRow<TLeft, TRight>` nested left-deep, `inner` / `left`) recorded as the
+    next step.
+    - [x] Settle 090's open points (a–f, 2026-12-05): member syntax, nullable keys lifted at registration,
+      `MaxRelationDepth`, bound shapers only (DTO maps and base search later), registration by row type with typed
+      lambdas, names.
+    - [x] Provider probe (090.8). **Done 2026-12-05:** passes on all three (090 probe note), 29 cases per provider in
+      `RelationProviderTests`; one-to-one is one subquery per member. `MaxRelationDepth` defaults to 3.
+    - [ ] PropertySelectors: `SelectorMembers` (090.7, f).
+    - [ ] QueryShaper: `AddRelationMany` / `AddRelationOne`, member filters through relations, descriptions
+      (`RelationKind`) and completion.
   - **Unions: decided 2026-12-04 (decision 089).** For a report builder with no data source fixed per report: the
     server registers named sources (with their row restrictions), and a table request names one source or a `union`
     of them, each branch filling the same aliased columns; `Concat` into a fixed class with typed, nullable slots
@@ -1394,6 +1407,21 @@ points below are the recommendations from the discussion, not yet accepted.
     join ("consider a lookup"); (3) automatic rewrites (`OptimizedFor`) only if the benchmarks show they consistently
     win. A library that second-guesses the database's planner wins some cases, loses others, and the user can't see
     why.
+  - **One-to-one relations as a left join** (added 2026-12-05, from decision 090's probe). A one-to-one relation
+    (`AddRelationOne`) is built as one correlated subquery per member: `Contact.Email` and `Contact.Source` in one
+    row are two `TOP(1)` / `LIMIT 1` lookups on the target's key, and EF doesn't merge them. Cheap on a page (50 rows,
+    100 key lookups); costly when it runs for every row before the page: grouping by a one-to-one value ("visits by
+    `Contact.Source`" over 1M visits), filtering or ordering on one, and several members of one relation. SQL Server's
+    optimizer may decorrelate the subqueries; PostgreSQL and SQLite run them per row. Not checked: the probe had nine
+    rows and read no plans.
+    - The option: one left join per one-to-one relation, however many members a request uses. The relation API
+      doesn't change (090 keeps its design); only how QueryShaper builds a one-to-one relation does.
+    - Correctness: the target key must be unique, or a join multiplies rows where `TOP(1)` didn't. Core can't know
+      that; the EF add-on can, from the model (primary key or unique index), so it lives there (006), with subqueries
+      as the fallback.
+    - Measure first: a volume probe (around 100k visits, 20k contacts) comparing subqueries with a left join for a
+      group by a one-to-one value, a filter on one, and two members, reading the plans on SQL Server and PostgreSQL.
+      Build it only if the join clearly wins.
   - **Other SQL-level options, cheaper and more certain:** paging's `COUNT` (skip it, or count only on the first page;
     on large tables it costs about as much as the page), and `AsSplitQuery` for maps with collections (EF add-on).
 - **Split into one repository per product for production** (decision 039): PropertySelectors in one, QueryShaper and its EF add-on in the other, each keeping its own history; QueryShaper moves to a package reference; `decisions.md` and the product docs split along the same line. Decide where `lab/` lives at that point.
