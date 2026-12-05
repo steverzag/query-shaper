@@ -58,6 +58,12 @@ namespace Steverzag.QueryShaper
 		/// </summary>
 		public int MaxNeighborOffset { get; set; } = 12;
 
+		/// <summary>The most columns a union may have, at most <see cref="Linq.UnionRow.SlotsPerType"/>. 20 by default.</summary>
+		public int MaxUnionColumns { get; set; } = Linq.UnionRow.SlotsPerType;
+
+		/// <summary>The most branches a union may have. 10 by default.</summary>
+		public int MaxUnionBranches { get; set; } = 10;
+
 		/// <summary>
 		/// The members a request's filters and orders may reach. A field that reaches a hidden member is rejected as if
 		/// the member didn't exist. <see cref="MemberFilter.All"/> by default; consider <see cref="MemberFilter.Portable"/>

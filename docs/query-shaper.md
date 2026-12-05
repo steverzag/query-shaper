@@ -514,6 +514,48 @@ app.MapPost("/reports", (TableRequest request, AppDb db, IQueryShaper shaper, Ca
 
 Only table requests name sources; a `QueryRequest` maps to a DTO, which a source chosen by the client wouldn't have.
 
+#### Unions
+
+A report over several tables at once ("leads, tours and contracts since June, counted by kind") names a `union` of
+sources instead of one. Each branch names a source and fills the union's columns with selectors on that source; the
+union is the set of rows the rest of the request (`let`, `filters`, `groupBy`, `columns`, `having`, `order`, `page`)
+runs on, unchanged:
+
+```json
+{
+  "union": [
+    { "source": "Leads",     "columns": { "Kind": "\"Leads\"",     "At": "CreatedAt", "Rep": "RepId" },
+      "filters": [{ "field": "Status", "condition": "Equals", "value": "Won" }] },
+    { "source": "Tours",     "columns": { "Kind": "\"Tours\"",     "At": "Date",      "Rep": "RepId" } },
+    { "source": "Contracts", "columns": { "Kind": "\"Contracts\"", "At": "SignedAt",  "Rep": "RepId" } }
+  ],
+  "filters": [{ "field": "At", "condition": "GreaterThanOrEqual", "value": "2026-06-01" }],
+  "groupBy": ["Kind"],
+  "columns": ["Count()"]
+}
+```
+
+- **Rows are appended** (`UNION ALL`), never deduplicated, so counts are right.
+- **Columns by alias.** Every branch fills the same names; write `null` to leave one empty in a branch. The rest of the
+  request uses the names like properties (`At`, `Rep|Max()`, `Sum(Money)`), and errors and the result's columns use
+  them too. A name that isn't a column is a 400 at the part that uses it.
+- **One type per column**, settled across the branches: integers widen to `long`, `float` to `double`, and an integer
+  with a `decimal` to `decimal`; a nullable and a non-nullable value of the same type are fine. An enum goes in by
+  name, as text (it orders alphabetically). Anything else, a `decimal` with a `double` included, is a 400 at
+  `union[i].columns.Name`. A column is text, a number, a Boolean, a date or time, or a `Guid`.
+- **Each branch is checked as its source:** its columns and `filters` use the source's own fields, under the member
+  filter, with the usual caps. A branch's `filters` apply before its rows are appended ("won leads and all tours");
+  the request's `filters` apply to the union.
+- **`search`** applies inside each branch with that source's own search configuration; a source with none is a 400 at
+  `search`.
+- **Order and pages.** A union read row by row is ordered by the request's order, then by branch, then by each
+  source's key: the primary key on EF Core (`TableAsync`), otherwise the source type's default order. A source with
+  neither is a 400 at `union[i].source` there; group the rows instead. A grouped union is ordered by its keys.
+- **A branch of literals only** (`{ "Kind": "\"Tours\"" }`, to count a table) needs its source's key too, which the
+  database reads to append the branch's rows; without one it's a 400 at `union[i].columns`.
+- **Caps:** `MaxUnionColumns` (20, which is also the most) and `MaxUnionBranches` (10), both in `QueryLimits`.
+- Literals in branch columns are sent as parameters, so a report builder's variations share one query plan.
+
 ### Checking a request without running it
 
 `shaper.Validate(source, request)` checks a `QueryRequest` as `Page` / `PageAsync` would, and

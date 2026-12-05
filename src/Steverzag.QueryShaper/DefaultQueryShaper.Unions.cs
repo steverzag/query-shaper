@@ -1,0 +1,164 @@
+using System.Linq.Expressions;
+using Steverzag.PropertySelectors;
+using Steverzag.QueryShaper.Configuration;
+using Steverzag.QueryShaper.Linq;
+
+namespace Steverzag.QueryShaper
+{
+	internal sealed partial class DefaultQueryShaper
+	{
+		private TableQuery QueryUnion(TableRequest request, Func<IQueryable, IReadOnlyList<OrderParameters>?>? fallbackOrder, bool stableOrder)
+		{
+			var branches = request.Union!;
+			if (branches.Count == 0)
+			{
+				throw new QueryRequestException("union", "A union needs at least one branch.");
+			}
+			if (branches.Count > _options.MaxUnionBranches)
+			{
+				throw new QueryRequestException("union", $"A union can have at most {_options.MaxUnionBranches} branches, not {branches.Count}.");
+			}
+
+			var aliases = UnionColumns.Aliases(branches, _options.MaxUnionColumns);
+			var perRow = request.GroupBy.Count == 0;
+			var plans = new List<UnionBranchPlan>(branches.Count);
+			for (var i = 0; i < branches.Count; i++)
+			{
+				var branch = branches[i];
+				if (string.IsNullOrWhiteSpace(branch.Source))
+				{
+					throw new QueryRequestException($"union[{i}].source", "A branch needs a 'source'.");
+				}
+				var source = _sources.Find(branch.Source) ?? throw new QueryRequestException($"union[{i}].source", $"There's no source named '{branch.Source}'.");
+				plans.Add(source.Use(_context!, new UnionBranchPlanner(this, source.Name, request.Search, branch, i, aliases, perRow, fallbackOrder)));
+			}
+
+			var slots = UnionColumns.Settle(plans, aliases);
+			var keySlots = plans.Select(p => UnionColumns.KeySlots(p)).ToList();
+			var usedKeySlots = keySlots.SelectMany(k => k).Distinct().ToList();
+
+			IQueryable<UnionRow>? rows = null;
+			for (var i = 0; i < plans.Count; i++)
+			{
+				var projected = plans[i].Project(slots, keySlots[i], usedKeySlots, perRow);
+				rows = rows is null ? projected : rows.Concat(projected);
+			}
+
+			IReadOnlyList<OrderParameters>? tieBreaker = perRow
+				? [new OrderParameters(nameof(UnionRow.Branch)), .. usedKeySlots.Select(s => new OrderParameters(s.Name))]
+				: null;
+			var rewritten = UnionAliases.Rewrite(request, slots);
+			TableQuery table;
+			try
+			{
+				table = QueryTable(rows!, rewritten, tieBreaker, stableOrder);
+			}
+			catch (QueryRequestException ex)
+			{
+				throw UnionAliases.Unslot(ex, slots);
+			}
+
+			string[] names = [.. request.GroupBy, .. request.Columns];
+			return names.Length == table.Columns.Count
+				? table.WithColumns([.. table.Columns.Select((c, i) => c with { Selector = names[i] })])
+				: table;
+		}
+
+		private sealed class UnionBranchPlanner(
+			DefaultQueryShaper shaper,
+			string sourceName,
+			string? search,
+			UnionBranch branch,
+			int index,
+			IReadOnlyList<string> aliases,
+			bool perRow,
+			Func<IQueryable, IReadOnlyList<OrderParameters>?>? fallbackOrder) : ISourceUser<UnionBranchPlan>
+		{
+			public UnionBranchPlan Use<T>(IQueryable<T> source)
+			{
+				var path = $"union[{index}]";
+				var rows = source;
+				if (!string.IsNullOrWhiteSpace(search))
+				{
+					if (!shaper._search.HasConfiguration<T>())
+					{
+						throw new QueryRequestException("search",
+							$"The source '{sourceName}' in {path} can't be searched, so this union can't be. Filter its branches instead.");
+					}
+					rows = Within("search", () => shaper.Search(rows, search));
+				}
+				rows = Within(path + ".filters", () => shaper.Filter(rows, branch.Filters));
+
+				var row = Expression.Parameter(typeof(T), "x");
+				var values = new Dictionary<string, Expression?>(StringComparer.Ordinal);
+				var texts = new Dictionary<string, string?>(StringComparer.Ordinal);
+				foreach (var alias in aliases)
+				{
+					var text = branch.Columns[alias];
+					texts[alias] = text;
+					if (text is null)
+					{
+						values[alias] = null;
+						continue;
+					}
+					var columnPath = $"{path}.columns.{alias}";
+					PropertySelector<T> selector;
+					try
+					{
+						selector = shaper._memberFilter.Parse<T>(text);
+					}
+					catch (SelectorParseException ex)
+					{
+						throw new QueryRequestException(columnPath, ex.Message, ex);
+					}
+					values[alias] = GroupedRequests.BuildColumn(row, selector, text, columnPath);
+				}
+
+				var key = Key(source, row);
+				if (key is null && perRow)
+				{
+					throw new QueryRequestException(path + ".source",
+						$"The source '{sourceName}' has no key the union can order its rows by, so this union can't be read row by row. Group its rows with 'groupBy'.");
+				}
+				if (key is null && !values.Values.Any(v => v is not null && ReadsRow(v, row)))
+				{
+					throw new QueryRequestException(path + ".columns",
+						$"Every column of this branch is a literal or empty, and the source '{sourceName}' has no key, so the database can't append its rows. Fill a column from the source.");
+				}
+				return new UnionBranchPlan<T>(index, sourceName, rows, row, values, texts, key);
+			}
+
+			private static bool ReadsRow(Expression value, ParameterExpression row)
+			{
+				var finder = new RowFinder(row);
+				finder.Visit(value);
+				return finder.Found;
+			}
+
+			private sealed class RowFinder(ParameterExpression row) : ExpressionVisitor
+			{
+				public bool Found { get; private set; }
+
+				protected override Expression VisitParameter(ParameterExpression node)
+				{
+					Found |= node == row;
+					return node;
+				}
+			}
+
+			private IReadOnlyList<Expression>? Key<T>(IQueryable<T> source, ParameterExpression row)
+			{
+				var fields = fallbackOrder?.Invoke(source) is { Count: > 0 } primaryKey ? primaryKey : shaper._defaultOrders.For<T>();
+				if (fields is null)
+				{
+					return null;
+				}
+				return [.. fields.Select(f =>
+				{
+					PropertySelector<T> selector = f is OrderParameters<T> typed ? typed.Field : f.Field;
+					return SelectorExpressions.CreateMemberAccess(row, selector);
+				})];
+			}
+		}
+	}
+}

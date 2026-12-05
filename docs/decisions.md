@@ -3600,7 +3600,7 @@ hidden values are read by QueryShaper as extra projected values.
   `TableRequestProviderTests`. Package validation passes for both packages.
 
 ### 089: Named sources and unions chosen by the request (2026-12-04)
-**Status:** accepted; named sources implemented 2026-12-05 (note below), unions not yet. Provider probe (10) passed 2026-12-04 (probe note below). Names accepted
+**Status:** accepted; implemented 2026-12-05 (named sources and unions notes below). Provider probe (10) passed 2026-12-04 (probe note below). Names accepted
 2026-12-04: `source`, `union`, `UnionRow`, `MaxUnionColumns`, `MaxUnionBranches`.
 **Context:** a report-builder UI should let a user compose a report with no data source fixed per report: today
 "leads in the last six months", tomorrow a three-row table with the count of Leads, Tours and Contracts. The second
@@ -3781,8 +3781,8 @@ provider in `tests/Steverzag.ProviderTests/UnionProviderTests.cs`, over three un
 - **Registration is `AddSource<TContext, T>(name, Func<TContext, IQueryable<T>>)`,** written
   `b.AddSource("Leads", (AppDb db) => db.Leads.Where(…))`: the typed lambda parameter infers both types. 14's
   `AddSource<AppDb>("Leads", db => …)` can't compile, since C# doesn't infer a second type argument once one is given,
-  and the source type must be known at startup to describe the catalog without a context (9). **To confirm with the
-  owner.**
+  and the source type must be known at startup to describe the catalog without a context (9). **Confirmed by the owner
+  2026-12-05.**
 - **Entry points:** `IQueryShaper.WithContext<TContext>`, `QueryTable(request, fallbackOrder)` (the fallback is a
   function of the source built for the request, so the EF add-on passes its primary-key lookup), `Table(request)`,
   `Validate(request)`, and the add-on's `TableAsync(request, ct)`. New `IQueryShaper` members are default interface
@@ -3794,3 +3794,38 @@ provider in `tests/Steverzag.ProviderTests/UnionProviderTests.cs`, over three un
   `DescribeSource(name, from, depth)` for one level deeper by name; an unknown name there is a 400 at `source`.
 - **Not done yet:** the per-row union's case of a source with no key and no default order (13) comes with unions; a
   single named source with neither is the existing server error, as with a source the endpoint passes.
+
+**Unions note (2026-12-05, 089.2–8, 12):** implemented. 27 tests in
+`tests/Steverzag.QueryShaper.Tests/Requests/UnionTests.cs`; 9 per provider in
+`tests/Steverzag.ProviderTests/UnionRequestProviderTests.cs` (the same requests over the database and over lists in
+memory). They pass on SQLite, SQL Server and PostgreSQL (all 969 provider tests, 2026-12-05). The
+probe's `SlotRow` stays as its own fixture. Its two compilation-counting tests now use a private query cache
+(`ProviderFixture.WithPrivateQueryCache`): EF's default cache is shared by every test class on a provider and capped,
+and a full cache drops new entries, which most likely made the reuse check fail once on PostgreSQL (not reproduced).
+Choices made while building, not reviewed by the owner:
+- **Aliases resolve by rewriting the text before parsing (6).** A name that starts a chain (at the start, or after an
+  operator, `(`, `,` or `||`) becomes its slot. Names after `.`, `|` or `:`, function names, `true` / `false` /
+  `null` and string contents are left alone. Any other name there is a 400 ("'X' isn't a column of the union") at the
+  part that uses it, so a client can't reach a slot (`S0`) or a reserved member by its name. Error details map slot
+  names back to aliases, and the result's columns carry the client's text. PropertySelectors has no hook for bare
+  names (only `:name`), and adding one would have changed that package's API, so the rewrite stays in QueryShaper.
+- **`UnionRow`** is public in `Steverzag.QueryShaper.Linq` (next to `GroupByKeys`, hidden from IntelliSense), a class
+  rather than a record. Slots are named as in the probe (`S`, `L`, `M`, `F`, `B`, `D`, `O`, `Day`, `Time`, `Dur`, `G` +
+  0–19). Reserved: `Branch` and **4 key slots per type** (`KeyL0`…), so a key has at most 4 parts of one type, an
+  `InvalidOperationException` past that.
+- **The key comes from the primary key first, then the default order** (12): the EF add-on's `TableAsync` passes the
+  primary-key lookup, so it reads a branch's key from the source it built; sync `Table` uses the default order.
+- **Found while building: a branch must read its row.** If a branch's projection reads nothing from its row (only
+  literals or `null`, as in `{ "Kind": "\"Tours\"" }`), EF evaluates the whole `new UnionRow { … }` on the client as
+  one parameter, so a `GroupBy` over it can't be translated, and in a set operation the two sides no longer match.
+  The probe didn't hit this, since every branch read a date. So every branch also sets its source's key slots in both
+  modes; EF drops them from the SQL when nothing reads them. A branch of only literals over a source with no key is a
+  400 at `union[i].columns`. `Branch` is set only on a union read row by row.
+- **Paths:** `union` (no branches, too many, with `source`, unbound shaper, endpoint with its own source),
+  `union[i].source`, `union[i].columns` (missing alias, too many, literals only without a key),
+  `union[i].columns.Name` (bad name, wrong type, mismatched types), `union[i].filters[…]`, and `search` for a branch
+  whose source has no search.
+- **Description (9):** a union's columns are described by the result's `TableColumn`s (alias and settled type); no
+  separate describe call for a union yet.
+- **Still open:** the null-string bug in LINQ to objects (probe note) affects in-memory unions, whose empty text
+  columns are common.

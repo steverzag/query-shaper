@@ -1211,11 +1211,13 @@ points below are the recommendations from the discussion, not yet accepted.
       per-request derived shaper; sources register as `AddSource<TContext>`.
     - [x] Named sources: registration, `"source"` on the table request, `WithContext<TContext>`, the source catalog
       description. **Done 2026-12-05** (089 named sources note): `AddSource("Leads", (AppDb db) => …)`,
-      `WithContext(db).TableAsync(request)`, `DescribeSources()` / `DescribeSource(name)`; 15 tests. Left for the
-      owner: the `AddSource<TContext, T>` signature (14's `AddSource<AppDb>` form can't infer the source type).
-    - [ ] Unions: the slot class, type settling across branches, aliases, per-branch checks, filters and base search
+      `WithContext(db).TableAsync(request)`, `DescribeSources()` / `DescribeSource(name)`; 15 tests. The
+      `AddSource<TContext, T>` signature was confirmed by the owner (14's `AddSource<AppDb>` form can't infer the source type).
+    - [x] Unions: the slot class, type settling across branches, aliases, per-branch checks, filters and base search
       per branch, the hidden tiebreakers in reserved members (089.12), `MaxUnionColumns` / `MaxUnionBranches` in
-      `QueryLimits`; docs and CHANGELOG.
+      `QueryLimits`; docs and CHANGELOG. **Done 2026-12-05** (089 unions note): aliases rewritten to slots before
+      parsing, every branch also sets its key slots (EF otherwise evaluates a literal-only branch on the client); 27
+      unit tests, 9 per provider, passing on all three.
 - **Request variables and one report request** (decided 2026-12-03, decision 083). Named selectors on the request
   (`"let": { "total": "Sum(Quantity)" }`, used as `:total`), a literal or an aggregate, over the filtered rows by
   default or `"over": "all"`; and one report request with optional `GroupBy` returning `Columns` + `Rows`, for custom

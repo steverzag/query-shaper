@@ -191,5 +191,11 @@ namespace Steverzag.QueryShaper
 
 		/// <summary>See <see cref="QueryShaperOptions.MaxNeighborOffset"/>.</summary>
 		public int MaxNeighborOffset { get; init; } = 12;
+
+		/// <summary>See <see cref="QueryShaperOptions.MaxUnionColumns"/>.</summary>
+		public int MaxUnionColumns { get; init; } = Linq.UnionRow.SlotsPerType;
+
+		/// <summary>See <see cref="QueryShaperOptions.MaxUnionBranches"/>.</summary>
+		public int MaxUnionBranches { get; init; } = 10;
 	}
 }

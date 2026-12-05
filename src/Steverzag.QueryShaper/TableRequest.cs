@@ -42,6 +42,13 @@ namespace Steverzag.QueryShaper
 		/// </summary>
 		public string? Source { get; init; }
 
+		/// <summary>
+		/// The branches of a union of named sources, appended into the rows the rest of the request runs on, or
+		/// <see langword="null"/> for none. Each branch fills the same columns, by alias, which the other parts use like
+		/// properties. Not with <see cref="Source"/>. See "Unions" in <c>docs/query-shaper.md</c>.
+		/// </summary>
+		public IReadOnlyList<UnionBranch>? Union { get; init; }
+
 		/// <summary>The text to search the rows for, with the search configured for the type, or <see langword="null"/> for no search.</summary>
 		public string? Search { get; init; }
 
@@ -104,6 +111,44 @@ namespace Steverzag.QueryShaper
 
 		/// <summary>The page, or <see langword="null"/> for page 1 at the default size.</summary>
 		public PageRequest? Page { get; init; }
+	}
+
+	/// <summary>
+	/// One branch of a <see cref="TableRequest.Union"/>: a named source, the union's columns filled with selectors on that
+	/// source, and filters on its rows.
+	/// </summary>
+	/// <example>
+	/// <code>
+	/// { "source": "Leads", "columns": { "Kind": "\"Leads\"", "At": "CreatedAt", "Rep": "RepId" },
+	///   "filters": [{ "field": "Status", "condition": "Equals", "value": "Won" }] }
+	/// </code>
+	/// </example>
+	public sealed record UnionBranch
+	{
+		private static readonly IReadOnlyDictionary<string, string?> NoColumns = new Dictionary<string, string?>();
+
+		private readonly IReadOnlyDictionary<string, string?> _columns = NoColumns;
+		private readonly IReadOnlyList<FilterNode> _filters = [];
+
+		/// <summary>The name of a source the server registered with <c>AddSource</c>.</summary>
+		public string? Source { get; init; }
+
+		/// <summary>
+		/// The union's columns, by alias, each a selector on the source, such as <c>CreatedAt</c> or <c>"Leads"</c>, or
+		/// <see langword="null"/> to leave the column empty in this branch. Every branch fills the same aliases.
+		/// </summary>
+		public IReadOnlyDictionary<string, string?> Columns
+		{
+			get => _columns;
+			init => _columns = value ?? NoColumns;
+		}
+
+		/// <summary>The filters on this source's rows, with its own fields, applied before the rows are appended. Empty by default.</summary>
+		public IReadOnlyList<FilterNode> Filters
+		{
+			get => _filters;
+			init => _filters = value ?? [];
+		}
 	}
 
 	/// <summary>One order of a <see cref="TableRequest"/>: a column and a direction.</summary>

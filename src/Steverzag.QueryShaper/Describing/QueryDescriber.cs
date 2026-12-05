@@ -70,6 +70,8 @@ namespace Steverzag.QueryShaper
 				DefaultGroupPageSize = options.EffectiveDefaultGroupPageSize,
 				MaxVariables = options.MaxVariables,
 				MaxNeighborOffset = options.MaxNeighborOffset,
+				MaxUnionColumns = options.MaxUnionColumns,
+				MaxUnionBranches = options.MaxUnionBranches,
 			};
 
 		private static List<FieldDescription> Fields<T>(MemberFilter filter, QueryShaperOptions options, SelectorContinuations next, int depth, HashSet<Type> visited)

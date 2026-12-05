@@ -130,13 +130,14 @@ namespace Steverzag.ProviderTests
 		public async Task ParameterLiterals_OtherValues_ReuseTheCompiledQuery()
 		{
 			var shaper = Shaper();
+			var createContext = fixture.WithPrivateQueryCache();
 			using var compilations = new CompilationCounter();
 			var request = JsonSerializer.Deserialize<TableRequest>(
 				"""{ "filters": [{ "field": "B0", "condition": "Equals", "value": true }], "groupBy": ["S0"], "columns": ["Count()", "M0|Sum()"] }""", Web)!;
 
 			async Task<(int Compiled, string[] Rows)> Run(string[] kinds, decimal value)
 			{
-				await using var context = fixture.CreateContext();
+				await using var context = createContext();
 				compilations.Watch(context);
 				var page = await shaper.TableAsync(ParameterUnion(context.Leads, context.Tours, context.Contracts, kinds, value, AsOf), request);
 				return (compilations.Count(context), Normalize(page.Rows, unordered: true));
@@ -230,12 +231,12 @@ namespace Steverzag.ProviderTests
 		public async Task TheWideClass_IsCachedOncePerShape()
 		{
 			var shaper = Shaper();
-
+			var createContext = fixture.WithPrivateQueryCache();
 			using var compilations = new CompilationCounter();
 
 			async Task<int> Run(string value)
 			{
-				await using var context = fixture.CreateContext();
+				await using var context = createContext();
 				compilations.Watch(context);
 				var request = JsonSerializer.Deserialize<TableRequest>(
 					$$"""{ "filters": [{ "field": "D0", "condition": "LessThan", "value": "{{value}}" }], "groupBy": ["S0"], "columns": ["Count()"] }""", Web)!;

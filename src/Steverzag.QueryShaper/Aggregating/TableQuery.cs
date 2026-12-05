@@ -30,6 +30,8 @@ namespace Steverzag.QueryShaper
 		private readonly IQueryable<object?[]> _rows;
 		private readonly InMemoryTable? _inMemory;
 
+		internal TableQuery WithColumns(IReadOnlyList<TableColumn> columns) => new(columns, _rows, _inMemory);
+
 		/// <summary>The columns, the keys first.</summary>
 		public IReadOnlyList<TableColumn> Columns { get; }
 

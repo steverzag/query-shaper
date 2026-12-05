@@ -99,7 +99,7 @@ namespace Steverzag.QueryShaper.Tests.Requests
 			var ex = Rejected("""{ "columns": ["Id"] }""");
 
 			Assert.Equal("source", ex.Path);
-			Assert.Equal("The request needs a 'source'.", ex.Detail);
+			Assert.Equal("The request needs a 'source' or a 'union'.", ex.Detail);
 		}
 
 		[Fact]

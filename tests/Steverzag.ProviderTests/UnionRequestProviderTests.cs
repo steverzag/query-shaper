@@ -1,0 +1,134 @@
+using System.Globalization;
+using System.Text.Json;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+using Steverzag.ProviderTests.Infrastructure;
+using Steverzag.QueryShaper;
+using Steverzag.QueryShaper.Configuration;
+using Steverzag.QueryShaper.EntityFrameworkCore;
+
+namespace Steverzag.ProviderTests
+{
+	public sealed record MomentRows(List<Lead> Leads, List<Tour> Tours, List<Contract> Contracts);
+
+	public sealed class DatabaseMomentSources : QueryShaperConfiguration
+	{
+		protected override void OnConfiguring(QueryShaperConfigurationBuilder builder) => builder
+			.AddSource("Leads", (MomentContext db) => db.Leads)
+			.AddSource("Tours", (MomentContext db) => db.Tours)
+			.AddSource("Contracts", (MomentContext db) => db.Contracts);
+	}
+
+	public sealed class MemoryMomentSources : QueryShaperConfiguration
+	{
+		protected override void OnConfiguring(QueryShaperConfigurationBuilder builder) => builder
+			.ConfigureDefaultOrder<Lead>([new(nameof(Lead.Id))])
+			.ConfigureDefaultOrder<Tour>([new(nameof(Tour.Id))])
+			.ConfigureDefaultOrder<Contract>([new(nameof(Contract.Id))])
+			.AddSource("Leads", (MomentRows rows) => rows.Leads.AsQueryable())
+			.AddSource("Tours", (MomentRows rows) => rows.Tours.AsQueryable())
+			.AddSource("Contracts", (MomentRows rows) => rows.Contracts.AsQueryable());
+	}
+
+	/// <summary>
+	/// Unions through the request (decision 089): the same table requests over named sources in the database and in
+	/// memory give the same rows, on each provider. The database side orders a per-row union by each source's primary key.
+	/// </summary>
+	public abstract class UnionRequestProviderTests<TFixture>(TFixture fixture) : IClassFixture<TFixture>
+		where TFixture : ProviderFixture
+	{
+		private static readonly JsonSerializerOptions Web = new(JsonSerializerDefaults.Web);
+
+		private const string Activity = """
+			"union": [
+			  { "source": "Leads",     "columns": { "Kind": "\"Leads\"",     "At": "CreatedAt", "Rep": "RepId", "Money": null,     "Label": "Status" } },
+			  { "source": "Tours",     "columns": { "Kind": "\"Tours\"",     "At": "Date",      "Rep": "RepId", "Money": "Fee",    "Label": null } },
+			  { "source": "Contracts", "columns": { "Kind": "\"Contracts\"", "At": "SignedAt",  "Rep": "RepId", "Money": "Amount", "Label": null } }
+			]
+			""";
+
+		public static readonly TheoryData<string> Requests =
+		[
+			"""
+			{ "union": [
+			    { "source": "Leads",     "columns": { "Kind": "\"Leads\"",     "At": "CreatedAt" },
+			      "filters": [{ "field": "Status", "condition": "Equals", "value": "Won" }] },
+			    { "source": "Tours",     "columns": { "Kind": "\"Tours\"",     "At": "Date" } },
+			    { "source": "Contracts", "columns": { "Kind": "\"Contracts\"", "At": "SignedAt" } } ],
+			  "filters": [{ "field": "At", "condition": "GreaterThanOrEqual", "value": "2026-06-01T00:00:00Z" }],
+			  "groupBy": ["Kind"], "columns": ["Count()"] }
+			""",
+			$$"""{ {{Activity}}, "groupBy": ["Kind", "Rep"], "columns": ["Count()", "Money|Sum()"], "order": [{ "column": 0 }, { "column": 1 }] }""",
+			$$"""{ {{Activity}}, "filters": [{ "field": "At", "condition": "IsNotEmpty" }], "columns": ["Kind", "At", "Rep", "Money", "Label"], "order": [{ "column": 1, "direction": "Descending" }], "page": { "index": 2, "size": 4 } }""",
+			$$"""{ {{Activity}}, "columns": ["Kind", "Rep", "Money * 2"], "page": { "size": 20 } }""",
+			$$"""{ {{Activity}}, "filters": [{ "field": "Label", "condition": "IsNotEmpty" }], "groupBy": ["Label"], "columns": ["Count()", "Rep|Max()"] }""",
+			$$"""{ {{Activity}}, "filters": [{ "field": "At", "condition": "IsNotEmpty" }], "columns": ["Kind", "At", "Rep|Previous()"], "order": [{ "column": 1 }], "page": { "size": 5 } }""",
+			$$"""{ {{Activity}}, "let": { "all": "Count()" }, "groupBy": ["Kind"], "columns": ["Count() * 100 / :all"] }""",
+			"""
+			{ "union": [
+			    { "source": "Tours",     "columns": { "Kind": "\"Tours\"" } },
+			    { "source": "Contracts", "columns": { "Kind": "\"Contracts\"" } } ],
+			  "groupBy": ["Kind"], "columns": ["Count()"] }
+			""",
+		];
+
+		[Theory]
+		[MemberData(nameof(Requests))]
+		public async Task AUnionRequest_MatchesLinqToObjects(string json)
+		{
+			var request = JsonSerializer.Deserialize<TableRequest>(json, Web)!;
+			await using var context = fixture.CreateContext();
+			var memoryRows = new MomentRows(await context.Leads.ToListAsync(), await context.Tours.ToListAsync(), await context.Contracts.ToListAsync());
+
+			var database = await Shaper<DatabaseMomentSources>(context).WithContext(context).TableAsync(request);
+			var memory = Shaper<MemoryMomentSources>(context).WithContext(memoryRows).Table(request);
+
+			Assert.Equal(memory.Columns, database.Columns);
+			Assert.Equal(memory.TotalCount, database.TotalCount);
+			Assert.NotEmpty(database.Rows);
+			var unordered = request.Order.Count == 0 && request.GroupBy.Count > 0;
+			Assert.Equal(Normalize(memory.Rows, unordered), Normalize(database.Rows, unordered));
+		}
+
+		[Fact]
+		public async Task TheKindColumn_IsAParameter_AndUnreadSlotsStayOutOfTheSql()
+		{
+			var request = JsonSerializer.Deserialize<TableRequest>($$"""{ {{Activity}}, "groupBy": ["Kind"], "columns": ["Count()"] }""", Web)!;
+			await using var context = fixture.CreateContext();
+
+			var sql = Shaper<DatabaseMomentSources>(context).WithContext(context).QueryTable(request).Rows.ToQueryString();
+			var body = sql[sql.IndexOf("SELECT", StringComparison.Ordinal)..];
+
+			Assert.DoesNotContain("Leads'", body);
+			Assert.DoesNotContain("Amount", body);
+			Assert.DoesNotContain("SignedAt", body);
+		}
+
+		private static IQueryShaper Shaper<TConfiguration>(MomentContext context)
+			where TConfiguration : QueryShaperConfiguration, new()
+		{
+			var unsortable = ProviderUnsortableTypes.For(context);
+			return new ServiceCollection()
+				.AddQueryShaper<TConfiguration>(o => o.UnsortableTypes.UnionWith(unsortable))
+				.BuildServiceProvider()
+				.GetRequiredService<IQueryShaper>();
+		}
+
+		private static string[] Normalize(IReadOnlyList<object?[]> rows, bool unordered)
+		{
+			var lines = rows.Select(row => string.Join("|", row.Select(v => v switch
+			{
+				DateTime d => d.ToString("O")[..19],
+				decimal m => m.ToString("0.00", CultureInfo.InvariantCulture),
+				_ => Convert.ToString(v, CultureInfo.InvariantCulture),
+			})));
+			return unordered ? [.. lines.Order(StringComparer.Ordinal)] : [.. lines];
+		}
+	}
+
+	public sealed class SqliteUnionRequestTests(SqliteFixture fixture) : UnionRequestProviderTests<SqliteFixture>(fixture);
+
+	public sealed class SqlServerUnionRequestTests(SqlServerFixture fixture) : UnionRequestProviderTests<SqlServerFixture>(fixture);
+
+	public sealed class PostgreSqlUnionRequestTests(PostgreSqlFixture fixture) : UnionRequestProviderTests<PostgreSqlFixture>(fixture);
+}

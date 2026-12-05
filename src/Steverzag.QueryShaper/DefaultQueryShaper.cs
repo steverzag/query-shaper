@@ -8,7 +8,7 @@ using Steverzag.QueryShaper.Extensibility;
 
 namespace Steverzag.QueryShaper
 {
-	internal sealed class DefaultQueryShaper : IQueryShaper, IQueryShaperPipeline
+	internal sealed partial class DefaultQueryShaper : IQueryShaper, IQueryShaperPipeline
 	{
 		private readonly IMapper _mapper;
 		private readonly IBaseSearchConfiguration _search;
@@ -62,9 +62,21 @@ namespace Steverzag.QueryShaper
 		private TableQuery QueryNamedTable(TableRequest request, Func<IQueryable, IReadOnlyList<OrderParameters>?>? fallbackOrder, bool stableOrder)
 		{
 			ArgumentNullException.ThrowIfNull(request);
+			if (request.Union is not null)
+			{
+				if (request.Source is not null)
+				{
+					throw new QueryRequestException("union", "Send a 'source' or a 'union', not both.");
+				}
+				if (_context is null)
+				{
+					throw new QueryRequestException("union", "This endpoint doesn't read from named sources. Send no 'union'.");
+				}
+				return QueryUnion(request, fallbackOrder, stableOrder);
+			}
 			if (string.IsNullOrWhiteSpace(request.Source))
 			{
-				throw new QueryRequestException("source", "The request needs a 'source'.");
+				throw new QueryRequestException("source", "The request needs a 'source' or a 'union'.");
 			}
 			if (_context is null)
 			{
@@ -91,6 +103,10 @@ namespace Steverzag.QueryShaper
 			if (request.Source is not null)
 			{
 				throw new QueryRequestException("source", "This endpoint chooses its own source. Send no 'source'.");
+			}
+			if (request.Union is not null)
+			{
+				throw new QueryRequestException("union", "This endpoint chooses its own source. Send no 'union'.");
 			}
 		}
 
@@ -192,6 +208,13 @@ namespace Steverzag.QueryShaper
 			RequireAtLeastOne(_options.MaxGroupKeys, nameof(QueryShaperOptions.MaxGroupKeys));
 			RequireAtLeastOne(_options.MaxAggregates, nameof(QueryShaperOptions.MaxAggregates));
 			RequireAtLeastOne(_options.MaxNeighborOffset, nameof(QueryShaperOptions.MaxNeighborOffset));
+			RequireAtLeastOne(_options.MaxUnionColumns, nameof(QueryShaperOptions.MaxUnionColumns));
+			RequireAtLeastOne(_options.MaxUnionBranches, nameof(QueryShaperOptions.MaxUnionBranches));
+			if (_options.MaxUnionColumns > UnionRow.SlotsPerType)
+			{
+				throw new InvalidOperationException(
+					$"{nameof(QueryShaperOptions)}: {nameof(QueryShaperOptions.MaxUnionColumns)} can't be more than {UnionRow.SlotsPerType}, not {_options.MaxUnionColumns}.");
+			}
 			if (_options.MaxGroupKeys > GroupByKeys.MaxKeys)
 			{
 				throw new InvalidOperationException(

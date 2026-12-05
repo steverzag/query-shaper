@@ -1,4 +1,5 @@
 using Microsoft.Data.Sqlite;
+using Microsoft.Extensions.Caching.Memory;
 using Microsoft.EntityFrameworkCore;
 using Testcontainers.MsSql;
 using Testcontainers.PostgreSql;
@@ -34,6 +35,24 @@ namespace Steverzag.ProviderTests.Infrastructure
 			var context = new MomentContext(builder.Options);
 			context.ChangeTracker.QueryTrackingBehavior = QueryTrackingBehavior.NoTracking;
 			return context;
+		}
+
+		/// <summary>
+		/// Contexts with a compiled-query cache of their own, shared by every context the returned function creates, with no
+		/// size limit. For tests that count compilations: the default cache is shared by every test class on the provider
+		/// and capped, and a full cache drops a new entry, so a query compiled once may compile again.
+		/// </summary>
+		public Func<MomentContext> WithPrivateQueryCache()
+		{
+			var options = new DbContextOptionsBuilder<MomentContext>(_options ?? throw new InvalidOperationException("The database isn't started."))
+				.UseMemoryCache(new MemoryCache(new MemoryCacheOptions()))
+				.Options;
+			return () =>
+			{
+				var context = new MomentContext(options);
+				context.ChangeTracker.QueryTrackingBehavior = QueryTrackingBehavior.NoTracking;
+				return context;
+			};
 		}
 
 		public async Task InitializeAsync()

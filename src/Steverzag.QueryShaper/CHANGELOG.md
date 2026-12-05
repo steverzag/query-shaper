@@ -36,13 +36,19 @@ Additive (decision 087, from the Shapely Shop finding N12).
   missing, unknown or unbound `source` is a 400 at `source` that lists no names. `DescribeSources()` and
   `DescribeSource(name, from, depth)` describe the catalog (new `SourceDescription`). The new `IQueryShaper` members are
   default interface members that throw `NotSupportedException`. See "Named sources" in `docs/query-shaper.md`.
+- **Unions** (decision 089): `TableRequest.Union`, a list of `UnionBranch` (`source`, `columns` by alias, `filters`),
+  appended with `Concat` into the new `Linq.UnionRow` (typed slots, hidden from IntelliSense). The rest of the request
+  uses the aliases; column types are settled across branches (integers to `long`, integer + `decimal` to `decimal`,
+  enums by name); `search` applies per branch; a per-row union is ordered by branch and each source's key.
+  `QueryShaperOptions.MaxUnionColumns` (20) and `MaxUnionBranches` (10), also in `QueryLimits`. See "Unions" in
+  `docs/query-shaper.md`.
 
 ### Changed
 
 - `TableQuery.Rows` throws `NotSupportedException` when a column is computed after reading; tables without such a
   column are unchanged.
 - `QueryTable(source, request)`, `Table`, `TableAsync` and `Validate` with a source reject a request that names a
-  `source`: a 400 at `source`. Requests without the new field are unchanged.
+  `source` or a `union`: a 400 at that field. Requests without the new fields are unchanged.
 - **Dependency:** needs a Steverzag.PropertySelectors release with function sets (its `[Unreleased]` entry). Before
   releasing, publish that minor and move `PinnedMinVersion` / `PinnedUpperBound` in `src/Directory.Build.targets`.
 
