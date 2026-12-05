@@ -1,6 +1,6 @@
 # Roadmap
 
-> Last reviewed: 2026-12-04. This repository is the **lab** for two products that will each ship
+> Last reviewed: 2026-12-05. This repository is the **lab** for two products that will each ship
 > as their own library. This file explains where things stand and the order of work to get there.
 
 ## 1. The two products
@@ -21,8 +21,9 @@ More detail is in [property-selectors.md](property-selectors.md) and [query-shap
 
 ## 2. Where we are (snapshot)
 
-Released: PropertySelectors `0.7.0-preview`, QueryShaper and the EF add-on `0.8.0-preview` (all 2026-12-04), with
-Grammar 0.6 (caller-supplied names, decision 083), request variables and tables (083) and the method names of 086.
+Released: PropertySelectors `0.8.0-preview`, QueryShaper and the EF add-on `0.9.0-preview` (all 2026-12-05), with
+function sets and in-memory functions (decision 088: `Previous(n)` / `Next(n)`), named sources and unions (089) and
+`Validate` (087), on Grammar 0.6 (caller-supplied names, decision 083).
 
 ### PropertySelectors: in preview
 - ✅ Property paths, nested navigation, and collection projection (`Phones.Number`), with null propagation through
@@ -43,6 +44,8 @@ Grammar 0.6 (caller-supplied names, decision 083), request variables and tables 
 - ✅ Caller-supplied names (decision 083): `Quantity / :total * 100`, resolved through `SelectorNames`.
 - ✅ `SelectorRegistry`: built-ins and custom functions from tables, custom functions also from types (`[SelectorToken]`), one owner per function name
   (`Replace` to take over a built-in), cached compiled factories.
+- ✅ Function sets (decision 088): `SelectorRegistry.Set<TKey>()`, functions kept apart from the main registry and
+  turned on per call (`Parse<T>(text, names, sets)`, `CompleteWith`).
 - ✅ Metadata for UIs: `PropertiesExplorer<T>`, `FunctionCatalog` (`All`, `After`, `Next`) and completions
   (`MemberFilter.Complete`).
 - ✅ Public API curated in Phase 4; package validation against the last release.
@@ -60,6 +63,10 @@ Grammar 0.6 (caller-supplied names, decision 083), request variables and tables 
 - ✅ Request variables (`let`, decision 083): literals as parameters, aggregates as subqueries computed once.
 - ✅ Tables for custom reports (`TableRequest`, `QueryTable` / `Table` / `TableAsync`, decision 083), per row or
   grouped; the trusted `Linq` layer has `GroupBy` / `Having` / `SelectValues`. The `Group*` API is obsolete.
+- ✅ Named sources and unions for report builders (decision 089): `AddSource`, `WithContext`, `TableRequest.Source` /
+  `Union`, `DescribeSources`.
+- ✅ Values from neighbor rows (`Previous(n)` / `Next(n)`) and in-memory functions in table columns (decision 088).
+- ✅ `Validate`: every check of a request without reading the source (decision 087).
 - ✅ Descriptions for UIs: `DescribeFields`, `DescribeColumns`, `QueryLimits`, `IQueryShaper.Complete`.
 - ✅ Configuration: `QueryShaperConfiguration` + `AddQueryShaper<T>()`, `QueryShaperOptions`, a selector-based
   `Mapper`, and search configuration.
@@ -732,7 +739,7 @@ from `GroupRequest` / `ApplyGroupedPagedAsync` to `TableRequest` / `TableAsync` 
 `ResolveGroupPage` to check saved views), keeping its own JSON (`aggregates`, `sort`, `limit`) and translating to
 `columns` and back for error paths. 61/61 tests and all 99 `.http` requests pass on PostgreSQL. `let` on `/orders/query`
 works, and its errors (a filtered variable in a filter, an unknown name) read clearly. N7 and N8 weren't rechecked.
-Three new findings, all closed 2026-12-04 by decision 087 (N12 implemented, unreleased):
+Three new findings, all closed 2026-12-04 by decision 087 (N12 implemented, released in QueryShaper `0.9.0-preview`):
 - [x] **N10. A table no longer requires `groupBy`** (missing option). With `TableRequest`, an empty `groupBy` is a
   per-row table, so an endpoint that only serves grouped reports had to copy the old check and lost the
   `MaxGroupKeys` wording. Suggested: an option that requires groups (in `QueryShaperOptions` if it's an app-wide
@@ -977,6 +984,24 @@ minors: PropertySelectors adds grammar (0.6), as 079 did, and QueryShaper's rang
   `0.7.0-preview`. **Done 2026-12-04.**
 - [x] Update the Shapely Shop demo to the new packages and names (`TableRequest`, `Page`, `Complete`). **Done
   2026-12-04:** passes on PostgreSQL; new findings N10–N12 are logged under the Shapely Shop section.
+
+### Release PropertySelectors `0.8.0-preview`, QueryShaper `0.9.0-preview` (2026-12-05)
+
+Function sets (PropertySelectors) with QueryShaper's in-memory functions and `Previous(n)` / `Next(n)` (decision 088),
+named sources and unions (089), `Validate` (087) and the in-memory null fix for string filters. Additive in all three
+packages; PropertySelectors' grammar stays 0.6, but it's released as a minor because QueryShaper's range moves with it.
+- [x] Shared `VersionPrefix` `0.9.0`; `Steverzag.PropertySelectors.csproj` overrides it to `0.8.0`. QueryShaper pins
+  PropertySelectors `[0.8.0-preview, 0.9.0-a)`; the EF add-on pins QueryShaper `[0.9.0-preview, 0.10.0-a)`.
+- [x] Changelogs dated 2026-12-05: PropertySelectors `[0.8.0-preview]`, QueryShaper `[0.9.0-preview]` and the EF
+  add-on `[0.9.0-preview]`. `query-shaper.md`'s status names `0.9.0-preview`; `property-selectors.md` notes grammar
+  0.6 is unchanged.
+- [ ] Pack (Release) against the current baselines (PropertySelectors `0.7.0-preview`, the others `0.8.0-preview`)
+  and check the nuspecs' ranges; no suppressions expected, since everything is additive.
+- [ ] Publish PropertySelectors, then QueryShaper, then the EF add-on, and tag `propertyselectors-v0.8.0-preview`,
+  `queryshaper-v0.9.0-preview` and `queryshaper-entityframeworkcore-v0.9.0-preview`.
+- [ ] Once nuget.org serves them, raise the baselines: the shared one to `0.9.0-preview`, PropertySelectors' own to
+  `0.8.0-preview`.
+- [ ] Update the Shapely Shop demo to the new packages.
 
 ### Before 1.0 (wanted for the production release)
 
@@ -1250,13 +1275,13 @@ points below are the recommendations from the discussion, not yet accepted.
   - [x] PropertySelectors: `SelectorRegistry.Set<TKey>()` returning a `FunctionSet` (`Register`, `RegisterAssembly`;
     the key interface marks types, and the main scan skips them); `filter.Parse<T>(text, names, sets)` in both forms;
     `filter.CompleteWith<T>(prefix, sets)`, each `FunctionMatch` with its `Set` (`null` for the main registry); the
-    name clash rules (088.1–5). **Done 2026-12-04, unreleased** (088 implementation note): also
+    name clash rules (088.1–5). **Done 2026-12-04, released in PropertySelectors `0.8.0-preview`** (088 implementation note): also
     `CompleteWith(Type, …)`; a marked type registered before its set exists moves to the set; null handling kept on
     the parsed selector. Additive; package validation passes against `0.7.0-preview`. Docs: "Function sets" in
     `property-selectors.md`. Release as a PropertySelectors minor before QueryShaper depends on it.
   - [x] QueryShaper: the in-memory set (`IInMemoryFunctionSelector`) and `AddInMemoryFunction(…)`, wrapping `Bind` in
     a marker with `HandlesNull = true`; the visitor split into hidden database values and an in-memory part; division
-    by zero gives `null` (088.6–7). **Done 2026-12-04, unreleased** (088 QueryShaper note): also
+    by zero gives `null` (088.6–7). **Done 2026-12-04, released in QueryShaper `0.9.0-preview`** (088 QueryShaper note): also
     `AddInMemoryFunctions(assembly)`; each function keeps its own `HandlesNull`.
   - [x] QueryShaper: `Previous(n)` / `Next(n)` (across rows, closed to app developers); report table columns only (not
     DTO maps for now); read `p` rows before and `q` after the page; require an order. Reach capped by
@@ -1269,7 +1294,8 @@ points below are the recommendations from the discussion, not yet accepted.
     registration.
   - [x] Build 088.11: the keys as default order for grouped tables with in-memory functions; the cursor 400; the
     registration check in the mapper. The cursor 400 waits for cursor-paged tables, which don't exist yet.
-  - [ ] Release: PropertySelectors minor first, then move QueryShaper's pin and release it.
+  - [x] Release: PropertySelectors minor first, then move QueryShaper's pin and release it. PropertySelectors
+    `0.8.0-preview` and QueryShaper `0.9.0-preview` (2026-12-05).
   - [ ] Later: DTO map members (hidden values projected next to the item, as `CursorRow<T>`; writable members).
 - **Order base search results by relevance** (decided 2026-12-04, decision 085). Best match first: per lookup, a
   server-set weight times the match quality (exact, starts with, a word starts with, contains), as portable `CASE`

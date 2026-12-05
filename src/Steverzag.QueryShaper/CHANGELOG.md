@@ -7,9 +7,12 @@ minor and an additive or fix-only release bumps the patch. Pre-releases (`0.1.0-
 Every break is listed under **Breaking**, whatever the version. Each release names the Steverzag.PropertySelectors
 range it depends on. Releases are tagged `queryshaper-v<version>`.
 
-## [Unreleased]
+## [0.9.0-preview] - 2026-12-05
 
-Additive (decision 087, from the Shapely Shop finding N12).
+Depends on Steverzag.PropertySelectors `[0.8.0-preview, 0.9.0-a)`, for function sets (decision 088).
+Additive; package validation passes against `0.8.0-preview`. Added: `Validate` (decision 087, from the Shapely Shop
+finding N12), `Previous(n)` / `Next(n)` and in-memory functions (decision 088), named sources and unions (decision
+089). Fixed: string filters and the base search on a `null` string in memory.
 
 ### Added
 
@@ -49,8 +52,13 @@ Additive (decision 087, from the Shapely Shop finding N12).
   column are unchanged.
 - `QueryTable(source, request)`, `Table`, `TableAsync` and `Validate` with a source reject a request that names a
   `source` or a `union`: a 400 at that field. Requests without the new fields are unchanged.
-- **Dependency:** needs a Steverzag.PropertySelectors release with function sets (its `[Unreleased]` entry). Before
-  releasing, publish that minor and move `PinnedMinVersion` / `PinnedUpperBound` in `src/Directory.Build.targets`.
+- **Dependency:** Steverzag.PropertySelectors `0.8.0-preview` (function sets).
+
+### Fixed
+
+- In memory (LINQ to objects), the string filter conditions and the base search threw `NullReferenceException` on a
+  `null` string. Now `null` never matches, and the negations (`NotEquals`, `DoesNotContain`, …) match it, as SQLite,
+  SQL Server and PostgreSQL do. Database queries are unchanged.
 
 ## [0.8.0-preview] - 2026-12-04
 
