@@ -777,6 +777,15 @@ One new finding:
   `InMemoryFunctionTests` updated plus the demo's case (an order on a `QueryRequest`). Release: PropertySelectors
   first (additive), then QueryShaper's pin.
 
+**Against `0.10.0-preview` (2026-12-05).** The demo moved to PropertySelectors `0.9.0-preview` / QueryShaper
+`0.10.0-preview`: a clean bump under `TreatWarningsAsErrors`, 63/63 tests, no demo change beyond the versions. N13
+checked through the endpoints: `Subtotal|Previous()` in an order, `Subtotal|Next(2)` in a filter and
+`Sum(Subtotal)|Previous()` in `having` give "'…' can't be used here. It's computed after the rows are read, …" at the
+same paths; an unknown function still reads "Unknown function". Relations not tried: the demo has no named sources,
+and every key in its model already has an EF navigation. No new findings; N10 remains the only open one. The `.http`
+files, rerun against the seeded stack (PostgreSQL, 200,000 orders): all 99 requests give the status and path their
+titles state, which also covers `0.9.0-preview`, where they hadn't been rerun.
+
 ### Release `0.2.0-preview` ✅ (2026-12-01)
 
 The Shapely Shop fixes, released as one minor bump for all three packages. PropertySelectors and QueryShaper both had
@@ -1023,7 +1032,7 @@ packages; PropertySelectors' grammar stays 0.6, but it's released as a minor bec
   `a974db5`.
 - [x] Once nuget.org serves them, raise the baselines: the shared one to `0.9.0-preview`, PropertySelectors' own to
   `0.8.0-preview`. **Done 2026-12-05.**
-- [ ] Update the Shapely Shop demo to the new packages.
+- [x] Update the Shapely Shop demo to the new packages. **Done 2026-12-05** (on `0.10.0-preview`, see the Shapely Shop section).
 
 ### Release PropertySelectors `0.9.0-preview`, QueryShaper `0.10.0-preview` (2026-12-05)
 
@@ -1043,7 +1052,7 @@ is released as a minor because QueryShaper's range moves with it; the EF add-on 
   `ab0c02f`.
 - [x] Once nuget.org serves them, raise the baselines: the shared one to `0.10.0-preview`, PropertySelectors' own to
   `0.9.0-preview`. **Done 2026-12-05.**
-- [ ] Update the Shapely Shop demo to the new packages.
+- [x] Update the Shapely Shop demo to the new packages. **Done 2026-12-05** (on `0.10.0-preview`, see the Shapely Shop section).
 
 ### Before 1.0 (wanted for the production release)
 
