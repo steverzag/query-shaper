@@ -175,6 +175,7 @@ builder.Services.AddOptions<QueryShaperOptions>().Configure<IServiceScopeFactory
 | a CLR property the model doesn't map (`DomainEvents`, a computed `Display => …`, `[NotMapped] Note`), also through a navigation | hidden |
 | a member of a property with a value converter (`Total.Amount` when `Total` is a `Money` stored as `decimal`) | hidden; `Total` itself stays allowed |
 | a member of a type the model doesn't know (`CreatedAt.Year`, `Name.Length`) | left to the filter it narrows, such as the provider preset |
+| a member the server declares: a relation between named sources (`Purchases`), a `SelectorMembers` member | allowed; the fields read through it keep these rules. Hide one with `Except` |
 
 The model is read once, when the filter is created. Per-role filters from `IQueryShaperFactory` add on top of it.
 

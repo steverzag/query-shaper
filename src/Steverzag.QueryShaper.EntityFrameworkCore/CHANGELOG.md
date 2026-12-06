@@ -9,6 +9,15 @@ Every break is listed under **Breaking**, whatever the version. Each release nam
 against and the Steverzag.QueryShaper range it depends on. Releases are tagged
 `queryshaper-entityframeworkcore-v<version>`.
 
+## [Unreleased]
+
+### Fixed
+
+- `MappedOnly` hid every relation between named sources and every `SelectorMembers` member, since the EF model never
+  maps one: `{ "columns": ["Purchases|Count()"] }` was a 400 "Property 'Purchases' was not found". It now hides only CLR
+  properties the model doesn't map; a member the server declares stays allowed, and the fields read through it keep
+  the filter's rules. To hide one, add an `Except` rule. (Shapely Shop finding N14)
+
 ## [0.10.0-preview] - 2026-12-05
 
 Built against EF Core 9 (`Microsoft.EntityFrameworkCore` 9.0.10) on `net9.0`.

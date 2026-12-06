@@ -14,7 +14,8 @@ namespace Steverzag.QueryShaper.EntityFrameworkCore
 	/// and complex properties are allowed. The members of a property with a value converter (<c>HasConversion</c>) are
 	/// hidden, since EF can't translate them; the property itself stays allowed. Other types, such as
 	/// <see cref="DateTime"/> or <see cref="string"/>, are left to the filter this one narrows: combine it with a
-	/// provider preset for their members.
+	/// provider preset for their members. Members the server declares, such as relations between named sources and
+	/// <see cref="SelectorMembers"/>, aren't CLR properties and stay allowed; hide one with <c>Except</c> if needed.
 	/// </remarks>
 	/// <example>
 	/// <code>
@@ -54,9 +55,12 @@ namespace Steverzag.QueryShaper.EntityFrameworkCore
 			}
 
 			return filter.Except(context =>
-				(mapped.TryGetValue(context.Type, out var names) && !names.Contains(context.Property.Name))
+				(mapped.TryGetValue(context.Type, out var names) && !names.Contains(context.Property.Name) && IsClrProperty(context))
 				|| (context.Source is { } source && context.SourceType is { } sourceType && converted.Contains((sourceType, source.Name))));
 		}
+
+		private static bool IsClrProperty(MemberContext context)
+			=> context.Type.GetProperties(System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Instance).Any(p => p.Name == context.Property.Name);
 
 		/// <summary>Returns a filter that also hides every member the context's model doesn't map.</summary>
 		/// <param name="filter">The filter to narrow, such as <c>ProviderMemberFilters.For(context)</c>.</param>

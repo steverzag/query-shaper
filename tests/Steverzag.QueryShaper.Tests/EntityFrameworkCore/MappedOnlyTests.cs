@@ -102,6 +102,16 @@ namespace Steverzag.QueryShaper.Tests.EntityFrameworkCore
 		}
 	}
 
+	public sealed class ShopRelationsConfiguration : QueryShaperConfiguration
+	{
+		protected override void OnConfiguring(QueryShaperConfigurationBuilder builder) => builder
+			.ConfigureDefaultOrder<ShopCustomer>([new(nameof(ShopCustomer.Id))])
+			.ConfigureDefaultOrder<ShopOrder>([new(nameof(ShopOrder.Id))])
+			.AddRelationMany("Purchases", to: "Orders", (ShopCustomer c) => c.Id, (ShopOrder o) => o.CustomerId)
+			.AddSource("Customers", (ShopContext db) => db.Customers)
+			.AddSource("Orders", (ShopContext db) => db.Orders);
+	}
+
 	public sealed class ShopDatabase : IDisposable
 	{
 		private readonly SqliteConnection _connection = new("DataSource=:memory:");
@@ -291,6 +301,38 @@ namespace Steverzag.QueryShaper.Tests.EntityFrameworkCore
 
 			Assert.Equal("[0].field", ex.Path);
 			Assert.StartsWith("Property 'DomainEvents' was not found on type 'ShopOrder'.", ex.Detail);
+		}
+
+		[Fact]
+		public void ASelectorMember_IsNotACLRProperty_AndStaysAllowed()
+		{
+			using var context = database.CreateContext();
+			var members = SelectorMembers.Empty.Add<ShopOrder, int>("LineCount", o => o.Lines.Count);
+
+			Assert.True(Accepts(MappedOnly(MemberFilter.All.WithMembers(members)), "LineCount"));
+			Assert.True(Accepts(MappedOnly().WithMembers(members), "LineCount"));
+			Assert.False(Accepts(MappedOnly(MemberFilter.All.WithMembers(members)), "DomainEvents"));
+			Assert.False(Accepts(MappedOnly(MemberFilter.All.WithMembers(members)).Except(c => c.Property.Name == "LineCount"), "LineCount"));
+		}
+
+		[Fact]
+		public void ARelation_StaysAllowed_ThroughTheShaper()
+		{
+			// Shapely Shop finding N14: MappedOnly hid every relation, since the model never maps one.
+			var filter = MappedOnly(ProviderMemberFilters.Sqlite);
+			var shaper = new ServiceCollection()
+				.AddQueryShaper<ShopRelationsConfiguration>(o => o.MemberFilter = filter)
+				.BuildServiceProvider()
+				.GetRequiredService<IQueryShaper>();
+			using var context = database.CreateContext();
+			var bound = shaper.WithContext(context);
+
+			var page = bound.Table(new TableRequest { Source = "Customers", Columns = ["Name", "Purchases|Count()"] });
+			Assert.Equal(new object?[] { "Ana", 2 }, Assert.Single(page.Rows));
+
+			var ex = Assert.Throws<QueryRequestException>(() =>
+				bound.Table(new TableRequest { Source = "Customers", Columns = ["Name", "Purchases.DomainEvents|Count()"] }));
+			Assert.Equal("columns[1]", ex.Path);
 		}
 
 		[Fact]

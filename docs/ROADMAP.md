@@ -786,6 +786,24 @@ and every key in its model already has an EF navigation. No new findings; N10 re
 files, rerun against the seeded stack (PostgreSQL, 200,000 orders): all 99 requests give the status and path their
 titles state, which also covers `0.9.0-preview`, where they hadn't been rerun.
 
+**Relations against `0.10.0-preview` (2026-12-06).** The demo added named sources on a `ShopReportContext` and three
+relations (`Purchases`, `Reviews`, `Returns`, one keyed through a navigation: `r.Order.CustomerId`). Once the filter
+below was worked around, decisions 083/088/089/090 behaved as documented on PostgreSQL with 200k orders. One new finding:
+- [x] **N14. `MappedOnly(model)` hides every relation** (bug, EF package). With
+  `o.MemberFilter = ProviderMemberFilters.PostgreSql.MappedOnly(model)`, `{ "source": "Customers", "columns": ["Name",
+  "Purchases|Count()"] }` gives a 400 at `columns[1]`: "Property 'Purchases' was not found on type 'Customer'."
+  `DescribeSource` doesn't list it and `Complete` rejects it the same way. Cause (verified here and in the demo):
+  a relation reaches the filter as a member declared on its row type, and `MappedOnly` hides every name on an entity
+  type that the model doesn't map. Since a relation is never mapped, the two features cancel out without saying why. Demo workaround: an
+  `Except` rule that repeats `MappedOnly` by hand and lets a hand-kept list of relation names through. Suggested by the
+  demo: (a) `MappedOnly` lets selector members through; (b) a public `MemberContext.IsDeclared`; (c) at least a docs line.
+  **Done 2026-12-06 (option a, user's choice), unreleased:** `MappedOnly` hides an unmapped name only when the type
+  has a public CLR property of that name (`SelectorMembers` already refuses a name the row type has), so relations and
+  selector members pass and the fields behind them keep the rules. No API change; EF package patch. Tests: 2 in
+  `MappedOnlyTests` (a selector member either side of `WithMembers`, with `Except` still able to hide it; the demo's
+  `Purchases|Count()` through a bound shaper, with `Purchases.DomainEvents|Count()` still a 400 at `columns[1]`), both
+  failing before the fix. Docs: the `MappedOnly` table in `query-shaper.md`, the EF changelog `[Unreleased]`.
+
 ### Release `0.2.0-preview` ✅ (2026-12-01)
 
 The Shapely Shop fixes, released as one minor bump for all three packages. PropertySelectors and QueryShaper both had
