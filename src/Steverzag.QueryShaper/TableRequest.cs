@@ -1,4 +1,6 @@
 using System.Diagnostics.CodeAnalysis;
+using System.Text.Json.Serialization;
+using Steverzag.QueryShaper.Serialization;
 
 namespace Steverzag.QueryShaper
 {
@@ -29,6 +31,7 @@ namespace Steverzag.QueryShaper
 		private static readonly IReadOnlyDictionary<string, QueryVariable> EmptyLet = new Dictionary<string, QueryVariable>();
 
 		private readonly IReadOnlyList<FilterNode> _filters = [];
+		private readonly IReadOnlyList<TableJoin> _join = [];
 		private readonly IReadOnlyList<string> _groupBy = [];
 		private readonly IReadOnlyList<string> _columns = [];
 		private readonly IReadOnlyList<FilterNode> _having = [];
@@ -48,6 +51,17 @@ namespace Steverzag.QueryShaper
 		/// properties. Not with <see cref="Source"/>. See "Unions" in <c>docs/query-shaper.md</c>.
 		/// </summary>
 		public IReadOnlyList<UnionBranch>? Union { get; init; }
+
+		/// <summary>
+		/// The joins, applied in order to the rows of <see cref="Source"/>: each adds the rows of a relation or navigation, one
+		/// row per match, under an alias the other parts use as a prefix (<c>v.Page</c>). Only with a named source, not next
+		/// to <see cref="Union"/> (a branch joins on its own). Empty by default. See "Joins" in <c>docs/query-shaper.md</c>.
+		/// </summary>
+		public IReadOnlyList<TableJoin> Join
+		{
+			get => _join;
+			init => _join = value ?? [];
+		}
 
 		/// <summary>The text to search the rows for, with the search configured for the type, or <see langword="null"/> for no search.</summary>
 		public string? Search { get; init; }
@@ -129,9 +143,17 @@ namespace Steverzag.QueryShaper
 
 		private readonly IReadOnlyDictionary<string, string?> _columns = NoColumns;
 		private readonly IReadOnlyList<FilterNode> _filters = [];
+		private readonly IReadOnlyList<TableJoin> _join = [];
 
 		/// <summary>The name of a source the server registered with <c>AddSource</c>.</summary>
 		public string? Source { get; init; }
+
+		/// <summary>The joins of this branch's source, as <see cref="TableRequest.Join"/>, with aliases of its own. Empty by default.</summary>
+		public IReadOnlyList<TableJoin> Join
+		{
+			get => _join;
+			init => _join = value ?? [];
+		}
 
 		/// <summary>
 		/// The union's columns, by alias, each a selector on the source, such as <c>CreatedAt</c> or <c>"Leads"</c>, or
@@ -143,12 +165,54 @@ namespace Steverzag.QueryShaper
 			init => _columns = value ?? NoColumns;
 		}
 
-		/// <summary>The filters on this source's rows, with its own fields, applied before the rows are appended. Empty by default.</summary>
+		/// <summary>
+		/// The filters on this source's rows, with its own fields and its joins' aliases, applied before the rows are
+		/// appended. Empty by default.
+		/// </summary>
 		public IReadOnlyList<FilterNode> Filters
 		{
 			get => _filters;
 			init => _filters = value ?? [];
 		}
+	}
+
+	/// <summary>
+	/// One join of a <see cref="TableRequest"/>: a relation or navigation to follow, from the source or an earlier alias, and
+	/// the alias of the rows it adds.
+	/// </summary>
+	/// <example>
+	/// <code>
+	/// { "relation": "Visits", "as": "v" }
+	/// { "relation": "v.Campaign", "as": "c", "kind": "left" }
+	/// </code>
+	/// </example>
+	public sealed record TableJoin
+	{
+		/// <summary>
+		/// The relation (<c>AddRelationMany</c>, <c>AddRelationOne</c>) or model navigation to follow: a member of the source,
+		/// such as <c>Visits</c>, or of an earlier join's rows, such as <c>v.Campaign</c>.
+		/// </summary>
+		public string? Relation { get; init; }
+
+		/// <summary>
+		/// The alias of the joined rows, which the request's other parts use as a prefix: <c>v.Page</c>. A letter or
+		/// <c>_</c>, then letters, digits or <c>_</c>; unique in the request, and not a member of the source.
+		/// </summary>
+		public string? As { get; init; }
+
+		/// <summary>What happens to a row with no match: <see cref="JoinKind.Inner"/>, the default, drops it.</summary>
+		public JoinKind Kind { get; init; }
+	}
+
+	/// <summary>What a <see cref="TableJoin"/> does with a row that has no match.</summary>
+	[JsonConverter(typeof(NameOnlyEnumConverter<JoinKind>))]
+	public enum JoinKind
+	{
+		/// <summary>Drops it: only rows with a match, one per match, as SQL's <c>JOIN</c>.</summary>
+		Inner,
+
+		/// <summary>Keeps it once, with the joined side <see langword="null"/>, as SQL's <c>LEFT JOIN</c>.</summary>
+		Left,
 	}
 
 	/// <summary>One order of a <see cref="TableRequest"/>: a column and a direction.</summary>

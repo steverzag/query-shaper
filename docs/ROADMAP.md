@@ -1306,9 +1306,19 @@ points below are the recommendations from the discussion, not yet accepted.
     - [x] Provider probe (091.g). **Done 2026-12-05:** passes on all three (091 probe note), 25 cases per provider in
       `JoinProviderTests`; real `INNER` / `LEFT JOIN`s, and the pair is a struct (a class pair gets 076's null guard,
       which EF can't translate).
-    - [ ] Names (091.h): `join`, `relation`, `as`, `kind`, `JoinRow`, `MaxJoins` are working names until picked.
-    - [ ] Build: the `join` list on the table request, alias rewriting, `JoinRow`, `MaxJoins`, descriptions and
-      completion with aliases; docs and CHANGELOG.
+    - [x] Names (091.h). **Accepted as proposed 2026-12-06:** `join`, `relation`, `as`, `kind`, `JoinRow` (struct,
+      `Steverzag.QueryShaper.Linq`, hidden like `UnionRow`), `MaxJoins`.
+    - [x] Build: the `join` list on the table request and union branches, alias rewriting with errors in the client's
+      text, `JoinRow`, `MaxJoins`; docs and CHANGELOG. **Done 2026-12-06, unreleased** (091 build note): 45 tests in
+      `JoinTests`, 15 cases per provider in `JoinRequestProviderTests`.
+    - [x] Settle the table request's data source, decision 092 (2026-12-06): `dataSource` (`TableDataSource`) holds
+      `source`, `join` and `union`; branches nest their own; a plain break of `source` / `union`.
+    - [ ] Descriptions and completion with aliases (091.c): `Complete(TableDataSource, prefix)` accepted; settle the
+      description overload, then build it.
+    - [ ] Build 092: move `source`, `join`, `union` under `dataSource` (request and branches), tests, docs, CHANGELOG
+      upgrade notes (0.9 / 0.10 JSON before and after), Shapely Shop's requests.
+    - [ ] Release: QueryShaper minor with joins; the EF add-on's QueryShaper range rises with it (it now reads
+      `JoinRow`).
   - **Unions: decided 2026-12-04 (decision 089).** For a report builder with no data source fixed per report: the
     server registers named sources (with their row restrictions), and a table request names one source or a `union`
     of them, each branch filling the same aliased columns; `Concat` into a fixed class with typed, nullable slots

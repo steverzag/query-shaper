@@ -389,7 +389,7 @@ namespace Steverzag.QueryShaper
 			return result.ToString();
 		}
 
-		private static bool IsHead(string text, int start)
+		internal static bool IsHead(string text, int start)
 		{
 			var k = start - 1;
 			while (k >= 0 && char.IsWhiteSpace(text[k]))

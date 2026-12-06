@@ -4038,8 +4038,9 @@ bound context's date) reuses the compiled query, so the holder constant inlines 
   (owner, 2026-12-05).
 
 ### 091: Joins in the request (2026-12-05)
-**Status:** accepted (owner, 2026-12-05): the request shape (1), multiplying joins (2) and open points a–g are
-settled; the probe passed (probe note below; the pair is a struct). Next: the names (h), then the build. Builds on
+**Status:** accepted (owner, 2026-12-05): the request shape (1), multiplying joins (2) and open points a–h are
+settled; the probe passed (probe note below; the pair is a struct). Built 2026-12-06, unreleased (build note below),
+except descriptions and completion with aliases (c), whose API is still to settle. Builds on
 090.9, whose direction stands except where a amends it: joins along declared relations, the row as a typed
 `JoinRow<TLeft, TRight>` nested left-deep, `inner` and `left` only, tables only, a probe before the API.
 **Context:** a relation (090) gives a row's related rows as a member, so it never adds rows: a contact's visits are
@@ -4142,10 +4143,10 @@ g. ~~The probe's scope~~ **Settled (owner, 2026-12-05).** Before the API, plain 
    7. A union branch that joins (e): `Concat` of joined projections into `UnionRow` slots, with a key per side.
    8. `JoinRow` closed with `MakeGenericType`, three levels over registered row types, builds and translates;
       trimming and AOT noted as unchecked, as in 089.
-h. Names, open until the owner picks them (090.f): the request's `join`, `relation`, `as` and `kind` (with its
-   values `inner` / `left`), the pair `JoinRow<TLeft, TRight>` (a struct, per the probe note; its namespace and
-   whether it's hidden from IntelliSense like `UnionRow`), and `QueryShaperOptions.MaxJoins`. Every name in this
-   entry is a working name until then; settle them before the build.
+h. ~~Names~~ **Settled (owner, 2026-12-06): accepted as proposed.** The request's `join`, `relation`, `as` and
+   `kind` (values `inner` / `left`), the pair `JoinRow<TLeft, TRight>` (a struct in `Steverzag.QueryShaper.Linq`,
+   hidden from IntelliSense like `UnionRow`), and `QueryShaperOptions.MaxJoins`. The build added the C# types
+   `TableJoin` (one entry) and `JoinKind` (`Inner`, `Left`), named after `TableOrder` and `RelationKind`.
 
 **Probe note (2026-12-05, 091.g):** passed on SQLite, SQL Server and PostgreSQL; the design stands, with one change to
 the pair (below). 25 cases per provider in `JoinProviderTests` (75 in all), each comparing the database with LINQ to
@@ -4178,3 +4179,74 @@ objects over the same restricted rows. Joins are written as the build would writ
   (`L0`, `L1`), ordered, paged and grouped.
 - **Not measured:** query plans and timings (tiny seed); trimming and AOT with `MakeGenericType`, as in 089. The
   whole provider suite still passes with the new navigation (1,203 tests).
+
+**Build note (2026-12-06):** the request's `join` list, `UnionBranch.Join`, `JoinRow`, `MaxJoins` (also in
+`QueryLimits`), with 45 tests in `JoinTests` (SQLite) and 15 cases per provider in `JoinRequestProviderTests` (45 in
+all), each comparing the database with LINQ to objects. How it's built, and the choices the decision left open:
+- **Alias rewriting** is textual, before parsing, as 1 says: a head name that's an alias becomes its side's path
+  (`v` → `Left.Right`), any other head name gets the source's path (`Email` → `Left.Left.Email`). Arguments of a
+  function that reads a collection's elements (`ArgumentScope.TargetElement`: `Sum`, `Max`, the orderings…) after a
+  `|` aren't rewritten, since they belong to the element (`Visits|Max(Stars)`); a head function's arguments are
+  (`Sum(v.Seconds)` on a group). Each edit is recorded, so an error is mapped back: the client's text, the position in
+  it, and aliases for any path left in the message ("Property 'Nope' was not found on type 'Review'. Position 10 in
+  'Price + r.Nope'.").
+- **The member filter and the pair.** `JoinRow`'s `Left` / `Right` are always allowed: an app whose filter allows only
+  its own model (`Only((type, _) => type.Namespace == …)`) still joins. The per-call filter applies to every side.
+- **Relation or navigation.** The name is first checked under the member filter on the side's type (a hidden one is a
+  400 at `join[i].relation`), then a declared relation wins over a property of the same name. A navigation is a
+  property whose type is a class other than `string` (one) or a collection of one (many); a value or a collection of
+  values is a 400. A relation joins `SelectMany` over its target's `Where`; a reference navigation joins `Select`
+  (`left`) or `Where(nav != null)` + `Select` (`inner`), as in the probe.
+- **Side keys.** The primary key on EF Core, else the type's default order, as unions do (d). For a navigation's side,
+  the EF add-on finds the key in the model from a projection of the pair's `Right`; its check that a source's element
+  type is its root entity is otherwise unchanged. `Validate` doesn't require the keys, as for the source's own order.
+- **In memory**, a join from a side that may be `null` (a `left` join's) is guarded, so LINQ to objects gives no row
+  for it where SQL gives none.
+- **Ordered sources.** A source whose factory orders its rows still gets the tiebreakers once joined: ordering before
+  `SelectMany` doesn't carry into the joined rows.
+- **Named sources only.** Joins need `WithContext` and a named source; an endpoint that passes its own query rejects
+  `join` (400 at `join`). Its EF overload gets the source's key as a list, which can't give a side's.
+- **Not built:** descriptions and completion with aliases (c). They need the request's `join` list as input, so the
+  API (for example `Complete(request, prefix)` and a description of the joined row) is the next open point.
+
+### 092: The table request's data source (2026-12-06)
+**Status:** accepted (owner, 2026-12-06). Not built. Breaks the JSON of `source` (0.9) and `union` (0.10).
+**Context:** where a table's rows come from had become three flat fields with rules between them (`source` or
+`union`, not both; `join` only next to `source`). Completion and descriptions with aliases (091.c) need exactly that
+part of a request as input, and nothing else: passing the whole `TableRequest` would bring filters, orders and pages
+they never read.
+**Decision:**
+1. **One wrapper (owner, 2026-12-06).** The request's `dataSource` holds what decides the rows' type: `source`,
+   `join` and `union`. `let` stays outside, since a variable is computed over the filtered rows by default
+   (`VariableRows.Filtered`) and so depends on the query, not on where the rows come from; `search` stays outside,
+   as a criterion like the filters.
+   ```json
+   { "dataSource": { "source": "Contacts", "join": [{ "relation": "Visits", "as": "v" }] },
+     "let": { "total": "Count()" }, "filters": [...], "columns": ["Email", "v.Page"], "order": [...], "page": {...} }
+   ```
+2. **Names (owner, 2026-12-06).** JSON `dataSource`, C# `TableRequest.DataSource` of type `TableDataSource` (after
+   `TableJoin`, `TableOrder`; a bare `DataSource` is too generic for a public type). `from` was set aside: SQL-like,
+   but `DescribeFields` already uses `from` for the selector a description starts from. Inside, `source`, `join` and
+   `union` keep their names.
+3. **Union branches nest it (owner, 2026-12-06).** A branch has its own `dataSource`, next to its `columns` and
+   `filters`, so the request and each branch share one shape, one validation path and one completion call
+   (`Complete(branch.DataSource, prefix)`):
+   ```json
+   { "dataSource": { "union": [
+       { "dataSource": { "source": "Leads", "join": [{ "relation": "Visits", "as": "v" }] },
+         "columns": { "K": "\"visit\"", "N": "v.Id" } },
+       { "dataSource": { "source": "Tours" }, "columns": { "K": "\"tour\"", "N": "Fee" } } ] },
+     "columns": ["K", "N"] }
+   ```
+   A union inside a branch is a 400 at `…union[i].dataSource.union`, which keeps nested unions open for later
+   without a second type. Flat `source` / `join` on a branch was set aside: two shapes for one concept, and a wrapper
+   built by hand for each branch's completion.
+4. **A plain break (owner, 2026-12-06).** `TableRequest.Source`, `TableRequest.Union`, `TableRequest.Join`,
+   `UnionBranch.Source` and `UnionBranch.Join` move under `DataSource` with no obsolete members and no special 400
+   for the old fields: the only consumer is the owner's Shapely Shop. Keeping them obsolete and mapped for a release,
+   or as stubs that only give a "moved to `dataSource`" 400, was set aside. The CHANGELOG's upgrade notes show the
+   JSON before and after, for clients on 0.9 and 0.10.
+5. **Completion and descriptions take it.** `Complete(TableDataSource dataSource, string prefix)` and
+   `CompleteWithInMemory(…)` as accepted for 091.c, with the wrapper in place of the request; the description
+   overload's shape (`DescribeSource(TableDataSource dataSource, string? from = null, int depth = 2)`, a marker on
+   aliases) is still open.

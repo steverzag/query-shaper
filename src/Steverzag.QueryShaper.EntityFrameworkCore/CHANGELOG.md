@@ -11,6 +11,11 @@ against and the Steverzag.QueryShaper range it depends on. Releases are tagged
 
 ## [Unreleased]
 
+### Added
+
+- Joins (QueryShaper's decision 091): `TableAsync` orders the rows of a joined table by each side's primary key, a
+  navigation's side included, after the request's order.
+
 ### Fixed
 
 - `MappedOnly` hid every relation between named sources and every `SelectorMembers` member, since the EF model never

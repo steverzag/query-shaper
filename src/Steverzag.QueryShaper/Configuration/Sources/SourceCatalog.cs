@@ -85,15 +85,17 @@ namespace Steverzag.QueryShaper.Configuration
 			return members;
 		}
 
-		public RelationKind? KindOf(Type type, string name)
+		public RelationKind? KindOf(Type type, string name) => FindRelation(type, name, StringComparison.Ordinal)?.Kind;
+
+		public Relation? FindRelation(Type type, string name, StringComparison comparison)
 		{
 			Relation? found = null;
 			foreach (var relation in _relations)
 			{
-				if (relation.Name == name && relation.FromType.IsAssignableFrom(type) && (found is null || found.FromType.IsAssignableFrom(relation.FromType)))
+				if (string.Equals(relation.Name, name, comparison) && relation.FromType.IsAssignableFrom(type) && (found is null || found.FromType.IsAssignableFrom(relation.FromType)))
 					found = relation;
 			}
-			return found?.Kind;
+			return found;
 		}
 	}
 

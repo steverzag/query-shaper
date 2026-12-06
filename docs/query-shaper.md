@@ -605,6 +605,64 @@ protected override void OnConfiguring(QueryShaperConfigurationBuilder b) => b
 - **Descriptions.** A bound shaper's `DescribeSource` and `DescribeFields` list relations as fields with
   `Relation = RelationKind.Many` or `RelationKind.One` (`null` for a plain member), and `Complete` offers them.
 
+#### Joins
+
+A relation gives each row its related rows as a member, so it never adds rows. A report that needs one row per matched
+pair ("each contact with each of its visits"), or a contact with no visit as a row of its own, joins instead
+(decision 091). A table request's `join` list follows relations and model navigations from the source, each under an
+alias the rest of the request uses as a prefix:
+
+```json
+{
+  "source": "Contacts",
+  "join": [
+    { "relation": "Visits",      "as": "v" },
+    { "relation": "v.Campaign",  "as": "c" },
+    { "relation": "Submissions", "as": "f", "kind": "left" }
+  ],
+  "columns": ["Email", "v.Page", "c.Name", "f.FormName"]
+}
+```
+
+- **What a join follows.** A relation (`AddRelationMany`, `AddRelationOne`) or a model navigation, a collection
+  (`Orders`) or a reference (`Order.Product`), from the source (`Visits`) or from an earlier alias (`v.Campaign`), one
+  step per entry. A relation's rows come from its target source, with its row restrictions; a navigation's carry only
+  what the provider applies (EF global query filters), as `Orders|Sum(Quantity)` does. An app that needs restrictions
+  on a navigation declares a relation instead.
+- **Aliases.** The source's fields stay unprefixed (`Email`); a joined side's fields are `alias.Field` (`v.Page`,
+  `Sum(v.Seconds)`, `v.Contact|Visits|Count()`). An alias is a letter or `_`, then letters, digits or `_`, unique in
+  the request and not a member of the source (both ignoring case), so `v.Page` reads one way only. The result's
+  columns and every error use the client's text: `'v.Nope'`, with the position in it.
+- **`kind`** is `inner` (the default, as SQL's bare `JOIN`), which drops a row with no match, or `left`, which keeps it
+  once with the side `null`: its fields read `null`, as through an optional navigation. In a grouped table `Count()`
+  counts that row, as `COUNT(*)`, so a contact with no visit counts 1; to count each contact's visits, use the
+  relation's aggregate (`Visits|Count()`, 0 for none) without joining.
+- **Joins multiply, as in SQL.** A contact with 5 visits and 3 submissions, joined to both, gives 15 rows. For counts
+  per contact, use a relation's aggregates (`Submissions|Count()`) instead. A one-to-one relation joins one row per
+  match too, so key it on a unique value.
+- **Everything else runs on the joined rows:** `filters`, `let`, `groupBy`, `columns`, `having`, `order` and `page`,
+  with fields of any side. `search` uses the source's own search configuration, before the join ("contacts matching
+  'jose', with their visits"); search a side with filters (`v.Page` `Contains`).
+- **Rules per side.** Each side is checked as its type: the member filter's rules for that type apply through the
+  join, and a hidden navigation or relation is a 400 at `join[i].relation`, a hidden field a 400 at the part that
+  uses it. `MaxRelationDepth` counts relations within a field from its alias; the join itself doesn't count.
+- **Order and pages.** Rows read row by row are ordered by the request's order, then by each side's key in join order
+  (the source's, then each join's): the primary key on EF Core (`TableAsync`), otherwise the type's default order. A
+  `left` join's unmatched row has a `null` key, placed by `OrderNulls`. A side with no key is a 400 at
+  `join[i].relation` there (the source's at `source`); a grouped table is ordered by its keys and needs none. A table
+  doesn't page by cursor, joined or not.
+- **Unions.** A union branch may join, with aliases of its own, and fill the union's columns from any side
+  (`"Detail": "c.Name"`); its rows are keyed by every side's key. A `join` next to `union` is a 400 at `join`: join
+  inside each branch instead.
+- **Named sources only.** Joins start from a named source; an endpoint that passes its own query rejects `join` with a
+  400 at `join`.
+- **The cap.** `MaxJoins` (3, also in `QueryLimits`) caps the joins of one source: the request's, or each union
+  branch's on its own. Past it is a 400 at the first join over it (`join[3]`); `MaxJoins = 0` turns joins off.
+- **The SQL.** Each join is one `INNER JOIN` or `LEFT JOIN` (a relation joins a subquery with its target's
+  restrictions). Reading a one-to-one relation's members (`Contact.Email`, `Contact.Source`) runs a subquery per
+  member; joining it (`{ "relation": "Contact", "as": "ct", "kind": "left" }`, then `ct.Email`, `ct.Source`) gives the
+  same rows with one join.
+
 ### Checking a request without running it
 
 `shaper.Validate(source, request)` checks a `QueryRequest` as `Page` / `PageAsync` would, and

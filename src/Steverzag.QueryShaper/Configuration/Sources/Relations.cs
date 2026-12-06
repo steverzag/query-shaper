@@ -30,6 +30,8 @@ namespace Steverzag.QueryShaper.Configuration
 		public abstract Type ToType { get; }
 
 		public abstract SelectorMembers AddTo(SelectorMembers members, Func<IQueryable> createTarget);
+
+		public abstract LambdaExpression Matches(Func<IQueryable> createTarget);
 	}
 
 	internal sealed class Relation<TFrom, TTo, TFromKey, TToKey> : Relation
@@ -53,6 +55,14 @@ namespace Steverzag.QueryShaper.Configuration
 
 		public override SelectorMembers AddTo(SelectorMembers members, Func<IQueryable> createTarget)
 		{
+			var matches = (Expression<Func<TFrom, IQueryable<TTo>>>)Matches(createTarget);
+			return Kind == RelationKind.Many
+				? members.Add(Name, matches)
+				: members.Add(Name, Expression.Lambda<Func<TFrom, TTo>>(Expression.Call(FirstOrDefaultMethod, matches.Body), matches.Parameters));
+		}
+
+		public override LambdaExpression Matches(Func<IQueryable> createTarget)
+		{
 			var holder = new RelationTarget<TTo>(() => (IQueryable<TTo>)createTarget());
 			var row = Expression.Parameter(typeof(TFrom), "row");
 			var item = Expression.Parameter(typeof(TTo), "item");
@@ -73,9 +83,7 @@ namespace Steverzag.QueryShaper.Configuration
 			var source = Expression.Property(Expression.Constant(holder), nameof(RelationTarget<TTo>.Value));
 			var where = Expression.Call(WhereMethod, source, Expression.Quote(Expression.Lambda<Func<TTo, bool>>(match, item)));
 
-			return Kind == RelationKind.Many
-				? members.Add(Name, Expression.Lambda<Func<TFrom, IQueryable<TTo>>>(where, row))
-				: members.Add(Name, Expression.Lambda<Func<TFrom, TTo>>(Expression.Call(FirstOrDefaultMethod, where), row));
+			return Expression.Lambda<Func<TFrom, IQueryable<TTo>>>(where, row);
 		}
 
 		private static bool CanBeNull(Type type) => !type.IsValueType || Nullable.GetUnderlyingType(type) is not null;

@@ -72,6 +72,13 @@ namespace Steverzag.QueryShaper
 		public int MaxRelationDepth { get; set; } = 3;
 
 		/// <summary>
+		/// The most joins one source may have: a request's <c>join</c> list, or each union branch's on its own. Each join can
+		/// multiply the rows, so the default stays low. A request past it is a 400 at the first join over it. 0 turns joins
+		/// off. 3 by default, four sides in a row.
+		/// </summary>
+		public int MaxJoins { get; set; } = 3;
+
+		/// <summary>
 		/// The members a request's filters and orders may reach. A field that reaches a hidden member is rejected as if
 		/// the member didn't exist. <see cref="MemberFilter.All"/> by default; consider <see cref="MemberFilter.Portable"/>
 		/// or a provider preset from the EF Core add-on.

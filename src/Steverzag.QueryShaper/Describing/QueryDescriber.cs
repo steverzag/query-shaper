@@ -73,6 +73,7 @@ namespace Steverzag.QueryShaper
 				MaxUnionColumns = options.MaxUnionColumns,
 				MaxUnionBranches = options.MaxUnionBranches,
 				MaxRelationDepth = options.MaxRelationDepth,
+				MaxJoins = options.MaxJoins,
 			};
 
 		private static List<FieldDescription> Fields<T>(MemberFilter filter, QueryShaperOptions options, SelectorContinuations next, int depth, HashSet<Type> visited, Func<Type, string, RelationKind?>? relationOf)

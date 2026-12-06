@@ -7,6 +7,19 @@ minor and an additive or fix-only release bumps the patch. Pre-releases (`0.1.0-
 Every break is listed under **Breaking**, whatever the version. Each release names the Steverzag.PropertySelectors
 range it depends on. Releases are tagged `queryshaper-v<version>`.
 
+## [Unreleased]
+
+### Added
+
+- Joins in the request (decision 091): a table request's `join` list (`TableJoin`: `relation`, `as`, `kind`) follows
+  relations and model navigations from a named source or an earlier alias, one row per match, `inner` (the default)
+  or `left` (`JoinKind`). The rest of the request reads each side by alias (`v.Page`), and errors and the result's
+  columns use the client's text. Rows read row by row are ordered by the request's order, then each side's key. Union
+  branches join too (`UnionBranch.Join`), with their own aliases. `QueryShaperOptions.MaxJoins` (3, also
+  `QueryLimits.MaxJoins`; 0 turns joins off) caps the joins per source. The joined row is `JoinRow<TLeft, TRight>`, a
+  struct in `Steverzag.QueryShaper.Linq`, hidden from IntelliSense like `UnionRow`. See "Joins" in
+  `docs/query-shaper.md`.
+
 ## [0.10.0-preview] - 2026-12-05
 
 Depends on Steverzag.PropertySelectors `[0.9.0-preview, 0.10.0-a)`, for `SelectorMembers` (decision 090) and

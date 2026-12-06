@@ -12,9 +12,10 @@ namespace Steverzag.QueryShaper.EntityFrameworkCore
 			var finder = new RootFinder();
 			finder.Visit(source.Expression);
 
-			var key = finder.Root?.EntityType is { } entityType && entityType.ClrType == source.ElementType
-				? entityType.FindPrimaryKey()
+			var entityType = finder.Root?.EntityType is { } root
+				? root.ClrType == source.ElementType ? root : IsJoinedSide(source.Expression) ? root.Model.FindEntityType(source.ElementType) : null
 				: null;
+			var key = entityType?.FindPrimaryKey();
 			if (key is null || key.Properties.Any(p => p.PropertyInfo is null))
 			{
 				return null;
@@ -22,6 +23,13 @@ namespace Steverzag.QueryShaper.EntityFrameworkCore
 
 			return [.. key.Properties.Select(p => new OrderParameters(p.Name))];
 		}
+
+		private static bool IsJoinedSide(Expression expression)
+			=> expression is MethodCallExpression { Method.Name: nameof(Queryable.Select) } call
+				&& call.Method.DeclaringType == typeof(Queryable)
+				&& call.Method.GetGenericArguments()[0] is { IsGenericType: true } pair
+				&& pair.GetGenericTypeDefinition() == typeof(Linq.JoinRow<,>)
+				&& call.Arguments[1] is UnaryExpression { Operand: LambdaExpression { Body: MemberExpression { Member.Name: nameof(Linq.JoinRow<object, object>.Right) } } };
 
 		private sealed class RootFinder : ExpressionVisitor
 		{

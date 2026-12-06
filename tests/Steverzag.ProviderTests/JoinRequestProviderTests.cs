@@ -1,0 +1,164 @@
+using System.Globalization;
+using System.Text.Json;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+using Steverzag.ProviderTests.Infrastructure;
+using Steverzag.QueryShaper;
+using Steverzag.QueryShaper.Configuration;
+using Steverzag.QueryShaper.EntityFrameworkCore;
+
+namespace Steverzag.ProviderTests
+{
+	public sealed record JoinRows(List<Lead> Leads, List<Visit> Visits, List<Tour> Tours, List<Contract> Contracts, DateTime Since);
+
+	public sealed class DatabaseJoinSources : QueryShaperConfiguration
+	{
+		protected override void OnConfiguring(QueryShaperConfigurationBuilder builder) => RelationSources.Relate(builder)
+			.ConfigureDefaultOrder<Contract>([new(nameof(Contract.Id))])
+			.AddSource("Leads", (RelationScope s) => s.Db.Leads.Where(l => l.Status != LeadStatus.Lost))
+			.AddSource("Visits", (RelationScope s) => s.Db.Visits.Where(v => !v.Bot && v.At >= s.Since))
+			.AddSource("Tours", (RelationScope s) => s.Db.Tours)
+			.AddSource("Contracts", (RelationScope s) => s.Db.Contracts);
+	}
+
+	public sealed class MemoryJoinSources : QueryShaperConfiguration
+	{
+		protected override void OnConfiguring(QueryShaperConfigurationBuilder builder) => RelationSources.Relate(builder)
+			.ConfigureDefaultOrder<Contract>([new(nameof(Contract.Id))])
+			.AddSource("Leads", (JoinRows r) => r.Leads.Where(l => l.Status != LeadStatus.Lost).AsQueryable())
+			.AddSource("Visits", (JoinRows r) => r.Visits.Where(v => !v.Bot && v.At >= r.Since).AsQueryable())
+			.AddSource("Tours", (JoinRows r) => r.Tours.AsQueryable())
+			.AddSource("Contracts", (JoinRows r) => r.Contracts.AsQueryable());
+	}
+
+	/// <summary>
+	/// Joins in the request (decision 091), the real API: the same table requests with joins give the same rows in the
+	/// database and in memory, on each provider. Sources as in <see cref="RelationRequestProviderTests{TFixture}"/>, plus
+	/// every contract; leads 1, 4 and 5 have a contract, 2 and 3 none.
+	/// </summary>
+	public abstract class JoinRequestProviderTests<TFixture>(TFixture fixture) : IClassFixture<TFixture>
+		where TFixture : ProviderFixture
+	{
+		private static readonly JsonSerializerOptions Web = new(JsonSerializerDefaults.Web);
+
+		private static readonly DateTime Since = Lead.Utc(2026, 1, 1);
+
+		public static readonly TheoryData<string> Requests =
+		[
+			"""{ "source": "Leads", "join": [{ "relation": "Visits", "as": "v" }], "columns": ["Id", "v.Id", "v.Page", "v.At"] }""",
+			"""{ "source": "Leads", "join": [{ "relation": "Visits", "as": "v", "kind": "left" }], "columns": ["Id", "v.Id", "v.Page"] }""",
+			"""
+			{ "source": "Leads", "join": [{ "relation": "Contracts", "as": "c", "kind": "left" }],
+			  "columns": ["Id", "c.Amount", "c.SignedAt"], "order": [{ "column": 2, "direction": "Descending" }], "page": { "index": 1, "size": 3 } }
+			""",
+			"""{ "source": "Visits", "join": [{ "relation": "Lead", "as": "l", "kind": "left" }], "columns": ["Id", "l.Status", "l.RepId"] }""",
+			"""{ "source": "Visits", "join": [{ "relation": "Lead", "as": "l" }], "columns": ["Id", "l.CreatedAt"] }""",
+			"""{ "source": "Contracts", "join": [{ "relation": "Lead", "as": "l" }], "columns": ["Id", "l.Status", "Amount"] }""",
+			"""
+			{ "source": "Leads",
+			  "join": [{ "relation": "Visits", "as": "v" }, { "relation": "Contracts", "as": "c", "kind": "left" }],
+			  "columns": ["Id", "v.Page", "c.Amount"] }
+			""",
+			"""
+			{ "source": "Visits",
+			  "join": [{ "relation": "Lead", "as": "l" }, { "relation": "l.Contracts", "as": "c", "kind": "left" }, { "relation": "l.Tours", "as": "t", "kind": "left" }],
+			  "columns": ["Id", "l.Id", "c.Id", "t.Fee"], "page": { "index": 2, "size": 3 } }
+			""",
+			"""
+			{ "source": "Leads", "join": [{ "relation": "Visits", "as": "v", "kind": "left" }],
+			  "filters": [{ "field": "Status", "condition": "NotEquals", "value": "Won" }],
+			  "groupBy": ["RepId"], "columns": ["Count()", "Max(v.At)", "v.Id|Max()"] }
+			""",
+			"""
+			{ "source": "Leads", "join": [{ "relation": "Visits", "as": "v" }],
+			  "groupBy": ["v.Page"], "having": [{ "field": "Count()", "condition": "GreaterThan", "value": 1 }],
+			  "columns": ["Count()", "Min(Id)"] }
+			""",
+			"""
+			{ "source": "Leads", "join": [{ "relation": "Visits", "as": "v" }],
+			  "filters": [{ "field": "v.At", "condition": "GreaterThan", "value": "2026-02-01T00:00:00Z" }],
+			  "columns": ["Id", "v.Id", "Visits|Count()", "v.Lead.RepId"] }
+			""",
+			"""{ "source": "Leads", "join": [{ "relation": "Visits", "as": "v" }], "let": { "all": "Count()" }, "columns": ["v.Id", "v.Id * 100 / :all"] }""",
+			"""
+			{ "union": [
+			    { "source": "Leads", "join": [{ "relation": "Visits", "as": "v" }], "columns": { "K": "\"visit\"", "N": "v.Id" } },
+			    { "source": "Leads", "join": [{ "relation": "Contracts", "as": "c", "kind": "left" }], "columns": { "K": "\"contract\"", "N": "c.Id" } },
+			    { "source": "Tours", "columns": { "K": "\"tour\"", "N": "Fee" } } ],
+			  "columns": ["K", "N"] }
+			""",
+			"""
+			{ "union": [
+			    { "source": "Leads", "join": [{ "relation": "Visits", "as": "v" }], "columns": { "Rep": "RepId", "N": "v.Id" } },
+			    { "source": "Tours", "join": [{ "relation": "Lead", "as": "l" }], "columns": { "Rep": "l.RepId", "N": "Fee" } } ],
+			  "groupBy": ["Rep"], "columns": ["Count()", "Sum(N)"] }
+			""",
+		];
+
+		[Theory]
+		[MemberData(nameof(Requests))]
+		public async Task AJoinRequest_MatchesLinqToObjects(string json)
+		{
+			var request = JsonSerializer.Deserialize<TableRequest>(json, Web)!;
+			await using var context = fixture.CreateContext();
+			var memoryRows = new JoinRows(
+				await context.Leads.Include(l => l.Contracts).ToListAsync(),
+				await context.Visits.ToListAsync(),
+				await context.Tours.ToListAsync(),
+				await context.Contracts.Include(c => c.Lead).ToListAsync(),
+				Since);
+
+			var database = await Shaper<DatabaseJoinSources>(context).WithContext(new RelationScope(context, Since)).TableAsync(request);
+			var memory = Shaper<MemoryJoinSources>(context).WithContext(memoryRows).Table(request);
+
+			Assert.Equal(memory.Columns, database.Columns);
+			Assert.Equal(memory.TotalCount, database.TotalCount);
+			Assert.NotEmpty(database.Rows);
+			var unordered = request.Order.Count == 0 && request.GroupBy.Count > 0;
+			Assert.Equal(Normalize(memory.Rows, unordered), Normalize(database.Rows, unordered));
+		}
+
+		[Fact]
+		public void AJoin_IsAJoinInTheSql_WithTheTargetsRestriction()
+		{
+			using var context = fixture.CreateContext();
+			var request = JsonSerializer.Deserialize<TableRequest>("""{ "source": "Leads", "join": [{ "relation": "Visits", "as": "v", "kind": "left" }], "columns": ["Id", "v.Page"] }""", Web)!;
+
+			var sql = Shaper<DatabaseJoinSources>(context).WithContext(new RelationScope(context, Since)).QueryTable(request).Rows.ToQueryString();
+
+			Assert.Contains("LEFT JOIN", sql);
+			Assert.Contains("Bot", sql);
+		}
+
+		private static IQueryShaper Shaper<TConfiguration>(MomentContext context)
+			where TConfiguration : QueryShaperConfiguration, new()
+		{
+			var unsortable = ProviderUnsortableTypes.For(context);
+			return new ServiceCollection()
+				.AddQueryShaper<TConfiguration>(o =>
+				{
+					o.UnsortableTypes.UnionWith(unsortable);
+					o.OrderNulls = NullsPosition.Last;
+				})
+				.BuildServiceProvider()
+				.GetRequiredService<IQueryShaper>();
+		}
+
+		private static string[] Normalize(IReadOnlyList<object?[]> rows, bool unordered)
+		{
+			var lines = rows.Select(row => string.Join("|", row.Select(v => v switch
+			{
+				DateTime d => d.ToString("O")[..19],
+				decimal m => m.ToString("0.00", CultureInfo.InvariantCulture),
+				_ => Convert.ToString(v, CultureInfo.InvariantCulture),
+			})));
+			return unordered ? [.. lines.Order(StringComparer.Ordinal)] : [.. lines];
+		}
+	}
+
+	public sealed class SqliteJoinRequestTests(SqliteFixture fixture) : JoinRequestProviderTests<SqliteFixture>(fixture);
+
+	public sealed class SqlServerJoinRequestTests(SqlServerFixture fixture) : JoinRequestProviderTests<SqlServerFixture>(fixture);
+
+	public sealed class PostgreSqlJoinRequestTests(PostgreSqlFixture fixture) : JoinRequestProviderTests<PostgreSqlFixture>(fixture);
+}

@@ -37,6 +37,8 @@ namespace Steverzag.QueryShaper.Configuration
 			_orders[typeof(T)] = list;
 		}
 
-		public IReadOnlyList<OrderParameters>? For<T>() => _orders.GetValueOrDefault(typeof(T));
+		public IReadOnlyList<OrderParameters>? For<T>() => For(typeof(T));
+
+		public IReadOnlyList<OrderParameters>? For(Type type) => _orders.GetValueOrDefault(type);
 	}
 }

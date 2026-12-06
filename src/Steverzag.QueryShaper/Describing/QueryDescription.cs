@@ -210,5 +210,8 @@ namespace Steverzag.QueryShaper
 
 		/// <summary>See <see cref="QueryShaperOptions.MaxRelationDepth"/>.</summary>
 		public int MaxRelationDepth { get; init; } = 3;
+
+		/// <summary>See <see cref="QueryShaperOptions.MaxJoins"/>.</summary>
+		public int MaxJoins { get; init; } = 3;
 	}
 }

@@ -1,5 +1,6 @@
 using System.Linq.Expressions;
 using Steverzag.PropertySelectors;
+using Steverzag.PropertySelectors.Metadata;
 using Steverzag.QueryShaper.Configuration;
 using Steverzag.QueryShaper.Linq;
 
@@ -87,7 +88,59 @@ namespace Steverzag.QueryShaper
 					}
 					rows = Within("search", () => shaper.Search(rows, search));
 				}
-				rows = Within(path + ".filters", () => shaper.Filter(rows, branch.Filters));
+				if (branch.Join.Count == 0)
+				{
+					return Plan(rows, shaper, filters => filters, text => text, row =>
+					{
+						var key = Key(source, row);
+						if (key is null && perRow)
+						{
+							throw new QueryRequestException(path + ".source",
+								$"The source '{sourceName}' has no key the union can order its rows by, so this union can't be read row by row. Group its rows with 'groupBy'.");
+						}
+						return key;
+					});
+				}
+
+				var joined = shaper.JoinRows(rows, sourceName, branch.Join, path + ".join", path + ".source", fallbackOrder);
+				var keys = joined.Keys(required: perRow);
+				try
+				{
+					return RowDispatch.Use(joined.Rows, new JoinedBranch(this, shaper.ForJoins(), joined.Aliases, keys, path));
+				}
+				catch (QueryRequestException ex)
+				{
+					throw joined.Aliases.Unalias(ex);
+				}
+			}
+
+			private sealed class JoinedBranch(UnionBranchPlanner planner, DefaultQueryShaper shaper, JoinAliases aliases, IReadOnlyList<OrderParameters>? keys, string path)
+				: ISourceUser<UnionBranchPlan>
+			{
+				public UnionBranchPlan Use<T>(IQueryable<T> source) => planner.Plan(source, shaper, aliases.Rewrite, aliases.Rewrite, row =>
+				{
+					if (keys is null)
+					{
+						return null;
+					}
+					var key = keys.Select(k => SelectorExpressions.CreateMemberAccess(row, (PropertySelector<T>)k.Field)).ToList();
+					foreach (var family in key.GroupBy(k => UnionSlotFamily.Of(k.Type)))
+					{
+						if (family.Key is not null && family.Count() > UnionRow.KeySlotsPerType)
+						{
+							throw new QueryRequestException(path + ".join",
+								$"This branch's sides have {family.Count()} key parts of type {TypeDisplay.Name(family.Key.SlotType)}, and a union holds at most {UnionRow.KeySlotsPerType}. Join fewer sources in this branch, or group the union's rows.");
+						}
+					}
+					return key;
+				});
+			}
+
+			private UnionBranchPlan Plan<T>(IQueryable<T> rows, DefaultQueryShaper shaper, Func<IReadOnlyList<FilterNode>, IReadOnlyList<FilterNode>> rewriteFilters,
+				Func<string, string> rewrite, Func<ParameterExpression, IReadOnlyList<Expression>?> keyOf)
+			{
+				var path = $"union[{index}]";
+				rows = Within(path + ".filters", () => shaper.Filter(rows, rewriteFilters(branch.Filters)));
 
 				var row = Expression.Parameter(typeof(T), "x");
 				var values = new Dictionary<string, Expression?>(StringComparer.Ordinal);
@@ -102,24 +155,20 @@ namespace Steverzag.QueryShaper
 						continue;
 					}
 					var columnPath = $"{path}.columns.{alias}";
+					var rewritten = rewrite(text);
 					PropertySelector<T> selector;
 					try
 					{
-						selector = shaper._memberFilter.Parse<T>(text);
+						selector = shaper._memberFilter.Parse<T>(rewritten);
 					}
 					catch (SelectorParseException ex)
 					{
 						throw new QueryRequestException(columnPath, ex.Message, ex);
 					}
-					values[alias] = GroupedRequests.BuildColumn(row, selector, text, columnPath);
+					values[alias] = GroupedRequests.BuildColumn(row, selector, rewritten, columnPath);
 				}
 
-				var key = Key(source, row);
-				if (key is null && perRow)
-				{
-					throw new QueryRequestException(path + ".source",
-						$"The source '{sourceName}' has no key the union can order its rows by, so this union can't be read row by row. Group its rows with 'groupBy'.");
-				}
+				var key = keyOf(row);
 				if (key is null && !values.Values.Any(v => v is not null && ReadsRow(v, row)))
 				{
 					throw new QueryRequestException(path + ".columns",

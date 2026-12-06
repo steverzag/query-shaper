@@ -80,6 +80,10 @@ namespace Steverzag.QueryShaper
 				{
 					throw new QueryRequestException("union", "This endpoint doesn't read from named sources. Send no 'union'.");
 				}
+				if (request.Join.Count > 0)
+				{
+					throw new QueryRequestException("join", "A union's rows can't be joined. Join inside each branch, with its own 'join', and fill a column from it.");
+				}
 				return QueryUnion(request, fallbackOrder, stableOrder);
 			}
 			if (string.IsNullOrWhiteSpace(request.Source))
@@ -91,16 +95,20 @@ namespace Steverzag.QueryShaper
 				throw new QueryRequestException("source", "This endpoint doesn't read from named sources. Send no 'source'.");
 			}
 			var source = _sources.Find(request.Source) ?? throw UnknownSource(request.Source);
-			return source.Use(_context, new NamedTable(this, request, fallbackOrder, stableOrder));
+			return source.Use(_context, new NamedTable(this, source.Name, request, fallbackOrder, stableOrder));
 		}
 
 		private static QueryRequestException UnknownSource(string name) => new("source", $"There's no source named '{name}'.");
 
-		private sealed class NamedTable(DefaultQueryShaper shaper, TableRequest request, Func<IQueryable, IReadOnlyList<OrderParameters>?>? fallbackOrder, bool stableOrder)
+		private sealed class NamedTable(DefaultQueryShaper shaper, string sourceName, TableRequest request,Func<IQueryable, IReadOnlyList<OrderParameters>?>? fallbackOrder, bool stableOrder)
 			: ISourceUser<TableQuery>
 		{
 			public TableQuery Use<T>(IQueryable<T> source)
 			{
+				if (request.Join.Count > 0)
+				{
+					return shaper.QueryJoined(source, sourceName, request, fallbackOrder, stableOrder);
+				}
 				var fallback = request.GroupBy.Count == 0 ? fallbackOrder?.Invoke(source) : null;
 				return shaper.QueryTable(source, request, fallback, stableOrder);
 			}
@@ -115,6 +123,10 @@ namespace Steverzag.QueryShaper
 			if (request.Union is not null)
 			{
 				throw new QueryRequestException("union", "This endpoint chooses its own source. Send no 'union'.");
+			}
+			if (request.Join.Count > 0)
+			{
+				throw new QueryRequestException("join", "This endpoint chooses its own source, and joins start from a named source. Send no 'join'.");
 			}
 		}
 
@@ -241,6 +253,10 @@ namespace Steverzag.QueryShaper
 				throw new InvalidOperationException($"{nameof(QueryShaperOptions)}: {nameof(QueryShaperOptions.UnsupportedConditions)} can't be null.");
 			}
 			RequireAtLeastOne(_options.MaxRelationDepth, nameof(QueryShaperOptions.MaxRelationDepth));
+			if (_options.MaxJoins < 0)
+			{
+				throw new InvalidOperationException($"{nameof(QueryShaperOptions)}: {nameof(QueryShaperOptions.MaxJoins)} can't be negative; 0 turns joins off.");
+			}
 			_sources.CheckRelations();
 			_memberFilter = _options.MemberFilter;
 			_unboundFilter = _memberFilter;
@@ -570,6 +586,10 @@ namespace Steverzag.QueryShaper
 		{
 			while (expression is MethodCallExpression call && call.Arguments.Count > 0 && typeof(IQueryable).IsAssignableFrom(call.Arguments[0].Type))
 			{
+				if (call.Method.DeclaringType == typeof(Queryable) && call.Method.Name == nameof(Queryable.SelectMany))
+				{
+					return false;
+				}
 				if (call.Method.DeclaringType == typeof(Queryable)
 					&& call.Method.Name is nameof(Queryable.OrderBy) or nameof(Queryable.OrderByDescending) or nameof(Queryable.ThenBy) or nameof(Queryable.ThenByDescending))
 				{
