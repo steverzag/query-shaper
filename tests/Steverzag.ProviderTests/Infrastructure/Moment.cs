@@ -44,6 +44,7 @@ namespace Steverzag.ProviderTests.Infrastructure
 			modelBuilder.Entity<Tour>().Property(t => t.Id).ValueGeneratedNever();
 			modelBuilder.Entity<Contract>().Property(c => c.Id).ValueGeneratedNever();
 			modelBuilder.Entity<Contract>().Property(c => c.Amount).HasPrecision(18, 2);
+			modelBuilder.Entity<Contract>().HasOne(c => c.Lead).WithMany(l => l.Contracts).HasForeignKey(c => c.LeadId);
 			modelBuilder.Entity<Visit>().Property(v => v.Id).ValueGeneratedNever();
 			modelBuilder.Entity<Visit>().HasIndex(v => v.LeadId);
 		}

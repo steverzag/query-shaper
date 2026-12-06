@@ -4036,3 +4036,145 @@ key (`Visit.LeadId` is `int?`). The target's restrictions reach the SQL, and a d
 bound context's date) reuses the compiled query, so the holder constant inlines as the probe's closures did.
 - **`MaxRelationDepth` (c):** each hop is one more correlated subquery on a key, and two hops translated. Default 3
   (owner, 2026-12-05).
+
+### 091: Joins in the request (2026-12-05)
+**Status:** accepted (owner, 2026-12-05): the request shape (1), multiplying joins (2) and open points a–g are
+settled; the probe passed (probe note below; the pair is a struct). Next: the names (h), then the build. Builds on
+090.9, whose direction stands except where a amends it: joins along declared relations, the row as a typed
+`JoinRow<TLeft, TRight>` nested left-deep, `inner` and `left` only, tables only, a probe before the API.
+**Context:** a relation (090) gives a row's related rows as a member, so it never adds rows: a contact's visits are
+an aggregate or a first match, not one row per visit. Reports that need one row per matched pair, or a contact with
+no visit as a row of its own, need a join.
+**Decision:**
+1. **Request shape (owner, 2026-12-05).** A table request takes a `join` list, applied in order:
+   ```json
+   {
+     "source": "Contacts",
+     "join": [
+       { "relation": "Visits",      "as": "v" },
+       { "relation": "v.Campaign",  "as": "c" },
+       { "relation": "Submissions", "as": "f", "kind": "left" }
+     ],
+     "columns": ["Email", "v.Page", "c.Name", "f.FormName"]
+   }
+   ```
+   - Each entry's `relation` starts from the source (`Visits`) or from an earlier alias (`v.Campaign`), so any number
+     of sides join, each nesting the row one level: `JoinRow<JoinRow<JoinRow<Contact, WebVisit>, Campaign>,
+     FormSubmission>`.
+   - The source's own fields stay unprefixed; a joined side's fields are `alias.Field`. Aliases are rewritten to the
+     pair's paths before parsing (`Email` → `Left.Left.Left.Email`, `v.Page` → `Left.Left.Right.Page`,
+     `f.FormName` → `Right.FormName`), so the client never sees the nesting.
+   - An alias is a plain identifier, unique in the request, and can't be a member of the source (case ignored), so
+     `v.Page` reads one way only; otherwise a 400 at `join[i].as`.
+   - `kind` is `inner` (the default, as SQL's bare `JOIN`) or `left`.
+2. **Joins multiply, as in SQL (owner, 2026-12-05).** Two one-to-many joins from the same side are allowed: a contact
+   with 5 visits and 3 submissions gives 15 rows. The docs say so, and point to a relation's aggregates
+   (`Submissions|Count()`) for counts per row. Rejecting a second one-to-many branch was set aside: it blocks valid
+   reports (pairs of visit and submission per contact).
+
+**Open points:**
+a. ~~What a join follows~~ **Settled (owner, 2026-12-05): declared relations and the model's collection
+   navigations.** `{ "relation": "Orders", "as": "o" }` on `Products` joins along EF's `Product.Orders`, built as
+   `SelectMany(p => p.Orders, (p, o) => new JoinRow<Product, Order>(p, o))`, with no registration. A navigation
+   carries no source restrictions, only what the provider applies (EF global query filters), as
+   `Orders|Sum(Quantity)` does today; an app that needs restrictions declares a relation instead. The member filter
+   decides as for any navigation: a hidden navigation is a 400 at `join[i].relation`, and a hidden field on the
+   joined side a 400 at the part that uses it, reported by alias (`o.CustomerEmail`). Through a navigation the
+   request shaper's rules for the joined type apply; through a relation, the target source's (090.5). Amends 090.9's
+   "joins only along declared relations": a client that can already read a navigation's values gains nothing new
+   from one row each.
+b. ~~One-to-one relations as joins~~ **Settled (owner, 2026-12-05): allowed**, for `AddRelationOne` and reference
+   navigations (`Order.Product`). On `WebVisits`, `{ "relation": "Contact", "as": "ct", "kind": "left" }` gives the
+   same rows as the relation's members (`Contact.Email`), as one `LEFT JOIN` instead of a subquery per member (the
+   cost the 090 probe noted); `inner` keeps only the visits whose contact exists and passes the `Contacts`
+   restriction. A path through more sides starts from the "many" side (`Contact`, then `ct.Submissions`). A
+   one-to-one relation reads the first match, but a join gives a row per match, so a key that isn't unique multiplies
+   rows; the docs say so, since uniqueness can't be checked.
+c. ~~Rules per side~~ **Settled (owner, 2026-12-05).**
+   - Each side is checked where it came from: the source under its own rules, a relation's side under its target
+     source's (090.5), a navigation's side under the shaper's rules for its type (a). The per-call filter applies on
+     top of every side. On `Contacts` joined to `Visits` as `v` and `Orders` as `o`: `v.IpAddress` hidden on the
+     `WebVisits` source, `o.CustomerEmail` hidden on the shaper and `Phone` hidden per call are each a 400 at the
+     column that uses them.
+   - Errors use the client's text and positions (`'v.IpAddress'`), never the rewritten paths (`Right.IpAddress`).
+   - `MaxRelationDepth` counts relations within a selector from its alias (`v.Contact|Visits|Count()` crosses 2);
+     the join itself doesn't count. Joins have their own cap (f).
+   - Descriptions and completion offer the aliases as prefixes and each side's fields after them (`v.` then
+     `WebVisit`'s fields under the rules above). They need the request's `join` list, so they take it as input (e.g.
+     `Complete(request, prefix)`, working name); the exact API is settled in the build.
+d. ~~Paging and search~~ **Settled (owner, 2026-12-05).**
+   - Row-by-row reads are ordered by the request's order, then by each side's key in join order (`Contact.Id`, then
+     `v.Id`): the primary key on EF Core, otherwise the type's default order, as unions do (089.12). On a `left`
+     join's unmatched rows a side's key is `null`, placed per `OrderNulls`. A side with no key is a 400 at
+     `join[i].relation` for row-by-row reads; grouped requests are ordered by their keys and need none.
+   - Cursor paging (`page.after`) on a join is a 400 at first, as on a union; it comes with tables by cursor, and the
+     side keys above are what its cursor holds.
+   - `search` uses the source's own search configuration only, applied before the join: "contacts matching 'jose',
+     with their visits". A joined side is searched with filters (`v.Page` `Contains`). Searching every side with its
+     own configuration (a row matches if any side does) was set aside for now: harder to predict and an `OR` across
+     tables; it can be added later without breaking.
+e. ~~Unions and joins~~ **Settled (owner, 2026-12-05).**
+   - A union branch may join: `{ "source": "WebVisits", "join": [{ "relation": "Campaign", "as": "c" }], "columns":
+     { "Detail": "c.Name", … } }`. The branch's joined row is projected into `UnionRow`'s slots, as 090.9 expected.
+     Aliases are scoped to their branch. The branch's hidden tiebreaker is every side's key (d), in reserved key
+     slots; how many it takes is settled in the build.
+   - A join after a union (`join` next to `union`) is a 400 at `join`: relations belong to row types (090.e) and
+     `UnionRow` has only slots, so a relation would have to be keyed on a slot, a new feature. Joining inside each
+     branch and filling a slot (`"Rep": "r.Name"`) covers the case.
+f. ~~`MaxJoins`~~ **Settled (owner, 2026-12-05).** `QueryShaperOptions.MaxJoins`, also in `QueryLimits`, counts
+   the `join` entries of one source: the request's, or each union branch's on its own (`MaxUnionBranches` already
+   caps the branches; no total per request). Default 3, four sides in a row; each join multiplies rows (2), so the
+   default stays low and an app raises it. Past the cap is a 400 at the first entry over it (`join[3]`), as the other
+   list caps report. `MaxJoins = 0` turns joins off for the app, with no separate switch.
+g. ~~The probe's scope~~ **Settled (owner, 2026-12-05).** Before the API, plain LINQ in `JoinProviderTests` on
+   SQLite, SQL Server and PostgreSQL, each case compared with LINQ to objects over the same restricted rows, on the
+   lab model (`Lead` ← `Visit` with its nullable `LeadId`, and a model navigation):
+   1. Whole entities into `JoinRow<TLeft, TRight>` with no client evaluation: a navigation `inner` (`SelectMany`) and
+      `left` (`SelectMany` + `DefaultIfEmpty`); a relation over a restricted source, `inner` and `left`.
+   2. Filter, order, `groupBy`, aggregates, `having` and paging on both sides, through `Left.…` / `Right.…` and two
+      levels deep (`Left.Right.…`).
+   3. Unmatched `left` rows: a member of the missing side is `null` in memory (076) as in SQL; in a grouped table,
+      what `Count()` gives for a row with no match (the row counts, as `COUNT(*)`; the docs say so).
+   4. Tiebreakers (d): the request's order, then each side's key, nullable side keys per `OrderNulls`; pages that
+      neither repeat nor skip rows.
+   5. One-to-one (b): a `left` join gives the relation's rows, as one `LEFT JOIN` rather than a subquery per member.
+   6. Restrictions: the target source's `Where` in the SQL; a different restriction value reuses the compiled query.
+   7. A union branch that joins (e): `Concat` of joined projections into `UnionRow` slots, with a key per side.
+   8. `JoinRow` closed with `MakeGenericType`, three levels over registered row types, builds and translates;
+      trimming and AOT noted as unchecked, as in 089.
+h. Names, open until the owner picks them (090.f): the request's `join`, `relation`, `as` and `kind` (with its
+   values `inner` / `left`), the pair `JoinRow<TLeft, TRight>` (a struct, per the probe note; its namespace and
+   whether it's hidden from IntelliSense like `UnionRow`), and `QueryShaperOptions.MaxJoins`. Every name in this
+   entry is a working name until then; settle them before the build.
+
+**Probe note (2026-12-05, 091.g):** passed on SQLite, SQL Server and PostgreSQL; the design stands, with one change to
+the pair (below). 25 cases per provider in `JoinProviderTests` (75 in all), each comparing the database with LINQ to
+objects over the same restricted rows. Joins are written as the build would write them: `SelectMany` into the pair
+(plus `DefaultIfEmpty` for `left`), then read through selectors as the alias rewrite produces them (`Left.…`,
+`Right.…`). The model gained one navigation, `Lead.Contracts` / `Contract.Lead` (leads 2 and 3 have none).
+- **The pair is a struct.** With `JoinRow` as a class, PropertySelectors' null guard (076) wraps a nested pair
+  (`Left.Right.Page` reads `Left == null ? null : …`), and EF can't translate `new JoinRow { … } == null` in a filter
+  or an order ("could not be translated"). A nested pair is always the left side (left-deep), which is never null, so
+  a struct removes the guard with no PropertySelectors API; the right side, an entity, keeps its guard, which
+  translates. Set aside: a class plus a PropertySelectors marker for types that are never null.
+- **Real joins in the SQL:** EF turns each `SelectMany` over a correlated `Where` into an `INNER JOIN` or `LEFT JOIN`
+  (no `APPLY` / `LATERAL` on any provider); a relation joins a subquery that carries its source's restriction
+  (`WHERE NOT Bot`), a navigation joins the table. Three levels closed with `MakeGenericType` give one statement with
+  three joins.
+- **Both sides everywhere:** filters (including a column of each side compared, and a relation aggregate on the
+  left), order with paging, `groupBy` on either side, aggregates of the right side, `having`, two levels deep
+  (`Left.Left.Id`, `Left.Right.Page`).
+- **Unmatched `left` rows:** a member of the missing side is `null` in memory as in SQL (the entity's guard, 076). In
+  a grouped table `Count()` counts the unmatched row (lead 5: 1), as `COUNT(*)`; counting matches needs a condition
+  on the right side (`Count(Right != null)`: 0). The docs say so (091.g.3).
+- **Tiebreakers (d):** the request's order, then each side's key with nulls last, gives pages that neither repeat nor
+  skip rows.
+- **One-to-one (b):** a `left` join gives exactly the relation's rows, as one `LEFT JOIN` (2 `SELECT`s, the second
+  being the restricted source) instead of a subquery per member (3 for two members). A reference navigation as a pair
+  (`Select` for `left`, `Where(Lead != null)` for `inner`) translates too.
+- **Restrictions and compilation:** the target's restriction reaches the SQL, and a different restriction value
+  reuses the compiled query.
+- **A union branch that joins (e):** `Concat` of a joined branch and a left-joined one into slots, with a key per side
+  (`L0`, `L1`), ordered, paged and grouped.
+- **Not measured:** query plans and timings (tiny seed); trimming and AOT with `MakeGenericType`, as in 089. The
+  whole provider suite still passes with the new navigation (1,203 tests).

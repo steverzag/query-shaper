@@ -15,6 +15,9 @@ namespace Steverzag.ProviderTests.Infrastructure
 		public DateTime CreatedAt { get; set; }
 		public LeadStatus Status { get; set; }
 
+		/// <summary>A model navigation, for the joins probe (decision 091.g): leads 2 and 3 have none.</summary>
+		public List<Contract> Contracts { get; set; } = [];
+
 		public static List<Lead> Rows() =>
 		[
 			new() { Id = 1, RepId = 7, CreatedAt = Utc(2026, 1, 10), Status = LeadStatus.Won },
@@ -48,6 +51,7 @@ namespace Steverzag.ProviderTests.Infrastructure
 	{
 		public int Id { get; set; }
 		public int LeadId { get; set; }
+		public Lead? Lead { get; set; }
 		public long RepId { get; set; }
 		public DateTime? SignedAt { get; set; }
 		public decimal Amount { get; set; }

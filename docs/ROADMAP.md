@@ -1281,6 +1281,16 @@ points below are the recommendations from the discussion, not yet accepted.
     - [x] Provider tests of the real API on SQL Server and PostgreSQL. **Done 2026-12-05:** 14 cases per provider in
       `RelationRequestProviderTests` (42 in all), each comparing the database with LINQ to objects; a different
       restriction value reuses the compiled query.
+    - [x] Settle joins in the request (A′), decision 091 (2026-12-05): request shape (`join` list with
+      `relation`, `as`, `kind`; aliases rewritten to the nested pair), joins multiply as in SQL, relations and
+      collection navigations, one-to-one allowed, rules per side, paging and search, joins in union branches (not
+      after a union), `MaxJoins` 3 per source, the probe's scope.
+    - [x] Provider probe (091.g). **Done 2026-12-05:** passes on all three (091 probe note), 25 cases per provider in
+      `JoinProviderTests`; real `INNER` / `LEFT JOIN`s, and the pair is a struct (a class pair gets 076's null guard,
+      which EF can't translate).
+    - [ ] Names (091.h): `join`, `relation`, `as`, `kind`, `JoinRow`, `MaxJoins` are working names until picked.
+    - [ ] Build: the `join` list on the table request, alias rewriting, `JoinRow`, `MaxJoins`, descriptions and
+      completion with aliases; docs and CHANGELOG.
   - **Unions: decided 2026-12-04 (decision 089).** For a report builder with no data source fixed per report: the
     server registers named sources (with their row restrictions), and a table request names one source or a `union`
     of them, each branch filling the same aliased columns; `Concat` into a fixed class with typed, nullable slots
