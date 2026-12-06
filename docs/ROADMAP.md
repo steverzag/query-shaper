@@ -1036,12 +1036,13 @@ is released as a minor because QueryShaper's range moves with it; the EF add-on 
 - [x] Changelogs dated 2026-12-05: PropertySelectors `[0.9.0-preview]`, QueryShaper `[0.10.0-preview]` and the EF
   add-on `[0.10.0-preview]`. `query-shaper.md`'s status names `0.10.0-preview`; `property-selectors.md` notes grammar
   0.6 is unchanged.
-- [ ] Pack (Release) against the current baselines (PropertySelectors `0.8.0-preview`, the others `0.9.0-preview`)
+- [x] Pack (Release) against the current baselines (PropertySelectors `0.8.0-preview`, the others `0.9.0-preview`)
   and check the nuspecs' ranges; no suppressions expected, since everything is additive.
-- [ ] Publish PropertySelectors, then QueryShaper, then the EF add-on, and tag `propertyselectors-v0.9.0-preview`,
-  `queryshaper-v0.10.0-preview` and `queryshaper-entityframeworkcore-v0.10.0-preview`.
-- [ ] Once nuget.org serves them, raise the baselines: the shared one to `0.10.0-preview`, PropertySelectors' own to
-  `0.9.0-preview`.
+- [x] Publish PropertySelectors, then QueryShaper, then the EF add-on, and tag `propertyselectors-v0.9.0-preview`,
+  `queryshaper-v0.10.0-preview` and `queryshaper-entityframeworkcore-v0.10.0-preview`. **Done 2026-12-05**, tags at
+  `ab0c02f`.
+- [x] Once nuget.org serves them, raise the baselines: the shared one to `0.10.0-preview`, PropertySelectors' own to
+  `0.9.0-preview`. **Done 2026-12-05.**
 - [ ] Update the Shapely Shop demo to the new packages.
 
 ### Before 1.0 (wanted for the production release)
