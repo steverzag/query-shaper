@@ -1090,13 +1090,14 @@ EF add-on is additive; its range moves with QueryShaper's, since it reads `JoinR
 - [x] Changelogs dated 2026-12-06: PropertySelectors `[0.10.0-preview]`, QueryShaper `[0.11.0-preview]` and the EF
   add-on `[0.11.0-preview]`. `query-shaper.md`'s status names `0.11.0-preview`; `property-selectors.md` names grammar
   0.7.
-- [ ] Pack (Release) against the current baselines (PropertySelectors `0.9.0-preview`, the others `0.10.0-preview`)
+- [x] Pack (Release) against the current baselines (PropertySelectors `0.9.0-preview`, the others `0.10.0-preview`)
   and check the nuspecs' ranges; QueryShaper's `CompatibilitySuppressions.xml` covers the members 092 removed, and
   nothing else should need a suppression.
-- [ ] Publish PropertySelectors, then QueryShaper, then the EF add-on, and tag `propertyselectors-v0.10.0-preview`,
-  `queryshaper-v0.11.0-preview` and `queryshaper-entityframeworkcore-v0.11.0-preview`.
-- [ ] Once nuget.org serves them, raise the baselines: the shared one to `0.11.0-preview`, PropertySelectors' own to
-  `0.10.0-preview`; delete QueryShaper's `CompatibilitySuppressions.xml`.
+- [x] Publish PropertySelectors, then QueryShaper, then the EF add-on, and tag `propertyselectors-v0.10.0-preview`,
+  `queryshaper-v0.11.0-preview` and `queryshaper-entityframeworkcore-v0.11.0-preview`. **Done 2026-12-06**, tags at
+  `39d62de`.
+- [x] Once nuget.org serves them, raise the baselines: the shared one to `0.11.0-preview`, PropertySelectors' own to
+  `0.10.0-preview`; delete QueryShaper's `CompatibilitySuppressions.xml`. **Done 2026-12-06.**
 - [ ] Update the Shapely Shop demo to the new packages and move its requests to `dataSource`.
 
 ### Before 1.0 (wanted for the production release)
