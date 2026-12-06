@@ -1422,8 +1422,24 @@ points below are the recommendations from the discussion, not yet accepted.
     through a mapped function, on an image with `mssql-server-fts`; SQLite stated as not supported.
 - **Word-by-word base search** (split from 085, 2026-12-04). `red pen` finding "Pen, red", and ranking by how many
   words match. To settle: every word or any word, quoted phrases, how it interacts with relevance weights.
+- **Row sets and blends of data sources: decided 2026-12-06 (decision 093).** Data the database doesn't hold (a
+  sheet the user uploads), and data from other contexts or databases, joined with database reports. Each data source
+  is computed to its final rows, then joined in memory (as Looker Studio's blends), with a table request on top.
+  Takes up the entry below.
+  - [x] Confirm 093's write-up proposals (cursor 400 on a blend, the top layer's default order, `search` a 400 on
+    the top layer) and the working names. **Done 2026-12-06** (093.11): all accepted, names kept.
+  - [ ] QueryShaper: the Parse family (`ParseInt`, `ParseLong`, `ParseDecimal`, `ParseDouble`, `ParseDate`) and
+    `Format` as in-memory functions; a cast failing in an in-memory read as a 400 at the column.
+  - [ ] QueryShaper: row sets (093.2–4): `AddRowSets`, `RowSet`, `TextRow`, `rowSet` in `TableDataSource`, the
+    in-memory set on everywhere for row sets, `CompleteAsync` / `DescribeSourceAsync`, the two options.
+  - [ ] QueryShaper: blends (093.5–10): `blend` in `TableDataSource`, the side type, the hash join (`inner`, `left`,
+    `right`, `full`), sides into `UnionRow` joined as `JoinRow`, alias rewriting, the three options. Docs: one side
+    is one query; the composite context for several databases.
+  - [ ] PropertySelectors: the casts (`ToInt`, `ToLong`, `ToDecimal`, `ToDouble`, `ToText`), after a provider probe
+    of text to number on SQLite, SQL Server and PostgreSQL; a minor of its own.
+  - [ ] Release: QueryShaper minor (after the PropertySelectors minor if the casts are ready, else without them).
 - **Joins and unions with in-memory collections** (discussed 2026-12-02, after "Joins and unions between database
-  sources" above). Use case: join database rows with a spreadsheet read into an `IEnumerable`. On EF 9 (what
+  sources" above; taken up by decision 093's blends and row sets). Use case: join database rows with a spreadsheet read into an `IEnumerable`. On EF 9 (what
   the repo targets), a local list of primitives translates since EF 8 (`skus.Contains(o.Sku)`, sent as one JSON
   parameter: `OPENJSON`, `json_each`, a PostgreSQL array), but a list of objects or tuples doesn't, so a join with
   `List<SheetRow>` or a `Concat` with a local collection fails. Recheck on each EF version we move to. Options:

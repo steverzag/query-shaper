@@ -4278,3 +4278,161 @@ tests pass. How it's built:
   type, or `IGrouping<GroupByKeys, TSource>` on the group. A prefix maps every side's path back to its alias, in one
   pass, so `Sum(r.Stars)|` stays in the client's text. Without joins it completes on the source's group. 2 more tests
   in `JoinTests` (1,686 in all).
+
+### 093: Row sets, blends of data sources, and conversion functions (2026-12-06)
+**Status:** accepted (owner, 2026-12-06); not built. Takes up "Joins and unions with in-memory collections"
+(ROADMAP, discussed 2026-12-02). Additive in QueryShaper; the casts (7) are a PropertySelectors minor of their own.
+Amends 088.9 for row sets and a blend's top layer (5, 9).
+**Context:** a report builder needs data the database doesn't hold, such as a sheet of monthly spends a user
+uploads, next to a report of monthly sales, joined on the month to get net revenue. EF 9 can't join a query with a
+local list of objects (ROADMAP), so a join inside one query is a dead end. In-memory functions (088) now run work
+after reading, which opens another way: compute each data source to its final rows, then join the results in
+memory, as Looker Studio's blends do. The same mechanism joins data from another `DbContext` or database, which
+091's joins can't do, and leaves room for other providers later.
+**Decision:**
+1. **Two layers in QueryShaper (owner, 2026-12-06).** Not a separate package: a blend is one request (a kind of data
+   source in 092's wrapper, its sides data sources, its top layer a table request), so checks, error paths,
+   completion, descriptions and limits must cover the whole document; and it needs no dependency (006 holds). First
+   **row sets** (rows the app hands over), useful on their own; then **blends** on top.
+2. **Row sets are text (owner, 2026-12-06).** QueryShaper knows nothing of sheets: the app gives column names and
+   `string?[]` rows, no types and no conversion. The rows go into a fixed slot type (`TextRow`, working name, like
+   `UnionRow`: `SlotsPerType` string slots, 64, and the row's position `Index`), with names rewritten to slots. No
+   runtime types (`Reflection.Emit`). Typed rows the app already has go through `AddSource` with a CLR list, which
+   works today. A typed row-set form waits for a need.
+   - **Names (owner):** the app provides them; QueryShaper checks they're valid member names, unique ignoring case,
+     no more than `MaxRowSetColumns`, and that each row has one value per name. A failure is the app's bug: an
+     exception naming the column or row, not a 400. No labels: the app made the names.
+   - **Visibility:** every column the app hands over is usable; no member rules and no per-call filter (it's written
+     against a CLR type's members, here slots). An app hides a column by not handing it over.
+   - **Request:** `"dataSource": { "rowSet": "<key>" }`, a third kind next to `source` and `union`, with neither (a
+     400 at `dataSource`), no `join` (a row set has no relations), and not in a union branch for now (it would be
+     concatenated with database branches, EF's limit again). Rows never travel in the request.
+   - **Order, paging, search:** row-by-row reads end with `Index` as the last tie-breaker, so with no order the rows
+     keep the app's order; cursor paging is a 400, as on unions and joins. `search` covers every column: the reasons
+     against searching every string property (ROADMAP: guessable hashes, columns added silently) don't apply to text
+     the app chose to hand over.
+3. **The resolver (owner, 2026-12-06).** One per configuration (a second registration throws):
+   ```csharp
+   builder.AddRowSets(async (ReportContext ctx, string key, CancellationToken ct) => …);   // ValueTask<RowSet?>
+   public sealed record RowSet(IReadOnlyList<string> Columns, IEnumerable<string?[]> Rows);
+   ```
+   - **The key is opaque (owner):** QueryShaper passes the request's string through; the app gives it meaning
+     (`upload:spends-2026`, `import:42`) and routes it. A structured key (`{ "kind": …, "id": … }`) was set aside.
+   - **The context** is any type the app binds with `WithContext`, as for `AddSource`; it carries what the app needs
+     (its databases, storage, the user).
+   - **Authorization is the resolver's job:** the key comes from an untrusted client. `null` is a 400 at
+     `dataSource.rowSet` with the same message whether the row set is missing or not allowed.
+   - **Async only:** row sets work through `TableAsync` and the async entry points; completion and descriptions get
+     `CompleteAsync(dataSource, prefix, …)` and `DescribeSourceAsync(…)`. The sync forms throw
+     `InvalidOperationException` for a row set (an app mistake, caught in testing).
+   - **`Rows` is lazy and read once.** Completion and descriptions read `Columns` only; a table read takes up to the
+     cap + 1 rows into `TextRow`s and runs count, order and page on that list. `IEnumerable`, not
+     `IAsyncEnumerable`: the resolver's await covers the I/O, and parsing is bounded by the cap.
+4. **Row-set limits (owner, 2026-12-06):** `MaxRowSetColumns` (at most `TextRow.SlotsPerType`, which is the
+   default, 64) and `MaxRowSetRows` (50,000; reading stops at the 50,001st row). Size is the data's: a 400 at
+   `dataSource.rowSet` ("the row set 'x' has more than 50,000 rows"). Shape is the app's: an exception (2).
+5. **Blends join data sources, not sources (owner, 2026-12-06).** Each side is computed to its final rows on its own;
+   the join runs in memory on those rows; a top layer runs on the joined rows. A side is a table request on any data
+   source: `source` (typed, any LINQ provider), `union`, or `rowSet` (text). Text or typed is the side's data source,
+   not the blend's.
+   ```json
+   { "dataSource": { "blend": [
+       { "as": "sales", "dataSource": { "source": "Orders" }, "groupBy": ["Month"],
+         "columns": { "Month": "Month|Format(\"MMM yyyy\")", "Sales": "Sum(Amount)" } },
+       { "as": "s", "kind": "full", "on": [["sales.Month", "s.Month"]],
+         "dataSource": { "rowSet": "upload:spends-2026" },
+         "columns": { "Month": "Month", "Spend": "Spend|ParseDecimal()" } } ] },
+     "columns": ["sales.Month", "sales.Sales", "s.Spend"], "order": [{ "column": 0 }] }
+   ```
+   - **`blend`** is a fourth kind in `TableDataSource`, with no other kind (a 400 at `dataSource`).
+   - **A side** is its own type, modeled on `UnionBranch`: `as`, `dataSource`, named `columns`, `filters`,
+     `search`, `groupBy`, `having`; and `kind` and `on` from the second side on. No `order` or `page`: a side is read
+     in full (capped). A side's data source can't be a blend for now (a 400).
+   - **The top layer (owner)** is the rest of the `TableRequest`, unchanged: `columns`, `filters`, `groupBy`,
+     `having`, `order`, `page`, run in memory, so a value that only exists after the join (net revenue) is a column,
+     a filter or an order like any other.
+6. **The join (owner, 2026-12-06).** Keys are output columns, equality only: `on` is a list of pairs
+   `[earlier side's column, this side's column]`, all of which must match; the left one may be on any earlier side,
+   so sides join left to right. No expressions in `on`: a conversion is a column on its own side. Key types must
+   match, compared on slot types (8), else a 400 at the pair; `null` never matches. Kinds `inner` (the default),
+   `left`, `right`, `full`; no `cross`. An unmatched side's columns are `null`. A hash join, linear in the rows.
+7. **Two families of conversion functions (owner, 2026-12-06),** with different names, since 088.4 keeps a set's
+   names out of the main registry and one name with two behaviours would confuse a client anyway.
+   - **Casts, in PropertySelectors' main registry:** strict, translated by the provider, no culture: `ToInt()`,
+     `ToLong()`, `ToDecimal()`, `ToDouble()`, `ToText()`. Number to number and number to text translate cleanly;
+     text to number translates (`CAST`) but fails differently per provider (an error on SQL Server and PostgreSQL, 0
+     on SQLite, `FormatException` in LINQ to Objects), so it gets a provider probe first. No date casts until a
+     probe. `ToText`, not `ToString`, which .NET reads as "always works".
+   - **Parsing, QueryShaper's in-memory functions:** safe, with culture and format: `ParseInt(culture?)`,
+     `ParseLong(culture?)`, `ParseDecimal(culture?)`, `ParseDouble(culture?)`, `ParseDate(format?, culture?)` (gives
+     `DateOnly?`; with a format an exact match, without one the culture's parsing) and `Format(format, culture?)`, the
+     other way, for numbers and dates. Text is trimmed; empty or unparsable text gives `null`. The default culture is
+     invariant; an unknown culture (or any, on a server in invariant-globalization mode) is a 400 at the column,
+     checked when the request is parsed.
+   - **A cast that fails during an in-memory read** (`ToDecimal()` on a row set's "n/a") is a 400 at the column, not
+     a 500; the docs point text to the Parse family.
+   - **The in-memory set is on everywhere** on a row set and in a blend's top layer (filters, order, `having`), since
+     everything there already runs in memory: amends 088.9 there only.
+8. **References in the top layer (owner, 2026-12-06).** Every side's columns are `alias.Column`, the first side's
+   included: no side is special. A bare name is a 400 even when only one side has it, so a column added to another
+   side later can't break a saved report. Aliases are plain identifiers, unique ignoring case (a 400 at
+   `blend[i].as`); a side's column names are unique ignoring case. Errors and response columns use the client's text.
+   Completion and descriptions offer the aliases and each side's columns with their types (async when a side is a
+   row set). **Built from what exists:** each side's output goes into a `UnionRow`, as a union branch's named
+   columns do, and the sides are joined into 091's nested `JoinRow`, with aliases rewritten to paths
+   (`s.Spend` → `Right.M0`). So a side has the union's caps (`MaxUnionColumns` per type), counting only the columns
+   it selects, and number keys of different widths match (an `int` slot is a `long`).
+9. **Other databases and providers (owner, 2026-12-06).** `WithContext` binds one object, which needn't be a
+   `DbContext`: the app binds its own composite (`record ReportContext(SalesDb Sales, HrDb Hr, …)`) and registers
+   sources and row sets on it. No new API. **One side is one query:** joins, relations and unions inside a side
+   can't cross contexts (EF throws; the core can't see EF to check, 006), and the docs say so; across a blend's
+   sides any mix works. Sides run one after another (two on one `DbContext` can't run at once, and the core can't
+   tell). Future providers: any LINQ provider already plugs in through `AddSource`; others come in as row sets. The
+   blend is built on an internal side contract (column names and types, rows), so a new kind of data source touches
+   only that; it stays internal until a second real kind exists.
+10. **Blend limits (owner, 2026-12-06),** all 400s, since the request or its data decides them:
+    - `MaxBlendSides`, 4 (0 turns blends off): a 400 at `dataSource.blend[4]`.
+    - `MaxBlendSideRows`, 50,000: a 400 at `dataSource.blend[i]` ("the side 'sales' has more than 50,000 rows; group
+      or filter it"). A database side reads `Take(cap + 1)`; a row-set side is under this and `MaxRowSetRows`,
+      whichever is lower.
+    - `MaxBlendRows`, 100,000: the join counts as it goes and stops past the cap, a 400 at `dataSource.blend[i].on`
+      ("joining 's' gives more than 100,000 rows; check that its keys are unique").
+    - Time is the app's `CancellationToken` and request timeout.
+
+11. **Proposed in the write-up, accepted (owner, 2026-12-06):**
+    - Cursor paging on a blend's top layer is a 400, as on unions, joins and row sets.
+    - A blend's top layer with no order is ordered by the sides' positions: each side's own order of reading (`Index`
+      on a row set, the group keys on a grouped side, the key otherwise, as 091.d), joined left to right.
+    - `search` on the top layer is a 400: a blend has no search configuration of its own, and each side has
+      `search`.
+
+**Considered:**
+- **A lookup through an app-written in-memory function** (a dictionary from the sheet, keyed by the month): works
+  today for one known sheet, but an app can't foresee a report builder's sheets and keys, and it can't add rows
+  that exist only in the sheet.
+- **A join inside one query** (the 2026-12-02 options): a two-step join that filters the database by the sheet's
+  keys, or a temporary table. Both keep the sheet inside one provider's query; blends don't need to.
+- **A report over another report's result** (one database side, then a join): a special case of blends, with one
+  side treated differently.
+- **A separate package on top of QueryShaper:** splits one request across two libraries; the core grows by the same
+  amount either way.
+- **Typed row sets with app-declared column types** and runtime-generated row types: friction for the app (it must
+  parse culture-dependent text) and `Reflection.Emit` for every column list.
+- **A delegate on the upload's name**, and a structured key: the first ties row sets to uploads, the second is more
+  API for what a string already carries.
+- **The conversion functions as one family** (in-memory `ToInt` and friends): would take the names PropertySelectors'
+  casts need (088.4).
+- **One `Cast("int")`** (the result type on a string literal), **`AsInt`** (C#'s `as` doesn't convert),
+  **`TryParseInt`** (long, and .NET expects a `bool` back), **`TryInt`** / **`TryDate`**.
+- **Bare names in the top layer when unambiguous**; **an unprefixed first side**, as 091's source.
+- **A new `WithContext` form for several contexts:** the app's composite does the same with no API.
+- **`blend` as its own property of the table request,** beside `dataSource` (owner, 2026-12-06): one level less, but
+  it brings back flat fields with rules between them (092), needs completion and description overloads that take
+  the blend or the whole request, and leaves a nested blend (a side that's a blend) nowhere to live.
+
+**Consequence:** QueryShaper gains `AddRowSets`, `RowSet`, `TextRow`, the `rowSet` and `blend` kinds of
+`TableDataSource`, the blend side type, the Parse family and `Format`, `CompleteAsync` / `DescribeSourceAsync`, and
+five options (`MaxRowSetColumns`, `MaxRowSetRows`, `MaxBlendSides`, `MaxBlendSideRows`, `MaxBlendRows`); a minor
+under 032. PropertySelectors gains the casts in a minor of its own, after their probe. Names
+(owner, 2026-12-06): the working names are kept (`TextRow`, `rowSet`, `blend`, `AddRowSets`, `RowSet`, the five
+options), as are the function names. The side type's C# name is settled in the build.

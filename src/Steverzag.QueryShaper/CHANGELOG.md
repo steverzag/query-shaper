@@ -35,6 +35,11 @@ range it depends on. Releases are tagged `queryshaper-v<version>`.
   terms; `grouped: true` completes a grouped table's columns and `having`, on the group of rows (`Average(v.`).
   `FieldDescription.Join` (`JoinKind?`) marks an alias in a description. See "Completing and describing a data
   source" in `docs/query-shaper.md`.
+- In-memory conversions (decision 093.7): `ParseInt`, `ParseLong`, `ParseDecimal`, `ParseDouble` (`culture?`) and
+  `ParseDate` (`format?`, `culture?`, gives `DateOnly?`) read text, trimmed, and give `null` for empty or unparsable
+  text; `Format(format, culture?)` writes a number or date as text. The culture is invariant by default; an unknown
+  culture or a bad format is a 400 at the column. The names are QueryShaper's own: registering an in-memory function
+  with one of them throws.
 
 ### Upgrade notes
 

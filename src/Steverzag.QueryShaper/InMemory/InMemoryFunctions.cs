@@ -44,6 +44,10 @@ namespace Steverzag.QueryShaper
 			var options = new FunctionOptions { HandlesNull = true };
 			set.Register(Previous, NeighborTable(Previous, next: false), options);
 			set.Register(Next, NeighborTable(Next, next: true), options);
+			foreach (var (name, signatures) in ParseFunctions.Tables())
+			{
+				set.Register(name, [.. signatures.Select(signature => Wrap(name, signature))], null);
+			}
 			return set;
 		}, LazyThreadSafetyMode.ExecutionAndPublication);
 
@@ -53,7 +57,7 @@ namespace Steverzag.QueryShaper
 		{
 			ArgumentNullException.ThrowIfNull(name);
 			ArgumentNullException.ThrowIfNull(signatures);
-			if (name is Previous or Next)
+			if (name is Previous or Next || ParseFunctions.Names.Contains(name))
 			{
 				throw new InvalidOperationException($"'{name}' is QueryShaper's own in-memory function. Rename yours.");
 			}
