@@ -19,12 +19,12 @@ namespace Steverzag.QueryShaper
 		private readonly SourceCatalog _sources;
 		private readonly object? _context;
 
-		private DefaultQueryShaper(DefaultQueryShaper basis, MemberFilter unboundFilter, object? context)
+		private DefaultQueryShaper(DefaultQueryShaper basis, MemberFilter unboundFilter, object? context, QueryShaperOptions? options = null)
 		{
 			_mapper = basis._mapper;
 			_search = basis._search;
 			_defaultOrders = basis._defaultOrders;
-			_options = basis._options;
+			_options = options ?? basis._options;
 			_sources = basis._sources;
 			_unboundFilter = unboundFilter;
 			_memberFilter = context is null || _sources.Relations.Count == 0
@@ -75,6 +75,16 @@ namespace Steverzag.QueryShaper
 			if (_context is null)
 			{
 				throw new QueryRequestException(DataSourcePath, "This endpoint doesn't read from named sources. Send no 'dataSource'.");
+			}
+			if (dataSource.Blend is not null)
+			{
+				CheckBlend(dataSource, request);
+				throw ReadAsync();
+			}
+			if (dataSource.RowSet is not null)
+			{
+				CheckRowSet(dataSource);
+				throw ReadAsync();
 			}
 			if (dataSource.Union is not null)
 			{
@@ -232,6 +242,19 @@ namespace Steverzag.QueryShaper
 			{
 				throw new InvalidOperationException(
 					$"{nameof(QueryShaperOptions)}: {nameof(QueryShaperOptions.MaxUnionColumns)} can't be more than {UnionRow.SlotsPerType}, not {_options.MaxUnionColumns}.");
+			}
+			RequireAtLeastOne(_options.MaxRowSetColumns, nameof(QueryShaperOptions.MaxRowSetColumns));
+			RequireAtLeastOne(_options.MaxRowSetRows, nameof(QueryShaperOptions.MaxRowSetRows));
+			RequireAtLeastOne(_options.MaxBlendSideRows, nameof(QueryShaperOptions.MaxBlendSideRows));
+			RequireAtLeastOne(_options.MaxBlendRows, nameof(QueryShaperOptions.MaxBlendRows));
+			if (_options.MaxBlendSides < 0)
+			{
+				throw new InvalidOperationException($"{nameof(QueryShaperOptions)}: {nameof(QueryShaperOptions.MaxBlendSides)} can't be negative; 0 turns blends off.");
+			}
+			if (_options.MaxRowSetColumns > TextRow.SlotsPerType)
+			{
+				throw new InvalidOperationException(
+					$"{nameof(QueryShaperOptions)}: {nameof(QueryShaperOptions.MaxRowSetColumns)} can't be more than {TextRow.SlotsPerType}, not {_options.MaxRowSetColumns}.");
 			}
 			if (_options.MaxGroupKeys > GroupByKeys.MaxKeys)
 			{
@@ -743,7 +766,7 @@ namespace Steverzag.QueryShaper
 		private IReadOnlyList<FilterNode> ValidateNodes<T>(IReadOnlyList<FilterNode> nodes, string path, MemberFilter filter, int maxListValues,
 			SelectorNames? names = null, Func<SelectorParseException, string, QueryRequestException?>? explain = null)
 		{
-			var resolved = names is null && !HasRelations ? null : new List<FilterNode>(nodes.Count);
+			var resolved = names is null && !HasRelations && !InMemoryFunctions.AllInMemory ? null : new List<FilterNode>(nodes.Count);
 			for (var i = 0; i < nodes.Count; i++)
 			{
 				var nodePath = $"{path}[{i}]";

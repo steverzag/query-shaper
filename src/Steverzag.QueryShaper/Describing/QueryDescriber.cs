@@ -56,6 +56,43 @@ namespace Steverzag.QueryShaper
 				: new(root, from, side.ChainType, side.Sortable, side.Groupable, side.Conditions, side.Functions, side.Operators, fields, searchable, side.Limits);
 		}
 
+		internal static QueryDescription OfRowSet(IReadOnlyList<string> columns, string from, QueryShaperOptions options)
+		{
+			var text = typeof(string);
+			if (from.Length == 0)
+			{
+				var fields = columns.Select(c => new FieldDescription(c, c, text, text, IsSortable(text, options), true, Conditions(text, options),
+					FunctionsAfter(text), OperatorCatalog.After(text), [], false)).ToList();
+				return new QueryDescription(typeof(Linq.TextRow), from, null, false, false, [], [], [], fields, true, Limits(options));
+			}
+			return new QueryDescription(typeof(Linq.TextRow), from, text, IsSortable(text, options), true, Conditions(text, options),
+				FunctionsAfter(text), OperatorCatalog.After(text), [], true, Limits(options));
+		}
+
+		internal static QueryDescription OfBlend(IReadOnlyList<(string Alias, JoinKind Kind, IReadOnlyList<(string Name, Type Type)> Columns)> sides, string from, QueryShaperOptions options)
+		{
+			var root = typeof(Linq.UnionRow);
+			FieldDescription Column(string alias, string name, Type type) => new(name, $"{alias}.{name}", type, type, IsSortable(type, options),
+				GroupedRequests.IsGroupable(type), Conditions(type, options), FunctionsAfter(type), OperatorCatalog.After(type), [], false);
+
+			if (from.Length == 0)
+			{
+				var aliases = sides.Select(s => new FieldDescription(s.Alias, s.Alias, root, root, false, false, [], [], [],
+					[.. s.Columns.Select(c => Column(s.Alias, c.Name, c.Type))], false, join: s.Kind)).ToList();
+				return new QueryDescription(root, from, null, false, false, [], [], [], aliases, false, Limits(options));
+			}
+
+			var dot = from.IndexOf('.');
+			var side = sides.First(s => s.Alias == (dot < 0 ? from : from[..dot]));
+			if (dot < 0)
+			{
+				return new QueryDescription(root, from, root, false, false, [], [], [], [.. side.Columns.Select(c => Column(side.Alias, c.Name, c.Type))], false, Limits(options));
+			}
+			var type = side.Columns.First(c => c.Name == from[(dot + 1)..]).Type;
+			return new QueryDescription(root, from, type, IsSortable(type, options), GroupedRequests.IsGroupable(type), Conditions(type, options),
+				FunctionsAfter(type), OperatorCatalog.After(type), [], false, Limits(options));
+		}
+
 		internal static ColumnsDescription DescribeColumns<TIn>(MemberFilter filter, QueryShaperOptions options, bool searchable, MapDescription map)
 		{
 			var columns = new List<ColumnDescription>(map.Members.Count);

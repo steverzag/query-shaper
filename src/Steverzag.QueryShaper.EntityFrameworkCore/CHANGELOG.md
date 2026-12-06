@@ -15,6 +15,9 @@ against and the Steverzag.QueryShaper range it depends on. Releases are tagged
 
 - Joins (QueryShaper's decision 091): `TableAsync` orders the rows of a joined table by each side's primary key, a
   navigation's side included, after the request's order.
+- Row sets (QueryShaper's decision 093): `TableAsync(request)` goes through `IQueryShaper.QueryTableAsync`, so a
+  `"rowSet"` data source is resolved with the app's `AddRowSets` resolver and read in memory; it counts and reads such
+  rows without EF's async operators. Needs the QueryShaper release that adds `QueryTableAsync`.
 
 ### Fixed
 

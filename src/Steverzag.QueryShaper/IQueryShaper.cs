@@ -428,6 +428,85 @@ namespace Steverzag.QueryShaper
 			throw new NotSupportedException($"{GetType().Name} doesn't implement {nameof(QueryTable)} from named sources.");
 
 		/// <summary>
+		/// Applies a table request whose rows come from its <see cref="TableRequest.DataSource"/>, as
+		/// <see cref="QueryTable(TableRequest, Func{IQueryable, IReadOnlyList{OrderParameters}?}?)"/> does, and also from a row
+		/// set (<see cref="TableDataSource.RowSet"/>), which it resolves with the app's <c>AddRowSets</c> resolver first, and a
+		/// blend (<see cref="TableDataSource.Blend"/>), whose sides it reads one after another and joins in memory.
+		/// </summary>
+		/// <remarks>
+		/// A row set's rows, and a blend's sides, are read here, into memory, so the query it returns runs in memory; any other data source's
+		/// query is built as by <see cref="QueryTable(TableRequest, Func{IQueryable, IReadOnlyList{OrderParameters}?}?)"/>
+		/// and runs in its provider. On EF Core, the add-on's <c>TableAsync</c> calls it.
+		/// </remarks>
+		/// <param name="request">The request.</param>
+		/// <param name="fallbackOrder">As for <see cref="QueryTable(TableRequest, Func{IQueryable, IReadOnlyList{OrderParameters}?}?)"/>. A row set keeps its own order.</param>
+		/// <param name="cancellationToken">Passed to the row set resolver.</param>
+		/// <returns>The columns and the ordered rows.</returns>
+		/// <exception cref="QueryRequestException">
+		/// The request is invalid. A row set that the resolver doesn't return, or that has more rows than
+		/// <see cref="QueryShaperOptions.MaxRowSetRows"/>, is a 400 at <c>dataSource.rowSet</c>.
+		/// </exception>
+		/// <exception cref="InvalidOperationException">
+		/// As for <see cref="QueryTable(TableRequest, Func{IQueryable, IReadOnlyList{OrderParameters}?}?)"/>, or the row set
+		/// breaks the rules of <see cref="RowSet"/>. All are server errors.
+		/// </exception>
+		/// <exception cref="NotSupportedException">The implementation doesn't apply table requests from named sources.</exception>
+		ValueTask<TableQuery> QueryTableAsync(TableRequest request, Func<IQueryable, IReadOnlyList<OrderParameters>?>? fallbackOrder = null, CancellationToken cancellationToken = default) =>
+			new(QueryTable(request, fallbackOrder));
+
+		/// <summary>
+		/// What can be written next in a selector being typed, for the rows of a data source, as
+		/// <see cref="Complete(TableDataSource, string, bool)"/> does, and also for a row set, whose columns it reads from
+		/// the app's resolver.
+		/// </summary>
+		/// <remarks>
+		/// A row set's columns are its own names, all text, and every row function (the Parse family, the app's in-memory
+		/// functions) is offered, since everything on a row set runs in memory.
+		/// </remarks>
+		/// <param name="dataSource">The data source, as the request sends it.</param>
+		/// <param name="prefix">The text typed so far.</param>
+		/// <param name="grouped">As for <see cref="Complete(TableDataSource, string, bool)"/>.</param>
+		/// <param name="cancellationToken">Passed to the row set resolver.</param>
+		/// <returns>What can follow the prefix.</returns>
+		/// <exception cref="QueryRequestException">As for <see cref="Complete(TableDataSource, string, bool)"/>, and at <c>dataSource.rowSet</c> for a row set the resolver doesn't return.</exception>
+		/// <exception cref="InvalidOperationException">The shaper isn't bound with <see cref="WithContext{TContext}(TContext)"/> and the data source joins or is a row set, or the row set breaks the rules of <see cref="RowSet"/>.</exception>
+		/// <exception cref="NotSupportedException">The implementation doesn't support named sources.</exception>
+		ValueTask<PropertySelectors.Metadata.SelectorContinuations> CompleteAsync(TableDataSource dataSource, string prefix, bool grouped = false, CancellationToken cancellationToken = default) =>
+			new(Complete(dataSource, prefix, grouped));
+
+		/// <summary>
+		/// What can be written next in a table column being typed, for the rows of a data source: as
+		/// <see cref="CompleteAsync(TableDataSource, string, bool, CancellationToken)"/>, with the in-memory functions that
+		/// read neighbor rows too, as <see cref="CompleteWithInMemory(TableDataSource, string, bool)"/> lists them.
+		/// </summary>
+		/// <param name="dataSource">The data source, as the request sends it.</param>
+		/// <param name="prefix">The text typed so far.</param>
+		/// <param name="grouped">Whether the column is a grouped table's, read on a group of rows; <see langword="false"/> by default.</param>
+		/// <param name="cancellationToken">Passed to the row set resolver.</param>
+		/// <returns>What can follow the prefix.</returns>
+		/// <exception cref="QueryRequestException">As for <see cref="CompleteAsync(TableDataSource, string, bool, CancellationToken)"/>.</exception>
+		/// <exception cref="InvalidOperationException">As for <see cref="CompleteAsync(TableDataSource, string, bool, CancellationToken)"/>.</exception>
+		/// <exception cref="NotSupportedException">The implementation doesn't support named sources.</exception>
+		ValueTask<PropertySelectors.Metadata.SelectorContinuations> CompleteWithInMemoryAsync(TableDataSource dataSource, string prefix, bool grouped = false, CancellationToken cancellationToken = default) =>
+			new(CompleteWithInMemory(dataSource, prefix, grouped));
+
+		/// <summary>
+		/// Describes the rows of a data source as <see cref="DescribeSource(TableDataSource, string?, int)"/> does, and also of
+		/// a row set: one text field per column, named as the app named it.
+		/// </summary>
+		/// <param name="dataSource">The data source, as the request sends it.</param>
+		/// <param name="from">The selector to start from, or <see langword="null"/>; for a row set, <see langword="null"/> or a column's name.</param>
+		/// <param name="depth">As for <see cref="DescribeSource(TableDataSource, string?, int)"/>.</param>
+		/// <param name="cancellationToken">Passed to the row set resolver.</param>
+		/// <returns>The description. Each call builds a new one.</returns>
+		/// <exception cref="QueryRequestException">As for <see cref="DescribeSource(TableDataSource, string?, int)"/>, and at <c>dataSource.rowSet</c> for a row set the resolver doesn't return.</exception>
+		/// <exception cref="ArgumentOutOfRangeException"><paramref name="depth"/> is below 1.</exception>
+		/// <exception cref="InvalidOperationException">As for <see cref="CompleteAsync(TableDataSource, string, bool, CancellationToken)"/>.</exception>
+		/// <exception cref="NotSupportedException">The implementation doesn't support named sources.</exception>
+		ValueTask<QueryDescription> DescribeSourceAsync(TableDataSource dataSource, string? from = null, int depth = 2, CancellationToken cancellationToken = default) =>
+			new(DescribeSource(dataSource, from, depth));
+
+		/// <summary>
 		/// A shaper like this one, bound to the request's context, from which the named sources a table request names are
 		/// built. It keeps this shaper's member filter.
 		/// </summary>

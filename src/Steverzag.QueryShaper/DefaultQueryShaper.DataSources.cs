@@ -64,6 +64,16 @@ namespace Steverzag.QueryShaper
 
 		private (NamedSource Source, JoinedRows? Joined) RowsOf(TableDataSource dataSource)
 		{
+			if (dataSource.Blend is not null)
+			{
+				CheckBlend(dataSource, null);
+				throw ReadAsync();
+			}
+			if (dataSource.RowSet is not null)
+			{
+				CheckRowSet(dataSource);
+				throw ReadAsync();
+			}
 			if (dataSource.Union is not null)
 			{
 				throw new QueryRequestException(DataSourcePath + ".union",

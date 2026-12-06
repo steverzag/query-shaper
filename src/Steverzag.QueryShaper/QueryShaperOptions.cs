@@ -79,6 +79,33 @@ namespace Steverzag.QueryShaper
 		public int MaxJoins { get; set; } = 3;
 
 		/// <summary>
+		/// The most columns a row set (<c>AddRowSets</c>) may have, at most <see cref="Linq.TextRow.SlotsPerType"/>. A row set
+		/// with more is an app error, an <see cref="InvalidOperationException"/>. 64 by default.
+		/// </summary>
+		public int MaxRowSetColumns { get; set; } = Linq.TextRow.SlotsPerType;
+
+		/// <summary>
+		/// The most rows a table request may read from a row set; reading stops at the next one, and the request is a 400 at
+		/// <c>dataSource.rowSet</c>. 50,000 by default.
+		/// </summary>
+		public int MaxRowSetRows { get; set; } = 50_000;
+
+		/// <summary>The most sides a blend may have; a request past it is a 400 at the first side over it. 0 turns blends off. 4 by default.</summary>
+		public int MaxBlendSides { get; set; } = 4;
+
+		/// <summary>
+		/// The most rows one side of a blend may have; a side past it is a 400 at the side, so the client groups or filters
+		/// it. A row-set side is also under <see cref="MaxRowSetRows"/>. 50,000 by default.
+		/// </summary>
+		public int MaxBlendSideRows { get; set; } = 50_000;
+
+		/// <summary>
+		/// The most rows a blend's join may give; the join stops past it, a 400 at the side's <c>on</c>, which usually means
+		/// its keys aren't unique. 100,000 by default.
+		/// </summary>
+		public int MaxBlendRows { get; set; } = 100_000;
+
+		/// <summary>
 		/// The members a request's filters and orders may reach. A field that reaches a hidden member is rejected as if
 		/// the member didn't exist. <see cref="MemberFilter.All"/> by default; consider <see cref="MemberFilter.Portable"/>
 		/// or a provider preset from the EF Core add-on.
@@ -105,5 +132,14 @@ namespace Steverzag.QueryShaper
 		/// that can't be null.
 		/// </summary>
 		public NullsPosition? OrderNulls { get; set; }
+
+		internal QueryShaperOptions InMemory()
+		{
+			var copy = (QueryShaperOptions)MemberwiseClone();
+			copy.MemberFilter = MemberFilter.All;
+			copy.UnsortableTypes = new HashSet<Type>();
+			copy.UnsupportedConditions = new HashSet<UnsupportedCondition>();
+			return copy;
+		}
 	}
 }

@@ -142,6 +142,109 @@ namespace Steverzag.QueryShaper
 		/// properties. Not with <see cref="Source"/>. See "Unions" in <c>docs/query-shaper.md</c>.
 		/// </summary>
 		public IReadOnlyList<UnionBranch>? Union { get; init; }
+
+		/// <summary>
+		/// The key of a row set the app hands over (<c>AddRowSets</c>), such as an uploaded sheet, to read the rows from, or
+		/// <see langword="null"/> for none. The app's resolver gives the key its meaning. Not with <see cref="Source"/> or
+		/// <see cref="Union"/>, and with no <see cref="Join"/>. The columns are text, named by the app. See "Row sets" in
+		/// <c>docs/query-shaper.md</c>.
+		/// </summary>
+		public string? RowSet { get; init; }
+
+		/// <summary>
+		/// The sides of a blend, or <see langword="null"/> for none: each side is read on its own to its final rows, then the
+		/// sides are joined in memory on their columns, left to right, and the rest of the request runs on the joined rows,
+		/// naming each side's columns as <c>alias.Column</c>. Not with any other kind. See "Blends" in
+		/// <c>docs/query-shaper.md</c>.
+		/// </summary>
+		public IReadOnlyList<BlendSide>? Blend { get; init; }
+	}
+
+	/// <summary>
+	/// One side of a <see cref="TableDataSource.Blend"/>: a data source read as a table of its own, to named columns, and,
+	/// from the second side on, how it joins the sides before it.
+	/// </summary>
+	/// <example>
+	/// <code>
+	/// { "as": "s", "kind": "full", "on": [["sales.Month", "s.Month"]],
+	///   "dataSource": { "rowSet": "upload:spends-2026" },
+	///   "columns": { "Month": "Month|ParseDate(\"MMM yyyy\")", "Spend": "Spend|ParseDecimal()" } }
+	/// </code>
+	/// </example>
+	public sealed record BlendSide
+	{
+		private static readonly IReadOnlyDictionary<string, string?> NoColumns = new Dictionary<string, string?>();
+
+		private readonly IReadOnlyDictionary<string, string?> _columns = NoColumns;
+		private readonly IReadOnlyList<FilterNode> _filters = [];
+		private readonly IReadOnlyList<string> _groupBy = [];
+		private readonly IReadOnlyList<FilterNode> _having = [];
+		private readonly IReadOnlyList<IReadOnlyList<string>> _on = [];
+
+		/// <summary>
+		/// The side's alias, which the request's other parts write before its columns: <c>s.Spend</c>. A letter or
+		/// <c>_</c>, then letters, digits or <c>_</c>; unique in the blend, ignoring case.
+		/// </summary>
+		public string? As { get; init; }
+
+		/// <summary>Where the side's rows come from: a <c>source</c> with its joins, a <c>union</c> or a <c>rowSet</c>; not a blend.</summary>
+		public TableDataSource? DataSource { get; init; }
+
+		/// <summary>
+		/// The side's columns, by name, each a selector on its rows, such as <c>Amount</c> or <c>Sum(Amount)</c>. Names are
+		/// identifiers, unique ignoring case. With <see cref="GroupBy"/>, the key columns are read on each row and the others
+		/// on each group.
+		/// </summary>
+		public IReadOnlyDictionary<string, string?> Columns
+		{
+			get => _columns;
+			init => _columns = value ?? NoColumns;
+		}
+
+		/// <summary>The text to search the side's rows for, with its data source's search, or <see langword="null"/> for none.</summary>
+		public string? Search { get; init; }
+
+		/// <summary>The filters on the side's rows, before grouping. Empty by default.</summary>
+		public IReadOnlyList<FilterNode> Filters
+		{
+			get => _filters;
+			init => _filters = value ?? [];
+		}
+
+		/// <summary>
+		/// The names of the <see cref="Columns"/> that are the side's keys: the side has one row per key, and its other columns
+		/// are read on each group. Empty by default, for one row per row of the data source.
+		/// </summary>
+		public IReadOnlyList<string> GroupBy
+		{
+			get => _groupBy;
+			init => _groupBy = value ?? [];
+		}
+
+		/// <summary>The filters on the side's groups, with fields read on a group's rows. Only with <see cref="GroupBy"/>. Empty by default.</summary>
+		public IReadOnlyList<FilterNode> Having
+		{
+			get => _having;
+			init => _having = value ?? [];
+		}
+
+		/// <summary>
+		/// What happens to rows with no match, from the second side on: <see cref="JoinKind.Inner"/> (the default) drops them,
+		/// <see cref="JoinKind.Left"/> keeps the earlier sides', <see cref="JoinKind.Right"/> this side's,
+		/// <see cref="JoinKind.Full"/> both. A side with no match has empty columns.
+		/// </summary>
+		public JoinKind Kind { get; init; }
+
+		/// <summary>
+		/// The join's keys, from the second side on: pairs of an earlier side's column and this side's, such as
+		/// <c>["sales.Month", "s.Month"]</c>, all of which must be equal. The columns' types must match (integers of any width
+		/// match each other); an empty value never matches.
+		/// </summary>
+		public IReadOnlyList<IReadOnlyList<string>> On
+		{
+			get => _on;
+			init => _on = value ?? [];
+		}
 	}
 
 	/// <summary>
@@ -225,6 +328,15 @@ namespace Steverzag.QueryShaper
 
 		/// <summary>Keeps it once, with the joined side <see langword="null"/>, as SQL's <c>LEFT JOIN</c>.</summary>
 		Left,
+
+		/// <summary>
+		/// Keeps a row of the joined side with no match once, with the earlier sides empty, as SQL's <c>RIGHT JOIN</c>. Only in
+		/// a blend (<see cref="BlendSide.Kind"/>).
+		/// </summary>
+		Right,
+
+		/// <summary>Keeps the rows of both sides with no match, as SQL's <c>FULL JOIN</c>. Only in a blend (<see cref="BlendSide.Kind"/>).</summary>
+		Full,
 	}
 
 	/// <summary>One order of a <see cref="TableRequest"/>: a column and a direction.</summary>

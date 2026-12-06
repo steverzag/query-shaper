@@ -454,6 +454,21 @@ builder.AddInMemoryFunctions(typeof(Program).Assembly); // types implementing II
   in memory when `match.Set == SelectorRegistry.Set<IInMemoryFunctionSelector>()`; send that as a flag, not the set.
   `Complete` stays the one for filters, orders and `having`.
 
+**Conversions (decision 093.7).** QueryShaper's own in-memory functions read text and write it, for data that arrives
+as text (a row set, below) or a report that wants a formatted value:
+
+| Function | On | Gives |
+| --- | --- | --- |
+| `ParseInt(culture?)`, `ParseLong(culture?)` | text | `int?`, `long?` (thousands separators allowed) |
+| `ParseDecimal(culture?)`, `ParseDouble(culture?)` | text | `decimal?`, `double?` |
+| `ParseDate(format?, culture?)` | text | `DateOnly?`: with a format, an exact match (`"MMM yyyy"` reads `Jan 2026` as the 1st); without, the culture's parsing, time of day dropped |
+| `Format(format, culture?)` | a number or a date | text, with .NET's format strings (`"N2"`, `"MMM yyyy"`) |
+
+The text is trimmed, and empty or unparsable text gives `null`, never an error: `"n/a"|ParseDecimal()` is `null`. The
+culture is invariant by default; `"es-ES"` reads `1.234,50`. An unknown culture, a bad format or an empty date format
+is a 400 at the column, when the request is read. On a database source they run in table columns only, like any
+in-memory function; on a row set they work everywhere. Their names are taken.
+
 #### From `GroupRequest` (obsolete)
 
 `GroupRequest`, `GroupOrder`, `GroupedQuery`, `GroupedPage`, `GroupColumn`, `GroupColumnKind`, `ApplyGrouped`,
@@ -699,6 +714,94 @@ record CompleteBody(TableDataSource DataSource, string Prefix);
   describe each branch with its own `dataSource`, since a union's columns are the request's own. A data source with
   joins needs a shaper bound with `WithContext`.
 
+#### Row sets
+
+Data the database doesn't hold, such as a sheet a user uploaded, comes in as a row set (decision 093): text rows the
+app hands over, read by key. QueryShaper knows nothing of sheets or uploads; the app gives it column names and rows.
+
+```csharp
+builder.AddRowSets(async (ReportContext ctx, string key, CancellationToken ct) =>
+    key.StartsWith("upload:") && await ctx.Uploads.FindAsync(ctx.UserId, key[7..], ct) is { } sheet
+        ? new RowSet(sheet.Header, sheet.Lines)     // IReadOnlyList<string>, IEnumerable<string?[]>
+        : null);
+```
+
+```json
+{ "dataSource": { "rowSet": "upload:spends-2026" },
+  "filters": [{ "field": "Spend|ParseDecimal()", "condition": "GreaterThan", "value": 1000 }],
+  "columns": ["Month", "Spend|ParseDecimal()"] }
+```
+
+- **The key is the app's.** It comes from the client as it is; the resolver gives it meaning and decides whether the
+  caller may read it. `null` is a 400 at `dataSource.rowSet` ("There's no row set 'x'."), the same whether it's
+  missing or not allowed. One resolver per configuration; `TContext` is whatever the endpoint binds with `WithContext`.
+- **The columns are text, named by the app.** Each name is an identifier, unique ignoring case, at most
+  `MaxRowSetColumns` (64) of them, and every row has one value per name; a row set that breaks this is an
+  `InvalidOperationException` (the app's bug, not a 400). Every column is usable: leave out one a client shouldn't see.
+  Read numbers and dates with the Parse family; everything on a row set runs in memory, so it works in filters,
+  `groupBy`, `having`, `let` and orders as well as columns (`Previous`/`Next` stay in columns).
+- **Text is compared ordinally**, by character code, the same on every server whatever its culture: in the order
+  ("Tools" before "apple"), in `Min` and `Max`, in `Compare`, and in `StartsWith`, `EndsWith` and `IndexOf`, as
+  functions or filter conditions. To order ignoring case, order by a `Column|ToLower()` column.
+- **Async only.** The rows are read through `TableAsync(request)` (EF add-on) or `QueryTableAsync`, completion and
+  descriptions through `CompleteAsync`, `CompleteWithInMemoryAsync` and `DescribeSourceAsync`. The sync forms throw for
+  a row set. The async forms serve every other data source too, so an endpoint can use them throughout.
+- **Size.** A read takes up to `MaxRowSetRows` (50,000) rows and stops at the next one, a 400 at `dataSource.rowSet`.
+  Completion and descriptions read only the columns.
+- **Order, search, paging.** With no order the rows keep the app's order, which also breaks ties. `search` looks for
+  the text in every column, ignoring case. Paging is by number; a cursor is a 400, as on unions and joins.
+- **Not combined.** `rowSet` takes no `source`, `union` or `join` (400s at `dataSource` and `dataSource.join`), and a
+  union branch can't be one. To join a row set with a report, use a blend (below).
+- **Typed rows** the app already has go through `AddSource` with a CLR list (`list.AsQueryable()`), which works today.
+
+#### Blends
+
+A blend joins data sources rather than sources (decision 093, as Looker Studio's blends): each side is read on its
+own to its final rows, the sides are joined in memory on their columns, and the rest of the request runs on the joined
+rows. A side can be any data source (`source` with its joins, `union`, `rowSet`), so a database report can be joined
+with an uploaded sheet, or with a report from another database.
+
+```json
+{ "dataSource": { "blend": [
+    { "as": "sales", "dataSource": { "source": "Orders" }, "groupBy": ["Month"],
+      "columns": { "Month": "Month", "Sales": "Sum(Amount)" } },
+    { "as": "s", "kind": "full", "on": [["sales.Month", "s.Month"]],
+      "dataSource": { "rowSet": "upload:spends-2026" },
+      "columns": { "Month": "Month|ParseDate(\"MMM yyyy\")", "Spend": "Spend|ParseDecimal()" } } ] },
+  "columns": ["sales.Month|Format(\"MMM yyyy\")", "sales.Sales", "s.Spend", "sales.Sales - s.Spend"] }
+```
+
+- **A side** (`BlendSide`) has an alias (`as`), a `dataSource`, named `columns`, and `filters`, `search`, `groupBy` and
+  `having` as a table request does; no order or page, since it's read whole. `groupBy` lists the names of the columns
+  that are its keys: those are read on each row, the others on each group. A key on a database side can't use an
+  in-memory function (the database groups); on a row-set side it can. A side can't be a blend.
+- **The join.** From the second side on, `on` lists pairs of an earlier side's column and this side's, all of which
+  must be equal; `kind` is `inner` (the default), `left`, `right` or `full`, and a side with no match has empty
+  columns. The pair's types must match (integers of any width match; a date and text don't, so convert on a side with
+  `ParseDate` or `Format`), else a 400 at `dataSource.blend[i].on[m]`. An empty key never matches. `right` and `full`
+  are for blends only; a request's `join` stays `inner` or `left`.
+- **The top layer** is the rest of the request, run in memory: `columns`, `filters`, `groupBy`, `having`, `let`,
+  `order` and `page`, with every in-memory function. Every column is `alias.Column`, the first side's too; a bare name
+  is a 400 even when only one side has it, so a column added to another side later can't break a saved report. With no
+  order, rows keep the sides' order: each side's own (its keys, its default order or primary key, a row set's order),
+  joined left to right, with a `right` or `full` side's unmatched rows last. `search` on the top layer is a 400 (search
+  each side), and so is a cursor.
+- **Errors** point into the side: a side's column is `dataSource.blend[0].columns.Sales`, its source
+  `dataSource.blend[0].dataSource.source`.
+- **Limits:** `MaxBlendSides` (4; 0 turns blends off), `MaxBlendSideRows` (50,000 per side: a 400 at the side, "group
+  or filter it"), `MaxBlendRows` (100,000 joined rows: a 400 at the side's `on`, usually keys that aren't unique). Each
+  side holds at most `MaxUnionColumns` columns of one type.
+- **Text is compared ordinally** in the top layer, as in a row set (order, `Min`/`Max`, `Compare`, `StartsWith`,
+  `EndsWith`, `IndexOf`): by character code, so uppercase before lowercase ("Tools" before "apple"), the same on every
+  server. A side read from a database compares text as the database does.
+- **Async only,** as row sets: `TableAsync(request)` / `QueryTableAsync`, `CompleteAsync` and `DescribeSourceAsync`.
+  `ValidateAsync` checks a blend without reading its sides. `DescribeSourceAsync` lists each alias (with its `Join` kind) and its columns with their types; `from` may be an
+  alias or `alias.Column`. `CompleteAsync` offers the aliases, then a side's columns after `alias.`.
+- **Several databases.** `WithContext` binds one object, which needn't be a `DbContext`: bind the app's own composite
+  (`record ReportContext(SalesDb Sales, HrDb Hr)`) and register sources and row sets on it. One side is one query:
+  joins, relations and unions inside a side can't cross contexts (EF throws). Across sides any mix works; sides are
+  read one after another.
+
 ### Checking a request without running it
 
 `shaper.Validate(source, request)` checks a `QueryRequest` as `Page` / `PageAsync` would, and
@@ -719,6 +822,12 @@ app.MapPost("/views", async (SavedView view, AppDb db, IQueryShaper shaper) =>
 Only the request is checked. Whether the server can order the rows (a default order, or the primary key the EF
 add-on adds) doesn't depend on the request, so `Validate` doesn't report it. It checks against `Page`, which pages by
 number, so a request with `page.after` is rejected there as `Page` would reject it.
+
+A request that names its data source is checked with `await shaper.WithContext(ctx).ValidateAsync(request, ct)`, which
+covers every kind, row sets and blends included (the sync `Validate(request)` throws for those, as `Table` does). Still
+no rows are read: a row set's resolver is called for its columns, and its rows aren't enumerated; a blend's sides are
+built, not read, and the top layer is checked against their columns. So the limits on rows (`MaxRowSetRows`,
+`MaxBlendSideRows`, `MaxBlendRows`) aren't checked: they depend on the data, not the request.
 
 ### A member filter per request
 

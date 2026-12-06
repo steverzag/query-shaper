@@ -46,12 +46,48 @@ namespace Steverzag.QueryShaper
 			set.Register(Next, NeighborTable(Next, next: true), options);
 			foreach (var (name, signatures) in ParseFunctions.Tables())
 			{
-				set.Register(name, [.. signatures.Select(signature => Wrap(name, signature))], null);
+				RegisterRowFunction(set, name, signatures, null);
 			}
 			return set;
 		}, LazyThreadSafetyMode.ExecutionAndPublication);
 
+		private static readonly Lazy<FunctionSet> LazyRowFunctions = new(() => SelectorRegistry.Set<IRowFunctionSelector>(), LazyThreadSafetyMode.ExecutionAndPublication);
+
 		internal static FunctionSet Set => LazySet.Value;
+
+		internal static FunctionSet RowFunctions
+		{
+			get
+			{
+				_ = LazySet.Value;
+				return LazyRowFunctions.Value;
+			}
+		}
+
+		[ThreadStatic]
+		private static int _allInMemory;
+
+		internal static bool AllInMemory => _allInMemory > 0;
+
+		internal static InMemoryScope EverythingInMemory()
+		{
+			_allInMemory++;
+			return new InMemoryScope();
+		}
+
+		internal readonly struct InMemoryScope : IDisposable
+		{
+			public void Dispose() => _allInMemory--;
+		}
+
+		private static void RegisterRowFunction(FunctionSet set, string name, IReadOnlyList<FunctionSignature> signatures, FunctionOptions? options)
+		{
+			IReadOnlyList<FunctionSignature> wrapped = [.. signatures.Select(signature => signature is null ? null! : Wrap(name, signature))];
+			set.Register(name, wrapped, options);
+			LazyRowFunctions.Value.Register(name, wrapped, options);
+		}
+
+		private interface IRowFunctionSelector;
 
 		internal static void Register(string name, IReadOnlyList<FunctionSignature> signatures, FunctionOptions? options)
 		{
@@ -61,7 +97,7 @@ namespace Steverzag.QueryShaper
 			{
 				throw new InvalidOperationException($"'{name}' is QueryShaper's own in-memory function. Rename yours.");
 			}
-			Set.Register(name, [.. signatures.Select(signature => signature is null ? null! : Wrap(name, signature))], options);
+			RegisterRowFunction(Set, name, signatures, options);
 		}
 
 		internal static void RegisterAssembly(Assembly assembly)
@@ -156,6 +192,10 @@ namespace Steverzag.QueryShaper
 			if (FreeParameters.Of(body).Except(standIns).Any())
 			{
 				throw new InMemoryColumnException($"'{name}' runs after the rows are read, so it can only read its arguments and the value piped into it.");
+			}
+			if (AllInMemory)
+			{
+				return new InMemorySplit.Replacer(standIns.Zip(parts).ToDictionary(p => p.First, p => p.Second)).Visit(body)!;
 			}
 			return MarkerCall(new RowStep(name, body, standIns), body.Type, parts);
 		}

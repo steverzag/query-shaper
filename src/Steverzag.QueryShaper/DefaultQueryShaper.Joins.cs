@@ -102,6 +102,10 @@ namespace Steverzag.QueryShaper
 			{
 				var at = $"{path}[{i}]";
 				var join = joins[i] ?? throw new QueryRequestException(at, "A join can't be null.");
+				if (join.Kind is not (JoinKind.Inner or JoinKind.Left))
+				{
+					throw new QueryRequestException(at + ".kind", "A join is 'inner' or 'left'. 'right' and 'full' join the sides of a blend.");
+				}
 				var alias = CheckAlias(join.As, at + ".as", typeof(T), aliases);
 				var (from, name) = FromSide(join.Relation, at + ".relation", sides, aliases);
 				var step = Within(at + ".relation", () => Step(from.Type, name, join.Relation!));

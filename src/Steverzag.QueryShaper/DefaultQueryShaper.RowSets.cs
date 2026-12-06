@@ -1,0 +1,270 @@
+using System.Globalization;
+using System.Text.RegularExpressions;
+using Steverzag.PropertySelectors;
+using Steverzag.PropertySelectors.Metadata;
+using Steverzag.QueryShaper.Linq;
+
+namespace Steverzag.QueryShaper
+{
+	internal sealed partial class DefaultQueryShaper
+	{
+		private const string RowSetPath = DataSourcePath + ".rowSet";
+
+		public ValueTask<TableQuery> QueryTableAsync(TableRequest request, Func<IQueryable, IReadOnlyList<OrderParameters>?>? fallbackOrder = null, CancellationToken cancellationToken = default)
+		{
+			ArgumentNullException.ThrowIfNull(request);
+			return QueryDataSourceAsync(request, fallbackOrder, readRows: true, cancellationToken);
+		}
+
+		private async ValueTask<TableQuery> QueryDataSourceAsync(TableRequest request, Func<IQueryable, IReadOnlyList<OrderParameters>?>? fallbackOrder, bool readRows, CancellationToken cancellationToken)
+		{
+			if (request.DataSource is not { } dataSource || _context is null)
+			{
+				return QueryNamedTable(request, fallbackOrder, stableOrder: readRows);
+			}
+			if (dataSource.Blend is not null)
+			{
+				return await QueryBlendAsync(request, dataSource, fallbackOrder, readRows, cancellationToken);
+			}
+			if (dataSource.RowSet is null)
+			{
+				return QueryNamedTable(request, fallbackOrder, stableOrder: readRows);
+			}
+			var key = CheckRowSet(dataSource);
+			var rowSet = await LoadRowSet(key, cancellationToken);
+			return QueryRowSet(request, rowSet.Columns, readRows ? ReadRows(rowSet, key) : []);
+		}
+
+		internal async ValueTask CheckTableAsync(TableRequest request, CancellationToken cancellationToken)
+		{
+			ArgumentNullException.ThrowIfNull(request);
+			_ = await QueryDataSourceAsync(request, fallbackOrder: null, readRows: false, cancellationToken);
+		}
+
+		public async ValueTask<SelectorContinuations> CompleteAsync(TableDataSource dataSource, string prefix, bool grouped = false, CancellationToken cancellationToken = default)
+			=> await CompleteOnAsync(dataSource, prefix, grouped, inMemory: false, cancellationToken);
+
+		public async ValueTask<SelectorContinuations> CompleteWithInMemoryAsync(TableDataSource dataSource, string prefix, bool grouped = false, CancellationToken cancellationToken = default)
+			=> await CompleteOnAsync(dataSource, prefix, grouped, inMemory: true, cancellationToken);
+
+		public async ValueTask<QueryDescription> DescribeSourceAsync(TableDataSource dataSource, string? from = null, int depth = 2, CancellationToken cancellationToken = default)
+		{
+			ArgumentNullException.ThrowIfNull(dataSource);
+			ArgumentOutOfRangeException.ThrowIfLessThan(depth, 1);
+			if (dataSource.Blend is not null)
+			{
+				RequireRowSetContext();
+				return await DescribeBlend(dataSource, from ?? string.Empty, cancellationToken);
+			}
+			if (dataSource.RowSet is null)
+			{
+				return DescribeSource(dataSource, from, depth);
+			}
+			var key = CheckRowSet(dataSource);
+			RequireRowSetContext();
+			var columns = (await LoadRowSet(key, cancellationToken)).Columns;
+			from ??= string.Empty;
+			if (from.Length > 0 && !columns.Contains(from, StringComparer.Ordinal))
+			{
+				throw new QueryRequestException("from", UnknownRowSetColumn(from));
+			}
+			return QueryDescriber.OfRowSet(columns, from, _options);
+		}
+
+		private async ValueTask<SelectorContinuations> CompleteOnAsync(TableDataSource dataSource, string prefix, bool grouped, bool inMemory, CancellationToken cancellationToken)
+		{
+			ArgumentNullException.ThrowIfNull(dataSource);
+			ArgumentNullException.ThrowIfNull(prefix);
+			if (dataSource.Blend is not null)
+			{
+				RequireRowSetContext();
+				return await CompleteBlend(dataSource, prefix, grouped, inMemory, cancellationToken);
+			}
+			if (dataSource.RowSet is null)
+			{
+				return CompleteOn(dataSource, prefix, grouped, inMemory);
+			}
+			var key = CheckRowSet(dataSource);
+			RequireRowSetContext();
+			var columns = (await LoadRowSet(key, cancellationToken)).Columns;
+			return CompleteRowSet(columns, prefix, grouped, inMemory);
+		}
+
+		private void RequireRowSetContext()
+		{
+			if (_context is null)
+			{
+				throw new InvalidOperationException("A row set or a blend is described and completed on a shaper bound with WithContext, as its table requests are read.");
+			}
+		}
+
+		private static string CheckRowSet(TableDataSource dataSource)
+		{
+			CheckKinds(dataSource, DataSourcePath);
+			if (dataSource.Join.Count > 0)
+			{
+				throw new QueryRequestException(DataSourcePath + ".join", "A row set has no relations to join.");
+			}
+			if (string.IsNullOrWhiteSpace(dataSource.RowSet))
+			{
+				throw new QueryRequestException(RowSetPath, "The row set needs a key.");
+			}
+			return dataSource.RowSet;
+		}
+
+		private static InvalidOperationException ReadAsync()
+			=> new("A row set or a blend is read asynchronously: read the table with TableAsync or QueryTableAsync, and complete or describe it with CompleteAsync or DescribeSourceAsync.");
+
+		private async ValueTask<RowSet> LoadRowSet(string key, CancellationToken cancellationToken)
+		{
+			var resolver = _sources.RowSets ?? throw new QueryRequestException(RowSetPath, NoRowSet(key));
+			var rowSet = await resolver.Resolve(_context!, key, cancellationToken) ?? throw new QueryRequestException(RowSetPath, NoRowSet(key));
+			CheckColumns(rowSet, key);
+			return rowSet;
+		}
+
+		private static string NoRowSet(string key) => $"There's no row set '{key}'.";
+
+		private void CheckColumns(RowSet rowSet, string key)
+		{
+			var columns = rowSet.Columns ?? throw new InvalidOperationException($"The row set '{key}' has no column list.");
+			if (columns.Count == 0)
+			{
+				throw new InvalidOperationException($"The row set '{key}' has no columns.");
+			}
+			if (columns.Count > _options.MaxRowSetColumns)
+			{
+				throw new InvalidOperationException($"The row set '{key}' has {columns.Count} columns, and a row set can have at most {_options.MaxRowSetColumns} ({nameof(QueryShaperOptions.MaxRowSetColumns)}).");
+			}
+			var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+			for (var i = 0; i < columns.Count; i++)
+			{
+				var name = columns[i];
+				if (name is null || !ColumnName().IsMatch(name) || name is "true" or "false" or "null")
+				{
+					throw new InvalidOperationException(
+						$"The row set '{key}' has a column {i} named '{name}', which isn't a valid name: use a letter or '_', then letters, digits or '_'.");
+				}
+				if (!seen.Add(name))
+				{
+					throw new InvalidOperationException($"The row set '{key}' has two columns named '{name}'; names are compared ignoring case.");
+				}
+			}
+		}
+
+		private List<TextRow> ReadRows(RowSet rowSet, string key)
+		{
+			var rows = new List<TextRow>();
+			var width = rowSet.Columns.Count;
+			foreach (var values in rowSet.Rows ?? throw new InvalidOperationException($"The row set '{key}' has no rows list."))
+			{
+				if (rows.Count == _options.MaxRowSetRows)
+				{
+					throw new QueryRequestException(RowSetPath,
+						$"The row set '{key}' has more than {_options.MaxRowSetRows.ToString("N0", CultureInfo.InvariantCulture)} rows.");
+				}
+				if (values is null || values.Length != width)
+				{
+					throw new InvalidOperationException(
+						$"The row set '{key}' has {width} columns, and its row {rows.Count} has {(values is null ? "no values" : $"{values.Length} values")}.");
+				}
+				rows.Add(new TextRow(rows.Count, values));
+			}
+			return rows;
+		}
+
+		private TableQuery QueryRowSet(TableRequest request, IReadOnlyList<string> columns, List<TextRow> rows)
+		{
+			if (!string.IsNullOrWhiteSpace(request.Search))
+			{
+				if (request.Search.Length > _options.MaxSearchLength)
+				{
+					throw new QueryRequestException("search", $"The search can be at most {_options.MaxSearchLength} characters long, not {request.Search.Length}.");
+				}
+				var term = request.Search.Trim();
+				rows = [.. rows.Where(row => Enumerable.Range(0, columns.Count).Any(i => row.Slot(i)?.Contains(term, StringComparison.OrdinalIgnoreCase) == true))];
+			}
+
+			var slots = Slots(columns);
+			var rewritten = UnionAliases.Rewrite(request, slots, UnknownRowSetColumn);
+			var shaper = new DefaultQueryShaper(this, RowSetFilter(slots, index: true), null, _options.InMemory());
+			TableQuery table;
+			using (InMemoryFunctions.EverythingInMemory())
+			{
+				try
+				{
+					table = shaper.QueryTable(rows.AsQueryable(), rewritten, [new OrderParameters(nameof(TextRow.Index))], stableOrder: true).WithOrdinalText();
+				}
+				catch (QueryRequestException ex)
+				{
+					throw Unslot(ex, columns);
+				}
+			}
+
+			string[] names = [.. request.GroupBy, .. request.Columns];
+			return names.Length == table.Columns.Count
+				? table.WithColumns([.. table.Columns.Select((c, i) => c with { Selector = names[i] })])
+				: table;
+		}
+
+		private SelectorContinuations CompleteRowSet(IReadOnlyList<string> columns, string prefix, bool grouped, bool inMemory)
+		{
+			var slots = Slots(columns);
+			var names = slots.ToDictionary(s => s.Value, s => s.Key, StringComparer.Ordinal);
+			var filter = RowSetFilter(slots, index: false);
+			var root = grouped ? GroupOf(typeof(TextRow)) : typeof(TextRow);
+			var set = inMemory ? InMemoryFunctions.Set : InMemoryFunctions.RowFunctions;
+			SelectorContinuations Run(string text) => AtPrefix(() => filter.CompleteWith(root, UnionAliases.Rewrite(text, slots, "prefix", UnknownRowSetColumn), set));
+
+			var partial = TrailingName().Match(prefix) is { Success: true } name && UnionAliases.IsHead(prefix, name.Index) ? name.Value : null;
+			var next = Run(partial is null ? prefix : prefix[..^partial.Length]);
+			if (partial is not null)
+			{
+				IReadOnlyList<OperatorMatch> operators;
+				try
+				{
+					operators = Run(prefix).Operators;
+				}
+				catch (QueryRequestException)
+				{
+					operators = [];
+				}
+				next = next with { Partial = partial, Operators = operators };
+			}
+
+			return next with
+			{
+				Prefix = SlotName().Replace(next.Prefix, m => names.GetValueOrDefault(m.Value, m.Value)),
+				Members = [.. next.Members.Select(m => names.TryGetValue(m.Name, out var column) ? m with { Name = column, Text = column } : m)],
+			};
+		}
+
+		private static Dictionary<string, string> Slots(IReadOnlyList<string> columns)
+			=> columns.Select((name, i) => (name, i)).ToDictionary(c => c.name, c => "S" + c.i.ToString(CultureInfo.InvariantCulture), StringComparer.Ordinal);
+
+		private static MemberFilter RowSetFilter(IReadOnlyDictionary<string, string> slots, bool index)
+		{
+			var allowed = slots.Values.ToHashSet(StringComparer.Ordinal);
+			if (index)
+			{
+				allowed.Add(nameof(TextRow.Index));
+			}
+			return MemberFilter.All.Only((type, property) => type != typeof(TextRow) || allowed.Contains(property.Name));
+		}
+
+		private static string UnknownRowSetColumn(string name) => $"'{name}' isn't a column of the row set.";
+
+		private static QueryRequestException Unslot(QueryRequestException ex, IReadOnlyList<string> columns)
+		{
+			var detail = SlotName().Replace(ex.Detail, m => int.TryParse(m.Value.AsSpan(1), NumberStyles.None, CultureInfo.InvariantCulture, out var i) && i < columns.Count ? columns[i] : m.Value);
+			detail = detail.Replace(nameof(TextRow), "row set", StringComparison.Ordinal);
+			return new QueryRequestException(ex.Path, detail, ex.InnerException);
+		}
+
+		[GeneratedRegex(@"^[A-Za-z_][A-Za-z0-9_]*$")]
+		private static partial Regex ColumnName();
+
+		[GeneratedRegex(@"\bS\d{1,2}\b")]
+		private static partial Regex SlotName();
+	}
+}

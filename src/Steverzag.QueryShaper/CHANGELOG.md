@@ -40,6 +40,25 @@ range it depends on. Releases are tagged `queryshaper-v<version>`.
   text; `Format(format, culture?)` writes a number or date as text. The culture is invariant by default; an unknown
   culture or a bad format is a 400 at the column. The names are QueryShaper's own: registering an in-memory function
   with one of them throws.
+- Row sets (decision 093.2–4): `AddRowSets((TContext ctx, string key, CancellationToken ct) => ValueTask<RowSet?>)`
+  registers one resolver of text rows the app hands over (`RowSet(Columns, Rows)`), which a table request reads with
+  `"dataSource": { "rowSet": "<key>" }` (`TableDataSource.RowSet`). The columns are text, under the app's names; the
+  Parse family and the app's in-memory row functions work in filters, `groupBy`, `having`, `let` and orders too, since
+  the whole table runs in memory. A key the resolver doesn't return is a 400 at `dataSource.rowSet`, and so is a row
+  set past `MaxRowSetRows` (50,000); a bad column name, too many columns (`MaxRowSetColumns`, 64) or a row of the
+  wrong width throws. Rows are read through the new async entry points: `IQueryShaper.QueryTableAsync` (which the EF
+  add-on's `TableAsync(request)` now calls), `CompleteAsync`, `CompleteWithInMemoryAsync` and `DescribeSourceAsync`,
+  all with default implementations that fall back to the sync members; the sync ones throw for a row set. Rows come
+  through `TextRow` in `Steverzag.QueryShaper.Linq`, hidden like `UnionRow`. See "Row sets" in `docs/query-shaper.md`.
+- Blends (decision 093.5–12): `"dataSource": { "blend": [...] }` (`TableDataSource.Blend`, `BlendSide`) reads each side,
+  any data source, to its named columns (`groupBy` names the key columns), joins the sides in memory on `on` pairs
+  (`JoinKind` gains `Right` and `Full`, for blends only), and runs the rest of the request on the joined rows, naming
+  columns `alias.Column`. Three options: `MaxBlendSides` (4), `MaxBlendSideRows` (50,000), `MaxBlendRows` (100,000).
+  Read, completed and described through the async entry points only. See "Blends" in `docs/query-shaper.md`.
+- Row sets and a blend's top layer compare text ordinally (by character code), the same on every server whatever its
+  culture: ordering, `Min`/`Max`, `Compare`, `StartsWith`, `EndsWith` and `IndexOf`.
+- `ValidateAsync(request)`: checks a table request that names its data source, row sets and blends included, without
+  reading rows (a row set resolver is asked for its columns only). See "Checking a request without running it".
 
 ### Upgrade notes
 

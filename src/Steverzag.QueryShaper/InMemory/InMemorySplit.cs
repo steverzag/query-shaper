@@ -331,7 +331,7 @@ namespace Steverzag.QueryShaper
 			}
 		}
 
-		private sealed class Replacer(IReadOnlyDictionary<ParameterExpression, Expression> values) : ExpressionVisitor
+		internal sealed class Replacer(IReadOnlyDictionary<ParameterExpression, Expression> values) : ExpressionVisitor
 		{
 			protected override Expression VisitParameter(ParameterExpression node)
 				=> values.TryGetValue(node, out var value) ? value : node;

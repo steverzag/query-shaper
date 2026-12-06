@@ -281,7 +281,8 @@ namespace Steverzag.QueryShaper
 		}
 
 		internal static PropertySelector<TRoot> Parse<TRoot>(MemberFilter filter, string text, SelectorNames? names)
-			=> names is null ? filter.Parse<TRoot>(text) : filter.Parse<TRoot>(text, names);
+			=> InMemoryFunctions.AllInMemory ? filter.Parse<TRoot>(text, names ?? SelectorNames.Empty, InMemoryFunctions.RowFunctions)
+				: names is null ? filter.Parse<TRoot>(text) : filter.Parse<TRoot>(text, names);
 
 		internal static PropertySelector<TRoot> ParseColumn<TRoot>(MemberFilter filter, string text, SelectorNames? names)
 			=> filter.Parse<TRoot>(text, names ?? SelectorNames.Empty, InMemoryFunctions.Set);

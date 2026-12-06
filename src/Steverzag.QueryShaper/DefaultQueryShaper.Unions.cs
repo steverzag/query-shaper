@@ -32,6 +32,14 @@ namespace Steverzag.QueryShaper
 				{
 					throw new QueryRequestException(path + ".union", "A branch can't be a union. List its sources as branches of this union.");
 				}
+				if (dataSource.RowSet is not null)
+				{
+					throw new QueryRequestException(path + ".rowSet", "A branch can't be a row set. Read the row set on its own.");
+				}
+				if (dataSource.Blend is not null)
+				{
+					throw new QueryRequestException(path + ".blend", "A branch can't be a blend.");
+				}
 				var source = FindSource(dataSource, path);
 				plans.Add(source.Use(_context!, new UnionBranchPlanner(this, source.Name, request.Search, branch, dataSource.Join, i, aliases, perRow, fallbackOrder)));
 			}

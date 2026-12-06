@@ -49,7 +49,7 @@ namespace Steverzag.QueryShaper
 				Expression value;
 				try
 				{
-					value = SelectorExpressions.CreateMemberAccess(rows, filter.Parse<IEnumerable<T>>(text));
+					value = SelectorExpressions.CreateMemberAccess(rows, GroupedRequests.Parse<IEnumerable<T>>(filter, text, null));
 				}
 				catch (SelectorParseException ex)
 				{

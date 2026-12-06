@@ -275,24 +275,31 @@ namespace Steverzag.QueryShaper
 		private static readonly HashSet<string> Keywords = new(StringComparer.OrdinalIgnoreCase) { "true", "false", "null" };
 
 		public static TableRequest Rewrite(TableRequest request, IReadOnlyDictionary<string, UnionSlot> slots)
+			=> Rewrite(request, slots.ToDictionary(s => s.Key, s => s.Value.Name, StringComparer.Ordinal), UnknownInUnion);
+
+		private static string UnknownInUnion(string name) => $"'{name}' isn't a column of the union. Use one of the columns its branches fill.";
+
+		public static TableRequest Rewrite(TableRequest request, IReadOnlyDictionary<string, string> names, Func<string, string> unknown)
+			=> Rewrite(request, (text, path) => Rewrite(text, names, path, unknown));
+
+		public static TableRequest Rewrite(TableRequest request, Func<string, string, string> rewrite)
 		{
-			var names = slots.ToDictionary(s => s.Key, s => s.Value.Name, StringComparer.Ordinal);
 			return request with
 			{
 				DataSource = null,
 				Search = null,
-				Columns = [.. request.Columns.Select((c, i) => c is null ? null! : Rewrite(c, names, $"columns[{i}]"))],
-				GroupBy = [.. request.GroupBy.Select((g, i) => g is null ? null! : Rewrite(g, names, $"groupBy[{i}]"))],
-				Filters = Rewrite(request.Filters, names, "filters"),
-				Having = Rewrite(request.Having, names, "having"),
+				Columns = [.. request.Columns.Select((c, i) => c is null ? null! : rewrite(c, $"columns[{i}]"))],
+				GroupBy = [.. request.GroupBy.Select((g, i) => g is null ? null! : rewrite(g, $"groupBy[{i}]"))],
+				Filters = Rewrite(request.Filters, "filters", rewrite),
+				Having = Rewrite(request.Having, "having", rewrite),
 				Let = request.Let.ToDictionary(
 					v => v.Key,
-					v => v.Value is null || v.Value.Selector is null ? v.Value! : v.Value with { Selector = Rewrite(v.Value.Selector, names, $"let.{v.Key}") },
+					v => v.Value is null || v.Value.Selector is null ? v.Value! : v.Value with { Selector = rewrite(v.Value.Selector, $"let.{v.Key}") },
 					StringComparer.Ordinal),
 			};
 		}
 
-		private static IReadOnlyList<FilterNode> Rewrite(IReadOnlyList<FilterNode> nodes, IReadOnlyDictionary<string, string> names, string path)
+		private static IReadOnlyList<FilterNode> Rewrite(IReadOnlyList<FilterNode> nodes, string path, Func<string, string, string> rewrite)
 		{
 			var rewritten = new List<FilterNode>(nodes.Count);
 			for (var i = 0; i < nodes.Count; i++)
@@ -300,8 +307,8 @@ namespace Steverzag.QueryShaper
 				var nodePath = $"{path}[{i}]";
 				rewritten.Add(nodes[i] switch
 				{
-					GroupNode group => group with { Filters = Rewrite(group.Filters, names, nodePath + ".filters") },
-					ConditionNode condition => Rewrite(condition, Rewrite(condition.FieldText, names, nodePath + ".field")),
+					GroupNode group => group with { Filters = Rewrite(group.Filters, nodePath + ".filters", rewrite) },
+					ConditionNode condition => Rewrite(condition, rewrite(condition.FieldText, nodePath + ".field")),
 					var other => other,
 				});
 			}
@@ -322,7 +329,7 @@ namespace Steverzag.QueryShaper
 			return condition with { Field = selector };
 		}
 
-		internal static string Rewrite(string text, IReadOnlyDictionary<string, string> names, string path)
+		internal static string Rewrite(string text, IReadOnlyDictionary<string, string> names, string path, Func<string, string>? unknown = null)
 		{
 			var result = new StringBuilder(text.Length);
 			var i = 0;
@@ -377,7 +384,7 @@ namespace Steverzag.QueryShaper
 					}
 					else
 					{
-						throw new QueryRequestException(path, $"'{name}' isn't a column of the union. Use one of the columns its branches fill.");
+						throw new QueryRequestException(path, (unknown ?? UnknownInUnion)(name));
 					}
 					i = end;
 					continue;

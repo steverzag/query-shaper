@@ -1,0 +1,366 @@
+using System.Text.Json;
+using Microsoft.Extensions.DependencyInjection;
+using Steverzag.QueryShaper.Configuration;
+using Steverzag.QueryShaper.Tests.Infrastructure;
+
+namespace Steverzag.QueryShaper.Tests.Requests
+{
+	public sealed record BlendContext(TestDbContext Db, Dictionary<string, RowSet> Sets);
+
+	public sealed class BlendsConfiguration : QueryShaperConfiguration
+	{
+		protected override void OnConfiguring(QueryShaperConfigurationBuilder builder) => builder
+			.ConfigureDefaultOrder<Product>([new(nameof(Product.Id))])
+			.ConfigureSearch<Product>([nameof(Product.Name)])
+			.AddSource("Products", (BlendContext c) => c.Db.Products.Where(p => p.IsActive))
+			.AddRowSets((BlendContext c, string key, CancellationToken _) => ValueTask.FromResult(c.Sets.GetValueOrDefault(key)));
+	}
+
+	/// <summary>Decision 093.5–12: blends, data sources read on their own and joined in memory, with a table request on top.</summary>
+	public class BlendTests(SqliteDatabaseFixture database) : DatabaseTestBase(database)
+	{
+		// Source "Products" (active only), grouped by category:  | Category | Stock |  Garden 200 (Shovel 0 + Rake 200), Tools 100 (Hammer)
+		// Row set "budgets":                                       | Category | Budget |  Tools 50, Kitchen 10, (empty) 5
+		private static readonly RowSet Budgets = new(["Category", "Budget"], [["Tools", "50"], ["Kitchen", "10"], [null, "5"]]);
+
+		private static readonly RowSet Ids = new(["Id", "Note"], [["4", "last"], ["1", "first"], ["x", "bad"]]);
+
+		private const string Stock = """{ "as": "p", "dataSource": { "source": "Products" }, "groupBy": ["Category"], "columns": { "Category": "Category.Name", "Stock": "Sum(Quantity)" } }""";
+
+		private static string Budget(string kind = "full")
+			=> $$"""{ "as": "b", "kind": "{{kind}}", "on": [["p.Category", "b.Category"]], "dataSource": { "rowSet": "budgets" }, "columns": { "Category": "Category", "Budget": "Budget|ParseInt()" } }""";
+
+		private static readonly JsonSerializerOptions Web = new(JsonSerializerDefaults.Web);
+
+		private static IQueryShaper Shaper(Action<QueryShaperOptions>? configure = null)
+			=> new ServiceCollection().AddQueryShaper<BlendsConfiguration>(configure).BuildServiceProvider().GetRequiredService<IQueryShaper>();
+
+		private static TableRequest Bind(string json) => JsonSerializer.Deserialize<TableRequest>(json, Web)!;
+
+		private static string Request(string rest, params string[] sides) => $$"""{ "dataSource": { "blend": [{{string.Join(", ", sides)}}] }, {{rest}} }""";
+
+		private IQueryShaper Bound(IQueryShaper? shaper = null)
+			=> (shaper ?? Shaper()).WithContext(new BlendContext(Database.CreateContext(), new() { ["budgets"] = Budgets, ["ids"] = Ids }));
+
+		private Task<TablePage> Table(string json, IQueryShaper? shaper = null) => Bound(shaper).TableAsync(Bind(json));
+
+		private Task<QueryRequestException> Rejected(string json, IQueryShaper? shaper = null)
+			=> Assert.ThrowsAsync<QueryRequestException>(() => Table(json, shaper));
+
+		private static object?[][] Rows(TablePage page) => [.. page.Rows];
+
+		[Fact]
+		public async Task AFullBlend_JoinsADatabaseReportWithASheet_AndComputesAcrossThem()
+		{
+			var page = await Table(Request("""
+				"columns": ["p.Category", "b.Category", "p.Stock", "b.Budget", "p.Stock - b.Budget"]
+				""", Stock, Budget()));
+
+			Assert.Equal(
+				[["Garden", null, 200L, null, null], ["Tools", "Tools", 100L, 50L, 50L], [null, "Kitchen", null, 10L, null], [null, null, null, 5L, null]],
+				Rows(page));
+			Assert.Equal(["p.Category", "b.Category", "p.Stock", "b.Budget", "p.Stock - b.Budget"], page.Columns.Select(c => c.Selector));
+			Assert.Equal(typeof(long?), page.Columns[2].Type);
+			Assert.Equal(4, page.TotalCount);
+		}
+
+		[Theory]
+		[InlineData("inner", new[] { "Tools" })]
+		[InlineData("left", new[] { "Garden", "Tools" })]
+		[InlineData("right", new[] { "Tools", "Kitchen", "" })]
+		public async Task TheKinds_KeepTheRowsWithNoMatch(string kind, string[] categories)
+		{
+			var page = await Table(Request("""
+				"columns": ["p.Category|Coalesce(b.Category)|Coalesce(\"\")"]
+				""", Stock, Budget(kind)));
+
+			Assert.Equal(categories, Rows(page).Select(r => (string)r[0]!));
+		}
+
+		[Fact]
+		public async Task TheTopLayer_Filters_Orders_Groups_AndPages_InMemory()
+		{
+			var filtered = await Table(Request("""
+				"filters": [{ "field": "b.Budget", "condition": "GreaterThan", "value": 6 }],
+				"columns": ["b.Category", "b.Budget"], "order": [{ "column": 1 }]
+				""", Stock, Budget()));
+			Assert.Equal([["Kitchen", 10L], ["Tools", 50L]], Rows(filtered));
+
+			var grouped = await Table(Request("""
+				"groupBy": ["p.Category|Coalesce(\"none\")"], "columns": ["Count()"]
+				""", Stock, Budget()));
+			Assert.Equal([["Garden", 1], ["Tools", 1], ["none", 2]], Rows(grouped));
+
+			var paged = await Table(Request("""
+				"columns": ["b.Budget"], "page": { "index": 2, "size": 3 }
+				""", Stock, Budget()));
+			Assert.Equal([[5L]], Rows(paged));
+			Assert.Equal(4, paged.TotalCount);
+		}
+
+		[Fact]
+		public async Task IntegerKeysOfDifferentWidths_Match_AndUnparsableKeysNeverDo()
+		{
+			var page = await Table(Request("""
+				"columns": ["p.Name", "i.Note"]
+				""",
+				"""{ "as": "p", "dataSource": { "source": "Products" }, "columns": { "Id": "Id", "Name": "Name" } }""",
+				"""{ "as": "i", "on": [["p.Id", "i.Id"]], "dataSource": { "rowSet": "ids" }, "columns": { "Id": "Id|ParseLong()", "Note": "Note" } }"""));
+
+			Assert.Equal([["Hammer", "first"], ["Rake", "last"]], Rows(page));
+		}
+
+		[Fact]
+		public async Task ThreeSides_JoinLeftToRight_OnAnyEarlierSide()
+		{
+			var page = await Table(Request("""
+				"columns": ["p.Name", "b.Budget", "i.Note"]
+				""",
+				"""{ "as": "p", "dataSource": { "source": "Products" }, "columns": { "Id": "Id", "Name": "Name", "Category": "Category.Name" } }""",
+				"""{ "as": "b", "kind": "left", "on": [["p.Category", "b.Category"]], "dataSource": { "rowSet": "budgets" }, "columns": { "Category": "Category", "Budget": "Budget|ParseInt()" } }""",
+				"""{ "as": "i", "kind": "left", "on": [["p.Id", "i.Id"]], "dataSource": { "rowSet": "ids" }, "columns": { "Id": "Id|ParseInt()", "Note": "Note" } }"""));
+
+			Assert.Equal([["Hammer", 50L, "first"], ["Shovel", null, null], ["Rake", null, "last"]], Rows(page));
+		}
+
+		[Fact]
+		public async Task AReferenceNeedsItsSide()
+		{
+			var bare = await Rejected(Request("""
+				"columns": ["Stock"]
+				""", Stock, Budget()));
+			Assert.Equal(("columns[0]", "'Stock' needs its side: write 'p.Stock'."), (bare.Path, bare.Detail));
+
+			var alias = await Rejected(Request("""
+				"columns": ["x.Stock"]
+				""", Stock, Budget()));
+			Assert.Contains("'x' isn't a side of the blend", alias.Detail);
+
+			var column = await Rejected(Request("""
+				"filters": [{ "field": "b.Spend", "condition": "Equals", "value": 1 }], "columns": ["b.Budget"]
+				""", Stock, Budget()));
+			Assert.Equal(("filters[0].field", "The side 'b' has no column 'Spend'."), (column.Path, column.Detail));
+
+			var side = await Rejected(Request("""
+				"columns": ["b"]
+				""", Stock, Budget()));
+			Assert.Contains("'b' is a side of the blend", side.Detail);
+		}
+
+		[Fact]
+		public async Task TopLayerErrors_AreInTheClientsTerms()
+		{
+			var exception = await Rejected(Request("""
+				"columns": ["b.Category + 1"]
+				""", Stock, Budget()));
+
+			Assert.Equal("columns[0]", exception.Path);
+			Assert.DoesNotContain("Right", exception.Detail);
+			Assert.DoesNotContain("S0", exception.Detail);
+		}
+
+		[Fact]
+		public async Task KeysOfDifferentTypes_AreA400AtThePair()
+		{
+			var exception = await Rejected(Request("""
+				"columns": ["p.Stock"]
+				""", Stock, """{ "as": "b", "on": [["p.Stock", "b.Budget"]], "dataSource": { "rowSet": "budgets" }, "columns": { "Budget": "Budget" } }"""));
+
+			Assert.Equal("dataSource.blend[1].on[0]", exception.Path);
+			Assert.Contains("'p.Stock' is an integer and 'b.Budget' is text", exception.Detail);
+		}
+
+		[Fact]
+		public async Task AnOnPair_NamesAnEarlierSideThenThisOne()
+		{
+			var later = await Rejected(Request("""
+				"columns": ["p.Stock"]
+				""", Stock, """{ "as": "b", "on": [["b.Category", "p.Category"]], "dataSource": { "rowSet": "budgets" }, "columns": { "Category": "Category" } }"""));
+			Assert.Equal("dataSource.blend[1].on[0][0]", later.Path);
+
+			var unknown = await Rejected(Request("""
+				"columns": ["p.Stock"]
+				""", Stock, """{ "as": "b", "on": [["p.Category", "b.Nope"]], "dataSource": { "rowSet": "budgets" }, "columns": { "Category": "Category" } }"""));
+			Assert.Equal(("dataSource.blend[1].on[0][1]", "The side 'b' has no column 'Nope'."), (unknown.Path, unknown.Detail));
+		}
+
+		[Fact]
+		public async Task ASidesErrors_PointAtItsNamedColumns()
+		{
+			var column = await Rejected(Request("""
+				"columns": ["p.Stock"]
+				""", """{ "as": "p", "dataSource": { "source": "Products" }, "groupBy": ["Category"], "columns": { "Category": "Category.Name", "Stock": "Sum(Nope)" } }"""));
+			Assert.Equal("dataSource.blend[0].columns.Stock", column.Path);
+
+			var key = await Rejected(Request("""
+				"columns": ["p.Stock"]
+				""", """{ "as": "p", "dataSource": { "source": "Products" }, "groupBy": ["Category"], "columns": { "Category": "Name|ParseInt()", "Stock": "Sum(Quantity)" } }"""));
+			Assert.Equal("dataSource.blend[0].columns.Category", key.Path);
+
+			var source = await Rejected(Request("""
+				"columns": ["p.Stock"]
+				""", """{ "as": "p", "dataSource": { "source": "Nope" }, "columns": { "Stock": "Quantity" } }"""));
+			Assert.Equal("dataSource.blend[0].dataSource.source", source.Path);
+
+			var groupBy = await Rejected(Request("""
+				"columns": ["p.Stock"]
+				""", """{ "as": "p", "dataSource": { "source": "Products" }, "groupBy": ["Nope"], "columns": { "Stock": "Sum(Quantity)" } }"""));
+			Assert.Equal("dataSource.blend[0].groupBy[0]", groupBy.Path);
+		}
+
+		[Fact]
+		public async Task ARowSetSideKey_CanBeParsed()
+		{
+			var page = await Table(Request("""
+				"columns": ["b.Big", "b.Total"]
+				""", """{ "as": "b", "dataSource": { "rowSet": "budgets" }, "groupBy": ["Big"], "columns": { "Big": "Budget|ParseInt() > 20", "Total": "Sum(Budget|ParseInt())" } }"""));
+
+			Assert.Equal([[false, 15L], [true, 50L]], Rows(page));
+		}
+
+		[Fact]
+		public async Task TheShape_IsChecked()
+		{
+			Assert.Equal("dataSource", (await Rejected("""{ "dataSource": { "source": "Products", "blend": [] }, "columns": ["x"] }""")).Path);
+			Assert.Equal("dataSource.blend", (await Rejected("""{ "dataSource": { "blend": [] }, "columns": ["x"] }""")).Path);
+			Assert.Equal("search", (await Rejected(Request("""
+				"search": "x", "columns": ["p.Stock"]
+				""", Stock))).Path);
+			Assert.Equal("dataSource.blend[1].as", (await Rejected(Request("""
+				"columns": ["p.Stock"]
+				""", Stock, Budget().Replace("\"b\"", "\"P\"")))).Path);
+			Assert.Equal("dataSource.blend[0].on", (await Rejected(Request("""
+				"columns": ["b.Budget"]
+				""", Budget()))).Path);
+			Assert.Equal("dataSource.blend[1].on", (await Rejected(Request("""
+				"columns": ["p.Stock"]
+				""", Stock, """{ "as": "b", "dataSource": { "rowSet": "budgets" }, "columns": { "Budget": "Budget" } }"""))).Path);
+			Assert.Equal("dataSource.blend[0].dataSource.blend", (await Rejected(Request("""
+				"columns": ["p.Stock"]
+				""", """{ "as": "p", "dataSource": { "blend": [] }, "columns": { "Stock": "Stock" } }"""))).Path);
+			Assert.Equal("dataSource.blend[0].columns.A", (await Rejected(Request("""
+				"columns": ["p.a"]
+				""", """{ "as": "p", "dataSource": { "source": "Products" }, "columns": { "a": "Id", "A": "Name" } }"""))).Path);
+			Assert.Equal("dataSource.join[0].kind", (await Rejected("""{ "dataSource": { "source": "Products", "join": [{ "relation": "Category", "as": "c", "kind": "full" }] }, "columns": ["Id"] }""")).Path);
+		}
+
+		[Fact]
+		public async Task TheLimits()
+		{
+			var sides = await Rejected(Request("""
+				"columns": ["p.Stock"]
+				""", Stock, Budget()), Shaper(o => o.MaxBlendSides = 1));
+			Assert.Equal("dataSource.blend[1]", sides.Path);
+
+			var off = await Rejected(Request("""
+				"columns": ["p.Stock"]
+				""", Stock), Shaper(o => o.MaxBlendSides = 0));
+			Assert.Equal("dataSource.blend", off.Path);
+
+			var sideRows = await Rejected(Request("""
+				"columns": ["p.Stock"]
+				""", Stock, Budget()), Shaper(o => o.MaxBlendSideRows = 1));
+			Assert.Equal(("dataSource.blend[0]", "The side 'p' has more than 1 rows; group or filter it."), (sideRows.Path, sideRows.Detail));
+
+			var joined = await Rejected(Request("""
+				"columns": ["p.Stock"]
+				""", Stock, Budget()), Shaper(o => o.MaxBlendRows = 2));
+			Assert.Equal("dataSource.blend[1].on", joined.Path);
+			Assert.Contains("Joining 'b' gives more than 2 rows", joined.Detail);
+		}
+
+		[Fact]
+		public void TheSyncEntryPoints_ThrowForABlend()
+		{
+			var shaper = Bound();
+			Assert.Throws<InvalidOperationException>(() => shaper.Table(Bind(Request("""
+				"columns": ["p.Stock"]
+				""", Stock))));
+			Assert.Throws<InvalidOperationException>(() => shaper.Complete(Bind(Request("\"columns\": []", Stock)).DataSource!, ""));
+		}
+
+		[Fact]
+		public async Task ValidateAsync_ChecksABlend_WithoutReadingItsSides()
+		{
+			var shaper = Bound(Shaper(o => o.MaxBlendSideRows = 1));
+
+			await shaper.ValidateAsync(Bind(Request("""
+				"columns": ["p.Category", "p.Stock - b.Budget"], "order": [{ "column": 1 }]
+				""", Stock, Budget())));
+
+			var top = await Assert.ThrowsAsync<QueryRequestException>(() => shaper.ValidateAsync(Bind(Request("""
+				"columns": ["Stock"]
+				""", Stock, Budget()))));
+			Assert.Equal("columns[0]", top.Path);
+
+			var pair = await Assert.ThrowsAsync<QueryRequestException>(() => shaper.ValidateAsync(Bind(Request("""
+				"columns": ["p.Stock"]
+				""", Stock, """{ "as": "b", "on": [["p.Stock", "b.Budget"]], "dataSource": { "rowSet": "budgets" }, "columns": { "Budget": "Budget" } }"""))));
+			Assert.Equal("dataSource.blend[1].on[0]", pair.Path);
+
+			var side = await Assert.ThrowsAsync<QueryRequestException>(() => shaper.ValidateAsync(Bind(Request("""
+				"columns": ["p.Stock"]
+				""", """{ "as": "p", "dataSource": { "source": "Products" }, "groupBy": ["Category"], "columns": { "Category": "Category.Name", "Stock": "Sum(Nope)" } }"""))));
+			Assert.Equal("dataSource.blend[0].columns.Stock", side.Path);
+		}
+
+		[Fact]
+		public async Task ValidateAsync_StillChecksOtherDataSources()
+		{
+			var shaper = Bound();
+
+			await shaper.ValidateAsync(Bind("""{ "dataSource": { "source": "Products" }, "columns": ["Name"] }"""));
+			var unknown = await Assert.ThrowsAsync<QueryRequestException>(() => shaper.ValidateAsync(Bind("""{ "dataSource": { "source": "Nope" }, "columns": ["Name"] }""")));
+			Assert.Equal("dataSource.source", unknown.Path);
+		}
+
+		[Fact]
+		public async Task DescribeSourceAsync_ListsTheSidesAndTheirColumnsWithTypes()
+		{
+			var dataSource = Bind(Request("\"columns\": []", Stock, Budget())).DataSource!;
+			var shaper = Bound();
+
+			var all = await shaper.DescribeSourceAsync(dataSource);
+			Assert.Equal(["p", "b"], all.Fields.Select(f => f.Name));
+			Assert.Equal(JoinKind.Full, all.Fields[1].Join);
+			Assert.Equal(["b.Category", "b.Budget"], all.Fields[1].Fields.Select(f => f.Selector));
+			Assert.Equal(typeof(long?), all.Fields[0].Fields[1].MemberType);
+
+			var side = await shaper.DescribeSourceAsync(dataSource, "p");
+			Assert.Equal(["Category", "Stock"], side.Fields.Select(f => f.Name));
+
+			var column = await shaper.DescribeSourceAsync(dataSource, "b.Budget");
+			Assert.Equal(typeof(long?), column.ChainType);
+
+			Assert.Equal("from", (await Assert.ThrowsAsync<QueryRequestException>(() => shaper.DescribeSourceAsync(dataSource, "b.Nope").AsTask())).Path);
+		}
+
+		[Fact]
+		public async Task CompleteAsync_OffersTheAliases_ThenASidesColumns()
+		{
+			var dataSource = Bind(Request("\"columns\": []", Stock, Budget())).DataSource!;
+			var shaper = Bound();
+
+			var top = await shaper.CompleteAsync(dataSource, "");
+			Assert.Equal(["b", "p"], top.Members.Select(m => m.Name).Order());
+
+			var typing = await shaper.CompleteAsync(dataSource, "p.Stock - b");
+			Assert.Equal("b", typing.Partial);
+			Assert.Equal(["b", "p"], typing.Members.Select(m => m.Name).Order());
+
+			var columns = await shaper.CompleteAsync(dataSource, "b.");
+			Assert.Equal(["Budget", "Category"], columns.Members.Select(m => m.Name).Order());
+
+			var partial = await shaper.CompleteAsync(dataSource, "Coalesce(b.Bu");
+			Assert.Equal("Bu", partial.Partial);
+			Assert.Equal(["Budget", "Category"], partial.Members.Select(m => m.Name).Order());
+
+			var piped = await shaper.CompleteAsync(dataSource, "b.Budget|");
+			Assert.Equal("b.Budget", piped.Prefix);
+			Assert.NotEmpty(piped.Functions);
+
+			var grouped = await shaper.CompleteWithInMemoryAsync(dataSource, "Sum(", grouped: true);
+			Assert.Equal(["b", "p"], grouped.Members.Select(m => m.Name).Order());
+		}
+	}
+}

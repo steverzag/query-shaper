@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Query;
 using Steverzag.QueryShaper.EntityFrameworkCore;
 using Steverzag.QueryShaper.Extensibility;
 using Steverzag.QueryShaper.Linq;
@@ -137,7 +138,8 @@ namespace Steverzag.QueryShaper
 		/// </summary>
 		/// <remarks>
 		/// Call it on a shaper bound with <see cref="IQueryShaper.WithContext{TContext}(TContext)"/>. The primary key is
-		/// found as for the overload with a source: when the named source starts from an entity of its type.
+		/// found as for the overload with a source: when the named source starts from an entity of its type. A row set
+		/// (<c>"rowSet"</c>) is resolved first, through <see cref="IQueryShaper.QueryTableAsync"/>, and read in memory.
 		/// </remarks>
 		/// <param name="shaper">The shaper, bound to the request's context.</param>
 		/// <param name="request">The request, naming its <c>source</c>.</param>
@@ -156,7 +158,11 @@ namespace Steverzag.QueryShaper
 			ArgumentNullException.ThrowIfNull(shaper);
 			ArgumentNullException.ThrowIfNull(request);
 			var page = ResolvePage(() => request.GroupBy.Count > 0 ? QueryShaperPipeline.For(shaper).ResolveGroupPage(request.Page) : QueryShaperPipeline.For(shaper).ResolvePage(request.Page));
-			var read = shaper.QueryTable(request, PrimaryKeyOrder.For).ForPage(page);
+			var read = (await shaper.QueryTableAsync(request, PrimaryKeyOrder.For, cancellationToken)).ForPage(page);
+			if (read.Rows.Provider is not IAsyncQueryProvider)
+			{
+				return read.ToPage([.. read.Rows], read.Count.Count());
+			}
 			var total = await read.Count.CountAsync(cancellationToken);
 			var rows = await read.Rows.ToListAsync(cancellationToken);
 			return read.ToPage(rows, total);

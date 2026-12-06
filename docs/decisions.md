@@ -4405,6 +4405,17 @@ memory, as Looker Studio's blends do. The same mechanism joins data from another
       on a row set, the group keys on a grouped side, the key otherwise, as 091.d), joined left to right.
     - `search` on the top layer is a 400: a blend has no search configuration of its own, and each side has
       `search`.
+12. **A side's keys are its own columns (owner, 2026-12-06, during the build).** A side's `groupBy` lists names of
+    its `columns`: those columns are read on each row and are the keys; every other column is read on the group. So
+    every column a side outputs has a name, grouped or not, and a key needs no text of its own. A key on a database
+    side can't use an in-memory function (the database groups), a 400 at the column; on a row-set side it can.
+    Amends the example in 5: the sales side's key is `"Month": "Month"`, the sheet side parses its month
+    (`"Month": "Month|ParseDate(\"MMM yyyy\")"`) so the key types match, and the top layer formats it
+    (`"sales.Month|Format(\"MMM yyyy\")"`).
+    - Considered: keys computed after reading (the database groups by the part before an in-memory function, which
+      then runs on each key): 5's example works as written, but two keys that format alike give two rows with the
+      same key, which a join then multiplies. Named keys as an object (`"groupBy": { "Month": "Month" }`): a second
+      shape of `groupBy` next to the top layer's list.
 
 **Considered:**
 - **A lookup through an app-written in-memory function** (a dictionary from the sheet, keyed by the month): works

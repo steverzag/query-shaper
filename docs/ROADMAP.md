@@ -1428,15 +1428,30 @@ points below are the recommendations from the discussion, not yet accepted.
   Takes up the entry below.
   - [x] Confirm 093's write-up proposals (cursor 400 on a blend, the top layer's default order, `search` a 400 on
     the top layer) and the working names. **Done 2026-12-06** (093.11): all accepted, names kept.
-  - [ ] QueryShaper: the Parse family (`ParseInt`, `ParseLong`, `ParseDecimal`, `ParseDouble`, `ParseDate`) and
-    `Format` as in-memory functions; a cast failing in an in-memory read as a 400 at the column.
-  - [ ] QueryShaper: row sets (093.2–4): `AddRowSets`, `RowSet`, `TextRow`, `rowSet` in `TableDataSource`, the
-    in-memory set on everywhere for row sets, `CompleteAsync` / `DescribeSourceAsync`, the two options.
-  - [ ] QueryShaper: blends (093.5–10): `blend` in `TableDataSource`, the side type, the hash join (`inner`, `left`,
+  - [x] QueryShaper: the Parse family (`ParseInt`, `ParseLong`, `ParseDecimal`, `ParseDouble`, `ParseDate`) and
+    `Format` as in-memory functions. **Built 2026-12-06**, unreleased. A cast failing in an in-memory read as a 400 at
+    the column moved to the casts item (no casts exist yet).
+  - [x] QueryShaper: row sets (093.2–4): `AddRowSets`, `RowSet`, `TextRow`, `rowSet` in `TableDataSource`, the
+    in-memory set on everywhere for row sets, `CompleteAsync` / `DescribeSourceAsync`, the two options. **Built
+    2026-12-06**, unreleased, with `QueryTableAsync` and `CompleteWithInMemoryAsync` (names to confirm); the EF
+    add-on's `TableAsync(request)` calls `QueryTableAsync`.
+  - [x] QueryShaper: blends (093.5–10, 12): `blend` in `TableDataSource`, the side type, the hash join (`inner`, `left`,
     `right`, `full`), sides into `UnionRow` joined as `JoinRow`, alias rewriting, the three options. Docs: one side
-    is one query; the composite context for several databases.
+    is one query; the composite context for several databases. **Built 2026-12-06**, unreleased; a side's `groupBy`
+    names its key columns (093.12); the side type is `BlendSide`; `JoinKind` gains `Right` and `Full`.
   - [ ] PropertySelectors: the casts (`ToInt`, `ToLong`, `ToDecimal`, `ToDouble`, `ToText`), after a provider probe
-    of text to number on SQLite, SQL Server and PostgreSQL; a minor of its own.
+    of text to number on SQLite, SQL Server and PostgreSQL; a minor of its own. Then in QueryShaper: a cast that fails
+    during an in-memory read (a row set's "n/a"|ToDecimal()) is a 400 at the column (093.7).
+    - **Probe run 2026-12-06** (`CastProbeProviderTests`, report only; EF Core 9, SQLite, SQL Server 2022, PostgreSQL 17).
+      Text to number: `int.Parse` and the other `Parse` methods translate nowhere; `Convert.ToInt32/ToInt64/ToDecimal/ToDouble(string)`
+      translate on SQL Server (`CONVERT`) and PostgreSQL (`::int`), **not on SQLite**. Bad text is a database error mid-read
+      on both, but they disagree at the edges: SQL Server reads `""` as 0 (int, float), PostgreSQL reads `"0x1F"` as 31, and
+      SQL Server's `ToDecimal` is `decimal(18, 2)`. Number to integer: PostgreSQL rounds (`2.7` gives 3, `2.5` gives 2 on
+      a double, 3 on a decimal), SQL Server, SQLite and .NET truncate; overflow is a database error, an `OverflowException`
+      on SQLite, and silent in .NET (`(int)9000000000L` wraps, a double saturates). Number to decimal: SQL Server casts to
+      `decimal(18, 2)` (`0.123456789` gives `0.12`), SQLite to TEXT. Number to text: integers, `bool` ("True") and decimal
+      columns agree; a double doesn't: SQL Server keeps 6 significant digits (`1234567.891` gives `"1.23457e+006"`).
+      `Convert.ToX(number)` doesn't translate on SQLite; the C# casts do everywhere.
   - [ ] Release: QueryShaper minor (after the PropertySelectors minor if the casts are ready, else without them).
 - **Joins and unions with in-memory collections** (discussed 2026-12-02, after "Joins and unions between database
   sources" above; taken up by decision 093's blends and row sets). Use case: join database rows with a spreadsheet read into an `IEnumerable`. On EF 9 (what

@@ -135,6 +135,35 @@ namespace Steverzag.QueryShaper.Configuration
 		}
 
 		/// <summary>
+		/// Registers the resolver of row sets: rows the app hands over as text, such as a sheet a user uploaded, that a table
+		/// request reads with <c>"dataSource": { "rowSet": "&lt;key&gt;" }</c>.
+		/// </summary>
+		/// <remarks>
+		/// The key comes from the client as it is; the app gives it its meaning (<c>upload:spends-2026</c>) and decides
+		/// whether the caller may read it. Return <see langword="null"/> when the row set doesn't exist or isn't allowed:
+		/// either is a 400 at <c>dataSource.rowSet</c> with the same message. Row sets are read only through the async entry
+		/// points (<c>TableAsync</c>, <see cref="IQueryShaper.QueryTableAsync"/>, <see cref="IQueryShaper.CompleteAsync"/>,
+		/// <see cref="IQueryShaper.DescribeSourceAsync"/>); the sync ones throw for one. See "Row sets" in
+		/// <c>docs/query-shaper.md</c>.
+		/// </remarks>
+		/// <typeparam name="TContext">The type the shaper is bound to with <see cref="IQueryShaper.WithContext{TContext}(TContext)"/>.</typeparam>
+		/// <param name="resolver">Finds the row set for a key, from the bound context.</param>
+		/// <returns>This builder, to chain more calls.</returns>
+		/// <exception cref="ArgumentNullException"><paramref name="resolver"/> is <see langword="null"/>.</exception>
+		/// <exception cref="InvalidOperationException">A resolver is already registered.</exception>
+		/// <example>
+		/// <code>
+		/// b.AddRowSets(async (ReportContext ctx, string key, CancellationToken ct) =>
+		///     key.StartsWith("upload:") ? await ctx.Uploads.ReadAsync(ctx.UserId, key[7..], ct) : null);
+		/// </code>
+		/// </example>
+		public QueryShaperConfigurationBuilder AddRowSets<TContext>(Func<TContext, string, CancellationToken, ValueTask<RowSet?>> resolver)
+		{
+			Sources.AddRowSets(resolver);
+			return this;
+		}
+
+		/// <summary>
 		/// Declares a one-to-many relation: each <typeparamref name="TFrom"/> row gets a member, written like a navigation, that
 		/// holds the rows of the source <paramref name="to"/> whose key matches its own, such as a contact's web visits.
 		/// </summary>

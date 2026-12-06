@@ -30,6 +30,18 @@ namespace Steverzag.QueryShaper.Configuration
 
 		public NamedSource? Find(string name) => _sources.GetValueOrDefault(name);
 
+		public RowSetResolver? RowSets { get; private set; }
+
+		public void AddRowSets<TContext>(Func<TContext, string, CancellationToken, ValueTask<RowSet?>> resolver)
+		{
+			ArgumentNullException.ThrowIfNull(resolver);
+			if (RowSets is not null)
+			{
+				throw new InvalidOperationException("A row set resolver is already registered. Register one, and route the keys in it.");
+			}
+			RowSets = new RowSetResolver<TContext>(resolver);
+		}
+
 		private readonly List<Relation> _relations = [];
 
 		public IReadOnlyList<Relation> Relations => _relations;
@@ -151,5 +163,24 @@ namespace Steverzag.QueryShaper.Configuration
 
 		public override IQueryable Create(object context)
 			=> factory((TContext)context) ?? throw new InvalidOperationException($"The factory of the source '{Name}' returned null.");
+	}
+
+	internal abstract class RowSetResolver
+	{
+		public abstract ValueTask<RowSet?> Resolve(object context, string key, CancellationToken cancellationToken);
+	}
+
+	internal sealed class RowSetResolver<TContext>(Func<TContext, string, CancellationToken, ValueTask<RowSet?>> resolver) : RowSetResolver
+	{
+		public override ValueTask<RowSet?> Resolve(object context, string key, CancellationToken cancellationToken)
+		{
+			if (context is not TContext typed)
+			{
+				throw new InvalidOperationException(
+					$"The row sets are registered for {TypeDisplay.Name(typeof(TContext))}, but the shaper is bound to "
+					+ $"{TypeDisplay.Name(context.GetType())}. Bind it with WithContext to the type the row sets were registered for.");
+			}
+			return resolver(typed, key, cancellationToken);
+		}
 	}
 }
