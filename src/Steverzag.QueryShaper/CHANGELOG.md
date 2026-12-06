@@ -7,7 +7,12 @@ minor and an additive or fix-only release bumps the patch. Pre-releases (`0.1.0-
 Every break is listed under **Breaking**, whatever the version. Each release names the Steverzag.PropertySelectors
 range it depends on. Releases are tagged `queryshaper-v<version>`.
 
-## [Unreleased]
+## [0.11.0-preview] - 2026-12-06
+
+Depends on Steverzag.PropertySelectors `[0.10.0-preview, 0.11.0-a)`, for the casts (grammar 0.7). Breaks the table
+request's JSON and C# shape (decision 092: `source` and `union` move under `dataSource`); the rest is additive.
+Package validation passes against `0.10.0-preview`, with `CompatibilitySuppressions.xml` covering the removed
+members. Added: joins (decision 091), row sets, blends and in-memory conversions (decision 093), `ValidateAsync`.
 
 ### Breaking
 

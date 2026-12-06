@@ -1,6 +1,6 @@
 # Roadmap
 
-> Last reviewed: 2026-12-05. This repository is the **lab** for two products that will each ship
+> Last reviewed: 2026-12-06. This repository is the **lab** for two products that will each ship
 > as their own library. This file explains where things stand and the order of work to get there.
 
 ## 1. The two products
@@ -21,10 +21,11 @@ More detail is in [property-selectors.md](property-selectors.md) and [query-shap
 
 ## 2. Where we are (snapshot)
 
-Released: PropertySelectors `0.9.0-preview`, QueryShaper and the EF add-on `0.10.0-preview` (all 2026-12-05), with
-relations between named sources (decision 090, on PropertySelectors' `SelectorMembers`), function sets and in-memory
-functions (decision 088: `Previous(n)` / `Next(n)`), named sources and unions (089) and `Validate` (087), on Grammar
-0.6 (caller-supplied names, decision 083).
+Released: PropertySelectors `0.10.0-preview`, QueryShaper and the EF add-on `0.11.0-preview` (all 2026-12-06), with
+joins (decision 091), the table request's `dataSource` (092), row sets, blends and conversions (093, the casts in
+PropertySelectors), on top of relations between named sources (090, on PropertySelectors' `SelectorMembers`),
+function sets and in-memory functions (088: `Previous(n)` / `Next(n)`), named sources and unions (089) and `Validate`
+(087), on Grammar 0.7 (the casts; caller-supplied names came with 0.6, decision 083).
 
 ### PropertySelectors: in preview
 - ✅ Property paths, nested navigation, and collection projection (`Phones.Number`), with null propagation through
@@ -38,6 +39,7 @@ functions (decision 088: `Previous(n)` / `Next(n)`), named sources and unions (0
   - string (16; a string's length is its `Length` property)
   - date (literals, `Add…`, `Diff…`, `Now` / `UtcNow` / `NowOffset` / `UtcNowOffset` / `Today`)
   - null handling (`Coalesce`)
+  - conversion (`ToInt`, `ToLong`, `ToDouble`, `ToDecimal`, `ToText`; decision 093.13, grammar 0.7)
 - ✅ Literal values (`42`, `5L`, `9.99m`, `1.5`, `true`, `"text"`, and `DateTime("…")`-style date literals, decision 017) and an arithmetic grammar (`(Amount + 2) * 3`).
 - ✅ Conditions (decision 079): `Price > Cost && Status == "Active"`, `ShippedAt == null`, with literals sent as query parameters.
 - ✅ Conditional values (decision 080): `If(Price < 10, "Cheap", "Other")` and
@@ -64,8 +66,12 @@ functions (decision 088: `Previous(n)` / `Next(n)`), named sources and unions (0
 - ✅ Request variables (`let`, decision 083): literals as parameters, aggregates as subqueries computed once.
 - ✅ Tables for custom reports (`TableRequest`, `QueryTable` / `Table` / `TableAsync`, decision 083), per row or
   grouped; the trusted `Linq` layer has `GroupBy` / `Having` / `SelectValues`. The `Group*` API is obsolete.
-- ✅ Named sources and unions for report builders (decision 089): `AddSource`, `WithContext`, `TableRequest.Source` /
-  `Union`, `DescribeSources`.
+- ✅ Named sources and unions for report builders (decision 089): `AddSource`, `WithContext`, `DescribeSources`;
+  relations between them (090).
+- ✅ The table request's `dataSource` (decision 092): `source` with its `join` list (091), `union`, `rowSet` or
+  `blend`.
+- ✅ Row sets and blends (decision 093): text rows the app hands over (`AddRowSets`), read with the Parse family;
+  data sources joined in memory; the async entry points (`QueryTableAsync`, `CompleteAsync`, `ValidateAsync`).
 - ✅ Values from neighbor rows (`Previous(n)` / `Next(n)`) and in-memory functions in table columns (decision 088).
 - ✅ `Validate`: every check of a request without reading the source (decision 087).
 - ✅ Descriptions for UIs: `DescribeFields`, `DescribeColumns`, `QueryLimits`, `IQueryShaper.Complete`.
@@ -797,7 +803,7 @@ below was worked around, decisions 083/088/089/090 behaved as documented on Post
   type that the model doesn't map. Since a relation is never mapped, the two features cancel out without saying why. Demo workaround: an
   `Except` rule that repeats `MappedOnly` by hand and lets a hand-kept list of relation names through. Suggested by the
   demo: (a) `MappedOnly` lets selector members through; (b) a public `MemberContext.IsDeclared`; (c) at least a docs line.
-  **Done 2026-12-06 (option a, user's choice), unreleased:** `MappedOnly` hides an unmapped name only when the type
+  **Done 2026-12-06 (option a, user's choice), released in the EF add-on `0.11.0-preview`:** `MappedOnly` hides an unmapped name only when the type
   has a public CLR property of that name (`SelectorMembers` already refuses a name the row type has), so relations and
   selector members pass and the fields behind them keep the rules. No API change; EF package patch. Tests: 2 in
   `MappedOnlyTests` (a selector member either side of `WithMembers`, with `Except` still able to hide it; the demo's
@@ -1072,6 +1078,27 @@ is released as a minor because QueryShaper's range moves with it; the EF add-on 
   `0.9.0-preview`. **Done 2026-12-05.**
 - [x] Update the Shapely Shop demo to the new packages. **Done 2026-12-05** (on `0.10.0-preview`, see the Shapely Shop section).
 
+### Release PropertySelectors `0.10.0-preview`, QueryShaper `0.11.0-preview` (2026-12-06)
+
+Joins (decision 091), the table request's `dataSource` (092), and row sets, blends and conversions (093) in
+QueryShaper; the casts (093.13) in PropertySelectors; the `MappedOnly` fix in the EF add-on (Shapely Shop finding
+N14). PropertySelectors is additive, with grammar 0.7 for the five cast names. QueryShaper breaks the table request's
+JSON and removes `TableRequest.Source` / `Union` and `UnionBranch.Source` (092, upgrade notes in its changelog). The
+EF add-on is additive; its range moves with QueryShaper's, since it reads `JoinRow` and calls `QueryTableAsync`.
+- [x] Shared `VersionPrefix` `0.11.0`; `Steverzag.PropertySelectors.csproj` overrides it to `0.10.0`. QueryShaper pins
+  PropertySelectors `[0.10.0-preview, 0.11.0-a)`; the EF add-on pins QueryShaper `[0.11.0-preview, 0.12.0-a)`.
+- [x] Changelogs dated 2026-12-06: PropertySelectors `[0.10.0-preview]`, QueryShaper `[0.11.0-preview]` and the EF
+  add-on `[0.11.0-preview]`. `query-shaper.md`'s status names `0.11.0-preview`; `property-selectors.md` names grammar
+  0.7.
+- [ ] Pack (Release) against the current baselines (PropertySelectors `0.9.0-preview`, the others `0.10.0-preview`)
+  and check the nuspecs' ranges; QueryShaper's `CompatibilitySuppressions.xml` covers the members 092 removed, and
+  nothing else should need a suppression.
+- [ ] Publish PropertySelectors, then QueryShaper, then the EF add-on, and tag `propertyselectors-v0.10.0-preview`,
+  `queryshaper-v0.11.0-preview` and `queryshaper-entityframeworkcore-v0.11.0-preview`.
+- [ ] Once nuget.org serves them, raise the baselines: the shared one to `0.11.0-preview`, PropertySelectors' own to
+  `0.10.0-preview`; delete QueryShaper's `CompatibilitySuppressions.xml`.
+- [ ] Update the Shapely Shop demo to the new packages and move its requests to `dataSource`.
+
 ### Before 1.0 (wanted for the production release)
 
 Items wanted before the production release, discussed 2026-12-02. Each one needs a decision before it's built; the
@@ -1309,21 +1336,21 @@ points below are the recommendations from the discussion, not yet accepted.
     - [x] Names (091.h). **Accepted as proposed 2026-12-06:** `join`, `relation`, `as`, `kind`, `JoinRow` (struct,
       `Steverzag.QueryShaper.Linq`, hidden like `UnionRow`), `MaxJoins`.
     - [x] Build: the `join` list on the table request and union branches, alias rewriting with errors in the client's
-      text, `JoinRow`, `MaxJoins`; docs and CHANGELOG. **Done 2026-12-06, unreleased** (091 build note): 45 tests in
+      text, `JoinRow`, `MaxJoins`; docs and CHANGELOG. **Done 2026-12-06, released in QueryShaper `0.11.0-preview`** (091 build note): 45 tests in
       `JoinTests`, 15 cases per provider in `JoinRequestProviderTests`.
     - [x] Settle the table request's data source, decision 092 (2026-12-06): `dataSource` (`TableDataSource`) holds
       `source`, `join` and `union`; branches nest their own; a plain break of `source` / `union`.
     - [x] Descriptions and completion with aliases (091.c): `Complete` / `CompleteWithInMemory(TableDataSource,
       prefix)`, `DescribeSource(TableDataSource, from, depth)` with `FieldDescription.Join`. **Done 2026-12-06,
-      unreleased** (092 build note): 15 tests in `JoinTests`.
+      released in `0.11.0-preview`** (092 build note): 15 tests in `JoinTests`.
     - [x] Build 092: `source`, `join`, `union` under `dataSource` (request and branches), tests, docs, CHANGELOG
-      upgrade notes (0.9 / 0.10 JSON before and after). **Done 2026-12-06, unreleased**; QueryShaper's
+      upgrade notes (0.9 / 0.10 JSON before and after). **Done 2026-12-06, released in `0.11.0-preview`**; QueryShaper's
       `CompatibilitySuppressions.xml` covers the removed members until the baseline rises.
     - [x] Completion of a grouped table's columns with joins (092 build note): `grouped: true` on the data-source
-      `Complete` overloads, so `Average(r.` offers the side's fields. **Done 2026-12-06, unreleased.**
-    - [ ] Release: QueryShaper minor with joins and `dataSource`; the EF add-on's QueryShaper range rises with it (it
-      now reads `JoinRow`); delete QueryShaper's `CompatibilitySuppressions.xml` when the baseline rises. Then move
-      Shapely Shop's requests to `dataSource`.
+      `Complete` overloads, so `Average(r.` offers the side's fields. **Done 2026-12-06, released in `0.11.0-preview`.**
+    - [x] Release: QueryShaper minor with joins and `dataSource`; the EF add-on's QueryShaper range rises with it (it
+      now reads `JoinRow`). In QueryShaper `0.11.0-preview` (2026-12-06), with 093; the suppressions file and Shapely
+      Shop's move to `dataSource` are in that release's list.
   - **Unions: decided 2026-12-04 (decision 089).** For a report builder with no data source fixed per report: the
     server registers named sources (with their row restrictions), and a table request names one source or a `union`
     of them, each branch filling the same aliased columns; `Concat` into a fixed class with typed, nullable slots
@@ -1429,15 +1456,15 @@ points below are the recommendations from the discussion, not yet accepted.
   - [x] Confirm 093's write-up proposals (cursor 400 on a blend, the top layer's default order, `search` a 400 on
     the top layer) and the working names. **Done 2026-12-06** (093.11): all accepted, names kept.
   - [x] QueryShaper: the Parse family (`ParseInt`, `ParseLong`, `ParseDecimal`, `ParseDouble`, `ParseDate`) and
-    `Format` as in-memory functions. **Built 2026-12-06**, unreleased. A cast failing in an in-memory read as a 400 at
+    `Format` as in-memory functions. **Built 2026-12-06**, released in QueryShaper `0.11.0-preview`. A cast failing in an in-memory read as a 400 at
     the column moved to the casts item (no casts exist yet).
   - [x] QueryShaper: row sets (093.2–4): `AddRowSets`, `RowSet`, `TextRow`, `rowSet` in `TableDataSource`, the
     in-memory set on everywhere for row sets, `CompleteAsync` / `DescribeSourceAsync`, the two options. **Built
-    2026-12-06**, unreleased, with `QueryTableAsync` and `CompleteWithInMemoryAsync` (names to confirm); the EF
+    2026-12-06**, released in `0.11.0-preview`, with `QueryTableAsync` and `CompleteWithInMemoryAsync` (names to confirm); the EF
     add-on's `TableAsync(request)` calls `QueryTableAsync`.
   - [x] QueryShaper: blends (093.5–10, 12): `blend` in `TableDataSource`, the side type, the hash join (`inner`, `left`,
     `right`, `full`), sides into `UnionRow` joined as `JoinRow`, alias rewriting, the three options. Docs: one side
-    is one query; the composite context for several databases. **Built 2026-12-06**, unreleased; a side's `groupBy`
+    is one query; the composite context for several databases. **Built 2026-12-06**, released in `0.11.0-preview`; a side's `groupBy`
     names its key columns (093.12); the side type is `BlendSide`; `JoinKind` gains `Right` and `Full`.
   - [x] PropertySelectors: the casts (`ToInt`, `ToLong`, `ToDecimal`, `ToDouble`, `ToText`), after a provider probe
     of text to number on SQLite, SQL Server and PostgreSQL; a minor of its own. Then in QueryShaper: a cast that fails
@@ -1452,10 +1479,11 @@ points below are the recommendations from the discussion, not yet accepted.
       `decimal(18, 2)` (`0.123456789` gives `0.12`), SQLite to TEXT. Number to text: integers, `bool` ("True") and decimal
       columns agree; a double doesn't: SQL Server keeps 6 significant digits (`1234567.891` gives `"1.23457e+006"`).
       `Convert.ToX(number)` doesn't translate on SQLite; the C# casts do everywhere.
-    - **Built 2026-12-06** (093.13), unreleased: no text to number; `ToInt`/`ToLong` truncate everywhere and are checked;
+    - **Built 2026-12-06** (093.13), released in PropertySelectors `0.10.0-preview`: no text to number; `ToInt`/`ToLong` truncate everywhere and are checked;
       `ToDecimal` from integers; `ToText` from integers, decimal and bool. `CastProviderTests` pins them on the three
       providers; in QueryShaper an in-memory overflow is a 400 where the cast is written.
-  - [ ] Release: QueryShaper minor (after the PropertySelectors minor if the casts are ready, else without them).
+  - [x] Release: QueryShaper minor after the PropertySelectors minor, with the casts: PropertySelectors
+    `0.10.0-preview` and QueryShaper `0.11.0-preview` (2026-12-06).
 - **Joins and unions with in-memory collections** (discussed 2026-12-02, after "Joins and unions between database
   sources" above; taken up by decision 093's blends and row sets). Use case: join database rows with a spreadsheet read into an `IEnumerable`. On EF 9 (what
   the repo targets), a local list of primitives translates since EF 8 (`skus.Contains(o.Sku)`, sent as one JSON

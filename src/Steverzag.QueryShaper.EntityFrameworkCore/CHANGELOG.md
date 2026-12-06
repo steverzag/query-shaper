@@ -9,7 +9,12 @@ Every break is listed under **Breaking**, whatever the version. Each release nam
 against and the Steverzag.QueryShaper range it depends on. Releases are tagged
 `queryshaper-entityframeworkcore-v<version>`.
 
-## [Unreleased]
+## [0.11.0-preview] - 2026-12-06
+
+Built against EF Core 9 (`Microsoft.EntityFrameworkCore` 9.0.10) on `net9.0`.
+Depends on Steverzag.QueryShaper `[0.11.0-preview, 0.12.0-a)`, for `JoinRow` and `QueryTableAsync`. Additive;
+package validation passes against `0.10.0-preview`. Added: joins and row sets through `TableAsync`. Fixed:
+`MappedOnly` with relations and selector members (Shapely Shop finding N14).
 
 ### Added
 
@@ -17,7 +22,7 @@ against and the Steverzag.QueryShaper range it depends on. Releases are tagged
   navigation's side included, after the request's order.
 - Row sets (QueryShaper's decision 093): `TableAsync(request)` goes through `IQueryShaper.QueryTableAsync`, so a
   `"rowSet"` data source is resolved with the app's `AddRowSets` resolver and read in memory; it counts and reads such
-  rows without EF's async operators. Needs the QueryShaper release that adds `QueryTableAsync`.
+  rows without EF's async operators.
 
 ### Fixed
 
