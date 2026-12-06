@@ -65,6 +65,13 @@ namespace Steverzag.QueryShaper
 		public int MaxUnionBranches { get; set; } = 10;
 
 		/// <summary>
+		/// How many relations (<c>AddRelationMany</c>, <c>AddRelationOne</c>) one field may nest, each a subquery:
+		/// <c>Visits|First()|Contact|Visits</c> nests three, and so does <c>Visits|Sum(Contact|Visits|Count())</c>. A field
+		/// past it is a 400 at the field. 3 by default.
+		/// </summary>
+		public int MaxRelationDepth { get; set; } = 3;
+
+		/// <summary>
 		/// The members a request's filters and orders may reach. A field that reaches a hidden member is rejected as if
 		/// the member didn't exist. <see cref="MemberFilter.All"/> by default; consider <see cref="MemberFilter.Portable"/>
 		/// or a provider preset from the EF Core add-on.

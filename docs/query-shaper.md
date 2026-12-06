@@ -557,6 +557,53 @@ runs on, unchanged:
 - **Caps:** `MaxUnionColumns` (20, which is also the most) and `MaxUnionBranches` (10), both in `QueryLimits`.
 - Literals in branch columns are sent as parameters, so a report builder's variations share one query plan.
 
+#### Relations
+
+Two sources the model doesn't relate can be combined side by side when the server declares a relation between them
+(decision 090): "how many visits come from each contact", "the email of each visit's contact". A relation gives a row
+type a member, written like a navigation, that reads the rows of a registered source whose key matches the row's own:
+
+```csharp
+protected override void OnConfiguring(QueryShaperConfigurationBuilder b) => b
+    .AddSource("Contacts",  (CrmDb db) => db.Contacts.Where(c => c.TenantId == db.TenantId))
+    .AddSource("WebVisits", (CrmDb db) => db.WebVisits.Where(v => v.TenantId == db.TenantId))
+    .AddRelationMany("Visits",  to: "WebVisits", (Contact c) => c.Id,         (WebVisit v) => v.ContactId)
+    .AddRelationOne ("Contact", to: "Contacts",  (WebVisit v) => v.ContactId, (Contact c) => c.Id);
+```
+
+```json
+{ "source": "Contacts", "columns": ["Email", "Visits|Count()", "Visits|Max(At)"] }
+{ "source": "WebVisits", "groupBy": ["Contact.Source"], "columns": ["Count()"] }
+```
+
+- **Many and one.** `AddRelationMany` gives a collection (`Visits|Count()`, `Visits|Sum(Seconds)`, `Visits.Page`);
+  `AddRelationOne` gives the first matching row or `null` (`Contact.Email`, null-propagated as an optional
+  navigation). A row never disappears through a relation: a contact with no visits has `Visits|Count()` = 0, a visit
+  with no contact has `Contact.Email` = `null`. Key a one-to-one relation on a unique value, such as the target's
+  primary key.
+- **Anywhere a field goes:** columns, `filters`, `order`, `groupBy`, aggregates and `having`, `let`, union branches,
+  and chained (`Contact.Visits|Count()`, `Visits|First()|Contact.Email`). Each relation is a correlated subquery on
+  the keys.
+- **Row restrictions.** The related rows come from the target source, so its restrictions apply: a relation never
+  reaches a row its source wouldn't return. A relation to a source registered for another context type than the
+  bound one isn't offered.
+- **Bound shapers only.** A relation needs the request's context, so only a shaper bound with `WithContext` has
+  relations; an unbound one reports a relation as an unknown field. DTO maps and base search lookups, configured at
+  startup, can't use them.
+- **Keyed by row type.** A relation belongs to its row type (and types derived from it), wherever the row appears;
+  only the target is a named source, which may be registered after the relation. Keys may differ only in
+  nullability (`int` and `int?`, lifted for you); a `null` key matches nothing.
+- **Startup errors.** A name that isn't an identifier, is a property of the row type or is declared twice on it
+  (ignoring case), and keys of different types, throw when registering; a target that isn't registered or whose rows
+  aren't the declared type throws when `IQueryShaper` is first resolved.
+- **Hiding one.** The member filter sees a relation as a property of its row type, so
+  `shapers.Create(MemberFilter.All.Except(c => c.Property.Name == "Visits"))` hides it at an endpoint, and fields of
+  the related type keep their own rules through it.
+- **Depth.** `MaxRelationDepth` (3, also in `QueryLimits`) caps how many relations one field nests:
+  `Visits|First()|Contact|Visits` and `Visits|Sum(Contact|Visits|Count())` nest three. Past it is a 400 at the field.
+- **Descriptions.** A bound shaper's `DescribeSource` and `DescribeFields` list relations as fields with
+  `Relation = RelationKind.Many` or `RelationKind.One` (`null` for a plain member), and `Complete` offers them.
+
 ### Checking a request without running it
 
 `shaper.Validate(source, request)` checks a `QueryRequest` as `Page` / `PageAsync` would, and

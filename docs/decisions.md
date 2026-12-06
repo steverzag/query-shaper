@@ -4002,5 +4002,35 @@ seen by filter rules as a read-only property declared on its row type (no attrib
 `c.Source` names the relation for a field read through it (`IpAddress` after `Visits`). Lambda rules
 (`Hide<Contact>(x => x.Visits)`) can't name one, since it isn't a C# member. Set aside: a nullable `Property` with a
 separate member field (breaks every rule), and members outside the filter (no way to hide a field behind one).
+**Amendment (owner, 2026-12-05), c: the depth cap lives in PropertySelectors.** A `SelectorMembers` set carries an
+optional cap on nested members (`WithMaxDepth`, working name); the parser counts members along a chain, with a
+function's arguments nested in the chain they're piped from (`Visits|Sum(Contact|Visits|Count())` is 3 deep), and the
+member past the cap is a `SelectorParseException` at its position, which QueryShaper already turns into a 400 at the
+field. Siblings don't add up: `Visits|Count() + Tours|Count()` is 1 deep. QueryShaper sets the cap from
+`MaxRelationDepth`. Set aside: counting relation subqueries in the built expression after each parse (no position,
+and a check at every parse site), and a total count per selector (doesn't match "depth").
+**Implementation note (2026-12-05):** built, unreleased. PropertySelectors: `SelectorMembers`, `WithMembers`,
+`WithMaxDepth` (55 cases in `SelectorMembersTests`). QueryShaper: `AddRelationMany` / `AddRelationOne` stored with the
+sources (`SourceCatalog`); `WithContext` adds them to the bound shaper's filter, each target's queryable read through
+a holder constant on first use, so EF inlines it as the probe's closures did; `MaxRelationDepth`,
+`FieldDescription.Relation` (22 SQLite tests in `RelationTests`). Choices made while building:
+- The target source's context type must accept the bound context, or the relation isn't offered on that shaper: a
+  request using it gets the unknown-field 400, and descriptions and completion leave it out (kept by the owner,
+  2026-12-05). Unlike a named source of another context, which is an `InvalidOperationException`: relations follow
+  their row type into every part of an app, so an endpoint bound to another context shouldn't fail, or offer a field
+  it can't serve. Set aside: throwing when a request uses it (a 500 on an offered field), and throwing when binding
+  (breaks apps where contexts share row types).
+- Name checks (identifier, a property of `TFrom`, a duplicate on `TFrom`) and key types throw when registering; the
+  target's existence and row type throw when `IQueryShaper` is first resolved, once every source is in.
+- When both keys can be null, the match also requires the target's key to be non-null, so a `null` key matches
+  nothing in memory as in SQL (b).
+- Found: a filter's field stayed non-generic when the request had no `let`, and was built later without the members;
+  a bound shaper with relations now resolves filter fields when it checks them.
+**Provider tests (2026-12-05):** the real API passes on SQLite, SQL Server and PostgreSQL, 14 cases per provider in
+`RelationRequestProviderTests`, each a table request compared with the same request over LINQ to objects: many and
+one-to-one relations in columns, filters, order with paging, `groupBy`, aggregates in `having`, `let`, a union
+branch, two hops (a tour's lead's visits), `OrderByDescending(At)|First()|Page` through a relation, and the lifted
+key (`Visit.LeadId` is `int?`). The target's restrictions reach the SQL, and a different restriction value (the
+bound context's date) reuses the compiled query, so the holder constant inlines as the probe's closures did.
 - **`MaxRelationDepth` (c):** each hop is one more correlated subquery on a key, and two hops translated. Default 3
   (owner, 2026-12-05).

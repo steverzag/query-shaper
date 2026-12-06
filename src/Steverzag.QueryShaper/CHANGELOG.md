@@ -9,7 +9,16 @@ range it depends on. Releases are tagged `queryshaper-v<version>`.
 
 ## [Unreleased]
 
-Needs the next Steverzag.PropertySelectors (`FunctionSet.Hint`, unreleased): raise the pinned minimum when both ship.
+Needs the next Steverzag.PropertySelectors (`FunctionSet.Hint`, `SelectorMembers`, unreleased): raise the pinned
+minimum when both ship.
+
+### Added
+
+- Relations between named sources (decision 090): `AddRelationMany` and `AddRelationOne` on the configuration builder
+  give a row type a member that reads the matching rows of a registered source, with its row restrictions
+  (`Visits|Count()`, `Contact.Email`), on a shaper bound with `WithContext`. `QueryShaperOptions.MaxRelationDepth`
+  (3, also `QueryLimits.MaxRelationDepth`) caps their nesting; `FieldDescription.Relation` (`RelationKind.Many` /
+  `One`) marks them in descriptions.
 
 ### Changed
 

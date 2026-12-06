@@ -135,6 +135,76 @@ namespace Steverzag.QueryShaper.Configuration
 		}
 
 		/// <summary>
+		/// Declares a one-to-many relation: each <typeparamref name="TFrom"/> row gets a member, written like a navigation, that
+		/// holds the rows of the source <paramref name="to"/> whose key matches its own, such as a contact's web visits.
+		/// </summary>
+		/// <remarks>
+		/// Only a shaper bound with <see cref="IQueryShaper.WithContext{TContext}(TContext)"/> offers relations, and the
+		/// related rows keep their source's row restrictions. A selector uses one as a collection: <c>Visits|Count()</c>,
+		/// <c>Visits|Max(CreatedAt)</c>; a row with no match has an empty collection. The relation applies to types derived
+		/// from <typeparamref name="TFrom"/>, and the member filter hides it as any member, by name. Keys may differ only in
+		/// nullability (<c>int</c> and <c>int?</c>); a <see langword="null"/> key matches nothing. How many relations one
+		/// selector may nest is capped by <see cref="QueryShaperOptions.MaxRelationDepth"/>. See "Relations" in
+		/// <c>docs/query-shaper.md</c>.
+		/// </remarks>
+		/// <typeparam name="TFrom">The row type that gets the relation.</typeparam>
+		/// <typeparam name="TTo">The related row type: the source's.</typeparam>
+		/// <typeparam name="TFromKey">The key's type on <typeparamref name="TFrom"/>.</typeparam>
+		/// <typeparam name="TToKey">The key's type on <typeparamref name="TTo"/>.</typeparam>
+		/// <param name="name">The member's name, an identifier that isn't a property of <typeparamref name="TFrom"/>.</param>
+		/// <param name="to">The registered source the related rows come from. It may be registered later.</param>
+		/// <param name="fromKey">The key on the row, such as <c>(Contact c) => c.Id</c>.</param>
+		/// <param name="toKey">The matching key on the related row, such as <c>(WebVisit v) => v.ContactId</c>.</param>
+		/// <returns>This builder, to chain more calls.</returns>
+		/// <exception cref="ArgumentException">
+		/// The name isn't an identifier or is a property of <typeparamref name="TFrom"/> (ignoring case), or the keys' types
+		/// differ other than by nullability.
+		/// </exception>
+		/// <exception cref="InvalidOperationException">
+		/// <typeparamref name="TFrom"/> already has a relation with that name, ignoring case. When the shaper is first
+		/// resolved: the source isn't registered, or its rows aren't <typeparamref name="TTo"/>.
+		/// </exception>
+		/// <example><code>b.AddRelationMany("Visits", to: "WebVisits", (Contact c) => c.Id, (WebVisit v) => v.ContactId);</code></example>
+		public QueryShaperConfigurationBuilder AddRelationMany<TFrom, TTo, TFromKey, TToKey>(string name, string to, Expression<Func<TFrom, TFromKey>> fromKey, Expression<Func<TTo, TToKey>> toKey)
+		{
+			Sources.AddRelation(RelationKind.Many, name, to, fromKey, toKey);
+			return this;
+		}
+
+		/// <summary>
+		/// Declares a one-to-one relation: each <typeparamref name="TFrom"/> row gets a member, written like a navigation, that
+		/// holds the first row of the source <paramref name="to"/> whose key matches its own, or <see langword="null"/>, such
+		/// as a web visit's contact.
+		/// </summary>
+		/// <remarks>
+		/// As <see cref="AddRelationMany"/>, but a selector reads the related row's members: <c>Contact.Email</c> is
+		/// <see langword="null"/> when there's no match. Key the related side on a unique value, such as its primary key.
+		/// </remarks>
+		/// <typeparam name="TFrom">The row type that gets the relation.</typeparam>
+		/// <typeparam name="TTo">The related row type: the source's.</typeparam>
+		/// <typeparam name="TFromKey">The key's type on <typeparamref name="TFrom"/>.</typeparam>
+		/// <typeparam name="TToKey">The key's type on <typeparamref name="TTo"/>.</typeparam>
+		/// <param name="name">The member's name, an identifier that isn't a property of <typeparamref name="TFrom"/>.</param>
+		/// <param name="to">The registered source the related row comes from. It may be registered later.</param>
+		/// <param name="fromKey">The key on the row, such as <c>(WebVisit v) => v.ContactId</c>.</param>
+		/// <param name="toKey">The matching key on the related row, such as <c>(Contact c) => c.Id</c>.</param>
+		/// <returns>This builder, to chain more calls.</returns>
+		/// <exception cref="ArgumentException">
+		/// The name isn't an identifier or is a property of <typeparamref name="TFrom"/> (ignoring case), or the keys' types
+		/// differ other than by nullability.
+		/// </exception>
+		/// <exception cref="InvalidOperationException">
+		/// <typeparamref name="TFrom"/> already has a relation with that name, ignoring case. When the shaper is first
+		/// resolved: the source isn't registered, or its rows aren't <typeparamref name="TTo"/>.
+		/// </exception>
+		/// <example><code>b.AddRelationOne("Contact", to: "Contacts", (WebVisit v) => v.ContactId, (Contact c) => c.Id);</code></example>
+		public QueryShaperConfigurationBuilder AddRelationOne<TFrom, TTo, TFromKey, TToKey>(string name, string to, Expression<Func<TFrom, TFromKey>> fromKey, Expression<Func<TTo, TToKey>> toKey)
+		{
+			Sources.AddRelation(RelationKind.One, name, to, fromKey, toKey);
+			return this;
+		}
+
+		/// <summary>
 		/// Registers an in-memory function from its table of overloads: one that runs after the rows are read, on each row's
 		/// own values, such as formatting a date in a way the database can't. Only a table request's columns accept it.
 		/// </summary>

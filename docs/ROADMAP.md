@@ -1244,10 +1244,13 @@ points below are the recommendations from the discussion, not yet accepted.
     - [x] Provider probe (090.8). **Done 2026-12-05:** passes on all three (090 probe note), 29 cases per provider in
       `RelationProviderTests`; one-to-one is one subquery per member. `MaxRelationDepth` defaults to 3.
     - [x] PropertySelectors: `SelectorMembers` (090.7, f). **Built 2026-12-05, unreleased:** attached with
-      `MemberFilter.WithMembers`, seen by rules as stand-in properties (090 amendments); 43 cases in
-      `SelectorMembersTests`.
-    - [ ] QueryShaper: `AddRelationMany` / `AddRelationOne`, member filters through relations, descriptions
-      (`RelationKind`) and completion.
+      `MemberFilter.WithMembers`, seen by rules as stand-in properties, depth cap `WithMaxDepth` (090 amendments); 55
+      cases in `SelectorMembersTests`.
+    - [x] QueryShaper: `AddRelationMany` / `AddRelationOne`, member filters through relations, descriptions
+      (`RelationKind`) and completion. **Built 2026-12-05, unreleased:** 22 SQLite tests in `RelationTests`.
+    - [x] Provider tests of the real API on SQL Server and PostgreSQL. **Done 2026-12-05:** 14 cases per provider in
+      `RelationRequestProviderTests` (42 in all), each comparing the database with LINQ to objects; a different
+      restriction value reuses the compiled query.
   - **Unions: decided 2026-12-04 (decision 089).** For a report builder with no data source fixed per report: the
     server registers named sources (with their row restrictions), and a table request names one source or a `union`
     of them, each branch filling the same aliased columns; `Concat` into a fixed class with typed, nullable slots

@@ -98,8 +98,10 @@ namespace Steverzag.QueryShaper
 			IReadOnlyList<FunctionMatch> functions,
 			IReadOnlyList<OperatorMatch> operators,
 			IReadOnlyList<FieldDescription> fields,
-			bool hasMore)
+			bool hasMore,
+			RelationKind? relation = null)
 		{
+			Relation = relation;
 			Name = name;
 			Selector = selector;
 			MemberType = memberType;
@@ -115,6 +117,14 @@ namespace Steverzag.QueryShaper
 
 		/// <summary>The property's name.</summary>
 		public string Name { get; }
+
+		/// <summary>
+		/// Whether the field is a relation the server declared: <see cref="RelationKind.Many"/> for a collection of related
+		/// rows (offer aggregates), <see cref="RelationKind.One"/> for a related row or <see langword="null"/> (offer its
+		/// members), or <see langword="null"/> for a plain member. Listed only by a shaper bound with
+		/// <see cref="IQueryShaper.WithContext{TContext}(TContext)"/>.
+		/// </summary>
+		public RelationKind? Relation { get; }
 
 		/// <summary>The text to send as a filter or order <c>field</c>, such as <c>Category.Name</c>.</summary>
 		public string Selector { get; }
@@ -197,5 +207,8 @@ namespace Steverzag.QueryShaper
 
 		/// <summary>See <see cref="QueryShaperOptions.MaxUnionBranches"/>.</summary>
 		public int MaxUnionBranches { get; init; } = 10;
+
+		/// <summary>See <see cref="QueryShaperOptions.MaxRelationDepth"/>.</summary>
+		public int MaxRelationDepth { get; init; } = 3;
 	}
 }

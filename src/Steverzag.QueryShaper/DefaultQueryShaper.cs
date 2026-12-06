@@ -15,25 +15,33 @@ namespace Steverzag.QueryShaper
 		private readonly DefaultOrderConfiguration _defaultOrders;
 		private readonly QueryShaperOptions _options;
 		private readonly MemberFilter _memberFilter;
+		private readonly MemberFilter _unboundFilter;
 		private readonly SourceCatalog _sources;
 		private readonly object? _context;
 
-		private DefaultQueryShaper(DefaultQueryShaper basis, MemberFilter memberFilter, object? context)
+		private DefaultQueryShaper(DefaultQueryShaper basis, MemberFilter unboundFilter, object? context)
 		{
 			_mapper = basis._mapper;
 			_search = basis._search;
 			_defaultOrders = basis._defaultOrders;
 			_options = basis._options;
 			_sources = basis._sources;
-			_memberFilter = memberFilter;
+			_unboundFilter = unboundFilter;
+			_memberFilter = context is null || _sources.Relations.Count == 0
+				? unboundFilter
+				: unboundFilter.WithMembers(_sources.Members(context, _options.MaxRelationDepth));
 			_context = context;
 		}
 
 		public IQueryShaper WithContext<TContext>(TContext context)
 		{
 			ArgumentNullException.ThrowIfNull(context);
-			return new DefaultQueryShaper(this, _memberFilter, context);
+			return new DefaultQueryShaper(this, _unboundFilter, context);
 		}
+
+		private Func<Type, string, RelationKind?>? RelationOf => _context is null ? null : _sources.KindOf;
+
+		private bool HasRelations => !ReferenceEquals(_memberFilter, _unboundFilter);
 
 		public IReadOnlyList<SourceDescription> DescribeSources(int depth = 2)
 		{
@@ -111,7 +119,7 @@ namespace Steverzag.QueryShaper
 		}
 
 		public QueryDescription DescribeFields<T>(string? from = null, int depth = 2) =>
-			QueryDescriber.DescribeFields<T>(_memberFilter, _options, IsSearchable<T>(), from, depth);
+			QueryDescriber.DescribeFields<T>(_memberFilter, _options, IsSearchable<T>(), from, depth, RelationOf);
 
 		public ColumnsDescription DescribeColumns<TIn, TOut>() =>
 			QueryDescriber.DescribeColumns<TIn>(_memberFilter, _options, IsSearchable<TIn>(), _mapper.Describe<TIn, TOut>());
@@ -163,7 +171,7 @@ namespace Steverzag.QueryShaper
 			{
 				return this;
 			}
-			var combined = _memberFilter.IsAll ? memberFilter : _memberFilter.Only(context => memberFilter.Allows(context));
+			var combined = _unboundFilter.IsAll ? memberFilter : _unboundFilter.Only(context => memberFilter.Allows(context));
 			return new DefaultQueryShaper(this, combined, _context);
 		}
 
@@ -232,7 +240,10 @@ namespace Steverzag.QueryShaper
 			{
 				throw new InvalidOperationException($"{nameof(QueryShaperOptions)}: {nameof(QueryShaperOptions.UnsupportedConditions)} can't be null.");
 			}
+			RequireAtLeastOne(_options.MaxRelationDepth, nameof(QueryShaperOptions.MaxRelationDepth));
+			_sources.CheckRelations();
 			_memberFilter = _options.MemberFilter;
+			_unboundFilter = _memberFilter;
 		}
 
 		public IQueryable<T> Search<T>(IQueryable<T> source, string? search)
@@ -714,7 +725,7 @@ namespace Steverzag.QueryShaper
 		private IReadOnlyList<FilterNode> ValidateNodes<T>(IReadOnlyList<FilterNode> nodes, string path, MemberFilter filter, int maxListValues,
 			SelectorNames? names = null, Func<SelectorParseException, string, QueryRequestException?>? explain = null)
 		{
-			var resolved = names is null ? null : new List<FilterNode>(nodes.Count);
+			var resolved = names is null && !HasRelations ? null : new List<FilterNode>(nodes.Count);
 			for (var i = 0; i < nodes.Count; i++)
 			{
 				var nodePath = $"{path}[{i}]";

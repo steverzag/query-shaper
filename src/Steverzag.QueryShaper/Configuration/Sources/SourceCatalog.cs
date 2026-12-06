@@ -1,3 +1,5 @@
+using System.Linq.Expressions;
+using Steverzag.PropertySelectors;
 using Steverzag.PropertySelectors.Metadata;
 
 namespace Steverzag.QueryShaper.Configuration
@@ -27,6 +29,72 @@ namespace Steverzag.QueryShaper.Configuration
 		}
 
 		public NamedSource? Find(string name) => _sources.GetValueOrDefault(name);
+
+		private readonly List<Relation> _relations = [];
+
+		public IReadOnlyList<Relation> Relations => _relations;
+
+		public void AddRelation<TFrom, TTo, TFromKey, TToKey>(RelationKind kind, string name, string to, Expression<Func<TFrom, TFromKey>> fromKey, Expression<Func<TTo, TToKey>> toKey)
+		{
+			ArgumentNullException.ThrowIfNull(name);
+			ArgumentException.ThrowIfNullOrWhiteSpace(to);
+			ArgumentNullException.ThrowIfNull(fromKey);
+			ArgumentNullException.ThrowIfNull(toKey);
+
+			var fromUnderlying = Nullable.GetUnderlyingType(typeof(TFromKey)) ?? typeof(TFromKey);
+			var toUnderlying = Nullable.GetUnderlyingType(typeof(TToKey)) ?? typeof(TToKey);
+			if (fromUnderlying != toUnderlying)
+			{
+				throw new ArgumentException(
+					$"The relation '{name}' on {TypeDisplay.Name(typeof(TFrom))} has keys of different types: {TypeDisplay.Name(typeof(TFromKey))} and {TypeDisplay.Name(typeof(TToKey))}.", nameof(toKey));
+			}
+
+			SelectorMembers.Empty.Add(name, (Expression<Func<TFrom, int>>)(_ => 0));
+
+			if (_relations.FirstOrDefault(r => r.FromType == typeof(TFrom) && string.Equals(r.Name, name, StringComparison.OrdinalIgnoreCase)) is { } existing)
+			{
+				throw new InvalidOperationException($"A relation named '{existing.Name}' is already declared on {TypeDisplay.Name(typeof(TFrom))}; names are compared ignoring case.");
+			}
+
+			_relations.Add(new Relation<TFrom, TTo, TFromKey, TToKey>(name, kind, to, fromKey, toKey));
+		}
+
+		public void CheckRelations()
+		{
+			foreach (var relation in _relations)
+			{
+				var target = Find(relation.Target) ?? throw new InvalidOperationException(
+					$"The relation '{relation.Name}' on {TypeDisplay.Name(relation.FromType)} targets the source '{relation.Target}', which isn't registered.");
+				if (target.ElementType != relation.ToType)
+				{
+					throw new InvalidOperationException(
+						$"The relation '{relation.Name}' on {TypeDisplay.Name(relation.FromType)} targets the source '{target.Name}', whose rows are {TypeDisplay.Name(target.ElementType)}, not {TypeDisplay.Name(relation.ToType)}.");
+				}
+			}
+		}
+
+		public SelectorMembers Members(object context, int maxDepth)
+		{
+			var members = SelectorMembers.Empty.WithMaxDepth(maxDepth);
+			foreach (var relation in _relations)
+			{
+				var target = Find(relation.Target)!;
+				if (target.Accepts(context))
+					members = relation.AddTo(members, () => target.Create(context));
+			}
+			return members;
+		}
+
+		public RelationKind? KindOf(Type type, string name)
+		{
+			Relation? found = null;
+			foreach (var relation in _relations)
+			{
+				if (relation.Name == name && relation.FromType.IsAssignableFrom(type) && (found is null || found.FromType.IsAssignableFrom(relation.FromType)))
+					found = relation;
+			}
+			return found?.Kind;
+		}
 	}
 
 	internal interface ISourceUser<out TResult>
@@ -50,6 +118,10 @@ namespace Steverzag.QueryShaper.Configuration
 		public abstract TResult Use<TResult>(object context, ISourceUser<TResult> user);
 
 		public abstract TResult Use<TResult>(ISourceTypeUser<TResult> user);
+
+		public abstract bool Accepts(object context);
+
+		public abstract IQueryable Create(object context);
 	}
 
 	internal sealed class NamedSource<TContext, T>(string name, Func<TContext, IQueryable<T>> factory) : NamedSource(name)
@@ -72,5 +144,10 @@ namespace Steverzag.QueryShaper.Configuration
 		}
 
 		public override TResult Use<TResult>(ISourceTypeUser<TResult> user) => user.Use<T>();
+
+		public override bool Accepts(object context) => context is TContext;
+
+		public override IQueryable Create(object context)
+			=> factory((TContext)context) ?? throw new InvalidOperationException($"The factory of the source '{Name}' returned null.");
 	}
 }
