@@ -57,6 +57,8 @@ range it depends on. Releases are tagged `queryshaper-v<version>`.
   Read, completed and described through the async entry points only. See "Blends" in `docs/query-shaper.md`.
 - Row sets and a blend's top layer compare text ordinally (by character code), the same on every server whatever its
   culture: ordering, `Min`/`Max`, `Compare`, `StartsWith`, `EndsWith` and `IndexOf`.
+- The PropertySelectors casts on row sets and blends: a value out of range for `ToInt()` or `ToLong()` is a 400 where it's
+  written (`columns[1]`, `groupBy`, `filters`, `having`, `order`, or a side's column), not an `OverflowException`.
 - `ValidateAsync(request)`: checks a table request that names its data source, row sets and blends included, without
   reading rows (a row set resolver is asked for its columns only). See "Checking a request without running it".
 

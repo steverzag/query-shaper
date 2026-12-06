@@ -32,7 +32,8 @@ namespace Steverzag.QueryShaper
 
 		internal TableQuery WithColumns(IReadOnlyList<TableColumn> columns) => new(columns, _rows, _inMemory);
 
-		internal TableQuery WithOrdinalText() => new(Columns, _rows.Provider.CreateQuery<object?[]>(OrdinalText.Instance.Visit(_rows.Expression)), _inMemory);
+		internal TableQuery ForInMemoryRead() => new(Columns, _rows.Provider.CreateQuery<object?[]>(
+			CheckedCasts.Wrap(OrdinalText.Instance.Visit(_rows.Expression), Columns, exactColumns: _inMemory is null)), _inMemory);
 
 		/// <summary>The columns, the keys first.</summary>
 		public IReadOnlyList<TableColumn> Columns { get; }

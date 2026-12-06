@@ -193,7 +193,7 @@ namespace Steverzag.QueryShaper
 			{
 				try
 				{
-					table = shaper.QueryTable(rows.AsQueryable(), rewritten, [new OrderParameters(nameof(TextRow.Index))], stableOrder: true).WithOrdinalText();
+					table = shaper.QueryTable(rows.AsQueryable(), rewritten, [new OrderParameters(nameof(TextRow.Index))], stableOrder: true).ForInMemoryRead();
 				}
 				catch (QueryRequestException ex)
 				{

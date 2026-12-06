@@ -469,6 +469,12 @@ culture is invariant by default; `"es-ES"` reads `1.234,50`. An unknown culture,
 is a 400 at the column, when the request is read. On a database source they run in table columns only, like any
 in-memory function; on a row set they work everywhere. Their names are taken.
 
+The casts (`ToInt()`, `ToLong()`, `ToDouble()`, `ToDecimal()`, `ToText()`) are PropertySelectors functions, translated
+by the database, and take numbers (and `ToText()` a `bool`), never text: parse text first (`Budget|ParseDecimal()|ToInt()`).
+On a row set or a blend's top layer, a cast whose value is out of range (`ToInt()` on 9,000,000,000) is a 400 where it's
+written: `columns[1]`, `groupBy`, `filters`, `having` or `order`, and a side's column
+(`dataSource.blend[0].columns.Small`). On a database it's the database's error.
+
 #### From `GroupRequest` (obsolete)
 
 `GroupRequest`, `GroupOrder`, `GroupedQuery`, `GroupedPage`, `GroupColumn`, `GroupColumnKind`, `ApplyGrouped`,

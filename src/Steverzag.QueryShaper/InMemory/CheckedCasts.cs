@@ -1,0 +1,71 @@
+using System.Linq.Expressions;
+using Steverzag.PropertySelectors;
+
+namespace Steverzag.QueryShaper
+{
+	internal sealed class CheckedCasts : ExpressionVisitor
+	{
+		private static readonly System.Reflection.ConstructorInfo RequestException = typeof(QueryRequestException).GetConstructor([typeof(string), typeof(string), typeof(Exception)])!;
+
+		private string _path = "columns";
+
+		internal static Expression Wrap(Expression rows, IReadOnlyList<TableColumn> columns, bool exactColumns)
+		{
+			var visitor = new CheckedCasts();
+			if (rows is not MethodCallExpression { Method.Name: nameof(Queryable.Select) } select || select.Method.DeclaringType != typeof(Queryable)
+				|| select.Arguments[1] is not UnaryExpression { Operand: LambdaExpression { Body: NewArrayExpression row } lambda })
+			{
+				return visitor.Visit(rows);
+			}
+			var source = visitor.Visit(select.Arguments[0]);
+			var keys = columns.Count(c => c.Kind == TableColumnKind.Key);
+			var values = row.Expressions.Select((value, i) =>
+			{
+				visitor._path = !exactColumns || row.Expressions.Count != columns.Count ? "columns"
+					: i < keys ? $"groupBy[{i}]" : $"columns[{i - keys}]";
+				return visitor.Visit(value);
+			}).ToList();
+			var rebuilt = Expression.Lambda(lambda.Type, row.Update(values), lambda.Parameters);
+			return select.Update(null, [source, Expression.Quote(rebuilt)]);
+		}
+
+		protected override Expression VisitMethodCall(MethodCallExpression node)
+		{
+			if (node.Method.DeclaringType != typeof(Queryable) || node.Arguments.Count < 2)
+			{
+				return base.VisitMethodCall(node);
+			}
+			var source = Visit(node.Arguments[0]);
+			var saved = _path;
+			_path = node.Method.Name switch
+			{
+				nameof(Queryable.Where) => IsGroups(node.Arguments[0].Type) ? "having" : "filters",
+				nameof(Queryable.OrderBy) or nameof(Queryable.OrderByDescending) or nameof(Queryable.ThenBy) or nameof(Queryable.ThenByDescending) => "order",
+				nameof(Queryable.GroupBy) => "groupBy",
+				_ => _path,
+			};
+			var rest = node.Arguments.Skip(1).Select(Visit).ToList();
+			_path = saved;
+			return node.Update(node.Object, [source!, .. rest!]);
+		}
+
+		protected override Expression VisitUnary(UnaryExpression node)
+		{
+			var visited = base.VisitUnary(node);
+			if (visited is not UnaryExpression { NodeType: ExpressionType.ConvertChecked } convert
+				|| (convert.Type != typeof(int) && convert.Type != typeof(long)))
+			{
+				return visited;
+			}
+			var name = convert.Type == typeof(int) ? SelectorDefaults.ToInt : SelectorDefaults.ToLong;
+			var error = Expression.Parameter(typeof(OverflowException), "overflow");
+			var detail = $"A value is out of the range of {name}(): it doesn't fit in {(convert.Type == typeof(int) ? "an int" : "a long")}.";
+			return Expression.TryCatch(convert, Expression.Catch(error,
+				Expression.Throw(Expression.New(RequestException, Expression.Constant(_path), Expression.Constant(detail), error), convert.Type)));
+		}
+
+		private static bool IsGroups(Type type)
+			=> type.IsGenericType && type.GetGenericArguments()[0] is { IsGenericType: true } element
+				&& element.GetGenericTypeDefinition() == typeof(IGrouping<,>);
+	}
+}

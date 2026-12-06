@@ -78,7 +78,7 @@ namespace Steverzag.QueryShaper
 			{
 				try
 				{
-					table = RowDispatch.Use(rows, new BlendTable(shaper, rewritten)).WithOrdinalText();
+					table = RowDispatch.Use(rows, new BlendTable(shaper, rewritten)).ForInMemoryRead();
 				}
 				catch (QueryRequestException ex)
 				{
@@ -140,7 +140,14 @@ namespace Steverzag.QueryShaper
 				var plan = new BlendSidePlan(side.As, side.Kind, Columns(names, query.Columns, path), string.Empty);
 				if (readRows)
 				{
-					await ReadSide(query, plan, path, cancellationToken);
+					try
+					{
+						await ReadSide(query, plan, path, cancellationToken);
+					}
+					catch (QueryRequestException ex) when (!ex.Path.StartsWith(path, StringComparison.Ordinal))
+					{
+						throw SidePath(ex, path, names, side.GroupBy.Count);
+					}
 				}
 				plans.Add(plan);
 			}

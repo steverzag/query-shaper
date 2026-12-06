@@ -212,6 +212,34 @@ namespace Steverzag.QueryShaper.Tests.Requests
 		}
 
 		[Fact]
+		public async Task TheCasts_WorkOnParsedValues()
+		{
+			var context = Context(("n", new RowSet(["A"], [["2.7"], ["-2.7"], ["12"]])));
+
+			var page = await Table("""{ "dataSource": { "rowSet": "n" }, "columns": ["A|ParseDecimal()|ToInt()", "A|ParseDouble()|ToLong()", "A|ParseInt()|ToText()", "A|ParseInt()|ToDecimal()"] }""", context);
+
+			Assert.Equal([[2, 2L, null, null], [-2, -2L, null, null], [12, 12L, "12", 12m]], Rows(page));
+		}
+
+		[Fact]
+		public async Task AnOverflowingCast_IsA400_WhereItsWritten()
+		{
+			var context = Context(("n", new RowSet(["A"], [["1"], ["9000000000"]])));
+
+			var column = await Rejected("""{ "dataSource": { "rowSet": "n" }, "columns": ["A", "A|ParseLong()|ToInt()"] }""", context);
+			Assert.Equal(("columns[1]", "A value is out of the range of ToInt(): it doesn't fit in an int."), (column.Path, column.Detail));
+
+			var key = await Rejected("""{ "dataSource": { "rowSet": "n" }, "groupBy": ["A|ParseLong()|ToInt()"], "columns": ["Count()"] }""", context);
+			Assert.Equal("groupBy", key.Path);
+
+			var filter = await Rejected("""{ "dataSource": { "rowSet": "n" }, "filters": [{ "field": "A|ParseLong()|ToInt()", "condition": "GreaterThan", "value": 0 }], "columns": ["A"] }""", context);
+			Assert.Equal("filters", filter.Path);
+
+			var order = await Rejected("""{ "dataSource": { "rowSet": "n" }, "columns": ["A|ParseLong()|ToInt()"], "order": [{ "column": 0 }] }""", context);
+			Assert.Equal("order", order.Path);
+		}
+
+		[Fact]
 		public async Task TextComparisons_AndMinMax_AreOrdinal_WhateverTheServersCulture()
 		{
 			var softHyphenAb = (char)0xAD + "ab";

@@ -4416,6 +4416,24 @@ memory, as Looker Studio's blends do. The same mechanism joins data from another
       then runs on each key): 5's example works as written, but two keys that format alike give two rows with the
       same key, which a join then multiplies. Named keys as an object (`"groupBy": { "Month": "Month" }`): a second
       shape of `groupBy` next to the top layer's list.
+13. **The casts, after the provider probe (owner, 2026-12-06).** The probe (`CastProbeProviderTests`; EF Core 9, SQLite,
+    SQL Server 2022, PostgreSQL 17) found more differences than 7 assumed, so the casts are narrower. Amends 7:
+    - **No text to number.** `int.Parse` and friends translate nowhere, and `Convert.ToInt32(string)` and friends not on
+      SQLite; where they translate, one bad row fails the query, and the providers disagree (`""` is 0 on SQL Server,
+      `"0x1F"` is 31 on PostgreSQL, SQL Server's decimal is `decimal(18, 2)`). Text goes through the Parse family, in
+      memory.
+    - **`ToInt()` and `ToLong()` take any number and truncate on every provider** (PostgreSQL's cast rounds: the cast
+      is built on `Math.Truncate`). On SQLite, truncating a `decimal` needs `UseDecimalMathAsDouble`, as `Truncate()`.
+      Out of range is an error, never a wrapped value (a checked conversion in memory).
+    - **`ToDouble()` takes any number.**
+    - **`ToDecimal()` takes integers only** (from a `double`: `decimal(18, 2)` on SQL Server, text on SQLite).
+    - **`ToText()` takes integers, `decimal` and `bool`**, not `double` (six significant digits on SQL Server); a
+      decimal keeps the scale the database stores. Dates, `Guid`, `char` and enums wait for a probe.
+    - **The 400 of 7 is now an overflow:** on a row set or a blend's top layer, `ToInt()` or `ToLong()` out of range is
+      a 400 at the part of the request that holds it (`columns[i]`, `groupBy`, `filters`, `having`, `order`), and at
+      the side's column for a side. Piped only, in the new `FunctionCategory.Conversion`.
+    - Considered: rounding, or integers only with an explicit `Round()|ToInt()` (truncating matches C#'s cast and
+      three of four engines); `ToDecimal()` from a `double` with the differences documented.
 
 **Considered:**
 - **A lookup through an app-written in-memory function** (a dictionary from the sheet, keyed by the month): works

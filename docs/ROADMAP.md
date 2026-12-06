@@ -1439,7 +1439,7 @@ points below are the recommendations from the discussion, not yet accepted.
     `right`, `full`), sides into `UnionRow` joined as `JoinRow`, alias rewriting, the three options. Docs: one side
     is one query; the composite context for several databases. **Built 2026-12-06**, unreleased; a side's `groupBy`
     names its key columns (093.12); the side type is `BlendSide`; `JoinKind` gains `Right` and `Full`.
-  - [ ] PropertySelectors: the casts (`ToInt`, `ToLong`, `ToDecimal`, `ToDouble`, `ToText`), after a provider probe
+  - [x] PropertySelectors: the casts (`ToInt`, `ToLong`, `ToDecimal`, `ToDouble`, `ToText`), after a provider probe
     of text to number on SQLite, SQL Server and PostgreSQL; a minor of its own. Then in QueryShaper: a cast that fails
     during an in-memory read (a row set's "n/a"|ToDecimal()) is a 400 at the column (093.7).
     - **Probe run 2026-12-06** (`CastProbeProviderTests`, report only; EF Core 9, SQLite, SQL Server 2022, PostgreSQL 17).
@@ -1452,6 +1452,9 @@ points below are the recommendations from the discussion, not yet accepted.
       `decimal(18, 2)` (`0.123456789` gives `0.12`), SQLite to TEXT. Number to text: integers, `bool` ("True") and decimal
       columns agree; a double doesn't: SQL Server keeps 6 significant digits (`1234567.891` gives `"1.23457e+006"`).
       `Convert.ToX(number)` doesn't translate on SQLite; the C# casts do everywhere.
+    - **Built 2026-12-06** (093.13), unreleased: no text to number; `ToInt`/`ToLong` truncate everywhere and are checked;
+      `ToDecimal` from integers; `ToText` from integers, decimal and bool. `CastProviderTests` pins them on the three
+      providers; in QueryShaper an in-memory overflow is a 400 where the cast is written.
   - [ ] Release: QueryShaper minor (after the PropertySelectors minor if the casts are ready, else without them).
 - **Joins and unions with in-memory collections** (discussed 2026-12-02, after "Joins and unions between database
   sources" above; taken up by decision 093's blends and row sets). Use case: join database rows with a spreadsheet read into an `IEnumerable`. On EF 9 (what

@@ -209,6 +209,23 @@ namespace Steverzag.QueryShaper.Tests.Requests
 		}
 
 		[Fact]
+		public async Task AnOverflowingCast_PointsAtTheSideColumn_OrTheTopLayer()
+		{
+			var big = new RowSet(["N"], [["9000000000"]]);
+			var shaper = Shaper().WithContext(new BlendContext(Database.CreateContext(), new() { ["big"] = big }));
+
+			var side = await Assert.ThrowsAsync<QueryRequestException>(() => shaper.TableAsync(Bind(Request("""
+				"columns": ["b.Small"]
+				""", """{ "as": "b", "dataSource": { "rowSet": "big" }, "columns": { "Small": "N|ParseLong()|ToInt()" } }"""))));
+			Assert.Equal("dataSource.blend[0].columns.Small", side.Path);
+
+			var top = await Assert.ThrowsAsync<QueryRequestException>(() => shaper.TableAsync(Bind(Request("""
+				"columns": ["b.N", "b.N|ToInt()"]
+				""", """{ "as": "b", "dataSource": { "rowSet": "big" }, "columns": { "N": "N|ParseLong()" } }"""))));
+			Assert.Equal("columns[1]", top.Path);
+		}
+
+		[Fact]
 		public async Task ARowSetSideKey_CanBeParsed()
 		{
 			var page = await Table(Request("""
