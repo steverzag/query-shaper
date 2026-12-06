@@ -4040,7 +4040,7 @@ bound context's date) reuses the compiled query, so the holder constant inlines 
 ### 091: Joins in the request (2026-12-05)
 **Status:** accepted (owner, 2026-12-05): the request shape (1), multiplying joins (2) and open points a–h are
 settled; the probe passed (probe note below; the pair is a struct). Built 2026-12-06, unreleased (build note below),
-except descriptions and completion with aliases (c), whose API is still to settle. Builds on
+descriptions and completion with aliases (c) included, through 092's data source (092 build note). Builds on
 090.9, whose direction stands except where a amends it: joins along declared relations, the row as a typed
 `JoinRow<TLeft, TRight>` nested left-deep, `inner` and `left` only, tables only, a probe before the API.
 **Context:** a relation (090) gives a row's related rows as a member, so it never adds rows: a contact's visits are
@@ -4206,11 +4206,12 @@ all), each comparing the database with LINQ to objects. How it's built, and the 
   `SelectMany` doesn't carry into the joined rows.
 - **Named sources only.** Joins need `WithContext` and a named source; an endpoint that passes its own query rejects
   `join` (400 at `join`). Its EF overload gets the source's key as a list, which can't give a side's.
-- **Not built:** descriptions and completion with aliases (c). They need the request's `join` list as input, so the
-  API (for example `Complete(request, prefix)` and a description of the joined row) is the next open point.
+- **Descriptions and completion (c)** were built with decision 092, which gives them the data source as input (092
+  build note).
 
 ### 092: The table request's data source (2026-12-06)
-**Status:** accepted (owner, 2026-12-06). Not built. Breaks the JSON of `source` (0.9) and `union` (0.10).
+**Status:** accepted (owner, 2026-12-06). Built 2026-12-06, unreleased (build note below). Breaks the JSON of
+`source` (0.9) and `union` (0.10).
 **Context:** where a table's rows come from had become three flat fields with rules between them (`source` or
 `union`, not both; `join` only next to `source`). Completion and descriptions with aliases (091.c) need exactly that
 part of a request as input, and nothing else: passing the whole `TableRequest` would bring filters, orders and pages
@@ -4247,6 +4248,33 @@ they never read.
    or as stubs that only give a "moved to `dataSource`" 400, was set aside. The CHANGELOG's upgrade notes show the
    JSON before and after, for clients on 0.9 and 0.10.
 5. **Completion and descriptions take it.** `Complete(TableDataSource dataSource, string prefix)` and
-   `CompleteWithInMemory(…)` as accepted for 091.c, with the wrapper in place of the request; the description
-   overload's shape (`DescribeSource(TableDataSource dataSource, string? from = null, int depth = 2)`, a marker on
-   aliases) is still open.
+   `CompleteWithInMemory(…)` as accepted for 091.c, with the wrapper in place of the request, and
+   `DescribeSource(TableDataSource dataSource, string? from = null, int depth = 2)` with `FieldDescription.Join`
+   (`JoinKind?`) marking each alias (owner, 2026-12-06): `Root` stays the source's type, `from: "v"` describes a side.
+
+**Build note (2026-12-06):** `TableDataSource` (`source`, `join`, `union`) on `TableRequest.DataSource` and
+`UnionBranch.DataSource`, with the old members removed (a `CompatibilitySuppressions.xml` covers the six CP0002 until
+the baseline rises), and the completion and description overloads of 5. Tests: the existing request tests moved to
+the new JSON, plus 15 in `JoinTests` for completion and descriptions; 1,684 in QueryShaper.Tests and 1,248 provider
+tests pass. How it's built:
+- **Paths.** `dataSource` (missing, unbound shaper, endpoint with its own query), `dataSource.source`,
+  `dataSource.join[i]…`, `dataSource.union[i].columns…`, and a branch's `dataSource.union[i].dataSource.source` /
+  `.join[i]` / `.union` (a branch that's a union). Messages say `union[1]`, not the whole path.
+- **Completion** rewrites the prefix with the join's aliases and completes it on the joined row, under the joins'
+  member filter, then answers in the client's terms: a prefix that starts at a side's path gets its alias back, and at
+  the start of a selector (or in an argument read on the row) the members are the source's fields plus each alias,
+  with `Argument.ScopeType` the source's type. A name being typed at the start of a selector (`r`, `Na`) is completed
+  as an empty one with that `Partial`, so a whole alias isn't read as a path; the operators still come from the whole
+  text. Errors are unaliased as for requests.
+- **Descriptions** describe the source as `DescribeSource(name)` does and add one field per alias (`JoinField`), the
+  side's fields one level down with the alias as prefix; at `depth` 1 they're left out with `HasMore`. A `from` whose
+  head is an alias describes the side under that alias; any other `from` is the source's.
+- **A grouped table's columns (owner, 2026-12-06): a `grouped` flag.** On the joined row, a head aggregate (`Sum(r.`
+  in a grouped column) offers nothing, as `Complete<T>` does on a plain row; without joins a client completes those on
+  `IGrouping<GroupByKeys, T>`, which it can't name for a joined row. So both completion overloads take
+  `bool grouped = false`: with it the text starts on the group of joined rows, where the source's fields and each
+  alias read as collections (`Name` is `IEnumerable<string>`, `r` is `IEnumerable<Review>`), and an aggregate's
+  arguments start on its rows (`Average(r.` offers the side's fields). An argument's scope is reported as the source's
+  type, or `IGrouping<GroupByKeys, TSource>` on the group. A prefix maps every side's path back to its alias, in one
+  pass, so `Sum(r.Stars)|` stays in the client's text. Without joins it completes on the source's group. 2 more tests
+  in `JoinTests` (1,686 in all).

@@ -90,7 +90,7 @@ namespace Steverzag.QueryShaper.Tests.Requests
 		[Fact]
 		public void AManyRelation_IsACollection_WithTheTargetsRowRestrictions()
 		{
-			var page = Table("""{ "source": "Categories", "columns": ["Name", "ActiveProducts|Count()", "ActiveProducts|Max(Name)"] }""");
+			var page = Table("""{ "dataSource": { "source": "Categories" }, "columns": ["Name", "ActiveProducts|Count()", "ActiveProducts|Max(Name)"] }""");
 
 			Assert.Equal([["Tools", 1, "Hammer"], ["Garden", 2, "Shovel"]], Rows(page));
 		}
@@ -98,7 +98,7 @@ namespace Steverzag.QueryShaper.Tests.Requests
 		[Fact]
 		public void AOneRelation_ReadsLikeANavigation_AndIsNullWithNoMatch()
 		{
-			var page = Table("""{ "source": "Categories", "columns": ["Name", "ParentCategory.Name", "ParentCategory.Id"] }""");
+			var page = Table("""{ "dataSource": { "source": "Categories" }, "columns": ["Name", "ParentCategory.Name", "ParentCategory.Id"] }""");
 
 			Assert.Equal([["Tools", null, null], ["Garden", "Tools", 1]], Rows(page));
 		}
@@ -107,7 +107,7 @@ namespace Steverzag.QueryShaper.Tests.Requests
 		public void ARelation_FiltersAndOrders()
 		{
 			var page = Table("""
-				{ "source": "Products",
+				{ "dataSource": { "source": "Products" },
 				  "filters": [{ "field": "ReviewRows|Count()", "condition": "GreaterThan", "value": 1 }],
 				  "columns": ["Name", "ReviewRows|Average(Stars)"],
 				  "order": [{ "column": 1 }] }
@@ -120,7 +120,7 @@ namespace Steverzag.QueryShaper.Tests.Requests
 		public void ARelation_WorksInAnAggregate_AndInHaving()
 		{
 			var page = Table("""
-				{ "source": "Products",
+				{ "dataSource": { "source": "Products" },
 				  "groupBy": ["Category.Name"],
 				  "having": [{ "field": "Sum(ReviewRows|Count())", "condition": "GreaterThan", "value": 2 }],
 				  "columns": ["Sum(ReviewRows|Count())", "Max(ReviewRows|Max(Stars))"] }
@@ -132,7 +132,7 @@ namespace Steverzag.QueryShaper.Tests.Requests
 		[Fact]
 		public void ARelation_WorksInLet()
 		{
-			var page = Table("""{ "source": "Products", "let": { "total": "Sum(ReviewRows|Count())" }, "columns": ["Name", "ReviewRows|Count() * 100 / :total"] }""");
+			var page = Table("""{ "dataSource": { "source": "Products" }, "let": { "total": "Sum(ReviewRows|Count())" }, "columns": ["Name", "ReviewRows|Count() * 100 / :total"] }""");
 
 			Assert.Equal([["Hammer", 33], ["Shovel", 16], ["Rake", 50]], Rows(page));
 		}
@@ -141,10 +141,10 @@ namespace Steverzag.QueryShaper.Tests.Requests
 		public void ARelation_WorksInUnionBranches()
 		{
 			var page = Table("""
-				{ "union": [
-				    { "source": "Categories", "columns": { "N": "ActiveProducts|Count()" } },
-				    { "source": "Products", "columns": { "N": "ReviewRows|Count()" },
-				      "filters": [{ "field": "ReviewRows|Count()", "condition": "GreaterThan", "value": 1 }] } ],
+				{ "dataSource": { "union": [
+				    { "dataSource": { "source": "Categories" }, "columns": { "N": "ActiveProducts|Count()" } },
+				    { "dataSource": { "source": "Products" }, "columns": { "N": "ReviewRows|Count()" },
+				      "filters": [{ "field": "ReviewRows|Count()", "condition": "GreaterThan", "value": 1 }] } ] },
 				  "groupBy": ["N"], "columns": ["Count()"] }
 				""");
 
@@ -154,7 +154,7 @@ namespace Steverzag.QueryShaper.Tests.Requests
 		[Fact]
 		public void AOneRelation_GroupsRows()
 		{
-			var page = Table("""{ "source": "Reviews", "groupBy": ["Product.Name"], "columns": ["Count()", "Sum(Stars)"], "order": [{ "column": 0 }] }""");
+			var page = Table("""{ "dataSource": { "source": "Reviews" }, "groupBy": ["Product.Name"], "columns": ["Count()", "Sum(Stars)"], "order": [{ "column": 0 }] }""");
 
 			Assert.Equal([["Hammer", 2, 9], ["Rake", 3, 10], ["Shovel", 1, 3]], Rows(page));
 		}
@@ -162,7 +162,7 @@ namespace Steverzag.QueryShaper.Tests.Requests
 		[Fact]
 		public void Relations_Chain_AcrossSources()
 		{
-			var page = Table("""{ "source": "Reviews", "columns": ["Id", "Product.ReviewRows|Count()"] }""");
+			var page = Table("""{ "dataSource": { "source": "Reviews" }, "columns": ["Id", "Product.ReviewRows|Count()"] }""");
 
 			Assert.Equal([[1, 2], [2, 2], [3, 1], [4, 3], [5, 3], [6, 3]], Rows(page));
 		}
@@ -171,7 +171,7 @@ namespace Steverzag.QueryShaper.Tests.Requests
 		public void ARelation_IsBuiltAsACorrelatedSubquery()
 		{
 			using var context = Database.CreateContext();
-			var query = Shaper().WithContext(context).QueryTable(Bind("""{ "source": "Categories", "columns": ["ActiveProducts|Count()"] }"""));
+			var query = Shaper().WithContext(context).QueryTable(Bind("""{ "dataSource": { "source": "Categories" }, "columns": ["ActiveProducts|Count()"] }"""));
 
 			var sql = query.Rows.ToQueryString();
 
@@ -184,7 +184,7 @@ namespace Steverzag.QueryShaper.Tests.Requests
 		{
 			var shaper = Provider(o => o.MaxRelationDepth = 1).GetRequiredService<IQueryShaper>();
 
-			var ex = Rejected("""{ "source": "Reviews", "columns": ["Id", "Product.ReviewRows|Count()"] }""", shaper);
+			var ex = Rejected("""{ "dataSource": { "source": "Reviews" }, "columns": ["Id", "Product.ReviewRows|Count()"] }""", shaper);
 
 			Assert.Equal("columns[1]", ex.Path);
 			Assert.Contains("'ReviewRows' is nested 2 members deep; at most 1 can be nested in one selector.", ex.Detail);
@@ -205,16 +205,16 @@ namespace Steverzag.QueryShaper.Tests.Requests
 		{
 			var shaper = Provider().GetRequiredService<IQueryShaperFactory>().Create(MemberFilter.All.Except(c => c.Property.Name == "ActiveProducts"));
 
-			var ex = Rejected("""{ "source": "Categories", "columns": ["ActiveProducts|Count()"] }""", shaper);
+			var ex = Rejected("""{ "dataSource": { "source": "Categories" }, "columns": ["ActiveProducts|Count()"] }""", shaper);
 
 			Assert.Contains("'ActiveProducts' was not found", ex.Detail);
-			Assert.Equal([["Tools"]], Rows(Table("""{ "source": "Categories", "filters": [{ "field": "Id", "condition": "Equals", "value": 2 }], "columns": ["ParentCategory.Name"] }""", shaper)));
+			Assert.Equal([["Tools"]], Rows(Table("""{ "dataSource": { "source": "Categories" }, "filters": [{ "field": "Id", "condition": "Equals", "value": 2 }], "columns": ["ParentCategory.Name"] }""", shaper)));
 		}
 
 		[Fact]
 		public void ARelationToASourceOfAnotherContext_IsNotOffered()
 		{
-			var ex = Rejected("""{ "source": "Products", "columns": ["Elsewhere|Count()"] }""");
+			var ex = Rejected("""{ "dataSource": { "source": "Products" }, "columns": ["Elsewhere|Count()"] }""");
 
 			Assert.Contains("'Elsewhere' was not found", ex.Detail);
 		}
@@ -254,7 +254,7 @@ namespace Steverzag.QueryShaper.Tests.Requests
 
 			var shaper = Shaper().WithContext(context).WithContext(context);
 
-			Assert.Equal([[1], [2]], Rows(shaper.Table(Bind("""{ "source": "Categories", "columns": ["ActiveProducts|Count()"] }"""))));
+			Assert.Equal([[1], [2]], Rows(shaper.Table(Bind("""{ "dataSource": { "source": "Categories" }, "columns": ["ActiveProducts|Count()"] }"""))));
 		}
 
 		[Fact]

@@ -1313,12 +1313,17 @@ points below are the recommendations from the discussion, not yet accepted.
       `JoinTests`, 15 cases per provider in `JoinRequestProviderTests`.
     - [x] Settle the table request's data source, decision 092 (2026-12-06): `dataSource` (`TableDataSource`) holds
       `source`, `join` and `union`; branches nest their own; a plain break of `source` / `union`.
-    - [ ] Descriptions and completion with aliases (091.c): `Complete(TableDataSource, prefix)` accepted; settle the
-      description overload, then build it.
-    - [ ] Build 092: move `source`, `join`, `union` under `dataSource` (request and branches), tests, docs, CHANGELOG
-      upgrade notes (0.9 / 0.10 JSON before and after), Shapely Shop's requests.
-    - [ ] Release: QueryShaper minor with joins; the EF add-on's QueryShaper range rises with it (it now reads
-      `JoinRow`).
+    - [x] Descriptions and completion with aliases (091.c): `Complete` / `CompleteWithInMemory(TableDataSource,
+      prefix)`, `DescribeSource(TableDataSource, from, depth)` with `FieldDescription.Join`. **Done 2026-12-06,
+      unreleased** (092 build note): 15 tests in `JoinTests`.
+    - [x] Build 092: `source`, `join`, `union` under `dataSource` (request and branches), tests, docs, CHANGELOG
+      upgrade notes (0.9 / 0.10 JSON before and after). **Done 2026-12-06, unreleased**; QueryShaper's
+      `CompatibilitySuppressions.xml` covers the removed members until the baseline rises.
+    - [x] Completion of a grouped table's columns with joins (092 build note): `grouped: true` on the data-source
+      `Complete` overloads, so `Average(r.` offers the side's fields. **Done 2026-12-06, unreleased.**
+    - [ ] Release: QueryShaper minor with joins and `dataSource`; the EF add-on's QueryShaper range rises with it (it
+      now reads `JoinRow`); delete QueryShaper's `CompatibilitySuppressions.xml` when the baseline rises. Then move
+      Shapely Shop's requests to `dataSource`.
   - **Unions: decided 2026-12-04 (decision 089).** For a report builder with no data source fixed per report: the
     server registers named sources (with their row restrictions), and a table request names one source or a `union`
     of them, each branch filling the same aliased columns; `Concat` into a fixed class with typed, nullable slots

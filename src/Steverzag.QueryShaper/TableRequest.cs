@@ -31,7 +31,6 @@ namespace Steverzag.QueryShaper
 		private static readonly IReadOnlyDictionary<string, QueryVariable> EmptyLet = new Dictionary<string, QueryVariable>();
 
 		private readonly IReadOnlyList<FilterNode> _filters = [];
-		private readonly IReadOnlyList<TableJoin> _join = [];
 		private readonly IReadOnlyList<string> _groupBy = [];
 		private readonly IReadOnlyList<string> _columns = [];
 		private readonly IReadOnlyList<FilterNode> _having = [];
@@ -39,29 +38,11 @@ namespace Steverzag.QueryShaper
 		private readonly IReadOnlyDictionary<string, QueryVariable> _let = EmptyLet;
 
 		/// <summary>
-		/// The name of a source the server registered with <c>AddSource</c>, to read the rows from, or
+		/// Where the rows come from: a named source with its joins, or a union of named sources; or
 		/// <see langword="null"/> when the endpoint passes the source. Only an endpoint that calls the overloads without a
 		/// source, on a shaper bound with <see cref="IQueryShaper.WithContext{TContext}(TContext)"/>, accepts it.
 		/// </summary>
-		public string? Source { get; init; }
-
-		/// <summary>
-		/// The branches of a union of named sources, appended into the rows the rest of the request runs on, or
-		/// <see langword="null"/> for none. Each branch fills the same columns, by alias, which the other parts use like
-		/// properties. Not with <see cref="Source"/>. See "Unions" in <c>docs/query-shaper.md</c>.
-		/// </summary>
-		public IReadOnlyList<UnionBranch>? Union { get; init; }
-
-		/// <summary>
-		/// The joins, applied in order to the rows of <see cref="Source"/>: each adds the rows of a relation or navigation, one
-		/// row per match, under an alias the other parts use as a prefix (<c>v.Page</c>). Only with a named source, not next
-		/// to <see cref="Union"/> (a branch joins on its own). Empty by default. See "Joins" in <c>docs/query-shaper.md</c>.
-		/// </summary>
-		public IReadOnlyList<TableJoin> Join
-		{
-			get => _join;
-			init => _join = value ?? [];
-		}
+		public TableDataSource? DataSource { get; init; }
 
 		/// <summary>The text to search the rows for, with the search configured for the type, or <see langword="null"/> for no search.</summary>
 		public string? Search { get; init; }
@@ -128,12 +109,48 @@ namespace Steverzag.QueryShaper
 	}
 
 	/// <summary>
-	/// One branch of a <see cref="TableRequest.Union"/>: a named source, the union's columns filled with selectors on that
-	/// source, and filters on its rows.
+	/// Where a <see cref="TableRequest"/>'s rows come from: a named <see cref="Source"/> with its <see cref="Join"/> list, or
+	/// a <see cref="Union"/> of named sources. It's also what <see cref="IQueryShaper.Complete(TableDataSource, string, bool)"/>
+	/// and <see cref="IQueryShaper.DescribeSource(TableDataSource, string?, int)"/> read.
 	/// </summary>
 	/// <example>
 	/// <code>
-	/// { "source": "Leads", "columns": { "Kind": "\"Leads\"", "At": "CreatedAt", "Rep": "RepId" },
+	/// { "source": "Contacts", "join": [{ "relation": "Visits", "as": "v" }] }
+	/// </code>
+	/// </example>
+	public sealed record TableDataSource
+	{
+		private readonly IReadOnlyList<TableJoin> _join = [];
+
+		/// <summary>The name of a source the server registered with <c>AddSource</c>, to read the rows from. Not with <see cref="Union"/>.</summary>
+		public string? Source { get; init; }
+
+		/// <summary>
+		/// The joins, applied in order to the rows of <see cref="Source"/>: each adds the rows of a relation or navigation, one
+		/// row per match, under an alias the request's other parts use as a prefix (<c>v.Page</c>). Not with
+		/// <see cref="Union"/> (a branch joins on its own). Empty by default. See "Joins" in <c>docs/query-shaper.md</c>.
+		/// </summary>
+		public IReadOnlyList<TableJoin> Join
+		{
+			get => _join;
+			init => _join = value ?? [];
+		}
+
+		/// <summary>
+		/// The branches of a union of named sources, appended into the rows the rest of the request runs on, or
+		/// <see langword="null"/> for none. Each branch fills the same columns, by alias, which the other parts use like
+		/// properties. Not with <see cref="Source"/>. See "Unions" in <c>docs/query-shaper.md</c>.
+		/// </summary>
+		public IReadOnlyList<UnionBranch>? Union { get; init; }
+	}
+
+	/// <summary>
+	/// One branch of a <see cref="TableDataSource.Union"/>: a named source with its joins, the union's columns filled with
+	/// selectors on its rows, and filters on them.
+	/// </summary>
+	/// <example>
+	/// <code>
+	/// { "dataSource": { "source": "Leads" }, "columns": { "Kind": "\"Leads\"", "At": "CreatedAt", "Rep": "RepId" },
 	///   "filters": [{ "field": "Status", "condition": "Equals", "value": "Won" }] }
 	/// </code>
 	/// </example>
@@ -143,17 +160,12 @@ namespace Steverzag.QueryShaper
 
 		private readonly IReadOnlyDictionary<string, string?> _columns = NoColumns;
 		private readonly IReadOnlyList<FilterNode> _filters = [];
-		private readonly IReadOnlyList<TableJoin> _join = [];
 
-		/// <summary>The name of a source the server registered with <c>AddSource</c>.</summary>
-		public string? Source { get; init; }
-
-		/// <summary>The joins of this branch's source, as <see cref="TableRequest.Join"/>, with aliases of its own. Empty by default.</summary>
-		public IReadOnlyList<TableJoin> Join
-		{
-			get => _join;
-			init => _join = value ?? [];
-		}
+		/// <summary>
+		/// Where this branch's rows come from: a named <see cref="TableDataSource.Source"/>, with joins whose aliases are its
+		/// own. A branch can't be a union.
+		/// </summary>
+		public TableDataSource? DataSource { get; init; }
 
 		/// <summary>
 		/// The union's columns, by alias, each a selector on the source, such as <c>CreatedAt</c> or <c>"Leads"</c>, or
@@ -177,7 +189,7 @@ namespace Steverzag.QueryShaper
 	}
 
 	/// <summary>
-	/// One join of a <see cref="TableRequest"/>: a relation or navigation to follow, from the source or an earlier alias, and
+	/// One join of a <see cref="TableDataSource"/>: a relation or navigation to follow, from the source or an earlier alias, and
 	/// the alias of the rows it adds.
 	/// </summary>
 	/// <example>
@@ -196,7 +208,7 @@ namespace Steverzag.QueryShaper
 
 		/// <summary>
 		/// The alias of the joined rows, which the request's other parts use as a prefix: <c>v.Page</c>. A letter or
-		/// <c>_</c>, then letters, digits or <c>_</c>; unique in the request, and not a member of the source.
+		/// <c>_</c>, then letters, digits or <c>_</c>; unique in the data source, and not a member of the source.
 		/// </summary>
 		public string? As { get; init; }
 

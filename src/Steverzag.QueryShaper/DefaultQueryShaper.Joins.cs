@@ -12,7 +12,7 @@ namespace Steverzag.QueryShaper
 	{
 		private static readonly HashSet<string> AliasKeywords = new(StringComparer.OrdinalIgnoreCase) { "true", "false", "null" };
 
-		private sealed record JoinSide(string? Alias, string Relation, IReadOnlyList<string> Path, Type Type, IReadOnlyList<OrderParameters>? Key, string KeyPath)
+		private sealed record JoinSide(string? Alias, string Relation, IReadOnlyList<string> Path, Type Type, IReadOnlyList<OrderParameters>? Key, string KeyPath, JoinKind Kind = JoinKind.Inner)
 		{
 			public string PathText => string.Join('.', Path);
 		}
@@ -23,10 +23,12 @@ namespace Steverzag.QueryShaper
 
 			public JoinAliases Aliases { get; } = aliases;
 
+			public IReadOnlyList<JoinSide> Sides { get; } = sides;
+
 			public IReadOnlyList<OrderParameters>? Keys(bool required)
 			{
 				var keys = new List<OrderParameters>();
-				foreach (var side in sides)
+				foreach (var side in Sides)
 				{
 					if (side.Key is null)
 					{
@@ -42,10 +44,10 @@ namespace Steverzag.QueryShaper
 			}
 		}
 
-		private TableQuery QueryJoined<T>(IQueryable<T> source, string sourceName, TableRequest request, Func<IQueryable, IReadOnlyList<OrderParameters>?>? fallbackOrder, bool stableOrder)
+		private TableQuery QueryJoined<T>(IQueryable<T> source, string sourceName, TableRequest request, IReadOnlyList<TableJoin> joins, Func<IQueryable, IReadOnlyList<OrderParameters>?>? fallbackOrder, bool stableOrder)
 		{
 			var rows = Within("search", () => Search(source, request.Search));
-			var joined = JoinRows(rows, sourceName, request.Join, "join", "source", fallbackOrder);
+			var joined = JoinRows(rows, sourceName, joins, DataSourcePath + ".join", DataSourcePath + ".source", fallbackOrder);
 			var tieBreaker = joined.Keys(required: stableOrder && request.GroupBy.Count == 0);
 			var rewritten = joined.Aliases.Rewrite(request);
 
@@ -110,7 +112,7 @@ namespace Steverzag.QueryShaper
 					sides[k] = sides[k] with { Path = ["Left", .. sides[k].Path] };
 				}
 				var right = RowDispatch.Right(rows);
-				sides.Add(new JoinSide(alias, join.Relation!, ["Right"], step.Type, KeyOf(right, step.Type, fallbackOrder), at + ".relation"));
+				sides.Add(new JoinSide(alias, join.Relation!, ["Right"], step.Type, KeyOf(right, step.Type, fallbackOrder), at + ".relation", join.Kind));
 				aliases[alias] = sides.Count - 1;
 			}
 

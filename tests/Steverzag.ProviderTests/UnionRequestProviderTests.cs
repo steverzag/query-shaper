@@ -40,21 +40,21 @@ namespace Steverzag.ProviderTests
 		private static readonly JsonSerializerOptions Web = new(JsonSerializerDefaults.Web);
 
 		private const string Activity = """
-			"union": [
-			  { "source": "Leads",     "columns": { "Kind": "\"Leads\"",     "At": "CreatedAt", "Rep": "RepId", "Money": null,     "Label": "Status" } },
-			  { "source": "Tours",     "columns": { "Kind": "\"Tours\"",     "At": "Date",      "Rep": "RepId", "Money": "Fee",    "Label": null } },
-			  { "source": "Contracts", "columns": { "Kind": "\"Contracts\"", "At": "SignedAt",  "Rep": "RepId", "Money": "Amount", "Label": null } }
-			]
+			"dataSource": { "union": [
+			  { "dataSource": { "source": "Leads" },     "columns": { "Kind": "\"Leads\"",     "At": "CreatedAt", "Rep": "RepId", "Money": null,     "Label": "Status" } },
+			  { "dataSource": { "source": "Tours" },     "columns": { "Kind": "\"Tours\"",     "At": "Date",      "Rep": "RepId", "Money": "Fee",    "Label": null } },
+			  { "dataSource": { "source": "Contracts" }, "columns": { "Kind": "\"Contracts\"", "At": "SignedAt",  "Rep": "RepId", "Money": "Amount", "Label": null } }
+			] }
 			""";
 
 		public static readonly TheoryData<string> Requests =
 		[
 			"""
-			{ "union": [
-			    { "source": "Leads",     "columns": { "Kind": "\"Leads\"",     "At": "CreatedAt" },
+			{ "dataSource": { "union": [
+			    { "dataSource": { "source": "Leads" },     "columns": { "Kind": "\"Leads\"",     "At": "CreatedAt" },
 			      "filters": [{ "field": "Status", "condition": "Equals", "value": "Won" }] },
-			    { "source": "Tours",     "columns": { "Kind": "\"Tours\"",     "At": "Date" } },
-			    { "source": "Contracts", "columns": { "Kind": "\"Contracts\"", "At": "SignedAt" } } ],
+			    { "dataSource": { "source": "Tours" },     "columns": { "Kind": "\"Tours\"",     "At": "Date" } },
+			    { "dataSource": { "source": "Contracts" }, "columns": { "Kind": "\"Contracts\"", "At": "SignedAt" } } ] },
 			  "filters": [{ "field": "At", "condition": "GreaterThanOrEqual", "value": "2026-06-01T00:00:00Z" }],
 			  "groupBy": ["Kind"], "columns": ["Count()"] }
 			""",
@@ -65,9 +65,9 @@ namespace Steverzag.ProviderTests
 			$$"""{ {{Activity}}, "filters": [{ "field": "At", "condition": "IsNotEmpty" }], "columns": ["Kind", "At", "Rep|Previous()"], "order": [{ "column": 1 }], "page": { "size": 5 } }""",
 			$$"""{ {{Activity}}, "let": { "all": "Count()" }, "groupBy": ["Kind"], "columns": ["Count() * 100 / :all"] }""",
 			"""
-			{ "union": [
-			    { "source": "Tours",     "columns": { "Kind": "\"Tours\"" } },
-			    { "source": "Contracts", "columns": { "Kind": "\"Contracts\"" } } ],
+			{ "dataSource": { "union": [
+			    { "dataSource": { "source": "Tours" },     "columns": { "Kind": "\"Tours\"" } },
+			    { "dataSource": { "source": "Contracts" }, "columns": { "Kind": "\"Contracts\"" } } ] },
 			  "groupBy": ["Kind"], "columns": ["Count()"] }
 			""",
 		];

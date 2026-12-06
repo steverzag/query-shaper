@@ -1,0 +1,46 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<!-- https://learn.microsoft.com/dotnet/fundamentals/package-validation/diagnostic-ids -->
+<Suppressions xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns:xsd="http://www.w3.org/2001/XMLSchema">
+  <Suppression>
+    <DiagnosticId>CP0002</DiagnosticId>
+    <Target>M:Steverzag.QueryShaper.TableRequest.get_Source</Target>
+    <Left>lib/net9.0/Steverzag.QueryShaper.dll</Left>
+    <Right>lib/net9.0/Steverzag.QueryShaper.dll</Right>
+    <IsBaselineSuppression>true</IsBaselineSuppression>
+  </Suppression>
+  <Suppression>
+    <DiagnosticId>CP0002</DiagnosticId>
+    <Target>M:Steverzag.QueryShaper.TableRequest.get_Union</Target>
+    <Left>lib/net9.0/Steverzag.QueryShaper.dll</Left>
+    <Right>lib/net9.0/Steverzag.QueryShaper.dll</Right>
+    <IsBaselineSuppression>true</IsBaselineSuppression>
+  </Suppression>
+  <Suppression>
+    <DiagnosticId>CP0002</DiagnosticId>
+    <Target>M:Steverzag.QueryShaper.TableRequest.set_Source(System.String)</Target>
+    <Left>lib/net9.0/Steverzag.QueryShaper.dll</Left>
+    <Right>lib/net9.0/Steverzag.QueryShaper.dll</Right>
+    <IsBaselineSuppression>true</IsBaselineSuppression>
+  </Suppression>
+  <Suppression>
+    <DiagnosticId>CP0002</DiagnosticId>
+    <Target>M:Steverzag.QueryShaper.TableRequest.set_Union(System.Collections.Generic.IReadOnlyList{Steverzag.QueryShaper.UnionBranch})</Target>
+    <Left>lib/net9.0/Steverzag.QueryShaper.dll</Left>
+    <Right>lib/net9.0/Steverzag.QueryShaper.dll</Right>
+    <IsBaselineSuppression>true</IsBaselineSuppression>
+  </Suppression>
+  <Suppression>
+    <DiagnosticId>CP0002</DiagnosticId>
+    <Target>M:Steverzag.QueryShaper.UnionBranch.get_Source</Target>
+    <Left>lib/net9.0/Steverzag.QueryShaper.dll</Left>
+    <Right>lib/net9.0/Steverzag.QueryShaper.dll</Right>
+    <IsBaselineSuppression>true</IsBaselineSuppression>
+  </Suppression>
+  <Suppression>
+    <DiagnosticId>CP0002</DiagnosticId>
+    <Target>M:Steverzag.QueryShaper.UnionBranch.set_Source(System.String)</Target>
+    <Left>lib/net9.0/Steverzag.QueryShaper.dll</Left>
+    <Right>lib/net9.0/Steverzag.QueryShaper.dll</Right>
+    <IsBaselineSuppression>true</IsBaselineSuppression>
+  </Suppression>
+</Suppressions>

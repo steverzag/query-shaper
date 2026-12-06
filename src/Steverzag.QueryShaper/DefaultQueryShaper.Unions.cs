@@ -8,16 +8,16 @@ namespace Steverzag.QueryShaper
 {
 	internal sealed partial class DefaultQueryShaper
 	{
-		private TableQuery QueryUnion(TableRequest request, Func<IQueryable, IReadOnlyList<OrderParameters>?>? fallbackOrder, bool stableOrder)
+		private TableQuery QueryUnion(TableRequest request, IReadOnlyList<UnionBranch> branches, Func<IQueryable, IReadOnlyList<OrderParameters>?>? fallbackOrder, bool stableOrder)
 		{
-			var branches = request.Union!;
+			const string unionPath = DataSourcePath + ".union";
 			if (branches.Count == 0)
 			{
-				throw new QueryRequestException("union", "A union needs at least one branch.");
+				throw new QueryRequestException(unionPath, "A union needs at least one branch.");
 			}
 			if (branches.Count > _options.MaxUnionBranches)
 			{
-				throw new QueryRequestException("union", $"A union can have at most {_options.MaxUnionBranches} branches, not {branches.Count}.");
+				throw new QueryRequestException(unionPath, $"A union can have at most {_options.MaxUnionBranches} branches, not {branches.Count}.");
 			}
 
 			var aliases = UnionColumns.Aliases(branches, _options.MaxUnionColumns);
@@ -26,12 +26,14 @@ namespace Steverzag.QueryShaper
 			for (var i = 0; i < branches.Count; i++)
 			{
 				var branch = branches[i];
-				if (string.IsNullOrWhiteSpace(branch.Source))
+				var path = $"{unionPath}[{i}].dataSource";
+				var dataSource = branch.DataSource ?? throw new QueryRequestException(path, "A branch needs a 'dataSource' with a 'source'.");
+				if (dataSource.Union is not null)
 				{
-					throw new QueryRequestException($"union[{i}].source", "A branch needs a 'source'.");
+					throw new QueryRequestException(path + ".union", "A branch can't be a union. List its sources as branches of this union.");
 				}
-				var source = _sources.Find(branch.Source) ?? throw new QueryRequestException($"union[{i}].source", $"There's no source named '{branch.Source}'.");
-				plans.Add(source.Use(_context!, new UnionBranchPlanner(this, source.Name, request.Search, branch, i, aliases, perRow, fallbackOrder)));
+				var source = FindSource(dataSource, path);
+				plans.Add(source.Use(_context!, new UnionBranchPlanner(this, source.Name, request.Search, branch, dataSource.Join, i, aliases, perRow, fallbackOrder)));
 			}
 
 			var slots = UnionColumns.Settle(plans, aliases);
@@ -70,6 +72,7 @@ namespace Steverzag.QueryShaper
 			string sourceName,
 			string? search,
 			UnionBranch branch,
+			IReadOnlyList<TableJoin> joins,
 			int index,
 			IReadOnlyList<string> aliases,
 			bool perRow,
@@ -77,32 +80,32 @@ namespace Steverzag.QueryShaper
 		{
 			public UnionBranchPlan Use<T>(IQueryable<T> source)
 			{
-				var path = $"union[{index}]";
+				var path = $"{DataSourcePath}.union[{index}]";
 				var rows = source;
 				if (!string.IsNullOrWhiteSpace(search))
 				{
 					if (!shaper._search.HasConfiguration<T>())
 					{
 						throw new QueryRequestException("search",
-							$"The source '{sourceName}' in {path} can't be searched, so this union can't be. Filter its branches instead.");
+							$"The source '{sourceName}' in union[{index}] can't be searched, so this union can't be. Filter its branches instead.");
 					}
 					rows = Within("search", () => shaper.Search(rows, search));
 				}
-				if (branch.Join.Count == 0)
+				if (joins.Count == 0)
 				{
 					return Plan(rows, shaper, filters => filters, text => text, row =>
 					{
 						var key = Key(source, row);
 						if (key is null && perRow)
 						{
-							throw new QueryRequestException(path + ".source",
+							throw new QueryRequestException(path + ".dataSource.source",
 								$"The source '{sourceName}' has no key the union can order its rows by, so this union can't be read row by row. Group its rows with 'groupBy'.");
 						}
 						return key;
 					});
 				}
 
-				var joined = shaper.JoinRows(rows, sourceName, branch.Join, path + ".join", path + ".source", fallbackOrder);
+				var joined = shaper.JoinRows(rows, sourceName, joins, path + ".dataSource.join", path + ".dataSource.source", fallbackOrder);
 				var keys = joined.Keys(required: perRow);
 				try
 				{
@@ -128,7 +131,7 @@ namespace Steverzag.QueryShaper
 					{
 						if (family.Key is not null && family.Count() > UnionRow.KeySlotsPerType)
 						{
-							throw new QueryRequestException(path + ".join",
+							throw new QueryRequestException(path + ".dataSource.join",
 								$"This branch's sides have {family.Count()} key parts of type {TypeDisplay.Name(family.Key.SlotType)}, and a union holds at most {UnionRow.KeySlotsPerType}. Join fewer sources in this branch, or group the union's rows.");
 						}
 					}
@@ -139,7 +142,7 @@ namespace Steverzag.QueryShaper
 			private UnionBranchPlan Plan<T>(IQueryable<T> rows, DefaultQueryShaper shaper, Func<IReadOnlyList<FilterNode>, IReadOnlyList<FilterNode>> rewriteFilters,
 				Func<string, string> rewrite, Func<ParameterExpression, IReadOnlyList<Expression>?> keyOf)
 			{
-				var path = $"union[{index}]";
+				var path = $"{DataSourcePath}.union[{index}]";
 				rows = Within(path + ".filters", () => shaper.Filter(rows, rewriteFilters(branch.Filters)));
 
 				var row = Expression.Parameter(typeof(T), "x");

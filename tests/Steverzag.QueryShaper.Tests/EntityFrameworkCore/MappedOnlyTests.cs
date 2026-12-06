@@ -327,11 +327,11 @@ namespace Steverzag.QueryShaper.Tests.EntityFrameworkCore
 			using var context = database.CreateContext();
 			var bound = shaper.WithContext(context);
 
-			var page = bound.Table(new TableRequest { Source = "Customers", Columns = ["Name", "Purchases|Count()"] });
+			var page = bound.Table(new TableRequest { DataSource = new() { Source = "Customers" }, Columns = ["Name", "Purchases|Count()"] });
 			Assert.Equal(new object?[] { "Ana", 2 }, Assert.Single(page.Rows));
 
 			var ex = Assert.Throws<QueryRequestException>(() =>
-				bound.Table(new TableRequest { Source = "Customers", Columns = ["Name", "Purchases.DomainEvents|Count()"] }));
+				bound.Table(new TableRequest { DataSource = new() { Source = "Customers" }, Columns = ["Name", "Purchases.DomainEvents|Count()"] }));
 			Assert.Equal("columns[1]", ex.Path);
 		}
 

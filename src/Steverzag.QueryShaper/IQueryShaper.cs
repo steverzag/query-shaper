@@ -275,6 +275,57 @@ namespace Steverzag.QueryShaper
 		PropertySelectors.Metadata.SelectorContinuations CompleteWithInMemory(Type root, string prefix) =>
 			throw new NotSupportedException($"{GetType().Name} doesn't implement {nameof(CompleteWithInMemory)}.");
 
+		/// <summary>
+		/// What can be written next in a table request's selector being typed, for the rows of a data source: as
+		/// <see cref="Complete(Type, string)"/> on the source's type, with each join's alias offered as a member of the joined
+		/// side's type, and the side's fields after it (<c>v.</c>).
+		/// </summary>
+		/// <remarks>
+		/// Only <see cref="TableDataSource.Source"/> and <see cref="TableDataSource.Join"/> are read. Every type, member and
+		/// prefix is in the client's terms: the source's fields unprefixed, a side's after its alias. A grouped table's
+		/// columns and <c>having</c> are read on a group of rows, so complete them with <paramref name="grouped"/>: the text
+		/// then starts on the group, and an aggregate's arguments on its rows (<c>Average(v.</c> offers the side's fields).
+		/// Complete a union's branch with its own data source. A data source with joins needs a shaper bound with
+		/// <see cref="WithContext{TContext}(TContext)"/>.
+		/// </remarks>
+		/// <param name="dataSource">The data source, as the request sends it.</param>
+		/// <param name="prefix">The text typed so far, such as <c>v.</c> or <c>Coalesce(v.</c>.</param>
+		/// <param name="grouped">
+		/// Whether the text is a grouped table's column or <c>having</c> field, read on a group of rows; <see langword="false"/>
+		/// (the default) for one read on a row: a column without <c>groupBy</c>, a filter, an order or a <c>groupBy</c> key.
+		/// </param>
+		/// <returns>What can follow the prefix.</returns>
+		/// <exception cref="QueryRequestException">
+		/// The data source is invalid, as a table request with it would be (paths such as <c>dataSource.join[0].relation</c>),
+		/// it's a union (path <c>dataSource.union</c>), or the text before the part being typed doesn't parse (path <c>prefix</c>).
+		/// </exception>
+		/// <exception cref="InvalidOperationException">The data source joins, and the shaper isn't bound with <see cref="WithContext{TContext}(TContext)"/>.</exception>
+		/// <exception cref="NotSupportedException">The implementation doesn't support named sources.</exception>
+		/// <example>
+		/// <code>
+		/// var dataSource = new TableDataSource { Source = "Contacts", Join = [new() { Relation = "Visits", As = "v" }] };
+		/// var next = shaper.WithContext(db).Complete(dataSource, "v.");                         // the members of WebVisit
+		/// var column = shaper.WithContext(db).Complete(dataSource, "Average(v.", grouped: true);  // the same, in a grouped column
+		/// </code>
+		/// </example>
+		PropertySelectors.Metadata.SelectorContinuations Complete(TableDataSource dataSource, string prefix, bool grouped = false) =>
+			throw new NotSupportedException($"{GetType().Name} doesn't implement {nameof(Complete)} for a data source.");
+
+		/// <summary>
+		/// What can be written next in a table column being typed, for the rows of a data source: as
+		/// <see cref="Complete(TableDataSource, string, bool)"/>, with the in-memory functions too, as
+		/// <see cref="CompleteWithInMemory(Type, string)"/> lists them.
+		/// </summary>
+		/// <param name="dataSource">The data source, as the request sends it.</param>
+		/// <param name="prefix">The text typed so far.</param>
+		/// <param name="grouped">Whether the column is a grouped table's, read on a group of rows; <see langword="false"/> by default.</param>
+		/// <returns>What can follow the prefix.</returns>
+		/// <exception cref="QueryRequestException">As for <see cref="Complete(TableDataSource, string, bool)"/>.</exception>
+		/// <exception cref="InvalidOperationException">The data source joins, and the shaper isn't bound with <see cref="WithContext{TContext}(TContext)"/>.</exception>
+		/// <exception cref="NotSupportedException">The implementation doesn't support named sources.</exception>
+		PropertySelectors.Metadata.SelectorContinuations CompleteWithInMemory(TableDataSource dataSource, string prefix, bool grouped = false) =>
+			throw new NotSupportedException($"{GetType().Name} doesn't implement {nameof(CompleteWithInMemory)} for a data source.");
+
 		/// <summary>Obsolete: use <see cref="Complete{T}(string)"/>.</summary>
 		/// <typeparam name="T">The type the selector starts from.</typeparam>
 		/// <param name="prefix">The text typed so far.</param>
@@ -349,13 +400,14 @@ namespace Steverzag.QueryShaper
 			throw new NotSupportedException($"{GetType().Name} doesn't implement {nameof(QueryTable)}.");
 
 		/// <summary>
-		/// Applies a table request whose rows come from the source it names, as <see cref="QueryTable{T}"/> does on the
-		/// source registered under <see cref="TableRequest.Source"/>, built from this shaper's context. The page isn't
-		/// applied; use <c>Table</c> or, on EF Core, <c>TableAsync</c> without a source for that.
+		/// Applies a table request whose rows come from its <see cref="TableRequest.DataSource"/>, as
+		/// <see cref="QueryTable{T}"/> does on the named source (with its joins) or the union, built from this shaper's
+		/// context. The page isn't applied; use <c>Table</c> or, on EF Core, <c>TableAsync</c> without a source for that.
 		/// </summary>
 		/// <remarks>
-		/// The shaper must be bound with <see cref="WithContext{TContext}(TContext)"/>. A request with no <c>source</c>, or
-		/// one sent to an unbound shaper, is a 400 at <c>source</c>; so is an unknown name, and the message lists no names.
+		/// The shaper must be bound with <see cref="WithContext{TContext}(TContext)"/>. A request with no <c>dataSource</c>, or
+		/// one sent to an unbound shaper, is a 400 at <c>dataSource</c>; an unknown name is a 400 at
+		/// <c>dataSource.source</c>, and the message lists no names.
 		/// </remarks>
 		/// <param name="request">The request.</param>
 		/// <param name="fallbackOrder">
@@ -363,7 +415,7 @@ namespace Steverzag.QueryShaper
 		/// from the source built for the request, such as its primary key. Ignored with <c>groupBy</c>.
 		/// </param>
 		/// <returns>The columns and the ordered rows.</returns>
-		/// <exception cref="QueryRequestException">The request is invalid. The path points at the part, such as <c>source</c> or <c>columns[1]</c>.</exception>
+		/// <exception cref="QueryRequestException">The request is invalid. The path points at the part, such as <c>dataSource.source</c> or <c>columns[1]</c>.</exception>
 		/// <exception cref="InvalidOperationException">The source is registered for another context type than the bound one, or a table without <c>groupBy</c> has nothing to order its rows by. Both are server errors.</exception>
 		/// <exception cref="NotSupportedException">The implementation doesn't apply table requests from named sources.</exception>
 		/// <example>
@@ -416,5 +468,38 @@ namespace Steverzag.QueryShaper
 		/// <exception cref="NotSupportedException">The implementation doesn't support named sources.</exception>
 		QueryDescription DescribeSource(string name, string? from = null, int depth = 2) =>
 			throw new NotSupportedException($"{GetType().Name} doesn't implement {nameof(DescribeSource)}.");
+
+		/// <summary>
+		/// Describes the rows of a data source as <see cref="DescribeSource(string, string?, int)"/> does its source, with
+		/// one more field per join: the alias, marked with <see cref="FieldDescription.Join"/>, whose fields are the joined
+		/// side's, written after it (<c>v.Page</c>).
+		/// </summary>
+		/// <remarks>
+		/// Only <see cref="TableDataSource.Source"/> and <see cref="TableDataSource.Join"/> are read, and
+		/// <see cref="QueryDescription.Root"/> stays the source's type. <paramref name="from"/> may start with an alias, such as
+		/// <c>v</c> or <c>v.Campaign</c>, to describe a side. Describe a union's branch with its own data source. The shaper
+		/// must be bound with <see cref="WithContext{TContext}(TContext)"/>.
+		/// </remarks>
+		/// <param name="dataSource">The data source, as the request sends it.</param>
+		/// <param name="from">The selector to start from, or <see langword="null"/> for the source and the aliases.</param>
+		/// <param name="depth">How many levels of members to list below <paramref name="from"/>, an alias's fields counting as one; at least 1.</param>
+		/// <returns>The description. Each call builds a new one.</returns>
+		/// <exception cref="QueryRequestException">
+		/// The data source is invalid, as a table request with it would be (paths such as <c>dataSource.source</c> or
+		/// <c>dataSource.join[0].relation</c>), it's a union (path <c>dataSource.union</c>), or <paramref name="from"/> doesn't
+		/// parse under the filter (path <c>from</c>).
+		/// </exception>
+		/// <exception cref="ArgumentOutOfRangeException"><paramref name="depth"/> is below 1.</exception>
+		/// <exception cref="InvalidOperationException">The data source joins, and the shaper isn't bound with <see cref="WithContext{TContext}(TContext)"/>.</exception>
+		/// <exception cref="NotSupportedException">The implementation doesn't support named sources.</exception>
+		/// <example>
+		/// <code>
+		/// var dataSource = new TableDataSource { Source = "Contacts", Join = [new() { Relation = "Visits", As = "v", Kind = JoinKind.Left }] };
+		/// var fields = shaper.WithContext(db).DescribeSource(dataSource).Fields;
+		/// // Contact's fields, then "v" (Join: Left) with "v.Page", "v.At", …
+		/// </code>
+		/// </example>
+		QueryDescription DescribeSource(TableDataSource dataSource, string? from = null, int depth = 2) =>
+			throw new NotSupportedException($"{GetType().Name} doesn't implement {nameof(DescribeSource)} for a data source.");
 	}
 }

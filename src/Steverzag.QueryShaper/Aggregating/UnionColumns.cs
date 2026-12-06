@@ -143,18 +143,18 @@ namespace Steverzag.QueryShaper
 			{
 				if (branches[i] is null)
 				{
-					throw new QueryRequestException($"union[{i}]", "A branch can't be null.");
+					throw new QueryRequestException($"dataSource.union[{i}]", "A branch can't be null.");
 				}
 			}
 
 			var first = branches[0].Columns;
 			if (first.Count == 0)
 			{
-				throw new QueryRequestException("union[0].columns", "A branch needs at least one column.");
+				throw new QueryRequestException("dataSource.union[0].columns", "A branch needs at least one column.");
 			}
 			if (first.Count > maxColumns)
 			{
-				throw new QueryRequestException("union[0].columns", $"A union can have at most {maxColumns} columns, not {first.Count}.");
+				throw new QueryRequestException("dataSource.union[0].columns", $"A union can have at most {maxColumns} columns, not {first.Count}.");
 			}
 
 			var aliases = new List<string>(first.Count);
@@ -163,12 +163,12 @@ namespace Steverzag.QueryShaper
 			{
 				if (!SelectorNames.IsValidName(name) || Keywords.Contains(name))
 				{
-					throw new QueryRequestException($"union[0].columns.{name}",
+					throw new QueryRequestException($"dataSource.union[0].columns.{name}",
 						$"'{name}' isn't a valid column name: use a letter or '_', then letters, digits or '_', and not true, false or null.");
 				}
 				if (!seen.Add(name))
 				{
-					throw new QueryRequestException($"union[0].columns.{name}", $"'{name}' differs from another column only in case.");
+					throw new QueryRequestException($"dataSource.union[0].columns.{name}", $"'{name}' differs from another column only in case.");
 				}
 				aliases.Add(name);
 			}
@@ -180,7 +180,7 @@ namespace Steverzag.QueryShaper
 				{
 					if (!first.ContainsKey(name))
 					{
-						throw new QueryRequestException($"union[{i}].columns.{name}",
+						throw new QueryRequestException($"dataSource.union[{i}].columns.{name}",
 							$"'{name}' isn't a column of union[0]. Every branch fills the same columns.");
 					}
 				}
@@ -188,7 +188,7 @@ namespace Steverzag.QueryShaper
 				{
 					if (!columns.ContainsKey(name))
 					{
-						throw new QueryRequestException($"union[{i}].columns",
+						throw new QueryRequestException($"dataSource.union[{i}].columns",
 							$"This branch doesn't fill '{name}', which union[0] fills. Every branch fills the same columns; write null to leave one empty.");
 					}
 				}
@@ -209,7 +209,7 @@ namespace Steverzag.QueryShaper
 					if (plan.Values[alias] is not { } value)
 						continue;
 
-					var path = $"union[{plan.Index}].columns.{alias}";
+					var path = $"dataSource.union[{plan.Index}].columns.{alias}";
 					var family = UnionSlotFamily.Of(value.Type)
 						?? throw new QueryRequestException(path,
 							$"'{plan.Texts[alias]}' can't be a union column: it's {TypeDisplay.Name(value.Type)}. A column is text, a number, a Boolean, a date or time, or a Guid.");
@@ -233,7 +233,7 @@ namespace Steverzag.QueryShaper
 				}
 				if (settled is null)
 				{
-					throw new QueryRequestException($"union[0].columns.{alias}", $"Every branch leaves '{alias}' empty; at least one must fill it.");
+					throw new QueryRequestException($"dataSource.union[0].columns.{alias}", $"Every branch leaves '{alias}' empty; at least one must fill it.");
 				}
 				counts.TryGetValue(settled, out var count);
 				counts[settled] = count + 1;
@@ -279,8 +279,7 @@ namespace Steverzag.QueryShaper
 			var names = slots.ToDictionary(s => s.Key, s => s.Value.Name, StringComparer.Ordinal);
 			return request with
 			{
-				Source = null,
-				Union = null,
+				DataSource = null,
 				Search = null,
 				Columns = [.. request.Columns.Select((c, i) => c is null ? null! : Rewrite(c, names, $"columns[{i}]"))],
 				GroupBy = [.. request.GroupBy.Select((g, i) => g is null ? null! : Rewrite(g, names, $"groupBy[{i}]"))],

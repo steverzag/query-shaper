@@ -56,30 +56,30 @@ namespace Steverzag.ProviderTests
 
 		public static readonly TheoryData<string> Requests =
 		[
-			"""{ "source": "Leads", "columns": ["Id", "Visits|Count()", "Visits|Max(At)", "Tours|Sum(Fee)"] }""",
+			"""{ "dataSource": { "source": "Leads" }, "columns": ["Id", "Visits|Count()", "Visits|Max(At)", "Tours|Sum(Fee)"] }""",
 			"""
-			{ "source": "Leads",
+			{ "dataSource": { "source": "Leads" },
 			  "filters": [{ "field": "Visits|Count()", "condition": "GreaterThan", "value": 0 }],
 			  "columns": ["Id", "Visits|Max(At)"],
 			  "order": [{ "column": 1, "direction": "Descending" }], "page": { "index": 2, "size": 2 } }
 			""",
-			"""{ "source": "Leads", "filters": [{ "field": "Visits|Count()", "condition": "GreaterThan", "value": 0 }], "columns": ["Id", "Visits|OrderByDescending(At)|First()|Page"] }""",
-			"""{ "source": "Leads", "filters": [{ "field": "Visits|Count()", "condition": "LessThan", "value": 2 }], "columns": ["Id", "Tours|Count() + Visits|Count()"] }""",
-			"""{ "source": "Visits", "columns": ["Id", "Lead.RepId", "Lead.CreatedAt", "Lead.Status"] }""",
-			"""{ "source": "Visits", "filters": [{ "field": "Lead.Status", "condition": "Equals", "value": "Won" }], "columns": ["Id", "Page"] }""",
-			"""{ "source": "Visits", "filters": [{ "field": "Lead.CreatedAt", "condition": "IsNotEmpty" }], "columns": ["Id", "Lead.CreatedAt"], "order": [{ "column": 1, "direction": "Descending" }, { "column": 0 }] }""",
-			"""{ "source": "Visits", "groupBy": ["Lead.RepId"], "columns": ["Count()"] }""",
+			"""{ "dataSource": { "source": "Leads" }, "filters": [{ "field": "Visits|Count()", "condition": "GreaterThan", "value": 0 }], "columns": ["Id", "Visits|OrderByDescending(At)|First()|Page"] }""",
+			"""{ "dataSource": { "source": "Leads" }, "filters": [{ "field": "Visits|Count()", "condition": "LessThan", "value": 2 }], "columns": ["Id", "Tours|Count() + Visits|Count()"] }""",
+			"""{ "dataSource": { "source": "Visits" }, "columns": ["Id", "Lead.RepId", "Lead.CreatedAt", "Lead.Status"] }""",
+			"""{ "dataSource": { "source": "Visits" }, "filters": [{ "field": "Lead.Status", "condition": "Equals", "value": "Won" }], "columns": ["Id", "Page"] }""",
+			"""{ "dataSource": { "source": "Visits" }, "filters": [{ "field": "Lead.CreatedAt", "condition": "IsNotEmpty" }], "columns": ["Id", "Lead.CreatedAt"], "order": [{ "column": 1, "direction": "Descending" }, { "column": 0 }] }""",
+			"""{ "dataSource": { "source": "Visits" }, "groupBy": ["Lead.RepId"], "columns": ["Count()"] }""",
 			"""
-			{ "source": "Leads", "groupBy": ["RepId"],
+			{ "dataSource": { "source": "Leads" }, "groupBy": ["RepId"],
 			  "having": [{ "field": "Sum(Visits|Count())", "condition": "GreaterThan", "value": 1 }],
 			  "columns": ["Sum(Visits|Count())", "Max(Tours|Sum(Fee))"] }
 			""",
-			"""{ "source": "Tours", "columns": ["Id", "Lead.Visits|Count()", "Lead.Visits|Max(Page)"] }""",
-			"""{ "source": "Leads", "let": { "all": "Sum(Visits|Count())" }, "columns": ["Id", "Visits|Count() * 100 / :all"] }""",
+			"""{ "dataSource": { "source": "Tours" }, "columns": ["Id", "Lead.Visits|Count()", "Lead.Visits|Max(Page)"] }""",
+			"""{ "dataSource": { "source": "Leads" }, "let": { "all": "Sum(Visits|Count())" }, "columns": ["Id", "Visits|Count() * 100 / :all"] }""",
 			"""
-			{ "union": [
-			    { "source": "Leads", "columns": { "N": "Visits|Count()" } },
-			    { "source": "Tours", "columns": { "N": "Lead.Visits|Count()" } } ],
+			{ "dataSource": { "union": [
+			    { "dataSource": { "source": "Leads" }, "columns": { "N": "Visits|Count()" } },
+			    { "dataSource": { "source": "Tours" }, "columns": { "N": "Lead.Visits|Count()" } } ] },
 			  "groupBy": ["N"], "columns": ["Count()"] }
 			""",
 		];
@@ -106,7 +106,7 @@ namespace Steverzag.ProviderTests
 		public void TheTargetsRestrictions_ReachTheSql()
 		{
 			using var context = fixture.CreateContext();
-			var request = JsonSerializer.Deserialize<TableRequest>("""{ "source": "Leads", "columns": ["Visits|Count()"] }""", Web)!;
+			var request = JsonSerializer.Deserialize<TableRequest>("""{ "dataSource": { "source": "Leads" }, "columns": ["Visits|Count()"] }""", Web)!;
 
 			var sql = Shaper<DatabaseRelationSources>(context).WithContext(new RelationScope(context, Since)).QueryTable(request).Rows.ToQueryString();
 
@@ -119,7 +119,7 @@ namespace Steverzag.ProviderTests
 		{
 			using var compilations = new CompilationCounter();
 			var create = fixture.WithPrivateQueryCache();
-			var request = JsonSerializer.Deserialize<TableRequest>("""{ "source": "Leads", "columns": ["Id", "Visits|Count()", "Tours|Sum(Fee)"], "order": [{ "column": 0 }] }""", Web)!;
+			var request = JsonSerializer.Deserialize<TableRequest>("""{ "dataSource": { "source": "Leads" }, "columns": ["Id", "Visits|Count()", "Tours|Sum(Fee)"], "order": [{ "column": 0 }] }""", Web)!;
 			IQueryShaper? shaper = null;
 
 			(int Compilations, object?[][] Rows) Run(DateTime since)

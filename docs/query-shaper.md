@@ -481,7 +481,7 @@ release. To move:
 
 A report builder with no data source fixed per report lets the request choose the table (decision 089). The server
 registers each table a request may read once, under a name, with the row restrictions it always applies (tenant, soft
-delete); a request names one in `source` and never anything else:
+delete); a request names one in its `dataSource` and never anything else:
 
 ```csharp
 public class ReportsConfig : QueryShaperConfiguration
@@ -496,7 +496,7 @@ app.MapPost("/reports", (TableRequest request, AppDb db, IQueryShaper shaper, Ca
 ```
 
 ```json
-{ "source": "Leads", "filters": [{ "field": "Status", "condition": "Equals", "value": "Won" }], "columns": ["RepId", "CreatedAt"] }
+{ "dataSource": { "source": "Leads" }, "filters": [{ "field": "Status", "condition": "Equals", "value": "Won" }], "columns": ["RepId", "CreatedAt"] }
 ```
 
 - **The context.** `IQueryShaper` is a singleton and a source needs the request's `DbContext`, so the endpoint binds the
@@ -506,31 +506,37 @@ app.MapPost("/reports", (TableRequest request, AppDb db, IQueryShaper shaper, Ca
   (`shapers.Create(filter).WithContext(db)`), and lives for the request only.
 - **The rest is unchanged.** The source's type gets its search, default order and member filter, as when the endpoint
   passes the query; on EF Core `TableAsync` falls back to the source's primary key. Names ignore case.
-- **Errors.** No `source`, an unknown one, or a `source` sent to an unbound shaper is a 400 at `source`; the message
-  never lists the catalog, so a client can't probe for table names. A `source` sent to an endpoint that passes its own
-  query (`TableAsync(db.Leads, request)`) is a 400 at `source` too. A source registered for another context type than
-  the bound one is an `InvalidOperationException`, and a duplicate name throws at startup.
+- **The data source.** `dataSource` (`TableDataSource`) holds what decides the rows: a `source` with its `join` list
+  (see "Joins"), or a `union` (see "Unions"). The rest of the request (`let`, `search`, `filters`, …) stays outside
+  it.
+- **Errors.** No `dataSource`, or one sent to an unbound shaper, is a 400 at `dataSource`; no `source` or an unknown
+  one is a 400 at `dataSource.source`, and the message never lists the catalog, so a client can't probe for table
+  names. A `dataSource` sent to an endpoint that passes its own query (`TableAsync(db.Leads, request)`) is a 400 at
+  `dataSource` too. A source registered for another context type than the bound one is an
+  `InvalidOperationException`, and a duplicate name throws at startup.
 - **Describing the catalog.** `shaper.DescribeSources()` lists each source's name and fields under the member filter,
   as `DescribeFields` does, and `shaper.DescribeSource(name, from)` goes one level deeper. Neither needs a context.
+  For a data source with joins, see "Completing and describing a data source" below.
 - **Checking.** `shaper.WithContext(db).Validate(request)` checks a request that names its source.
 
 Only table requests name sources; a `QueryRequest` maps to a DTO, which a source chosen by the client wouldn't have.
 
 #### Unions
 
-A report over several tables at once ("leads, tours and contracts since June, counted by kind") names a `union` of
-sources instead of one. Each branch names a source and fills the union's columns with selectors on that source; the
+A report over several tables at once ("leads, tours and contracts since June, counted by kind") sends a `union` of
+sources as its `dataSource`, instead of one source. Each branch has a `dataSource` of its own, a source with optional
+joins (a branch can't be a union), and fills the union's columns with selectors on its rows; the
 union is the set of rows the rest of the request (`let`, `filters`, `groupBy`, `columns`, `having`, `order`, `page`)
 runs on, unchanged:
 
 ```json
 {
-  "union": [
-    { "source": "Leads",     "columns": { "Kind": "\"Leads\"",     "At": "CreatedAt", "Rep": "RepId" },
+  "dataSource": { "union": [
+    { "dataSource": { "source": "Leads" },     "columns": { "Kind": "\"Leads\"",     "At": "CreatedAt", "Rep": "RepId" },
       "filters": [{ "field": "Status", "condition": "Equals", "value": "Won" }] },
-    { "source": "Tours",     "columns": { "Kind": "\"Tours\"",     "At": "Date",      "Rep": "RepId" } },
-    { "source": "Contracts", "columns": { "Kind": "\"Contracts\"", "At": "SignedAt",  "Rep": "RepId" } }
-  ],
+    { "dataSource": { "source": "Tours" },     "columns": { "Kind": "\"Tours\"",     "At": "Date",      "Rep": "RepId" } },
+    { "dataSource": { "source": "Contracts" }, "columns": { "Kind": "\"Contracts\"", "At": "SignedAt",  "Rep": "RepId" } }
+  ] },
   "filters": [{ "field": "At", "condition": "GreaterThanOrEqual", "value": "2026-06-01" }],
   "groupBy": ["Kind"],
   "columns": ["Count()"]
@@ -544,7 +550,7 @@ runs on, unchanged:
 - **One type per column**, settled across the branches: integers widen to `long`, `float` to `double`, and an integer
   with a `decimal` to `decimal`; a nullable and a non-nullable value of the same type are fine. An enum goes in by
   name, as text (it orders alphabetically). Anything else, a `decimal` with a `double` included, is a 400 at
-  `union[i].columns.Name`. A column is text, a number, a Boolean, a date or time, or a `Guid`.
+  `dataSource.union[i].columns.Name`. A column is text, a number, a Boolean, a date or time, or a `Guid`.
 - **Each branch is checked as its source:** its columns and `filters` use the source's own fields, under the member
   filter, with the usual caps. A branch's `filters` apply before its rows are appended ("won leads and all tours");
   the request's `filters` apply to the union.
@@ -552,9 +558,9 @@ runs on, unchanged:
   `search`.
 - **Order and pages.** A union read row by row is ordered by the request's order, then by branch, then by each
   source's key: the primary key on EF Core (`TableAsync`), otherwise the source type's default order. A source with
-  neither is a 400 at `union[i].source` there; group the rows instead. A grouped union is ordered by its keys.
+  neither is a 400 at `dataSource.union[i].dataSource.source` there; group the rows instead. A grouped union is ordered by its keys.
 - **A branch of literals only** (`{ "Kind": "\"Tours\"" }`, to count a table) needs its source's key too, which the
-  database reads to append the branch's rows; without one it's a 400 at `union[i].columns`.
+  database reads to append the branch's rows; without one it's a 400 at `dataSource.union[i].columns`.
 - **Caps:** `MaxUnionColumns` (20, which is also the most) and `MaxUnionBranches` (10), both in `QueryLimits`.
 - Literals in branch columns are sent as parameters, so a report builder's variations share one query plan.
 
@@ -573,8 +579,8 @@ protected override void OnConfiguring(QueryShaperConfigurationBuilder b) => b
 ```
 
 ```json
-{ "source": "Contacts", "columns": ["Email", "Visits|Count()", "Visits|Max(At)"] }
-{ "source": "WebVisits", "groupBy": ["Contact.Source"], "columns": ["Count()"] }
+{ "dataSource": { "source": "Contacts" }, "columns": ["Email", "Visits|Count()", "Visits|Max(At)"] }
+{ "dataSource": { "source": "WebVisits" }, "groupBy": ["Contact.Source"], "columns": ["Count()"] }
 ```
 
 - **Many and one.** `AddRelationMany` gives a collection (`Visits|Count()`, `Visits|Sum(Seconds)`, `Visits.Page`);
@@ -609,17 +615,19 @@ protected override void OnConfiguring(QueryShaperConfigurationBuilder b) => b
 
 A relation gives each row its related rows as a member, so it never adds rows. A report that needs one row per matched
 pair ("each contact with each of its visits"), or a contact with no visit as a row of its own, joins instead
-(decision 091). A table request's `join` list follows relations and model navigations from the source, each under an
+(decision 091). The `join` list of a request's `dataSource` follows relations and model navigations from the source, each under an
 alias the rest of the request uses as a prefix:
 
 ```json
 {
-  "source": "Contacts",
-  "join": [
-    { "relation": "Visits",      "as": "v" },
-    { "relation": "v.Campaign",  "as": "c" },
-    { "relation": "Submissions", "as": "f", "kind": "left" }
-  ],
+  "dataSource": {
+    "source": "Contacts",
+    "join": [
+      { "relation": "Visits",      "as": "v" },
+      { "relation": "v.Campaign",  "as": "c" },
+      { "relation": "Submissions", "as": "f", "kind": "left" }
+    ]
+  },
   "columns": ["Email", "v.Page", "c.Name", "f.FormName"]
 }
 ```
@@ -644,24 +652,52 @@ alias the rest of the request uses as a prefix:
   with fields of any side. `search` uses the source's own search configuration, before the join ("contacts matching
   'jose', with their visits"); search a side with filters (`v.Page` `Contains`).
 - **Rules per side.** Each side is checked as its type: the member filter's rules for that type apply through the
-  join, and a hidden navigation or relation is a 400 at `join[i].relation`, a hidden field a 400 at the part that
+  join, and a hidden navigation or relation is a 400 at `dataSource.join[i].relation`, a hidden field a 400 at the part that
   uses it. `MaxRelationDepth` counts relations within a field from its alias; the join itself doesn't count.
 - **Order and pages.** Rows read row by row are ordered by the request's order, then by each side's key in join order
   (the source's, then each join's): the primary key on EF Core (`TableAsync`), otherwise the type's default order. A
   `left` join's unmatched row has a `null` key, placed by `OrderNulls`. A side with no key is a 400 at
-  `join[i].relation` there (the source's at `source`); a grouped table is ordered by its keys and needs none. A table
+  `dataSource.join[i].relation` there (the source's at `dataSource.source`); a grouped table is ordered by its keys and needs none. A table
   doesn't page by cursor, joined or not.
 - **Unions.** A union branch may join, with aliases of its own, and fill the union's columns from any side
-  (`"Detail": "c.Name"`); its rows are keyed by every side's key. A `join` next to `union` is a 400 at `join`: join
+  (`"Detail": "c.Name"`); its rows are keyed by every side's key. A `join` next to `union` is a 400 at `dataSource.join`: join
   inside each branch instead.
-- **Named sources only.** Joins start from a named source; an endpoint that passes its own query rejects `join` with a
-  400 at `join`.
+- **Named sources only.** Joins start from a named source; an endpoint that passes its own query rejects any
+  `dataSource` with a 400 at `dataSource`.
 - **The cap.** `MaxJoins` (3, also in `QueryLimits`) caps the joins of one source: the request's, or each union
-  branch's on its own. Past it is a 400 at the first join over it (`join[3]`); `MaxJoins = 0` turns joins off.
+  branch's on its own. Past it is a 400 at the first join over it (`dataSource.join[3]`); `MaxJoins = 0` turns joins off.
 - **The SQL.** Each join is one `INNER JOIN` or `LEFT JOIN` (a relation joins a subquery with its target's
   restrictions). Reading a one-to-one relation's members (`Contact.Email`, `Contact.Source`) runs a subquery per
   member; joining it (`{ "relation": "Contact", "as": "ct", "kind": "left" }`, then `ct.Email`, `ct.Source`) gives the
   same rows with one join.
+
+#### Completing and describing a data source
+
+A report builder offers the fields of the rows it's building, aliases included. A bound shaper takes the request's
+`dataSource` (only its `source` and `join` are read) and answers in the client's terms, never the joined row's:
+
+```csharp
+app.MapPost("/reports/complete", (CompleteBody body, AppDb db, IQueryShaper shaper)
+    => shaper.WithContext(db).Complete(body.DataSource, body.Prefix));
+
+record CompleteBody(TableDataSource DataSource, string Prefix);
+```
+
+- **`Complete(dataSource, prefix)`** (and `CompleteWithInMemory` for a table column) offers, at the start of a
+  selector, the source's fields and each alias, as a member of its side's type; after `v.`, the side's fields under
+  the member filter. Prefixes, members and types are the client's (`v`, `WebVisit`); a piped aggregate's arguments
+  are its elements' (`Visits|Sum(`). A bad join is the request's 400 (`dataSource.join[0].relation`), and text that
+  doesn't parse is a 400 at `prefix`.
+- **Grouped columns.** A grouped table's columns and `having` are read on a group of rows, so complete them with
+  `grouped: true`: the text starts on the group, where each field is a collection (`Name|Max()`, `v.Seconds|Sum()`), and
+  an aggregate's arguments start on its rows, so `Average(v.` offers the side's fields. Without it, `Average(v.`
+  offers nothing, as on one row.
+- **`DescribeSource(dataSource, from, depth)`** describes the source as `DescribeSource(name)` does, plus one field per
+  alias, marked with `FieldDescription.Join` (`Inner` or `Left`; `null` on any other field), whose fields are the
+  side's (`v.Page`). `from: "v"` or `"v.Campaign"` describes a side; `Root` stays the source's type.
+- **Without joins** both answer as for the source's type. A `union` is a 400 at `dataSource.union`: complete and
+  describe each branch with its own `dataSource`, since a union's columns are the request's own. A data source with
+  joins needs a shaper bound with `WithContext`.
 
 ### Checking a request without running it
 

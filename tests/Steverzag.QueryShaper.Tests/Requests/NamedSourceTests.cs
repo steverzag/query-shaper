@@ -58,7 +58,7 @@ namespace Steverzag.QueryShaper.Tests.Requests
 		[Fact]
 		public void TheRequestNamesItsSource_AndGetsTheServersRowRestrictions()
 		{
-			var page = Table("""{ "source": "Products", "columns": ["Id", "Name"] }""");
+			var page = Table("""{ "dataSource": { "source": "Products" }, "columns": ["Id", "Name"] }""");
 
 			Assert.Equal([[1, "Hammer"], [2, "Shovel"], [4, "Rake"]], Rows(page));
 			Assert.Equal(3, page.TotalCount);
@@ -66,13 +66,13 @@ namespace Steverzag.QueryShaper.Tests.Requests
 
 		[Fact]
 		public void TheName_IgnoresCase()
-			=> Assert.Equal([[1], [2], [4]], Rows(Table("""{ "source": "products", "columns": ["Id"] }""")));
+			=> Assert.Equal([[1], [2], [4]], Rows(Table("""{ "dataSource": { "source": "products" }, "columns": ["Id"] }""")));
 
 		[Fact]
 		public void TheSourcesType_KeepsItsSearch_AndGroupingWorks()
 		{
-			Assert.Equal([[1]], Rows(Table("""{ "source": "Products", "search": "ham", "columns": ["Id"] }""")));
-			Assert.Equal([["Garden", 2], ["Tools", 1]], Rows(Table("""{ "source": "Products", "groupBy": ["Category.Name"], "columns": ["Count()"] }""")));
+			Assert.Equal([[1]], Rows(Table("""{ "dataSource": { "source": "Products" }, "search": "ham", "columns": ["Id"] }""")));
+			Assert.Equal([["Garden", 2], ["Tools", 1]], Rows(Table("""{ "dataSource": { "source": "Products" }, "groupBy": ["Category.Name"], "columns": ["Count()"] }""")));
 		}
 
 		[Fact]
@@ -80,7 +80,7 @@ namespace Steverzag.QueryShaper.Tests.Requests
 		{
 			using var context = Database.CreateContext();
 
-			var page = await Shaper().WithContext(context).TableAsync(Bind("""{ "source": "Categories", "columns": ["Name"] }"""));
+			var page = await Shaper().WithContext(context).TableAsync(Bind("""{ "dataSource": { "source": "Categories" }, "columns": ["Name"] }"""));
 
 			Assert.Equal([["Tools"], ["Garden"]], Rows(page));
 		}
@@ -90,50 +90,55 @@ namespace Steverzag.QueryShaper.Tests.Requests
 		{
 			using var context = Database.CreateContext();
 
-			Assert.Throws<InvalidOperationException>(() => Shaper().WithContext(context).Table(Bind("""{ "source": "Categories", "columns": ["Name"] }""")));
+			Assert.Throws<InvalidOperationException>(() => Shaper().WithContext(context).Table(Bind("""{ "dataSource": { "source": "Categories" }, "columns": ["Name"] }""")));
 		}
 
 		[Fact]
-		public void AMissingSource_IsA400AtSource()
+		public void AMissingDataSource_IsA400AtIt()
 		{
 			var ex = Rejected("""{ "columns": ["Id"] }""");
 
-			Assert.Equal("source", ex.Path);
-			Assert.Equal("The request needs a 'source' or a 'union'.", ex.Detail);
+			Assert.Equal("dataSource", ex.Path);
+			Assert.Equal("The request needs a 'dataSource', with a 'source' or a 'union'.", ex.Detail);
+			Assert.Equal("dataSource.source", Rejected("""{ "dataSource": { }, "columns": ["Id"] }""").Path);
 		}
+
+		[Fact]
+		public void TheOldFlatSource_IsIgnored()
+			=> Assert.Equal("dataSource", Rejected("""{ "source": "Products", "columns": ["Id"] }""").Path);
 
 		[Fact]
 		public void AnUnknownSource_IsA400AtSource_ThatListsNothing()
 		{
-			var ex = Rejected("""{ "source": "Secrets", "columns": ["Id"] }""");
+			var ex = Rejected("""{ "dataSource": { "source": "Secrets" }, "columns": ["Id"] }""");
 
-			Assert.Equal("source", ex.Path);
+			Assert.Equal("dataSource.source", ex.Path);
 			Assert.Equal("There's no source named 'Secrets'.", ex.Detail);
 		}
 
 		[Fact]
-		public void ASource_OnAnUnboundShaper_IsA400AtSource()
+		public void ASource_OnAnUnboundShaper_IsA400AtTheDataSource()
 		{
-			var ex = Assert.Throws<QueryRequestException>(() => Shaper().Table(Bind("""{ "source": "Products", "columns": ["Id"] }""")));
+			var ex = Assert.Throws<QueryRequestException>(() => Shaper().Table(Bind("""{ "dataSource": { "source": "Products" }, "columns": ["Id"] }""")));
 
-			Assert.Equal("source", ex.Path);
+			Assert.Equal("dataSource", ex.Path);
 		}
 
 		[Fact]
-		public void ASource_AtAnEndpointThatPassesItsOwn_IsA400AtSource()
+		public void ASource_AtAnEndpointThatPassesItsOwn_IsA400AtTheDataSource()
 		{
 			using var context = Database.CreateContext();
 			var shaper = Shaper().WithContext(context);
-			var request = Bind("""{ "source": "Products", "columns": ["Id"] }""");
+			var request = Bind("""{ "dataSource": { "source": "Products" }, "columns": ["Id"] }""");
 
-			Assert.Equal("source", Assert.Throws<QueryRequestException>(() => shaper.Table(context.Products, request)).Path);
-			Assert.Equal("source", Assert.Throws<QueryRequestException>(() => shaper.Validate(context.Products, request)).Path);
+			Assert.Equal("dataSource", Assert.Throws<QueryRequestException>(() => shaper.Table(context.Products, request)).Path);
+			Assert.Equal("dataSource", Assert.Throws<QueryRequestException>(() => shaper.Validate(context.Products, request)).Path);
 		}
 
 		[Fact]
 		public void ASourceForAnotherContextType_IsAServerError()
 		{
-			var ex = Assert.Throws<InvalidOperationException>(() => Table("""{ "source": "Elsewhere", "columns": ["Stars"] }"""));
+			var ex = Assert.Throws<InvalidOperationException>(() => Table("""{ "dataSource": { "source": "Elsewhere" }, "columns": ["Stars"] }"""));
 
 			Assert.Contains("OtherContext", ex.Message);
 		}
@@ -143,7 +148,7 @@ namespace Steverzag.QueryShaper.Tests.Requests
 		{
 			using var context = Database.CreateContext();
 			var shapers = Provider().GetRequiredService<IQueryShaperFactory>();
-			var request = Bind("""{ "source": "Products", "columns": ["Quantity"] }""");
+			var request = Bind("""{ "dataSource": { "source": "Products" }, "columns": ["Quantity"] }""");
 
 			var ex = Assert.Throws<QueryRequestException>(() => shapers.Create(Vendor).WithContext(context).Table(request));
 
@@ -156,9 +161,9 @@ namespace Steverzag.QueryShaper.Tests.Requests
 			using var context = Database.CreateContext();
 			var shaper = Shaper().WithContext(context);
 
-			shaper.Validate(Bind("""{ "source": "Products", "columns": ["Id"] }"""));
-			Assert.Equal("source", Assert.Throws<QueryRequestException>(() => shaper.Validate(Bind("""{ "source": "Nope", "columns": ["Id"] }"""))).Path);
-			Assert.Equal("columns[0]", Assert.Throws<QueryRequestException>(() => shaper.Validate(Bind("""{ "source": "Products", "columns": ["Nope"] }"""))).Path);
+			shaper.Validate(Bind("""{ "dataSource": { "source": "Products" }, "columns": ["Id"] }"""));
+			Assert.Equal("dataSource.source", Assert.Throws<QueryRequestException>(() => shaper.Validate(Bind("""{ "dataSource": { "source": "Nope" }, "columns": ["Id"] }"""))).Path);
+			Assert.Equal("columns[0]", Assert.Throws<QueryRequestException>(() => shaper.Validate(Bind("""{ "dataSource": { "source": "Products" }, "columns": ["Nope"] }"""))).Path);
 		}
 
 		[Fact]

@@ -99,9 +99,11 @@ namespace Steverzag.QueryShaper
 			IReadOnlyList<OperatorMatch> operators,
 			IReadOnlyList<FieldDescription> fields,
 			bool hasMore,
-			RelationKind? relation = null)
+			RelationKind? relation = null,
+			JoinKind? join = null)
 		{
 			Relation = relation;
+			Join = join;
 			Name = name;
 			Selector = selector;
 			MemberType = memberType;
@@ -125,6 +127,14 @@ namespace Steverzag.QueryShaper
 		/// <see cref="IQueryShaper.WithContext{TContext}(TContext)"/>.
 		/// </summary>
 		public RelationKind? Relation { get; }
+
+		/// <summary>
+		/// Whether the field is a join's alias, as <see cref="IQueryShaper.DescribeSource(TableDataSource, string?, int)"/>
+		/// lists it: the join's kind, <see cref="JoinKind.Left"/> when the side's fields may be <see langword="null"/>, or
+		/// <see langword="null"/> for any other field. The alias's <see cref="Fields"/> are the joined side's, written after
+		/// it (<c>v.Page</c>).
+		/// </summary>
+		public JoinKind? Join { get; }
 
 		/// <summary>The text to send as a filter or order <c>field</c>, such as <c>Category.Name</c>.</summary>
 		public string Selector { get; }
@@ -174,6 +184,10 @@ namespace Steverzag.QueryShaper
 		/// <see cref="Selector"/> as <c>from</c> to list them.
 		/// </summary>
 		public bool HasMore { get; }
+
+		internal FieldDescription WithPrefix(string prefix) =>
+			new(Name, prefix + Selector, MemberType, ChainType, Sortable, Groupable, Conditions, Functions, Operators,
+				[.. Fields.Select(f => f.WithPrefix(prefix))], HasMore, Relation, Join);
 
 		internal static Type? ElementOf(Type type) =>
 			PropertySelectors.SelectorExpressions.TryGetEnumerableElementType(type, out var element) ? element : null;

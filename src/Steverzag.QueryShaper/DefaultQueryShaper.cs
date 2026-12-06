@@ -70,44 +70,50 @@ namespace Steverzag.QueryShaper
 		private TableQuery QueryNamedTable(TableRequest request, Func<IQueryable, IReadOnlyList<OrderParameters>?>? fallbackOrder, bool stableOrder)
 		{
 			ArgumentNullException.ThrowIfNull(request);
-			if (request.Union is not null)
-			{
-				if (request.Source is not null)
-				{
-					throw new QueryRequestException("union", "Send a 'source' or a 'union', not both.");
-				}
-				if (_context is null)
-				{
-					throw new QueryRequestException("union", "This endpoint doesn't read from named sources. Send no 'union'.");
-				}
-				if (request.Join.Count > 0)
-				{
-					throw new QueryRequestException("join", "A union's rows can't be joined. Join inside each branch, with its own 'join', and fill a column from it.");
-				}
-				return QueryUnion(request, fallbackOrder, stableOrder);
-			}
-			if (string.IsNullOrWhiteSpace(request.Source))
-			{
-				throw new QueryRequestException("source", "The request needs a 'source' or a 'union'.");
-			}
+			var dataSource = request.DataSource
+				?? throw new QueryRequestException(DataSourcePath, "The request needs a 'dataSource', with a 'source' or a 'union'.");
 			if (_context is null)
 			{
-				throw new QueryRequestException("source", "This endpoint doesn't read from named sources. Send no 'source'.");
+				throw new QueryRequestException(DataSourcePath, "This endpoint doesn't read from named sources. Send no 'dataSource'.");
 			}
-			var source = _sources.Find(request.Source) ?? throw UnknownSource(request.Source);
-			return source.Use(_context, new NamedTable(this, source.Name, request, fallbackOrder, stableOrder));
+			if (dataSource.Union is not null)
+			{
+				if (dataSource.Source is not null)
+				{
+					throw new QueryRequestException(DataSourcePath + ".union", "Send a 'source' or a 'union', not both.");
+				}
+				if (dataSource.Join.Count > 0)
+				{
+					throw new QueryRequestException(DataSourcePath + ".join", "A union's rows can't be joined. Join inside each branch, with its own 'join', and fill a column from it.");
+				}
+				return QueryUnion(request, dataSource.Union, fallbackOrder, stableOrder);
+			}
+			var source = FindSource(dataSource, DataSourcePath);
+			return source.Use(_context, new NamedTable(this, source.Name, request, dataSource.Join, fallbackOrder, stableOrder));
 		}
 
-		private static QueryRequestException UnknownSource(string name) => new("source", $"There's no source named '{name}'.");
+		private const string DataSourcePath = "dataSource";
 
-		private sealed class NamedTable(DefaultQueryShaper shaper, string sourceName, TableRequest request,Func<IQueryable, IReadOnlyList<OrderParameters>?>? fallbackOrder, bool stableOrder)
+		private NamedSource FindSource(TableDataSource dataSource, string path)
+		{
+			if (string.IsNullOrWhiteSpace(dataSource.Source))
+			{
+				throw new QueryRequestException(path + ".source", "The data source needs a 'source' or a 'union'.");
+			}
+			return _sources.Find(dataSource.Source) ?? throw UnknownSource(dataSource.Source, path + ".source");
+		}
+
+		private static QueryRequestException UnknownSource(string name, string path = "source") => new(path, $"There's no source named '{name}'.");
+
+		private sealed class NamedTable(DefaultQueryShaper shaper, string sourceName, TableRequest request, IReadOnlyList<TableJoin> joins,
+			Func<IQueryable, IReadOnlyList<OrderParameters>?>? fallbackOrder, bool stableOrder)
 			: ISourceUser<TableQuery>
 		{
 			public TableQuery Use<T>(IQueryable<T> source)
 			{
-				if (request.Join.Count > 0)
+				if (joins.Count > 0)
 				{
-					return shaper.QueryJoined(source, sourceName, request, fallbackOrder, stableOrder);
+					return shaper.QueryJoined(source, sourceName, request, joins, fallbackOrder, stableOrder);
 				}
 				var fallback = request.GroupBy.Count == 0 ? fallbackOrder?.Invoke(source) : null;
 				return shaper.QueryTable(source, request, fallback, stableOrder);
@@ -116,17 +122,9 @@ namespace Steverzag.QueryShaper
 
 		private static void RejectSource(TableRequest request)
 		{
-			if (request.Source is not null)
+			if (request.DataSource is not null)
 			{
-				throw new QueryRequestException("source", "This endpoint chooses its own source. Send no 'source'.");
-			}
-			if (request.Union is not null)
-			{
-				throw new QueryRequestException("union", "This endpoint chooses its own source. Send no 'union'.");
-			}
-			if (request.Join.Count > 0)
-			{
-				throw new QueryRequestException("join", "This endpoint chooses its own source, and joins start from a named source. Send no 'join'.");
+				throw new QueryRequestException(DataSourcePath, "This endpoint chooses its own source. Send no 'dataSource'.");
 			}
 		}
 

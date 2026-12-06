@@ -40,6 +40,22 @@ namespace Steverzag.QueryShaper
 			return new QueryDescription(typeof(T), from, chainType, IsSortable(chainType, options), GroupedRequests.IsGroupable(chainType), Conditions(chainType, options), FunctionsAfter(chainType), OperatorCatalog.After(chainType), fields, searchable, limits);
 		}
 
+		internal static FieldDescription JoinField(string alias, Type type, JoinKind kind, IReadOnlyList<FieldDescription> fields, bool hasMore, QueryShaperOptions options) =>
+			new(alias, alias, type, type, IsSortable(type, options), GroupedRequests.IsGroupable(type), Conditions(type, options), FunctionsAfter(type),
+				OperatorCatalog.After(type), [.. fields.Select(f => f.WithPrefix(alias + "."))], hasMore, relation: null, join: kind);
+
+		internal static QueryDescription Joined(QueryDescription source, IReadOnlyList<FieldDescription> aliases) =>
+			new(source.Root, source.From, null, false, false, [], [], [], [.. source.Fields, .. aliases], source.Searchable, source.Limits);
+
+		internal static QueryDescription OfSide(Type root, string from, string alias, Type sideType, QueryDescription side, bool searchable, QueryShaperOptions options)
+		{
+			var fields = side.Fields.Select(f => f.WithPrefix(alias + ".")).ToList();
+			return side.ChainType is null
+				? new(root, from, sideType, IsSortable(sideType, options), GroupedRequests.IsGroupable(sideType), Conditions(sideType, options), FunctionsAfter(sideType),
+					OperatorCatalog.After(sideType), fields, searchable, side.Limits)
+				: new(root, from, side.ChainType, side.Sortable, side.Groupable, side.Conditions, side.Functions, side.Operators, fields, searchable, side.Limits);
+		}
+
 		internal static ColumnsDescription DescribeColumns<TIn>(MemberFilter filter, QueryShaperOptions options, bool searchable, MapDescription map)
 		{
 			var columns = new List<ColumnDescription>(map.Members.Count);

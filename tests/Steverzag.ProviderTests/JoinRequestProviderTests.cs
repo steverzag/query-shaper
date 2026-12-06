@@ -45,52 +45,52 @@ namespace Steverzag.ProviderTests
 
 		public static readonly TheoryData<string> Requests =
 		[
-			"""{ "source": "Leads", "join": [{ "relation": "Visits", "as": "v" }], "columns": ["Id", "v.Id", "v.Page", "v.At"] }""",
-			"""{ "source": "Leads", "join": [{ "relation": "Visits", "as": "v", "kind": "left" }], "columns": ["Id", "v.Id", "v.Page"] }""",
+			"""{ "dataSource": { "source": "Leads", "join": [{ "relation": "Visits", "as": "v" }] }, "columns": ["Id", "v.Id", "v.Page", "v.At"] }""",
+			"""{ "dataSource": { "source": "Leads", "join": [{ "relation": "Visits", "as": "v", "kind": "left" }] }, "columns": ["Id", "v.Id", "v.Page"] }""",
 			"""
-			{ "source": "Leads", "join": [{ "relation": "Contracts", "as": "c", "kind": "left" }],
+			{ "dataSource": { "source": "Leads", "join": [{ "relation": "Contracts", "as": "c", "kind": "left" }] },
 			  "columns": ["Id", "c.Amount", "c.SignedAt"], "order": [{ "column": 2, "direction": "Descending" }], "page": { "index": 1, "size": 3 } }
 			""",
-			"""{ "source": "Visits", "join": [{ "relation": "Lead", "as": "l", "kind": "left" }], "columns": ["Id", "l.Status", "l.RepId"] }""",
-			"""{ "source": "Visits", "join": [{ "relation": "Lead", "as": "l" }], "columns": ["Id", "l.CreatedAt"] }""",
-			"""{ "source": "Contracts", "join": [{ "relation": "Lead", "as": "l" }], "columns": ["Id", "l.Status", "Amount"] }""",
+			"""{ "dataSource": { "source": "Visits", "join": [{ "relation": "Lead", "as": "l", "kind": "left" }] }, "columns": ["Id", "l.Status", "l.RepId"] }""",
+			"""{ "dataSource": { "source": "Visits", "join": [{ "relation": "Lead", "as": "l" }] }, "columns": ["Id", "l.CreatedAt"] }""",
+			"""{ "dataSource": { "source": "Contracts", "join": [{ "relation": "Lead", "as": "l" }] }, "columns": ["Id", "l.Status", "Amount"] }""",
 			"""
-			{ "source": "Leads",
-			  "join": [{ "relation": "Visits", "as": "v" }, { "relation": "Contracts", "as": "c", "kind": "left" }],
+			{ "dataSource": { "source": "Leads",
+			  "join": [{ "relation": "Visits", "as": "v" }, { "relation": "Contracts", "as": "c", "kind": "left" }] },
 			  "columns": ["Id", "v.Page", "c.Amount"] }
 			""",
 			"""
-			{ "source": "Visits",
-			  "join": [{ "relation": "Lead", "as": "l" }, { "relation": "l.Contracts", "as": "c", "kind": "left" }, { "relation": "l.Tours", "as": "t", "kind": "left" }],
+			{ "dataSource": { "source": "Visits",
+			  "join": [{ "relation": "Lead", "as": "l" }, { "relation": "l.Contracts", "as": "c", "kind": "left" }, { "relation": "l.Tours", "as": "t", "kind": "left" }] },
 			  "columns": ["Id", "l.Id", "c.Id", "t.Fee"], "page": { "index": 2, "size": 3 } }
 			""",
 			"""
-			{ "source": "Leads", "join": [{ "relation": "Visits", "as": "v", "kind": "left" }],
+			{ "dataSource": { "source": "Leads", "join": [{ "relation": "Visits", "as": "v", "kind": "left" }] },
 			  "filters": [{ "field": "Status", "condition": "NotEquals", "value": "Won" }],
 			  "groupBy": ["RepId"], "columns": ["Count()", "Max(v.At)", "v.Id|Max()"] }
 			""",
 			"""
-			{ "source": "Leads", "join": [{ "relation": "Visits", "as": "v" }],
+			{ "dataSource": { "source": "Leads", "join": [{ "relation": "Visits", "as": "v" }] },
 			  "groupBy": ["v.Page"], "having": [{ "field": "Count()", "condition": "GreaterThan", "value": 1 }],
 			  "columns": ["Count()", "Min(Id)"] }
 			""",
 			"""
-			{ "source": "Leads", "join": [{ "relation": "Visits", "as": "v" }],
+			{ "dataSource": { "source": "Leads", "join": [{ "relation": "Visits", "as": "v" }] },
 			  "filters": [{ "field": "v.At", "condition": "GreaterThan", "value": "2026-02-01T00:00:00Z" }],
 			  "columns": ["Id", "v.Id", "Visits|Count()", "v.Lead.RepId"] }
 			""",
-			"""{ "source": "Leads", "join": [{ "relation": "Visits", "as": "v" }], "let": { "all": "Count()" }, "columns": ["v.Id", "v.Id * 100 / :all"] }""",
+			"""{ "dataSource": { "source": "Leads", "join": [{ "relation": "Visits", "as": "v" }] }, "let": { "all": "Count()" }, "columns": ["v.Id", "v.Id * 100 / :all"] }""",
 			"""
-			{ "union": [
-			    { "source": "Leads", "join": [{ "relation": "Visits", "as": "v" }], "columns": { "K": "\"visit\"", "N": "v.Id" } },
-			    { "source": "Leads", "join": [{ "relation": "Contracts", "as": "c", "kind": "left" }], "columns": { "K": "\"contract\"", "N": "c.Id" } },
-			    { "source": "Tours", "columns": { "K": "\"tour\"", "N": "Fee" } } ],
+			{ "dataSource": { "union": [
+			    { "dataSource": { "source": "Leads", "join": [{ "relation": "Visits", "as": "v" }] }, "columns": { "K": "\"visit\"", "N": "v.Id" } },
+			    { "dataSource": { "source": "Leads", "join": [{ "relation": "Contracts", "as": "c", "kind": "left" }] }, "columns": { "K": "\"contract\"", "N": "c.Id" } },
+			    { "dataSource": { "source": "Tours" }, "columns": { "K": "\"tour\"", "N": "Fee" } } ] },
 			  "columns": ["K", "N"] }
 			""",
 			"""
-			{ "union": [
-			    { "source": "Leads", "join": [{ "relation": "Visits", "as": "v" }], "columns": { "Rep": "RepId", "N": "v.Id" } },
-			    { "source": "Tours", "join": [{ "relation": "Lead", "as": "l" }], "columns": { "Rep": "l.RepId", "N": "Fee" } } ],
+			{ "dataSource": { "union": [
+			    { "dataSource": { "source": "Leads", "join": [{ "relation": "Visits", "as": "v" }] }, "columns": { "Rep": "RepId", "N": "v.Id" } },
+			    { "dataSource": { "source": "Tours", "join": [{ "relation": "Lead", "as": "l" }] }, "columns": { "Rep": "l.RepId", "N": "Fee" } } ] },
 			  "groupBy": ["Rep"], "columns": ["Count()", "Sum(N)"] }
 			""",
 		];
@@ -122,7 +122,7 @@ namespace Steverzag.ProviderTests
 		public void AJoin_IsAJoinInTheSql_WithTheTargetsRestriction()
 		{
 			using var context = fixture.CreateContext();
-			var request = JsonSerializer.Deserialize<TableRequest>("""{ "source": "Leads", "join": [{ "relation": "Visits", "as": "v", "kind": "left" }], "columns": ["Id", "v.Page"] }""", Web)!;
+			var request = JsonSerializer.Deserialize<TableRequest>("""{ "dataSource": { "source": "Leads", "join": [{ "relation": "Visits", "as": "v", "kind": "left" }] }, "columns": ["Id", "v.Page"] }""", Web)!;
 
 			var sql = Shaper<DatabaseJoinSources>(context).WithContext(new RelationScope(context, Since)).QueryTable(request).Rows.ToQueryString();
 

@@ -39,11 +39,24 @@ namespace Steverzag.QueryShaper
 			}
 		}
 
+		public string SourcePath => _sourcePath;
+
+		public string ClientPrefix(string text)
+		{
+			var aliases = _paths.ToDictionary(p => p.Value, p => p.Key, StringComparer.Ordinal);
+			var alternatives = _paths.Values.Select(p => (Path: p, Pattern: Regex.Escape(p) + @"(?!\w)"))
+				.Append((Path: _sourcePath + ".", Pattern: Regex.Escape(_sourcePath + ".")))
+				.OrderByDescending(a => a.Path.Length)
+				.Select(a => a.Pattern);
+			return Regex.Replace(text, $@"(?<![\w.])(?:{string.Join('|', alternatives)})",
+				m => aliases.TryGetValue(m.Value, out var alias) ? alias : "");
+		}
+
 		public static string Prefix(string text, string path) => new JoinAliases(path, new Dictionary<string, string>()).Rewrite(text);
 
 		public TableRequest Rewrite(TableRequest request) => request with
 		{
-			Join = [],
+			DataSource = null,
 			Search = null,
 			Columns = [.. request.Columns.Select(c => c is null ? null! : Rewrite(c))],
 			GroupBy = [.. request.GroupBy.Select(g => g is null ? null! : Rewrite(g))],

@@ -9,16 +9,51 @@ range it depends on. Releases are tagged `queryshaper-v<version>`.
 
 ## [Unreleased]
 
+### Breaking
+
+- A table request's `source` and `union` move under `dataSource` (decision 092), a `TableDataSource` that holds where
+  the rows come from: `source` with its `join` list, or `union`. A union branch's `source` moves under its own
+  `dataSource` too. `TableRequest.Source`, `TableRequest.Union` and `UnionBranch.Source` are gone, with no obsolete
+  forwarders; the old JSON fields are ignored, so such a request is a 400 at `dataSource`. Error paths move with
+  them: `source` becomes `dataSource.source` (or `dataSource` for a missing data source, or one sent to an unbound
+  shaper or to an endpoint that passes its own query), `union[i].…` becomes `dataSource.union[i].…`, and a branch's
+  `union[i].source` becomes `dataSource.union[i].dataSource.source`. See the upgrade notes.
+
 ### Added
 
-- Joins in the request (decision 091): a table request's `join` list (`TableJoin`: `relation`, `as`, `kind`) follows
-  relations and model navigations from a named source or an earlier alias, one row per match, `inner` (the default)
-  or `left` (`JoinKind`). The rest of the request reads each side by alias (`v.Page`), and errors and the result's
-  columns use the client's text. Rows read row by row are ordered by the request's order, then each side's key. Union
-  branches join too (`UnionBranch.Join`), with their own aliases. `QueryShaperOptions.MaxJoins` (3, also
-  `QueryLimits.MaxJoins`; 0 turns joins off) caps the joins per source. The joined row is `JoinRow<TLeft, TRight>`, a
-  struct in `Steverzag.QueryShaper.Linq`, hidden from IntelliSense like `UnionRow`. See "Joins" in
-  `docs/query-shaper.md`.
+- Joins in the request (decision 091): the `join` list of a request's `dataSource` (`TableJoin`: `relation`, `as`,
+  `kind`) follows relations and model navigations from a named source or an earlier alias, one row per match, `inner`
+  (the default) or `left` (`JoinKind`). The rest of the request reads each side by alias (`v.Page`), and errors and
+  the result's columns use the client's text. Rows read row by row are ordered by the request's order, then each
+  side's key. Union branches join too, in their own `dataSource`, with their own aliases.
+  `QueryShaperOptions.MaxJoins` (3, also `QueryLimits.MaxJoins`; 0 turns joins off) caps the joins per source. The
+  joined row is `JoinRow<TLeft, TRight>`, a struct in `Steverzag.QueryShaper.Linq`, hidden from IntelliSense like
+  `UnionRow`. See "Joins" in `docs/query-shaper.md`.
+- Completion and descriptions with joins (091.c): `Complete(TableDataSource, prefix, grouped)`,
+  `CompleteWithInMemory(TableDataSource, prefix, grouped)` and `DescribeSource(TableDataSource, from, depth)` on a
+  bound shaper offer the source's fields and each alias, then the side's fields after it (`v.`), in the client's
+  terms; `grouped: true` completes a grouped table's columns and `having`, on the group of rows (`Average(v.`).
+  `FieldDescription.Join` (`JoinKind?`) marks an alias in a description. See "Completing and describing a data
+  source" in `docs/query-shaper.md`.
+
+### Upgrade notes
+
+From 0.9 and 0.10, wrap where the rows come from in `dataSource`, in the request and in each union branch:
+
+```json
+// before
+{ "source": "Leads", "columns": ["Id"] }
+{ "union": [{ "source": "Leads", "columns": { "N": "Id" } }, { "source": "Tours", "columns": { "N": "Id" } }], "columns": ["N"] }
+
+// after
+{ "dataSource": { "source": "Leads" }, "columns": ["Id"] }
+{ "dataSource": { "union": [{ "dataSource": { "source": "Leads" }, "columns": { "N": "Id" } },
+                            { "dataSource": { "source": "Tours" }, "columns": { "N": "Id" } }] }, "columns": ["N"] }
+```
+
+In C#, `new TableRequest { Source = "Leads" }` becomes `new TableRequest { DataSource = new() { Source = "Leads" } }`,
+and `new UnionBranch { Source = "Leads" }` becomes `new UnionBranch { DataSource = new() { Source = "Leads" } }`. A
+client that reads error paths updates them as listed under Breaking.
 
 ## [0.10.0-preview] - 2026-12-05
 

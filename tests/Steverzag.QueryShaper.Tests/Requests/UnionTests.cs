@@ -26,11 +26,11 @@ namespace Steverzag.QueryShaper.Tests.Requests
 		private static readonly JsonSerializerOptions Web = new(JsonSerializerDefaults.Web);
 
 		private const string Kinds = """
-			"union": [
-			  { "source": "Products",   "columns": { "Kind": "\"Products\"",   "Name": "Name" } },
-			  { "source": "Categories", "columns": { "Kind": "\"Categories\"", "Name": "Name" } },
-			  { "source": "Reviews",    "columns": { "Kind": "\"Reviews\"",    "Name": null } }
-			]
+			"dataSource": { "union": [
+			  { "dataSource": { "source": "Products" },   "columns": { "Kind": "\"Products\"",   "Name": "Name" } },
+			  { "dataSource": { "source": "Categories" }, "columns": { "Kind": "\"Categories\"", "Name": "Name" } },
+			  { "dataSource": { "source": "Reviews" },    "columns": { "Kind": "\"Reviews\"",    "Name": null } }
+			] }
 			""";
 
 		private static IQueryShaper Shaper(Action<QueryShaperOptions>? configure = null)
@@ -68,9 +68,9 @@ namespace Steverzag.QueryShaper.Tests.Requests
 		public async Task APerRowUnion_IsOrderedByBranch_ThenEachSourcesKey()
 		{
 			var page = await TableAsync("""
-				{ "union": [
-				    { "source": "Products",   "columns": { "Name": "Name" } },
-				    { "source": "Categories", "columns": { "Name": "Name" } } ],
+				{ "dataSource": { "union": [
+				    { "dataSource": { "source": "Products" },   "columns": { "Name": "Name" } },
+				    { "dataSource": { "source": "Categories" }, "columns": { "Name": "Name" } } ] },
 				  "columns": ["Name"] }
 				""");
 
@@ -90,10 +90,10 @@ namespace Steverzag.QueryShaper.Tests.Requests
 		public void FiltersAndAliases_WorkAcrossTheUnion_AndPerBranch()
 		{
 			var page = Table("""
-				{ "union": [
-				    { "source": "Products", "columns": { "Kind": "\"Products\"", "Score": "Quantity" } },
-				    { "source": "Reviews",  "columns": { "Kind": "\"Reviews\"",  "Score": "Stars" },
-				      "filters": [{ "field": "Stars", "condition": "GreaterThanOrEqual", "value": 4 }] } ],
+				{ "dataSource": { "union": [
+				    { "dataSource": { "source": "Products" }, "columns": { "Kind": "\"Products\"", "Score": "Quantity" } },
+				    { "dataSource": { "source": "Reviews" },  "columns": { "Kind": "\"Reviews\"",  "Score": "Stars" },
+				      "filters": [{ "field": "Stars", "condition": "GreaterThanOrEqual", "value": 4 }] } ] },
 				  "filters": [{ "field": "Score", "condition": "GreaterThan", "value": 0 }],
 				  "groupBy": ["Kind"], "columns": ["Count()", "Score|Max()", "Sum(Score)"] }
 				""");
@@ -106,9 +106,9 @@ namespace Steverzag.QueryShaper.Tests.Requests
 		public void AnIntegerWithADecimal_WidensToDecimal_AndEnumsGoByName()
 		{
 			var page = Table("""
-				{ "union": [
-				    { "source": "Products", "columns": { "Value": "Price", "Label": "Status" } },
-				    { "source": "Reviews",  "columns": { "Value": "Stars", "Label": null } } ],
+				{ "dataSource": { "union": [
+				    { "dataSource": { "source": "Products" }, "columns": { "Value": "Price", "Label": "Status" } },
+				    { "dataSource": { "source": "Reviews" },  "columns": { "Value": "Stars", "Label": null } } ] },
 				  "filters": [{ "field": "Label", "condition": "Equals", "value": "Draft" }],
 				  "groupBy": ["Label"], "columns": ["Count()"] }
 				""");
@@ -116,9 +116,9 @@ namespace Steverzag.QueryShaper.Tests.Requests
 			Assert.Equal([["Draft", 1]], Rows(page));
 
 			var types = Table("""
-				{ "union": [
-				    { "source": "Products", "columns": { "Value": "Price", "Label": "Status" } },
-				    { "source": "Reviews",  "columns": { "Value": "Stars", "Label": null } } ],
+				{ "dataSource": { "union": [
+				    { "dataSource": { "source": "Products" }, "columns": { "Value": "Price", "Label": "Status" } },
+				    { "dataSource": { "source": "Reviews" },  "columns": { "Value": "Stars", "Label": null } } ] },
 				  "groupBy": ["Label"], "columns": ["Count()"] }
 				""");
 			Assert.Equal(typeof(string), types.Columns[0].Type);
@@ -128,13 +128,13 @@ namespace Steverzag.QueryShaper.Tests.Requests
 		public void ADecimalWithADouble_IsA400AtTheBranchsColumn()
 		{
 			var ex = Rejected("""
-				{ "union": [
-				    { "source": "Products", "columns": { "Value": "Price" } },
-				    { "source": "Products", "columns": { "Value": "Score" } } ],
+				{ "dataSource": { "union": [
+				    { "dataSource": { "source": "Products" }, "columns": { "Value": "Price" } },
+				    { "dataSource": { "source": "Products" }, "columns": { "Value": "Score" } } ] },
 				  "groupBy": ["Value"], "columns": ["Count()"] }
 				""");
 
-			Assert.Equal("union[1].columns.Value", ex.Path);
+			Assert.Equal("dataSource.union[1].columns.Value", ex.Path);
 			Assert.Contains("precision", ex.Detail);
 		}
 
@@ -142,31 +142,32 @@ namespace Steverzag.QueryShaper.Tests.Requests
 		public void TextWithANumber_IsA400AtTheBranchsColumn()
 		{
 			var ex = Rejected("""
-				{ "union": [
-				    { "source": "Products", "columns": { "Value": "Name" } },
-				    { "source": "Reviews",  "columns": { "Value": "Stars" } } ],
+				{ "dataSource": { "union": [
+				    { "dataSource": { "source": "Products" }, "columns": { "Value": "Name" } },
+				    { "dataSource": { "source": "Reviews" },  "columns": { "Value": "Stars" } } ] },
 				  "groupBy": ["Value"], "columns": ["Count()"] }
 				""");
 
-			Assert.Equal("union[1].columns.Value", ex.Path);
+			Assert.Equal("dataSource.union[1].columns.Value", ex.Path);
 			Assert.Equal("'Value' is string in union[0] and int here. Every branch fills a column with the same kind of value.", ex.Detail);
 		}
 
 		[Theory]
-		[InlineData("""[{ "source": "Products", "columns": { "A": "Name" } }, { "source": "Reviews", "columns": { } }]""", "union[1].columns")]
-		[InlineData("""[{ "source": "Products", "columns": { "A": "Name" } }, { "source": "Reviews", "columns": { "A": null, "B": "Stars" } }]""", "union[1].columns.B")]
-		[InlineData("""[{ "source": "Products", "columns": { "true": "Name" } }]""", "union[0].columns.true")]
-		[InlineData("""[{ "source": "Products", "columns": { "A": "Name", "a": "Name" } }]""", "union[0].columns.a")]
-		[InlineData("""[{ "source": "Products", "columns": { } }]""", "union[0].columns")]
-		[InlineData("""[{ "source": "Products", "columns": { "A": null } }]""", "union[0].columns.A")]
-		[InlineData("""[{ "source": "Products", "columns": { "A": "Nope" } }]""", "union[0].columns.A")]
-		[InlineData("""[{ "source": "Products", "columns": { "A": "Category" } }]""", "union[0].columns.A")]
-		[InlineData("""[{ "source": "Secrets", "columns": { "A": "Name" } }]""", "union[0].source")]
-		[InlineData("""[{ "columns": { "A": "Name" } }]""", "union[0].source")]
-		[InlineData("""[{ "source": "Products", "columns": { "A": "Name" }, "filters": [{ "field": "Nope", "condition": "Equals", "value": 1 }] }]""", "union[0].filters[0].field")]
-		[InlineData("""[]""", "union")]
+		[InlineData("""[{ "dataSource": { "source": "Products" }, "columns": { "A": "Name" } }, { "dataSource": { "source": "Reviews" }, "columns": { } }]""", "dataSource.union[1].columns")]
+		[InlineData("""[{ "dataSource": { "source": "Products" }, "columns": { "A": "Name" } }, { "dataSource": { "source": "Reviews" }, "columns": { "A": null, "B": "Stars" } }]""", "dataSource.union[1].columns.B")]
+		[InlineData("""[{ "dataSource": { "source": "Products" }, "columns": { "true": "Name" } }]""", "dataSource.union[0].columns.true")]
+		[InlineData("""[{ "dataSource": { "source": "Products" }, "columns": { "A": "Name", "a": "Name" } }]""", "dataSource.union[0].columns.a")]
+		[InlineData("""[{ "dataSource": { "source": "Products" }, "columns": { } }]""", "dataSource.union[0].columns")]
+		[InlineData("""[{ "dataSource": { "source": "Products" }, "columns": { "A": null } }]""", "dataSource.union[0].columns.A")]
+		[InlineData("""[{ "dataSource": { "source": "Products" }, "columns": { "A": "Nope" } }]""", "dataSource.union[0].columns.A")]
+		[InlineData("""[{ "dataSource": { "source": "Products" }, "columns": { "A": "Category" } }]""", "dataSource.union[0].columns.A")]
+		[InlineData("""[{ "dataSource": { "source": "Secrets" }, "columns": { "A": "Name" } }]""", "dataSource.union[0].dataSource.source")]
+		[InlineData("""[{ "columns": { "A": "Name" } }]""", "dataSource.union[0].dataSource")]
+		[InlineData("""[{ "dataSource": { "union": [] }, "columns": { "A": "Name" } }]""", "dataSource.union[0].dataSource.union")]
+		[InlineData("""[{ "dataSource": { "source": "Products" }, "columns": { "A": "Name" }, "filters": [{ "field": "Nope", "condition": "Equals", "value": 1 }] }]""", "dataSource.union[0].filters[0].field")]
+		[InlineData("""[]""", "dataSource.union")]
 		public void ABadBranch_IsA400AtItsPart(string union, string path)
-			=> Assert.Equal(path, Rejected($$"""{ "union": {{union}}, "groupBy": ["A"], "columns": ["Count()"] }""").Path);
+			=> Assert.Equal(path, Rejected($$"""{ "dataSource": { "union": {{union}} }, "groupBy": ["A"], "columns": ["Count()"] }""").Path);
 
 		[Fact]
 		public void TheClientWritesAliases_NeverSlots_AndErrorsUseTheAliases()
@@ -197,7 +198,7 @@ namespace Steverzag.QueryShaper.Tests.Requests
 		[Fact]
 		public void BaseSearch_AppliesPerBranch_WithEachSourcesSearch()
 		{
-			var page = Table("""{ "union": [{ "source": "Products", "columns": { "Name": "Name" } }], "search": "ham", "groupBy": ["Name"], "columns": ["Count()"] }""");
+			var page = Table("""{ "dataSource": { "union": [{ "dataSource": { "source": "Products" }, "columns": { "Name": "Name" } }] }, "search": "ham", "groupBy": ["Name"], "columns": ["Count()"] }""");
 			Assert.Equal([["Hammer", 1]], Rows(page));
 
 			var ex = Rejected($$"""{ {{Kinds}}, "search": "ham", "groupBy": ["Kind"], "columns": ["Count()"] }""");
@@ -210,7 +211,7 @@ namespace Steverzag.QueryShaper.Tests.Requests
 		{
 			var ex = Rejected($$"""{ {{Kinds}}, "columns": ["Kind"] }""");
 
-			Assert.Equal("union[1].source", ex.Path);
+			Assert.Equal("dataSource.union[1].dataSource.source", ex.Path);
 		}
 
 		[Fact]
@@ -223,51 +224,54 @@ namespace Steverzag.QueryShaper.Tests.Requests
 				.WithContext(context);
 
 			var column = Assert.Throws<QueryRequestException>(() => shaper.Table(Bind("""
-				{ "union": [{ "source": "Products", "columns": { "Stock": "Quantity" } }], "groupBy": ["Stock"], "columns": ["Count()"] }
+				{ "dataSource": { "union": [{ "dataSource": { "source": "Products" }, "columns": { "Stock": "Quantity" } }] }, "groupBy": ["Stock"], "columns": ["Count()"] }
 				""")));
 			var filter = Assert.Throws<QueryRequestException>(() => shaper.Table(Bind("""
-				{ "union": [{ "source": "Products", "columns": { "Name": "Name" },
-				    "filters": [{ "field": "Quantity", "condition": "GreaterThan", "value": 0 }] }],
+				{ "dataSource": { "union": [{ "dataSource": { "source": "Products" }, "columns": { "Name": "Name" },
+				    "filters": [{ "field": "Quantity", "condition": "GreaterThan", "value": 0 }] }] },
 				  "groupBy": ["Name"], "columns": ["Count()"] }
 				""")));
 
-			Assert.Equal("union[0].columns.Stock", column.Path);
+			Assert.Equal("dataSource.union[0].columns.Stock", column.Path);
 			Assert.Equal("Property 'Quantity' was not found on type 'Product'. Position 0 in 'Quantity'.", column.Detail);
-			Assert.Equal("union[0].filters[0].field", filter.Path);
+			Assert.Equal("dataSource.union[0].filters[0].field", filter.Path);
 		}
 
 		[Fact]
 		public async Task ABranchOfLiteralsOnly_NeedsItsSourcesKey()
 		{
 			const string Literals = """
-				{ "union": [
-				    { "source": "Products",   "columns": { "Kind": "\"Products\"" } },
-				    { "source": "Categories", "columns": { "Kind": "\"Categories\"" } } ],
+				{ "dataSource": { "union": [
+				    { "dataSource": { "source": "Products" },   "columns": { "Kind": "\"Products\"" } },
+				    { "dataSource": { "source": "Categories" }, "columns": { "Kind": "\"Categories\"" } } ] },
 				  "groupBy": ["Kind"], "columns": ["Count()"] }
 				""";
 
 			var ex = Rejected(Literals);
-			Assert.Equal("union[1].columns", ex.Path);
+			Assert.Equal("dataSource.union[1].columns", ex.Path);
 
 			Assert.Equal([["Categories", 2], ["Products", 3]], Rows(await TableAsync(Literals)));
 		}
 
 		[Fact]
-		public void SourceAndUnion_AndAUnionWhereTheEndpointPassesItsOwn_AreA400AtUnion()
+		public void SourceAndUnion_AndAUnionWhereTheEndpointPassesItsOwn_AreA400AtTheDataSource()
 		{
-			Assert.Equal("union", Rejected($$"""{ "source": "Products", {{Kinds}}, "groupBy": ["Kind"], "columns": ["Count()"] }""").Path);
+			Assert.Equal("dataSource.union", Rejected("""
+				{ "dataSource": { "source": "Products", "union": [{ "dataSource": { "source": "Products" }, "columns": { "Kind": "Name" } }] },
+				  "groupBy": ["Kind"], "columns": ["Count()"] }
+				""").Path);
 
 			using var context = Database.CreateContext();
 			var request = Bind($$"""{ {{Kinds}}, "groupBy": ["Kind"], "columns": ["Count()"] }""");
-			Assert.Equal("union", Assert.Throws<QueryRequestException>(() => Shaper().Table(context.Products, request)).Path);
-			Assert.Equal("union", Assert.Throws<QueryRequestException>(() => Shaper().Table(request)).Path);
+			Assert.Equal("dataSource", Assert.Throws<QueryRequestException>(() => Shaper().Table(context.Products, request)).Path);
+			Assert.Equal("dataSource", Assert.Throws<QueryRequestException>(() => Shaper().Table(request)).Path);
 		}
 
 		[Fact]
 		public void TheCaps_AreConfigurable_AndInTheDescription()
 		{
-			Assert.Equal("union", Rejected($$"""{ {{Kinds}}, "groupBy": ["Kind"], "columns": ["Count()"] }""", Shaper(o => o.MaxUnionBranches = 2)).Path);
-			Assert.Equal("union[0].columns", Rejected($$"""{ {{Kinds}}, "groupBy": ["Kind"], "columns": ["Count()"] }""", Shaper(o => o.MaxUnionColumns = 1)).Path);
+			Assert.Equal("dataSource.union", Rejected($$"""{ {{Kinds}}, "groupBy": ["Kind"], "columns": ["Count()"] }""", Shaper(o => o.MaxUnionBranches = 2)).Path);
+			Assert.Equal("dataSource.union[0].columns", Rejected($$"""{ {{Kinds}}, "groupBy": ["Kind"], "columns": ["Count()"] }""", Shaper(o => o.MaxUnionColumns = 1)).Path);
 			Assert.Throws<InvalidOperationException>(() => Shaper(o => o.MaxUnionColumns = 21));
 
 			var limits = Shaper(o => o.MaxUnionBranches = 3).DescribeFields<Product>().Limits;
