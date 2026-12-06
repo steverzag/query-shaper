@@ -7,10 +7,12 @@ minor and an additive or fix-only release bumps the patch. Pre-releases (`0.1.0-
 Every break is listed under **Breaking**, whatever the version. Each release names the Steverzag.PropertySelectors
 range it depends on. Releases are tagged `queryshaper-v<version>`.
 
-## [Unreleased]
+## [0.10.0-preview] - 2026-12-05
 
-Needs the next Steverzag.PropertySelectors (`FunctionSet.Hint`, `SelectorMembers`, unreleased): raise the pinned
-minimum when both ship.
+Depends on Steverzag.PropertySelectors `[0.9.0-preview, 0.10.0-a)`, for `SelectorMembers` (decision 090) and
+`FunctionSet.Hint`. Additive; package validation passes against `0.9.0-preview`. Added: relations between named
+sources (decision 090). Changed: the message for `Previous`, `Next` and in-memory functions used outside a table's
+columns.
 
 ### Added
 

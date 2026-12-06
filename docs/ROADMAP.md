@@ -21,9 +21,10 @@ More detail is in [property-selectors.md](property-selectors.md) and [query-shap
 
 ## 2. Where we are (snapshot)
 
-Released: PropertySelectors `0.8.0-preview`, QueryShaper and the EF add-on `0.9.0-preview` (all 2026-12-05), with
-function sets and in-memory functions (decision 088: `Previous(n)` / `Next(n)`), named sources and unions (089) and
-`Validate` (087), on Grammar 0.6 (caller-supplied names, decision 083).
+Released: PropertySelectors `0.9.0-preview`, QueryShaper and the EF add-on `0.10.0-preview` (all 2026-12-05), with
+relations between named sources (decision 090, on PropertySelectors' `SelectorMembers`), function sets and in-memory
+functions (decision 088: `Previous(n)` / `Next(n)`), named sources and unions (089) and `Validate` (087), on Grammar
+0.6 (caller-supplied names, decision 083).
 
 ### PropertySelectors: in preview
 - ✅ Property paths, nested navigation, and collection projection (`Phones.Number`), with null propagation through
@@ -770,7 +771,7 @@ One new finding:
   "Unknown function", and a `FunctionSet` has no reason to give. Suggested: drop "Unknown function" when the name is
   in a set that isn't on, and let a set carry its own reason (set by QueryShaper for its in-memory set). Needs a
   decision on the PropertySelectors API (a PropertySelectors minor, then QueryShaper).
-  **Done 2026-12-05, unreleased:** (1) a name in a set that isn't on reads "'Name' can't be used here." (no "Unknown
+  **Done 2026-12-05, released in PropertySelectors `0.9.0-preview` / QueryShaper `0.10.0-preview`:** (1) a name in a set that isn't on reads "'Name' can't be used here." (no "Unknown
   function"); (2) `FunctionSet.Hint` (working name) adds the reason, and QueryShaper's in-memory set sets "It's
   computed after the rows are read, so it can only be used in a table's columns." Tests: 3 in `FunctionSetTests`,
   `InMemoryFunctionTests` updated plus the demo's case (an order on a `QueryRequest`). Release: PropertySelectors
@@ -1024,6 +1025,25 @@ packages; PropertySelectors' grammar stays 0.6, but it's released as a minor bec
   `0.8.0-preview`. **Done 2026-12-05.**
 - [ ] Update the Shapely Shop demo to the new packages.
 
+### Release PropertySelectors `0.9.0-preview`, QueryShaper `0.10.0-preview` (2026-12-05)
+
+Relations between named sources (decision 090): `SelectorMembers` and `MemberFilter.WithMembers` in PropertySelectors,
+`AddRelationMany` / `AddRelationOne` and `MaxRelationDepth` in QueryShaper; plus `FunctionSet.Hint` and the "can't be
+used here" message (Shapely Shop finding N13). Additive in all three packages; grammar stays 0.6. PropertySelectors
+is released as a minor because QueryShaper's range moves with it; the EF add-on has no changes of its own.
+- [x] Shared `VersionPrefix` `0.10.0`; `Steverzag.PropertySelectors.csproj` overrides it to `0.9.0`. QueryShaper pins
+  PropertySelectors `[0.9.0-preview, 0.10.0-a)`; the EF add-on pins QueryShaper `[0.10.0-preview, 0.11.0-a)`.
+- [x] Changelogs dated 2026-12-05: PropertySelectors `[0.9.0-preview]`, QueryShaper `[0.10.0-preview]` and the EF
+  add-on `[0.10.0-preview]`. `query-shaper.md`'s status names `0.10.0-preview`; `property-selectors.md` notes grammar
+  0.6 is unchanged.
+- [ ] Pack (Release) against the current baselines (PropertySelectors `0.8.0-preview`, the others `0.9.0-preview`)
+  and check the nuspecs' ranges; no suppressions expected, since everything is additive.
+- [ ] Publish PropertySelectors, then QueryShaper, then the EF add-on, and tag `propertyselectors-v0.9.0-preview`,
+  `queryshaper-v0.10.0-preview` and `queryshaper-entityframeworkcore-v0.10.0-preview`.
+- [ ] Once nuget.org serves them, raise the baselines: the shared one to `0.10.0-preview`, PropertySelectors' own to
+  `0.9.0-preview`.
+- [ ] Update the Shapely Shop demo to the new packages.
+
 ### Before 1.0 (wanted for the production release)
 
 Items wanted before the production release, discussed 2026-12-02. Each one needs a decision before it's built; the
@@ -1243,11 +1263,11 @@ points below are the recommendations from the discussion, not yet accepted.
       lambdas, names.
     - [x] Provider probe (090.8). **Done 2026-12-05:** passes on all three (090 probe note), 29 cases per provider in
       `RelationProviderTests`; one-to-one is one subquery per member. `MaxRelationDepth` defaults to 3.
-    - [x] PropertySelectors: `SelectorMembers` (090.7, f). **Built 2026-12-05, unreleased:** attached with
+    - [x] PropertySelectors: `SelectorMembers` (090.7, f). **Built 2026-12-05, released in `0.9.0-preview`:** attached with
       `MemberFilter.WithMembers`, seen by rules as stand-in properties, depth cap `WithMaxDepth` (090 amendments); 55
       cases in `SelectorMembersTests`.
     - [x] QueryShaper: `AddRelationMany` / `AddRelationOne`, member filters through relations, descriptions
-      (`RelationKind`) and completion. **Built 2026-12-05, unreleased:** 22 SQLite tests in `RelationTests`.
+      (`RelationKind`) and completion. **Built 2026-12-05, released in `0.10.0-preview`:** 22 SQLite tests in `RelationTests`.
     - [x] Provider tests of the real API on SQL Server and PostgreSQL. **Done 2026-12-05:** 14 cases per provider in
       `RelationRequestProviderTests` (42 in all), each comparing the database with LINQ to objects; a different
       restriction value reuses the compiled query.

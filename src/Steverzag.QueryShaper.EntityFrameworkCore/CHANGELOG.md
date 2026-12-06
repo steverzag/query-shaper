@@ -9,6 +9,13 @@ Every break is listed under **Breaking**, whatever the version. Each release nam
 against and the Steverzag.QueryShaper range it depends on. Releases are tagged
 `queryshaper-entityframeworkcore-v<version>`.
 
+## [0.10.0-preview] - 2026-12-05
+
+Built against EF Core 9 (`Microsoft.EntityFrameworkCore` 9.0.10) on `net9.0`.
+Depends on Steverzag.QueryShaper `[0.10.0-preview, 0.11.0-a)`. No changes of its own; released to follow QueryShaper's
+minor. `TableAsync` over named sources reads relations (QueryShaper decision 090), tested on SQLite, SQL Server and
+PostgreSQL. Package validation passes against `0.9.0-preview`.
+
 ## [0.9.0-preview] - 2026-12-05
 
 Built against EF Core 9 (`Microsoft.EntityFrameworkCore` 9.0.10) on `net9.0`.

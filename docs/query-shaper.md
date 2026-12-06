@@ -1469,9 +1469,10 @@ a 500.
 
 ## Status
 
-QueryShaper and the EF Core add-on are in preview: the latest release is `0.9.0-preview` (2026-12-05), with named sources and
-unions (decision 089), `Previous(n)` / `Next(n)` and in-memory functions (decision 088) and `Validate` (decision 087),
-for PropertySelectors `0.8.0-preview` (function sets, Grammar 0.6). Every feature (client
+QueryShaper and the EF Core add-on are in preview: the latest release is `0.10.0-preview` (2026-12-05), with relations
+between named sources (decision 090), on top of named sources and unions (decision 089), `Previous(n)` / `Next(n)` and
+in-memory functions (decision 088) and `Validate` (decision 087), for PropertySelectors `0.9.0-preview`
+(`SelectorMembers`, function sets, Grammar 0.6). Every feature (client
 requests, filtering, base search, ordering, paging, grouping, select, mapping and the descriptions) is covered by
 tests on SQLite, and the provider tests run on SQLite, SQL Server and PostgreSQL. The public API was shaped in Phase 4
 and is checked against the last release, but as a `0.x` preview it can still change between minor versions; breaking

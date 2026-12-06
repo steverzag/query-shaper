@@ -3835,8 +3835,9 @@ Choices made while building, not reviewed by the owner:
 
 ### 090: Relations between named sources; joins in the request later (2026-12-05)
 **Status:** accepted (owner, 2026-12-05): relations (B) first, targets registered sources only, one-to-one included;
-open points a–f settled the same day (below). Joins in the request (A′) recorded as the next step, not built. Next:
-the provider probe (8), before any API.
+open points a–f settled the same day (below). Relations implemented and released 2026-12-05 (PropertySelectors
+`0.9.0-preview`, QueryShaper `0.10.0-preview`; implementation note below). Joins in the request (A′) recorded as the
+next step, not built.
 **Context:** the report builder (089) can pick a source and stack sources, but not combine two sources side by side
 when the model doesn't relate them. In a CRM, `WebVisit`, `FormSubmission` and `Communication` point at a contact by
 id (`ContactId`) but aren't navigations of `Contact`: they belong to other parts of the business. "How many visits
@@ -4009,8 +4010,9 @@ member past the cap is a `SelectorParseException` at its position, which QuerySh
 field. Siblings don't add up: `Visits|Count() + Tours|Count()` is 1 deep. QueryShaper sets the cap from
 `MaxRelationDepth`. Set aside: counting relation subqueries in the built expression after each parse (no position,
 and a check at every parse site), and a total count per selector (doesn't match "depth").
-**Implementation note (2026-12-05):** built, unreleased. PropertySelectors: `SelectorMembers`, `WithMembers`,
-`WithMaxDepth` (55 cases in `SelectorMembersTests`). QueryShaper: `AddRelationMany` / `AddRelationOne` stored with the
+**Implementation note (2026-12-05):** built, released in PropertySelectors `0.9.0-preview` and QueryShaper
+`0.10.0-preview`. PropertySelectors: `SelectorMembers`, `WithMembers`, `WithMaxDepth` (55 cases in
+`SelectorMembersTests`). QueryShaper: `AddRelationMany` / `AddRelationOne` stored with the
 sources (`SourceCatalog`); `WithContext` adds them to the bound shaper's filter, each target's queryable read through
 a holder constant on first use, so EF inlines it as the probe's closures did; `MaxRelationDepth`,
 `FieldDescription.Relation` (22 SQLite tests in `RelationTests`). Choices made while building:
