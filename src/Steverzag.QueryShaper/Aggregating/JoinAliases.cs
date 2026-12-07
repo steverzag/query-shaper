@@ -224,6 +224,8 @@ namespace Steverzag.QueryShaper
 				}
 				if (end >= detail.Length)
 					break;
+				if (start >= "Left".Length && detail.AsSpan(start - "Left".Length, "Left".Length).SequenceEqual("Left"))
+					start -= "Left".Length;
 				detail = string.Concat(detail.AsSpan(0, start), "the joined row", detail.AsSpan(end + 1));
 			}
 			return detail;

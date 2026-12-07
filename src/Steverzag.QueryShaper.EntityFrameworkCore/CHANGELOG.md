@@ -18,6 +18,8 @@ against and the Steverzag.QueryShaper range it depends on. Releases are tagged
   so a 500 (Shapely Shop N16). It's now a `QueryRequestException` at path `""`: the database doesn't say which part of
   the request overflowed. It's recognized as `OverflowException` (SQLite, while reading), SQLSTATE 22003 (PostgreSQL)
   and SQL Server errors 8115 and 232. A query you run yourself still gets the provider's exception.
+- The primary key of a `left` join's side is found through QueryShaper's new `LeftJoinRow` too (Shapely Shop N17),
+  so the release needs the QueryShaper version that adds it.
 
 ## [0.11.0-preview] - 2026-12-06
 

@@ -28,7 +28,7 @@ namespace Steverzag.QueryShaper.EntityFrameworkCore
 			=> expression is MethodCallExpression { Method.Name: nameof(Queryable.Select) } call
 				&& call.Method.DeclaringType == typeof(Queryable)
 				&& call.Method.GetGenericArguments()[0] is { IsGenericType: true } pair
-				&& pair.GetGenericTypeDefinition() == typeof(Linq.JoinRow<,>)
+				&& pair.GetGenericTypeDefinition() is var definition && (definition == typeof(Linq.JoinRow<,>) || definition == typeof(Linq.LeftJoinRow<,>))
 				&& call.Arguments[1] is UnaryExpression { Operand: LambdaExpression { Body: MemberExpression { Member.Name: nameof(Linq.JoinRow<object, object>.Right) } } };
 
 		private sealed class RootFinder : ExpressionVisitor

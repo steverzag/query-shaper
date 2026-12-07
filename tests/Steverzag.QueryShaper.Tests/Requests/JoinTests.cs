@@ -87,6 +87,19 @@ namespace Steverzag.QueryShaper.Tests.Requests
 			Assert.Equal([["Shovel", 3], ["Wrench", null]], Rows(page));
 		}
 
+		[Theory]
+		[InlineData("inner", typeof(int))]
+		[InlineData("left", typeof(int?))]
+		public void AColumnsType_TurnsNullable_OnlyOnALeftJoinsSide(string kind, Type sideType)
+		{
+			var page = Table($$"""
+				{ "dataSource": { "source": "AllProducts", "join": [{ "relation": "Reviews", "as": "r", "kind": "{{kind}}" }, { "relation": "Category", "as": "c" }] },
+				  "columns": ["Quantity", "IsActive", "r.Stars", "c.Id"] }
+				""");
+
+			Assert.Equal([typeof(int), typeof(bool), sideType, typeof(int)], page.Columns.Select(c => c.Type));
+		}
+
 		[Fact]
 		public void AnInnerJoin_DropsARowWithNoMatch()
 		{

@@ -854,10 +854,23 @@ The limits and misuse it tried gave clear 400s. Four new findings, plus two smal
   arithmetic past a `long` becomes a real, and its cast back saturates to `long.MaxValue`. Documented in "Casts"; no
   fix decided. (The test skips the `PageAsync` filter on SQLite, where only reading the value is known to throw; a
   `WHERE` there wasn't probed.)
-- [ ] **N17. With a join, every column's `typeName` turns nullable** (rough edge). `{ "dataSource": { "source":
+- [x] **N17. With a join, every column's `typeName` turns nullable** (rough edge). `{ "dataSource": { "source":
   "Orders", "join": [{ "relation": "Customer", "as": "c" }] }, "columns": ["Status", "Subtotal", "c.Id"] }` gives
   `OrderStatus?`, `decimal?`, `Guid?`; without the join, `OrderStatus` and `decimal`. The join is inner: only a left
   join's side should turn nullable.
+  **Done 2026-12-06 (user's choice: two row types), unreleased QueryShaper + EF add-on fix:** Cause: `JoinRow`'s
+  `Left` and `Right` are plain generic properties, which `NullabilityInfoContext` reads as `Nullable`, so null
+  propagation (decision 076) guarded and lifted every read through them, the source's own fields (`Left.Status`)
+  included. Now `JoinRow` marks both `[NotNull]` and is the inner join's row; a new public `LeftJoinRow` (hidden from
+  IntelliSense) marks `Right` `[MaybeNull]` and is the left join's row. Also updated: `IsJoinRow`, the side's key
+  query (`RowDispatch.Right`, now built as an expression for either type), the EF add-on's `PrimaryKeyOrder`, and
+  `WithoutPairNames` in error messages. Blend rows are `JoinRow` of `UnionRow`s that are never null, so blends
+  don't change (N18 is about the slots). Tests: `AColumnsType_TurnsNullable_OnlyOnALeftJoinsSide` in `JoinTests`
+  (inner and left, with a second inner join), both failing before. Docs: "kind" in the joins section of
+  `query-shaper.md`, both changelogs `[Unreleased]`.
+  **Found on the way:** `SelectorCompletionTests.EveryContinuation_Parses_AndHiddenMembersNeverAppear` failed twice
+  in full-solution runs and passes alone (it doesn't reference QueryShaper). Likely a race over a shared function
+  registry with another test class; not investigated.
 - [ ] **N18. A blend side's columns change type** (rough edge or doc gap). A side with `{ "S": "Status", "N":
   "Count()", "Y": "Max(CreatedAt.Year)" }` comes out as `string`, `long?`, `long?` (directly: `OrderStatus`, `int`,
   `int?`). If intended, "Blends" should say what type a side's column comes out as.

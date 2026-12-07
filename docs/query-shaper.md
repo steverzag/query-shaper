@@ -666,7 +666,8 @@ alias the rest of the request uses as a prefix:
   the request and not a member of the source (both ignoring case), so `v.Page` reads one way only. The result's
   columns and every error use the client's text: `'v.Nope'`, with the position in it.
 - **`kind`** is `inner` (the default, as SQL's bare `JOIN`), which drops a row with no match, or `left`, which keeps it
-  once with the side `null`: its fields read `null`, as through an optional navigation. In a grouped table `Count()`
+  once with the side `null`: its fields read `null`, as through an optional navigation. So only a `left` join's side
+  turns a column's type nullable (`v.Seconds` is `int?`); the source's fields and an inner join's keep theirs (`int`). In a grouped table `Count()`
   counts that row, as `COUNT(*)`, so a contact with no visit counts 1; to count each contact's visits, use the
   relation's aggregate (`Visits|Count()`, 0 for none) without joining.
 - **Joins multiply, as in SQL.** A contact with 5 visits and 3 submissions, joined to both, gives 15 rows. For counts

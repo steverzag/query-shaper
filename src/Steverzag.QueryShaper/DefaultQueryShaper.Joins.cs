@@ -82,7 +82,7 @@ namespace Steverzag.QueryShaper
 			return new DefaultQueryShaper(this, MemberFilter.All.Only(context => IsJoinRow(context.Type) || filter.Allows(context)), _context);
 		}
 
-		private static bool IsJoinRow(Type type) => type.IsGenericType && type.GetGenericTypeDefinition() == typeof(JoinRow<,>);
+		private static bool IsJoinRow(Type type) => type.IsGenericType && type.GetGenericTypeDefinition() is var definition && (definition == typeof(JoinRow<,>) || definition == typeof(LeftJoinRow<,>));
 
 		private JoinedRows JoinRows<T>(IQueryable<T> source, string sourceName, IReadOnlyList<TableJoin> joins, string path, string sourcePath,
 			Func<IQueryable, IReadOnlyList<OrderParameters>?>? fallbackOrder)
@@ -219,7 +219,7 @@ namespace Steverzag.QueryShaper
 		{
 			var leftType = rows.ElementType;
 			var rightType = step.Type;
-			var pair = typeof(JoinRow<,>).MakeGenericType(leftType, rightType);
+			var pair = (left ? typeof(LeftJoinRow<,>) : typeof(JoinRow<,>)).MakeGenericType(leftType, rightType);
 			var row = Expression.Parameter(leftType, "row");
 			Expression side = row;
 			foreach (var segment in from.Path)
@@ -272,7 +272,6 @@ namespace Steverzag.QueryShaper
 		{
 			private static readonly MethodInfo UseMethod = typeof(RowDispatch).GetMethod(nameof(UseTyped), BindingFlags.NonPublic | BindingFlags.Static)!;
 			private static readonly MethodInfo CheckMethod = typeof(RowDispatch).GetMethod(nameof(CheckTyped), BindingFlags.NonPublic | BindingFlags.Static)!;
-			private static readonly MethodInfo RightMethod = typeof(RowDispatch).GetMethod(nameof(RightTyped), BindingFlags.NonPublic | BindingFlags.Static)!;
 
 			public static TResult Use<TResult>(IQueryable rows, ISourceUser<TResult> user)
 				=> UseMethod.MakeGenericMethod(typeof(TResult), rows.ElementType).CreateDelegate<Func<IQueryable, ISourceUser<TResult>, TResult>>()(rows, user);
@@ -282,15 +281,16 @@ namespace Steverzag.QueryShaper
 
 			public static IQueryable Right(IQueryable pairs)
 			{
-				var types = pairs.ElementType.GetGenericArguments();
-				return RightMethod.MakeGenericMethod(types[0], types[1]).CreateDelegate<Func<IQueryable, IQueryable>>()(pairs);
+				var pair = Expression.Parameter(pairs.ElementType, "p");
+				var right = Expression.Property(pair, nameof(JoinRow<object, object>.Right));
+				var select = Expression.Lambda(right, pair);
+				return pairs.Provider.CreateQuery(Expression.Call(typeof(Queryable), nameof(Queryable.Select), [pairs.ElementType, right.Type], pairs.Expression, Expression.Quote(select)));
 			}
 
 			private static TResult UseTyped<TResult, T>(IQueryable rows, ISourceUser<TResult> user) => user.Use((IQueryable<T>)rows);
 
 			private static void CheckTyped<T>(MemberFilter filter, string name) => filter.Parse<T>(name);
 
-			private static IQueryable RightTyped<TLeft, TRight>(IQueryable pairs) => ((IQueryable<JoinRow<TLeft, TRight>>)pairs).Select(p => p.Right);
 		}
 	}
 }

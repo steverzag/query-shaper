@@ -9,7 +9,17 @@ range it depends on. Releases are tagged `queryshaper-v<version>`.
 
 ## [Unreleased]
 
+### Added
+
+- `Linq.LeftJoinRow<TLeft, TRight>`, the row of a `left` join, hidden from IntelliSense like `JoinRow`. A request
+  never names it.
+
 ### Fixed
+
+- With a join, every column's type turned nullable (`OrderStatus?`, `decimal?`, `Guid?` for `Status`, `Subtotal`,
+  `c.Id`; Shapely Shop N17), because .NET reads `JoinRow`'s generic `Left` and `Right` as possibly null. Now an inner
+  join's rows are `JoinRow`, with neither side null, and a left join's are `LeftJoinRow`, whose `Right` may be null.
+  The source's columns and an inner join's keep their types, and only a left join's side turns nullable.
 
 - A table without `groupBy` whose columns don't read the row (`{ "columns": ["2.7m"] }`, also `7|ToText()` or
   `2.7m|Round(0)`) threw EF Core's "The client projection contains a reference to a constant expression of
