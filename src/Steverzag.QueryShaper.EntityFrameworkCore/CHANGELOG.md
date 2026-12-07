@@ -9,6 +9,17 @@ Every break is listed under **Breaking**, whatever the version. Each release nam
 against and the Steverzag.QueryShaper range it depends on. Releases are tagged
 `queryshaper-entityframeworkcore-v<version>`.
 
+## [Unreleased]
+
+### Fixed
+
+- The 400 for an overflow in the database didn't say which cast it could be (Shapely Shop N20). Its path is still
+  `""`, since the database doesn't say where it overflowed, but the detail now lists the request's `ToInt()` and
+  `ToLong()` casts with their paths, up to five: "… The request's casts: 'Subtotal|ToInt()' at columns[0],
+  '(Subtotal * 10000000)|ToInt()' at columns[1]." It covers `let`, `filters`, `order`, `groupBy`, `columns` and
+  `having`, and a union branch's or blend side's columns and filters. With no cast in the request, the detail is as
+  before.
+
 ## [0.12.0-preview] - 2026-12-06
 
 Built against EF Core 9 (`Microsoft.EntityFrameworkCore` 9.0.10) on `net9.0`.

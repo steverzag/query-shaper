@@ -222,18 +222,18 @@ namespace Steverzag.QueryShaper.Tests.Requests
 		[Theory]
 		[InlineData("""
 			"order": [{ "column": 0 }]
-			""", "dataSource.blend[0].order")]
+			""", "dataSource.blend[0].order", "A side is read whole, so it has no order. Order the blend's rows in the request's own 'order'.")]
 		[InlineData("""
 			"Page": { "size": 2 }
-			""", "dataSource.blend[0].page")]
-		public async Task ASidesOrderOrPage_IsA400_OtherUnknownFieldsAreIgnored(string field, string path)
+			""", "dataSource.blend[0].page", "A side is read whole, so it has no page. Page the blend's rows with the request's own 'page'.")]
+		public async Task ASidesOrderOrPage_IsA400_OtherUnknownFieldsAreIgnored(string field, string path, string detail)
 		{
 			var ex = await Rejected(Request("""
 				"columns": ["b.Id"]
 				""", $$"""{ "as": "b", "dataSource": { "rowSet": "ids" }, "columns": { "Id": "Id" }, {{field}} }"""));
 
 			Assert.Equal(path, ex.Path);
-			Assert.Equal("A side is read whole, so it has no order or page. Order the blend's rows in the request's own 'order'.", ex.Detail);
+			Assert.Equal(detail, ex.Detail);
 
 			await Table(Request("""
 				"columns": ["b.Id"]

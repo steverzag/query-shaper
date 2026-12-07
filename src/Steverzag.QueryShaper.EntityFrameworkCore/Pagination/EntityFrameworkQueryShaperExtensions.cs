@@ -34,7 +34,7 @@ namespace Steverzag.QueryShaper
 			ArgumentNullException.ThrowIfNull(request);
 			var page = ResolvePage(shaper, request);
 			var query = QueryShaperPipeline.For(shaper).ForPaging(source, request, PrimaryKeyOrder.For(source));
-			return ValueOverflow.Guard(() => query.PaginateAsync(page, cancellationToken));
+			return ValueOverflow.Guard(() => RequestCasts.Hint(request), () => query.PaginateAsync(page, cancellationToken));
 		}
 
 		/// <summary>
@@ -66,7 +66,7 @@ namespace Steverzag.QueryShaper
 			ArgumentNullException.ThrowIfNull(request);
 			var page = ResolvePage(shaper, request);
 			var query = shaper.Map<TIn, TOut>(QueryShaperPipeline.For(shaper).ForPaging(source, request, PrimaryKeyOrder.For(source)));
-			return ValueOverflow.Guard(() => query.PaginateAsync(page, cancellationToken));
+			return ValueOverflow.Guard(() => RequestCasts.Hint(request), () => query.PaginateAsync(page, cancellationToken));
 		}
 
 		/// <summary>
@@ -94,7 +94,7 @@ namespace Steverzag.QueryShaper
 			ArgumentNullException.ThrowIfNull(request);
 			var page = ResolvePage(() => QueryShaperPipeline.For(shaper).ResolveGroupPage(request.Page));
 			var grouped = shaper.ApplyGrouped(source, request);
-			return new GroupedPage(grouped.Columns, await ValueOverflow.Guard(() => grouped.Rows.PaginateAsync(page, cancellationToken)));
+			return new GroupedPage(grouped.Columns, await ValueOverflow.Guard(static () => string.Empty, () => grouped.Rows.PaginateAsync(page, cancellationToken)));
 		}
 
 		/// <summary>
@@ -128,7 +128,7 @@ namespace Steverzag.QueryShaper
 			ArgumentNullException.ThrowIfNull(request);
 			var page = ResolvePage(() => request.GroupBy.Count > 0 ? QueryShaperPipeline.For(shaper).ResolveGroupPage(request.Page) : QueryShaperPipeline.For(shaper).ResolvePage(request.Page));
 			var read = shaper.QueryTable(source, request, request.GroupBy.Count > 0 ? null : PrimaryKeyOrder.For(source)).ForPage(page);
-			return await ValueOverflow.Guard(async () =>
+			return await ValueOverflow.Guard(() => RequestCasts.Hint(request), async () =>
 			{
 				var total = await read.Count.CountAsync(cancellationToken);
 				var rows = await read.Rows.ToListAsync(cancellationToken);
@@ -163,12 +163,12 @@ namespace Steverzag.QueryShaper
 			ArgumentNullException.ThrowIfNull(shaper);
 			ArgumentNullException.ThrowIfNull(request);
 			var page = ResolvePage(() => request.GroupBy.Count > 0 ? QueryShaperPipeline.For(shaper).ResolveGroupPage(request.Page) : QueryShaperPipeline.For(shaper).ResolvePage(request.Page));
-			var read = (await ValueOverflow.Guard(() => shaper.QueryTableAsync(request, PrimaryKeyOrder.For, cancellationToken).AsTask())).ForPage(page);
+			var read = (await ValueOverflow.Guard(() => RequestCasts.Hint(request), () => shaper.QueryTableAsync(request, PrimaryKeyOrder.For, cancellationToken).AsTask())).ForPage(page);
 			if (read.Rows.Provider is not IAsyncQueryProvider)
 			{
 				return read.ToPage([.. read.Rows], read.Count.Count());
 			}
-			return await ValueOverflow.Guard(async () =>
+			return await ValueOverflow.Guard(() => RequestCasts.Hint(request), async () =>
 			{
 				var total = await read.Count.CountAsync(cancellationToken);
 				var rows = await read.Rows.ToListAsync(cancellationToken);
@@ -205,7 +205,7 @@ namespace Steverzag.QueryShaper
 			ArgumentNullException.ThrowIfNull(shaper);
 			ArgumentNullException.ThrowIfNull(source);
 			var query = QueryShaperPipeline.For(shaper).ForCursor(source, request, PrimaryKeyOrder.For(source));
-			return query.ToPage(await ValueOverflow.Guard(() => query.Rows.ToListAsync(cancellationToken)));
+			return query.ToPage(await ValueOverflow.Guard(() => RequestCasts.Hint(request), () => query.Rows.ToListAsync(cancellationToken)));
 		}
 
 		/// <summary>
@@ -226,7 +226,7 @@ namespace Steverzag.QueryShaper
 			ArgumentNullException.ThrowIfNull(shaper);
 			ArgumentNullException.ThrowIfNull(source);
 			var query = QueryShaperPipeline.For(shaper).ForCursor<TIn, TOut>(source, request, PrimaryKeyOrder.For(source));
-			return query.ToPage(await ValueOverflow.Guard(() => query.Rows.ToListAsync(cancellationToken)));
+			return query.ToPage(await ValueOverflow.Guard(() => RequestCasts.Hint(request), () => query.Rows.ToListAsync(cancellationToken)));
 		}
 
 		/// <summary>Obsolete: use <see cref="PageAsync{T}"/>.</summary>

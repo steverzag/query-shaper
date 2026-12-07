@@ -7,7 +7,7 @@ namespace Steverzag.QueryShaper.EntityFrameworkCore
 		private const string Detail =
 			"A value is out of range in the database: a cast (ToInt(), ToLong()) or the arithmetic in the request gives a number that doesn't fit its type.";
 
-		public static async Task<T> Guard<T>(Func<Task<T>> read)
+		public static async Task<T> Guard<T>(Func<string> hint, Func<Task<T>> read)
 		{
 			try
 			{
@@ -15,7 +15,7 @@ namespace Steverzag.QueryShaper.EntityFrameworkCore
 			}
 			catch (Exception ex) when (ex is not QueryRequestException && IsOverflow(ex))
 			{
-				throw new QueryRequestException("", Detail, ex);
+				throw new QueryRequestException("", Detail + hint(), ex);
 			}
 		}
 

@@ -103,17 +103,39 @@ namespace Steverzag.ProviderTests
 			var shaper = new ServiceCollection().AddQueryShaper<ScalarTableConfiguration>().BuildServiceProvider().GetRequiredService<IQueryShaper>();
 			await using var context = fixture.CreateContext();
 
-			var table = JsonSerializer.Deserialize<TableRequest>($$"""{ "columns": ["{{text}}"] }""", web)!;
+			var table = JsonSerializer.Deserialize<TableRequest>($$"""{ "columns": ["Number|ToInt()", "{{text}}", "Number"] }""", web)!;
 			var ex = await Assert.ThrowsAsync<QueryRequestException>(() => shaper.TableAsync(context.Scalars, table));
 			Assert.Equal("", ex.Path);
-			Assert.StartsWith("A value is out of range in the database", ex.Detail);
+			Assert.Equal(OverflowDetail + $" The request's casts: 'Number|ToInt()' at columns[0], '{text}' at columns[1].", ex.Detail);
 
 			if (fixture.Provider != Provider.Sqlite)
 			{
 				var query = JsonSerializer.Deserialize<QueryRequest>($$"""{ "filters": [{ "field": "{{text}}", "condition": "GreaterThan", "value": 0 }] }""", web)!;
 				ex = await Assert.ThrowsAsync<QueryRequestException>(() => shaper.PageAsync(context.Scalars, query));
 				Assert.Equal("", ex.Path);
+				Assert.StartsWith(OverflowDetail + " The request's casts: '", ex.Detail);
+				Assert.EndsWith("' at filters[0].field.", ex.Detail);
 			}
+		}
+
+		private const string OverflowDetail =
+			"A value is out of range in the database: a cast (ToInt(), ToLong()) or the arithmetic in the request gives a number that doesn't fit its type.";
+
+		[Fact]
+		public async Task AnOverflow_WithoutACast_ListsNoCasts()
+		{
+			if (fixture.Provider == Provider.Sqlite)
+				return; // SQLite turns integer arithmetic past a long into a real instead of failing.
+
+			var web = new JsonSerializerOptions(JsonSerializerDefaults.Web);
+			var shaper = new ServiceCollection().AddQueryShaper<ScalarTableConfiguration>().BuildServiceProvider().GetRequiredService<IQueryShaper>();
+			await using var context = fixture.CreateContext();
+
+			var table = JsonSerializer.Deserialize<TableRequest>("""{ "columns": ["Big * 1000000000000", "\"ToInt()\""] }""", web)!;
+			var ex = await Assert.ThrowsAsync<QueryRequestException>(() => shaper.TableAsync(context.Scalars, table));
+
+			Assert.Equal("", ex.Path);
+			Assert.Equal(OverflowDetail, ex.Detail);
 		}
 	}
 

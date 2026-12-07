@@ -475,7 +475,9 @@ On a row set or a blend's top layer, a cast whose value is out of range (`ToInt(
 written: `columns[1]`, `groupBy`, `filters`, `having` or `order`, and a side's column
 (`dataSource.blend[0].columns.Small`). On a database, the EF add-on's readers (`TableAsync`, `PageAsync`,
 `CursorPageAsync`) turn the database's overflow error into a 400 at path `""`, since the database doesn't say which
-part overflowed; a query you run yourself gets the provider's exception. SQLite doesn't always fail: arithmetic past
+part overflowed. The detail lists the request's `ToInt()` and `ToLong()` casts with their paths (up to five: "The
+request's casts: 'Subtotal|ToInt()' at columns[0], '(Subtotal * 10000000)|ToInt()' at columns[1]."), and lists none
+when only the arithmetic can have overflowed. A query you run yourself gets the provider's exception. SQLite doesn't always fail: arithmetic past
 a `long` becomes a real, and its cast to a `long` saturates.
 
 #### From `GroupRequest` (obsolete)
@@ -783,7 +785,8 @@ with an uploaded sheet, or with a report from another database.
 
 - **A side** (`BlendSide`) has an alias (`as`), a `dataSource`, named `columns`, and `filters`, `search`, `groupBy` and
   `having` as a table request does; no order or page, since it's read whole (an `order` or `page` on a side is a 400
-  at `dataSource.blend[i].order`; order the blended rows in the request's own `order`). `groupBy` lists the names of the columns
+  at `dataSource.blend[i].order` or `.page`; order and page the blended rows with the request's own `order` and
+  `page`). `groupBy` lists the names of the columns
   that are its keys: those are read on each row, the others on each group. A key on a database side can't use an
   in-memory function (the database groups); on a row-set side it can. A side can't be a blend.
 - **The join.** From the second side on, `on` lists pairs of an earlier side's column and this side's, all of which

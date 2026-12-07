@@ -7,6 +7,13 @@ minor and an additive or fix-only release bumps the patch. Pre-releases (`0.1.0-
 Every break is listed under **Breaking**, whatever the version. Each release names the Steverzag.PropertySelectors
 range it depends on. Releases are tagged `queryshaper-v<version>`.
 
+## [Unreleased]
+
+### Fixed
+
+- A blend side's `page` got the advice for `order` ("Order the blend's rows in the request's own 'order'"). Each field
+  now has its own: for `page`, "Page the blend's rows with the request's own 'page'." (Shapely Shop N19).
+
 ## [0.12.0-preview] - 2026-12-06
 
 Depends on Steverzag.PropertySelectors `[0.10.0-preview, 0.11.0-a)`, unchanged. The Shapely Shop findings against

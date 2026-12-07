@@ -898,6 +898,38 @@ The limits and misuse it tried gave clear 400s. Four new findings, plus two smal
   `ASideWithAnEmptyDataSource_IsToldWhatASideCanBe` and `ASidesOrderOrPage_IsA400_OtherUnknownFieldsAreIgnored` in
   `BlendTests`. Docs: the side bullet in "Blends", the QueryShaper changelog `[Unreleased]`.
 
+**Against `0.12.0-preview` (2026-12-06).** The demo moved to QueryShaper + EF `0.12.0-preview` (PropertySelectors
+stays `0.10.0-preview`); only its package versions changed and the C# compiled unchanged. None of the three Breaking
+items touched it: no blend side carried `order`/`page`, the builder strips a trailing `?` before picking renderers,
+and its member filter is plain `MappedOnly(model)`. Verified on the seeded stack (200k orders): N15 (`["2.7m"]`,
+`["7|ToText()", "2.7m|Round(0)"]` → 200, one row per order); N16 (a 400 at `""` with the documented message through
+table columns and filters, `/orders/query` filters, grouped `Sum`, `ToLong()`, a union branch, a blend side, and the
+aggregate endpoint's `groupBy` and filters); N17 (inner: `OrderStatus`, `decimal`, `Guid`; left: only the side
+nullable, also `DateTimeOffset?`/`Guid?` through a left join to Shipment); N18's doc matches (a reference type such
+as `string` never shows `?`, as everywhere in the API); note 1's messages and paths exactly as documented. Tests
+93/93 (7 new), `.http` 132/132 (3 new). Two new findings:
+- [x] **N19. A side's `page` gets the advice for `order`** (error message). `{ "as": "o", …, "page": { "index": 1,
+  "size": 5 } }` is a 400 at `dataSource.blend[0].page` that ends "Order the blend's rows in the request's own
+  'order'." Suggested: advice per field, for `page` "Page the blend's rows with the request's own 'page'."
+  **Done 2026-12-06 (as suggested), unreleased QueryShaper fix:** `order` keeps "…has no order. Order the blend's
+  rows in the request's own 'order'."; `page` gets "…has no page. Page the blend's rows with the request's own
+  'page'." `ASidesOrderOrPage_IsA400_OtherUnknownFieldsAreIgnored` now checks each field's message. Docs: the side
+  bullet in "Blends", the QueryShaper changelog `[Unreleased]`.
+- [x] **N20. The SQL overflow 400 doesn't say which cast** (rough edge). `"columns": ["Subtotal|ToInt()",
+  "(Subtotal * 10000000)|ToInt()", "Number"]` is a 400 at `""` with no hint of the column; in memory the same cast is a
+  400 at `columns[1]`. Suggested: with exactly one cast in the request, use its path; otherwise list the casts in the
+  detail (`'Subtotal|ToInt()' at columns[0], '(Subtotal * 10000000)|ToInt()' at columns[1]`).
+  **Done 2026-12-06 (user's choice: always list, never guess a path), unreleased EF add-on fix:** the path stays `""`
+  even with one cast, because integer arithmetic overflows without a cast too (PostgreSQL 22003, SQL Server 8115), so
+  "the only cast" can be the wrong part. `RequestCasts` in the EF add-on (public request types only, so no new
+  dependency on QueryShaper internals) finds the parts whose text calls `ToInt(`/`ToLong(` outside quoted text: `let`,
+  `filters` (groups included), `order` (a `QueryRequest`), `groupBy`, `columns`, `having`, and a union branch's or
+  blend side's columns, filters and having. The detail appends "The request's casts: '…' at …" (up to five, then
+  "and N more"); with none, it's unchanged. Built only when an overflow is caught. Tests in `CastProviderTests`: the
+  overflow theory now asserts the list for two cast columns and for a `PageAsync` filter, and
+  `AnOverflow_WithoutACast_ListsNoCasts` (SQL Server, PostgreSQL; a `"ToInt()"` literal isn't counted). The union and
+  blend paths have no test of their own. Docs: "Casts" in `query-shaper.md`, the EF changelog `[Unreleased]`.
+
 ### Release `0.2.0-preview` ✅ (2026-12-01)
 
 The Shapely Shop fixes, released as one minor bump for all three packages. PropertySelectors and QueryShaper both had
@@ -1207,8 +1239,9 @@ columns' `typeName` changes, and left joins give `LeftJoinRow`. PropertySelector
   `queryshaper-entityframeworkcore-v0.12.0-preview`. **Done 2026-12-06**, tags at `56ca182`.
 - [x] Once nuget.org serves them, raise the shared baseline to `0.12.0-preview`. **Done 2026-12-06**: all three
   packages pack against their baselines; no suppressions to remove.
-- [ ] Brief the demo's session (`shopely-shop`) to move to QueryShaper + EF `0.12.0-preview`: drop any blend side
-  `order`, expect non-nullable joined types, and confirm N15–N17.
+- [x] Brief the demo's session (`shopely-shop`) to move to QueryShaper + EF `0.12.0-preview`: drop any blend side
+  `order`, expect non-nullable joined types, and confirm N15–N17. **Done 2026-12-06:** all held, no regressions;
+  new findings N19 and N20 (see "Against `0.12.0-preview`" in the Shapely Shop section).
 
 ### Before 1.0 (wanted for the production release)
 

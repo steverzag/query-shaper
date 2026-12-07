@@ -115,7 +115,10 @@ namespace Steverzag.QueryShaper
 				}
 				if (side.OtherFields?.Keys.FirstOrDefault(k => k.Equals("order", StringComparison.OrdinalIgnoreCase) || k.Equals("page", StringComparison.OrdinalIgnoreCase)) is { } unread)
 				{
-					throw new QueryRequestException($"{path}.{unread.ToLowerInvariant()}", "A side is read whole, so it has no order or page. Order the blend's rows in the request's own 'order'.");
+					var field = unread.ToLowerInvariant();
+					throw new QueryRequestException($"{path}.{field}", field == "order"
+						? "A side is read whole, so it has no order. Order the blend's rows in the request's own 'order'."
+						: "A side is read whole, so it has no page. Page the blend's rows with the request's own 'page'.");
 				}
 				if (i == 0 && (side.On.Count > 0 || side.Kind != JoinKind.Inner))
 				{
