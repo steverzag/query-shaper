@@ -9,10 +9,20 @@ range it depends on. Releases are tagged `queryshaper-v<version>`.
 
 ## [Unreleased]
 
+## [0.12.1-preview] - 2026-12-07
+
+Depends on Steverzag.PropertySelectors `[0.10.0-preview, 0.11.0-a)`, unchanged. A fix-only release: the Shapely Shop
+finding N19 against `0.12.0-preview`. No API change; package validation passes against `0.12.0-preview`.
+
 ### Fixed
 
 - A blend side's `page` got the advice for `order` ("Order the blend's rows in the request's own 'order'"). Each field
   now has its own: for `page`, "Page the blend's rows with the request's own 'page'." (Shapely Shop N19).
+
+### Upgrade notes
+
+From 0.12.0, nothing to change; only a client that matches the text of the 400 for a blend side's `page` sees a
+different message (the path is the same). From 0.11 or earlier, apply the 0.12.0 notes below first.
 
 ## [0.12.0-preview] - 2026-12-06
 

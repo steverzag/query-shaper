@@ -1,6 +1,6 @@
 # Roadmap
 
-> Last reviewed: 2026-12-06. This repository is the **lab** for two products that will each ship
+> Last reviewed: 2026-12-07. This repository is the **lab** for two products that will each ship
 > as their own library. This file explains where things stand and the order of work to get there.
 
 ## 1. The two products
@@ -21,8 +21,8 @@ More detail is in [property-selectors.md](property-selectors.md) and [query-shap
 
 ## 2. Where we are (snapshot)
 
-Released: PropertySelectors `0.10.0-preview`, QueryShaper and the EF add-on `0.11.0-preview` (all 2026-12-06), with
-joins (decision 091), the table request's `dataSource` (092), row sets, blends and conversions (093, the casts in
+Released: PropertySelectors `0.10.0-preview` (2026-12-06), QueryShaper and the EF add-on `0.12.1-preview`
+(2026-12-07; the Shapely Shop fixes in `0.12.0` and `0.12.1`), with joins (decision 091), the table request's `dataSource` (092), row sets, blends and conversions (093, the casts in
 PropertySelectors), on top of relations between named sources (090, on PropertySelectors' `SelectorMembers`),
 function sets and in-memory functions (088: `Previous(n)` / `Next(n)`), named sources and unions (089) and `Validate`
 (087), on Grammar 0.7 (the casts; caller-supplied names came with 0.6, decision 083).
@@ -911,7 +911,7 @@ as `string` never shows `?`, as everywhere in the API); note 1's messages and pa
 - [x] **N19. A side's `page` gets the advice for `order`** (error message). `{ "as": "o", …, "page": { "index": 1,
   "size": 5 } }` is a 400 at `dataSource.blend[0].page` that ends "Order the blend's rows in the request's own
   'order'." Suggested: advice per field, for `page` "Page the blend's rows with the request's own 'page'."
-  **Done 2026-12-06 (as suggested), unreleased QueryShaper fix:** `order` keeps "…has no order. Order the blend's
+  **Done 2026-12-06 (as suggested), released in QueryShaper `0.12.1-preview`:** `order` keeps "…has no order. Order the blend's
   rows in the request's own 'order'."; `page` gets "…has no page. Page the blend's rows with the request's own
   'page'." `ASidesOrderOrPage_IsA400_OtherUnknownFieldsAreIgnored` now checks each field's message. Docs: the side
   bullet in "Blends", the QueryShaper changelog `[Unreleased]`.
@@ -919,7 +919,7 @@ as `string` never shows `?`, as everywhere in the API); note 1's messages and pa
   "(Subtotal * 10000000)|ToInt()", "Number"]` is a 400 at `""` with no hint of the column; in memory the same cast is a
   400 at `columns[1]`. Suggested: with exactly one cast in the request, use its path; otherwise list the casts in the
   detail (`'Subtotal|ToInt()' at columns[0], '(Subtotal * 10000000)|ToInt()' at columns[1]`).
-  **Done 2026-12-06 (user's choice: always list, never guess a path), unreleased EF add-on fix:** the path stays `""`
+  **Done 2026-12-06 (user's choice: always list, never guess a path), released in the EF add-on `0.12.1-preview`:** the path stays `""`
   even with one cast, because integer arithmetic overflows without a cast too (PostgreSQL 22003, SQL Server 8115), so
   "the only cast" can be the wrong part. `RequestCasts` in the EF add-on (public request types only, so no new
   dependency on QueryShaper internals) finds the parts whose text calls `ToInt(`/`ToLong(` outside quoted text: `let`,
@@ -1242,6 +1242,24 @@ columns' `typeName` changes, and left joins give `LeftJoinRow`. PropertySelector
 - [x] Brief the demo's session (`shopely-shop`) to move to QueryShaper + EF `0.12.0-preview`: drop any blend side
   `order`, expect non-nullable joined types, and confirm N15–N17. **Done 2026-12-06:** all held, no regressions;
   new findings N19 and N20 (see "Against `0.12.0-preview`" in the Shapely Shop section).
+
+### Release QueryShaper `0.12.1-preview` (2026-12-07)
+
+The first patch release: the Shapely Shop findings N19 (a blend side's `page` message, QueryShaper) and N20 (the
+casts listed with an overflow in the database, EF add-on). Fix-only for both, no API change. PropertySelectors has no
+library changes and stays `0.10.0-preview` (not republished).
+- [x] Shared `VersionPrefix` `0.12.1`; PropertySelectors keeps its `0.10.0` override. QueryShaper's range on
+  PropertySelectors is unchanged, `[0.10.0-preview, 0.11.0-a)`; the EF add-on pins QueryShaper
+  `[0.12.1-preview, 0.13.0-a)`, since the pin's minimum must be the version it compiles against (the pack fails
+  otherwise), so QueryShaper is published first.
+- [x] Changelogs dated 2026-12-07: QueryShaper `[0.12.1-preview]` (Fixed, upgrade notes) and the EF add-on
+  `[0.12.1-preview]`. `query-shaper.md`'s status names `0.12.1-preview`.
+- [ ] Pack (Release) against the `0.12.0-preview` baselines (no suppressions expected) and check the nuspecs' ranges;
+  run the tests in Release.
+- [ ] Publish QueryShaper, then the EF add-on, and tag `queryshaper-v0.12.1-preview` and
+  `queryshaper-entityframeworkcore-v0.12.1-preview`.
+- [ ] Once nuget.org serves them, raise the shared baseline to `0.12.1-preview`.
+- [ ] Brief the demo's session (`shopely-shop`) to move to QueryShaper + EF `0.12.1-preview` and confirm N19 and N20.
 
 ### Before 1.0 (wanted for the production release)
 

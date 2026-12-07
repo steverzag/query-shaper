@@ -1693,8 +1693,9 @@ a 500.
 
 ## Status
 
-QueryShaper and the EF Core add-on are in preview: the latest release is `0.12.0-preview` (2026-12-06), with the
-Shapely Shop fixes against `0.11.0-preview` (column types through joins, overflows and all-constant tables), on top
+QueryShaper and the EF Core add-on are in preview: the latest release is `0.12.1-preview` (2026-12-07), with the
+Shapely Shop fixes against `0.12.0-preview` (a blend side's `page` message, the casts listed with an overflow) and
+against `0.11.0-preview` (column types through joins, overflows and all-constant tables), on top
 of joins (decision 091), the table request's `dataSource` (decision 092, which breaks the request's JSON) and row sets, blends
 and conversions (decision 093), on top of relations between named sources (decision 090), named sources and unions
 (decision 089), `Previous(n)` / `Next(n)` and in-memory functions (decision 088) and `Validate` (decision 087), for

@@ -11,6 +11,13 @@ against and the Steverzag.QueryShaper range it depends on. Releases are tagged
 
 ## [Unreleased]
 
+## [0.12.1-preview] - 2026-12-07
+
+Built against EF Core 9 (`Microsoft.EntityFrameworkCore` 9.0.10) on `net9.0`.
+Depends on Steverzag.QueryShaper `[0.12.1-preview, 0.13.0-a)`, the version it compiles against. A fix-only release: the Shapely Shop
+finding N20 against `0.12.0-preview`. No API change; package validation passes against `0.12.0-preview`. The 400's
+path and type are unchanged, so nothing to change from 0.12.0; only its detail gains the list of casts.
+
 ### Fixed
 
 - The 400 for an overflow in the database didn't say which cast it could be (Shapely Shop N20). Its path is still
