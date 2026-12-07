@@ -113,13 +113,8 @@ namespace Steverzag.QueryShaper
 				{
 					throw new QueryRequestException(path + ".as", $"Two sides are named '{side.As}'; aliases are compared ignoring case.");
 				}
-				if (side.OtherFields?.Keys.FirstOrDefault(k => k.Equals("order", StringComparison.OrdinalIgnoreCase) || k.Equals("page", StringComparison.OrdinalIgnoreCase)) is { } unread)
-				{
-					var field = unread.ToLowerInvariant();
-					throw new QueryRequestException($"{path}.{field}", field == "order"
-						? "A side is read whole, so it has no order. Order the blend's rows in the request's own 'order'."
-						: "A side is read whole, so it has no page. Page the blend's rows with the request's own 'page'.");
-				}
+				RejectOtherFields(side.OtherFields, path, SideAdvice,
+					"A side has no '{0}'. Its fields are 'as', 'dataSource', 'columns', 'search', 'filters', 'groupBy', 'having', 'kind' and 'on'.");
 				if (i == 0 && (side.On.Count > 0 || side.Kind != JoinKind.Inner))
 				{
 					throw new QueryRequestException(path + (side.On.Count > 0 ? ".on" : ".kind"), "The first side joins nothing: 'kind' and 'on' start on the second side.");

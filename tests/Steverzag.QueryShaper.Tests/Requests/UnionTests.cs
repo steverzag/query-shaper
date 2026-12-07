@@ -169,6 +169,54 @@ namespace Steverzag.QueryShaper.Tests.Requests
 		public void ABadBranch_IsA400AtItsPart(string union, string path)
 			=> Assert.Equal(path, Rejected($$"""{ "dataSource": { "union": {{union}} }, "groupBy": ["A"], "columns": ["Count()"] }""").Path);
 
+		[Theory]
+		[InlineData("""
+			"groupBy": ["A"]
+			""", "dataSource.union[0].groupBy", "A branch's rows are appended one by one, so it has no groupBy. Group the union in the request's own 'groupBy'.")]
+		[InlineData("""
+			"having": [{ "field": "1 > 2", "condition": "Equals", "value": true }]
+			""", "dataSource.union[0].having", "A branch's rows are appended one by one, so it has no having. Filter its rows in the branch's 'filters', or the union's groups in the request's own 'having'.")]
+		[InlineData("""
+			"order": [{ "column": 0 }]
+			""", "dataSource.union[0].order", "A branch's rows are appended one by one, so it has no order. Order the union's rows in the request's own 'order'.")]
+		[InlineData("""
+			"Page": { "size": 2 }
+			""", "dataSource.union[0].page", "A branch's rows are appended one by one, so it has no page. Page the union's rows with the request's own 'page'.")]
+		[InlineData("""
+			"search": "pen"
+			""", "dataSource.union[0].search", "A branch has no search: the request's own 'search' searches every branch.")]
+		[InlineData("""
+			"let": { "X": "Name" }
+			""", "dataSource.union[0].let", "A branch has no let. Write the value in its columns, or name values on the union's rows in the request's own 'let'.")]
+		[InlineData("""
+			"filter": [{ "field": "Name", "condition": "Equals", "value": "x" }]
+			""", "dataSource.union[0].filter", "A branch has no 'filter'. Its fields are 'dataSource', 'columns' and 'filters'.")]
+		public void ABranchField_ThatABranchDoesntHave_IsA400WithAdvice(string field, string path, string detail)
+		{
+			var ex = Rejected($$"""{ "dataSource": { "union": [{ "dataSource": { "source": "Products" }, "columns": { "A": "Name" }, {{field}} }] }, "columns": ["A"] }""");
+
+			Assert.Equal(path, ex.Path);
+			Assert.Equal(detail, ex.Detail);
+		}
+
+		[Fact]
+		public async Task ValidateAsync_RejectsABranchsUnknownField()
+		{
+			using var context = Database.CreateContext();
+			var ex = await Assert.ThrowsAsync<QueryRequestException>(() => Shaper().WithContext(context).ValidateAsync(Bind(
+				"""{ "dataSource": { "union": [{ "dataSource": { "source": "Products" }, "columns": { "A": "Name" }, "having": [] }] }, "columns": ["A"] }""")));
+
+			Assert.Equal("dataSource.union[0].having", ex.Path);
+		}
+
+		[Fact]
+		public void ABranchsUnknownField_IsReportedBeforeItsColumns()
+		{
+			var ex = Rejected("""{ "dataSource": { "union": [{ "dataSource": { "source": "Products" }, "colums": { "A": "Name" } }] }, "columns": ["A"] }""");
+
+			Assert.Equal("dataSource.union[0].colums", ex.Path);
+		}
+
 		[Fact]
 		public void ABranchWithAnEmptyDataSource_IsToldItNeedsASource()
 		{

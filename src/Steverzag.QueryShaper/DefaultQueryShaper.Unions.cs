@@ -20,6 +20,12 @@ namespace Steverzag.QueryShaper
 				throw new QueryRequestException(unionPath, $"A union can have at most {_options.MaxUnionBranches} branches, not {branches.Count}.");
 			}
 
+			for (var i = 0; i < branches.Count; i++)
+			{
+				RejectOtherFields(branches[i]?.OtherFields, $"{unionPath}[{i}]", BranchAdvice,
+					"A branch has no '{0}'. Its fields are 'dataSource', 'columns' and 'filters'.");
+			}
+
 			var aliases = UnionColumns.Aliases(branches, _options.MaxUnionColumns);
 			var perRow = request.GroupBy.Count == 0;
 			var plans = new List<UnionBranchPlan>(branches.Count);

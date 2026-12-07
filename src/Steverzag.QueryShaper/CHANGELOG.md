@@ -9,6 +9,23 @@ range it depends on. Releases are tagged `queryshaper-v<version>`.
 
 ## [Unreleased]
 
+### Breaking
+
+- A union branch or a blend side with a field it doesn't have is a 400 at that field, where it was ignored (Shapely
+  Shop N21). A branch's `having` was dropped without a word, so a report came back unfiltered; a misspelled `filter`
+  too; and a branch's `groupBy` failed with an unrelated error at a column. A branch has `dataSource`, `columns` and
+  `filters`; a side `as`, `dataSource`, `columns`, `search`, `filters`, `groupBy`, `having`, `kind` and `on`. The
+  request's own fields get advice, such as "A branch's rows are appended one by one, so it has no having. Filter its
+  rows in the branch's 'filters', or the union's groups in the request's own 'having'." A saved report that carries
+  extra fields on a branch or side (a builder's notes, say) fails until they're removed.
+
+### Upgrade notes
+
+From 0.12, move any `groupBy`, `having`, `order`, `page` or `search` off a union's branches onto the request, a
+`let` into the branch's or side's columns or the request's `let`, and drop any other field a branch or side doesn't
+have. Before upgrading, check saved reports with `Validate` / `ValidateAsync` on the new version: each extra field is
+a 400 at its path. From 0.11 or earlier, apply the 0.12.0 notes below first.
+
 ## [0.12.1-preview] - 2026-12-07
 
 Depends on Steverzag.PropertySelectors `[0.10.0-preview, 0.11.0-a)`, unchanged. A fix-only release: the Shapely Shop

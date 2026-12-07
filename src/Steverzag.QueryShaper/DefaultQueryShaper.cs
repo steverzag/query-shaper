@@ -115,6 +115,40 @@ namespace Steverzag.QueryShaper
 
 		private static QueryRequestException UnknownSource(string name, string path = "source") => new(path, $"There's no source named '{name}'.");
 
+		private static readonly (string Field, string Advice)[] BranchAdvice =
+		[
+			("groupBy", "A branch's rows are appended one by one, so it has no groupBy. Group the union in the request's own 'groupBy'."),
+			("having", "A branch's rows are appended one by one, so it has no having. Filter its rows in the branch's 'filters', or the union's groups in the request's own 'having'."),
+			("order", "A branch's rows are appended one by one, so it has no order. Order the union's rows in the request's own 'order'."),
+			("page", "A branch's rows are appended one by one, so it has no page. Page the union's rows with the request's own 'page'."),
+			("search", "A branch has no search: the request's own 'search' searches every branch."),
+			("let", "A branch has no let. Write the value in its columns, or name values on the union's rows in the request's own 'let'."),
+		];
+
+		private static readonly (string Field, string Advice)[] SideAdvice =
+		[
+			("order", "A side is read whole, so it has no order. Order the blend's rows in the request's own 'order'."),
+			("page", "A side is read whole, so it has no page. Page the blend's rows with the request's own 'page'."),
+			("let", "A side has no let. Write the value in its columns, or name values on the blended rows in the request's own 'let'."),
+		];
+
+		private static void RejectOtherFields(Dictionary<string, System.Text.Json.JsonElement>? otherFields, string path, (string Field, string Advice)[] advice, string unknown)
+		{
+			if (otherFields is null || otherFields.Count == 0)
+			{
+				return;
+			}
+			foreach (var (field, text) in advice)
+			{
+				if (otherFields.Keys.Any(k => k.Equals(field, StringComparison.OrdinalIgnoreCase)))
+				{
+					throw new QueryRequestException($"{path}.{field}", text);
+				}
+			}
+			var key = otherFields.Keys.First();
+			throw new QueryRequestException($"{path}.{key}", string.Format(System.Globalization.CultureInfo.InvariantCulture, unknown, key));
+		}
+
 		private sealed class NamedTable(DefaultQueryShaper shaper, string sourceName, TableRequest request, IReadOnlyList<TableJoin> joins,
 			Func<IQueryable, IReadOnlyList<OrderParameters>?>? fallbackOrder, bool stableOrder)
 			: ISourceUser<TableQuery>

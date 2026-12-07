@@ -226,7 +226,16 @@ namespace Steverzag.QueryShaper.Tests.Requests
 		[InlineData("""
 			"Page": { "size": 2 }
 			""", "dataSource.blend[0].page", "A side is read whole, so it has no page. Page the blend's rows with the request's own 'page'.")]
-		public async Task ASidesOrderOrPage_IsA400_OtherUnknownFieldsAreIgnored(string field, string path, string detail)
+		[InlineData("""
+			"let": { "X": "Id" }
+			""", "dataSource.blend[0].let", "A side has no let. Write the value in its columns, or name values on the blended rows in the request's own 'let'.")]
+		[InlineData("""
+			"filter": [{ "field": "Id", "condition": "Equals", "value": "1" }]
+			""", "dataSource.blend[0].filter", "A side has no 'filter'. Its fields are 'as', 'dataSource', 'columns', 'search', 'filters', 'groupBy', 'having', 'kind' and 'on'.")]
+		[InlineData("""
+			"note": "kept for the builder"
+			""", "dataSource.blend[0].note", "A side has no 'note'. Its fields are 'as', 'dataSource', 'columns', 'search', 'filters', 'groupBy', 'having', 'kind' and 'on'.")]
+		public async Task ASidesUnknownField_IsA400_WithAdviceForTheRequestsOwnFields(string field, string path, string detail)
 		{
 			var ex = await Rejected(Request("""
 				"columns": ["b.Id"]
@@ -234,10 +243,6 @@ namespace Steverzag.QueryShaper.Tests.Requests
 
 			Assert.Equal(path, ex.Path);
 			Assert.Equal(detail, ex.Detail);
-
-			await Table(Request("""
-				"columns": ["b.Id"]
-				""", """{ "as": "b", "dataSource": { "rowSet": "ids" }, "columns": { "Id": "Id" }, "note": "kept for the builder" }"""));
 		}
 
 		[Fact]
@@ -341,6 +346,11 @@ namespace Steverzag.QueryShaper.Tests.Requests
 				"columns": ["Stock"]
 				""", Stock, Budget()))));
 			Assert.Equal("columns[0]", top.Path);
+
+			var extra = await Assert.ThrowsAsync<QueryRequestException>(() => shaper.ValidateAsync(Bind(Request("""
+				"columns": ["b.Id"]
+				""", """{ "as": "b", "dataSource": { "rowSet": "ids" }, "columns": { "Id": "Id" }, "note": "x" }"""))));
+			Assert.Equal("dataSource.blend[0].note", extra.Path);
 
 			var pair = await Assert.ThrowsAsync<QueryRequestException>(() => shaper.ValidateAsync(Bind(Request("""
 				"columns": ["p.Stock"]

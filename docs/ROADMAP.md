@@ -930,6 +930,39 @@ as `string` never shows `?`, as everywhere in the API); note 1's messages and pa
   `AnOverflow_WithoutACast_ListsNoCasts` (SQL Server, PostgreSQL; a `"ToInt()"` literal isn't counted). The union and
   blend paths have no test of their own. Docs: "Casts" in `query-shaper.md`, the EF changelog `[Unreleased]`.
 
+**Against `0.12.1-preview` (2026-12-07).** The demo moved to QueryShaper + EF `0.12.1-preview` (PropertySelectors
+stays `0.10.0-preview`); only `Directory.Packages.props` changed and the C# compiled unchanged. Checked on PostgreSQL
+only (the demo's stack has no SQL Server or SQLite). N19 holds: a side's `page` gets its own advice, `order` keeps
+its own, and with both the 400 is at `order`. N20 holds: the path stays `""` and the detail lists the casts with
+their paths in table filters, a `PageAsync` filter, a cast column used in `order`, `groupBy`, a grouped `Sum`,
+`having`, `let`, union branch columns and filters, blend side columns, filters and having, and the aggregate
+endpoint's filters (the lab's untested union and blend paths included). Six casts list five, then "and 1 more"; a
+quoted literal isn't counted; an overflow with no cast keeps the old detail. Remark, not a finding: an entry quotes
+the whole text that holds the cast (`'(Subtotal * 10000000)|ToInt() > 0'`), which reads fine since the user edits
+that field anyway. No regressions; tests 120/120, `.http` 145/145. One new finding:
+- [x] **N21. A union branch's `having` is silently ignored** (rough edge). `{ "dataSource": { "union": [{
+  "dataSource": { "source": "Orders" }, "columns": { "V": "Number" }, "having": [{ "field": "1 > 2", "condition":
+  "Equals", "value": true }] }] }, "columns": ["V"] }` is a 200 with all 200,000 rows; the same condition in the
+  branch's `filters` gives 0. A branch has no `having`/`groupBy`, so they're dropped without a word, and so is a
+  misspelled `filter` on a branch or a blend side. A branch `groupBy` gives an unrelated error at the column
+  ("Count must be applied to a collection, not an Order"). The same gap 0.12.0 closed for a side's `order`/`page`.
+  Suggested: reject the request-only fields on a branch (`groupBy`, `having`, `order`, `page`, `let`, `search`) as a
+  400 with advice, like a side's `order`/`page` ("A branch is appended row by row, so it has no having. Filter its
+  rows in the branch's 'filters', or group the union in the request's own 'groupBy'/'having'."); or
+  `[JsonUnmappedMemberHandling(Disallow)]` on the branch and side types, which also catches typos (the app can't set
+  that inside the library's types).
+  **Done 2026-12-07 (user's choice: every unknown field), unreleased QueryShaper fix, breaking, so a `0.13.0`:** a
+  branch keeps only `dataSource`, `columns` and `filters`, and a side its nine fields; any other is a 400 at
+  `dataSource.union[i].<field>` / `dataSource.blend[i].<field>`, before the branch's columns are read. The request's
+  own fields get advice (branch: `groupBy`, `having`, `order`, `page`, `search`, `let`; side: `order`, `page`, `let`),
+  the rest "A branch has no 'filter'. Its fields are …". `UnionBranch` gained the internal extension-data member that
+  `BlendSide` has, and one `RejectOtherFields` serves both. This reverses 0.12.0's choice to keep a side's other
+  fields (a builder's notes). Tests: 8 in `UnionTests` (each field's advice, a typo, unknown before columns),
+  `ValidateAsync` on a branch, and `BlendTests`' side theory now covers `let`, a typo and the old "note", plus
+  `ValidateAsync` on a side; 1766 passing. Docs: "Unions" and "Blends" in `query-shaper.md`, the QueryShaper
+  changelog `[Unreleased]` (Breaking, upgrade notes). N20's `RequestCasts` never read a branch's `having` (a branch
+  has none); the earlier note here misread its wording.
+
 ### Release `0.2.0-preview` ✅ (2026-12-01)
 
 The Shapely Shop fixes, released as one minor bump for all three packages. PropertySelectors and QueryShaper both had
@@ -1259,7 +1292,9 @@ library changes and stays `0.10.0-preview` (not republished).
   `queryshaper-entityframeworkcore-v0.12.1-preview`. **Done 2026-12-07**, tags at `4552f60`.
 - [x] Once nuget.org serves them, raise the shared baseline to `0.12.1-preview`. **Done 2026-12-07**: QueryShaper and
   the EF add-on pack against it; no suppressions to remove.
-- [ ] Brief the demo's session (`shopely-shop`) to move to QueryShaper + EF `0.12.1-preview` and confirm N19 and N20.
+- [x] Brief the demo's session (`shapley-shop`) to move to QueryShaper + EF `0.12.1-preview` and confirm N19 and N20.
+  **Done 2026-12-07:** both held, no regressions; new finding N21 (see "Against `0.12.1-preview`" in the Shapely Shop
+  section).
 
 ### Before 1.0 (wanted for the production release)
 

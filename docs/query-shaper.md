@@ -580,6 +580,10 @@ runs on, unchanged:
 - **Each branch is checked as its source:** its columns and `filters` use the source's own fields, under the member
   filter, with the usual caps. A branch's `filters` apply before its rows are appended ("won leads and all tours");
   the request's `filters` apply to the union.
+- **A branch has only `dataSource`, `columns` and `filters`.** Any other field is a 400 at it
+  (`dataSource.union[i].having`), a misspelled one included. The request's own fields get advice: `groupBy`, `having`,
+  `order` and `page` belong to the request, which runs them on the union; `search` is the request's, applied in each
+  branch; and a `let` value is written in the branch's columns or the request's `let`.
 - **`search`** applies inside each branch with that source's own search configuration; a source with none is a 400 at
   `search`.
 - **Order and pages.** A union read row by row is ordered by the request's order, then by branch, then by each
@@ -786,7 +790,8 @@ with an uploaded sheet, or with a report from another database.
 - **A side** (`BlendSide`) has an alias (`as`), a `dataSource`, named `columns`, and `filters`, `search`, `groupBy` and
   `having` as a table request does; no order or page, since it's read whole (an `order` or `page` on a side is a 400
   at `dataSource.blend[i].order` or `.page`; order and page the blended rows with the request's own `order` and
-  `page`). `groupBy` lists the names of the columns
+  `page`). Any other field a side doesn't have is a 400 at it too, a misspelled one included; a `let` is told to write
+  the value in the side's columns or the request's `let`. `groupBy` lists the names of the columns
   that are its keys: those are read on each row, the others on each group. A key on a database side can't use an
   in-memory function (the database groups); on a row-set side it can. A side can't be a blend.
 - **The join.** From the second side on, `on` lists pairs of an earlier side's column and this side's, all of which
