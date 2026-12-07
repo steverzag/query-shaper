@@ -963,6 +963,16 @@ that field anyway. No regressions; tests 120/120, `.http` 145/145. One new findi
   changelog `[Unreleased]` (Breaking, upgrade notes). N20's `RequestCasts` never read a branch's `having` (a branch
   has none); the earlier note here misread its wording.
 
+**Against `0.13.0-preview` (2026-12-07).** The demo moved to QueryShaper + EF `0.13.0-preview` (PropertySelectors
+stays `0.10.0-preview`); only `Directory.Packages.props` changed and the C# compiled unchanged. The breaking check
+found nothing: the UI builder's branch and side types hold exactly the allowed fields, the presets' `note` belongs to
+the rendered output, and its stored views hold no reports. N21 holds on PostgreSQL, every message and path as
+briefed: each branch field's advice (the old "Count must be applied" error for `groupBy` is gone), typos at their own
+path (`colums` not reported as missing columns, a second branch's at `union[1]`), each side field's advice, and a
+union inside a side at `dataSource.blend[0].dataSource.union[0].having`. With two unknown fields the first is named;
+field names ignore case (`Filters`, `DataSource`, `Columns` bind). Branch filters and side search, filters and having
+still apply. No regressions, no new findings; tests 124/124, `.http` 148/148. Nothing open from the demo.
+
 ### Release `0.2.0-preview` ✅ (2026-12-01)
 
 The Shapely Shop fixes, released as one minor bump for all three packages. PropertySelectors and QueryShaper both had
@@ -1309,10 +1319,13 @@ no change of its own and moves with QueryShaper's minor. PropertySelectors has n
   add-on `[0.13.0-preview]`. `query-shaper.md`'s status names `0.13.0-preview`.
 - [x] Packed (Release) into `artifacts/` against the `0.12.1-preview` baselines with no suppressions needed, nuspec
   ranges checked; tests passing in Release (2845 PropertySelectors, 1766 QueryShaper, 1362 provider).
-- [ ] Publish QueryShaper, then the EF add-on, and tag `queryshaper-v0.13.0-preview` and
-  `queryshaper-entityframeworkcore-v0.13.0-preview`.
-- [ ] Once nuget.org serves them, raise the shared baseline to `0.13.0-preview`.
-- [ ] Brief the demo's session (`shapley-shop`) to move to QueryShaper + EF `0.13.0-preview` and confirm N21.
+- [x] Publish QueryShaper, then the EF add-on, and tag `queryshaper-v0.13.0-preview` and
+  `queryshaper-entityframeworkcore-v0.13.0-preview`. **Done 2026-12-07**, tags at `32aa1ab`.
+- [x] Once nuget.org serves them, raise the shared baseline to `0.13.0-preview`. **Done 2026-12-07**: QueryShaper and
+  the EF add-on pack against it; no suppressions to remove.
+- [x] Brief the demo's session (`shapley-shop`) to move to QueryShaper + EF `0.13.0-preview` and confirm N21.
+  **Done 2026-12-07:** N21 held, no regressions, no new findings (see "Against `0.13.0-preview`" in the Shapely Shop
+  section).
 
 ### Before 1.0 (wanted for the production release)
 
