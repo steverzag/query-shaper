@@ -9,6 +9,12 @@ range it depends on. Releases are tagged `queryshaper-v<version>`.
 
 ## [Unreleased]
 
+## [0.13.0-preview] - 2026-12-07
+
+Depends on Steverzag.PropertySelectors `[0.10.0-preview, 0.11.0-a)`, unchanged. The Shapely Shop finding N21 against
+`0.12.1-preview`. A minor release because a request that used to run can now be a 400 (listed under Breaking); the
+C# API is unchanged. Package validation passes against `0.12.1-preview`.
+
 ### Breaking
 
 - A union branch or a blend side with a field it doesn't have is a 400 at that field, where it was ignored (Shapely

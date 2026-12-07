@@ -21,8 +21,8 @@ More detail is in [property-selectors.md](property-selectors.md) and [query-shap
 
 ## 2. Where we are (snapshot)
 
-Released: PropertySelectors `0.10.0-preview` (2026-12-06), QueryShaper and the EF add-on `0.12.1-preview`
-(2026-12-07; the Shapely Shop fixes in `0.12.0` and `0.12.1`), with joins (decision 091), the table request's `dataSource` (092), row sets, blends and conversions (093, the casts in
+Released: PropertySelectors `0.10.0-preview` (2026-12-06), QueryShaper and the EF add-on `0.13.0-preview`
+(2026-12-07; the Shapely Shop fixes in `0.12.0`, `0.12.1` and `0.13.0`), with joins (decision 091), the table request's `dataSource` (092), row sets, blends and conversions (093, the casts in
 PropertySelectors), on top of relations between named sources (090, on PropertySelectors' `SelectorMembers`),
 function sets and in-memory functions (088: `Previous(n)` / `Next(n)`), named sources and unions (089) and `Validate`
 (087), on Grammar 0.7 (the casts; caller-supplied names came with 0.6, decision 083).
@@ -951,7 +951,7 @@ that field anyway. No regressions; tests 120/120, `.http` 145/145. One new findi
   rows in the branch's 'filters', or group the union in the request's own 'groupBy'/'having'."); or
   `[JsonUnmappedMemberHandling(Disallow)]` on the branch and side types, which also catches typos (the app can't set
   that inside the library's types).
-  **Done 2026-12-07 (user's choice: every unknown field), unreleased QueryShaper fix, breaking, so a `0.13.0`:** a
+  **Done 2026-12-07 (user's choice: every unknown field), breaking, released in QueryShaper `0.13.0-preview`:** a
   branch keeps only `dataSource`, `columns` and `filters`, and a side its nine fields; any other is a 400 at
   `dataSource.union[i].<field>` / `dataSource.blend[i].<field>`, before the branch's columns are read. The request's
   own fields get advice (branch: `groupBy`, `having`, `order`, `page`, `search`, `let`; side: `order`, `page`, `let`),
@@ -1295,6 +1295,24 @@ library changes and stays `0.10.0-preview` (not republished).
 - [x] Brief the demo's session (`shapley-shop`) to move to QueryShaper + EF `0.12.1-preview` and confirm N19 and N20.
   **Done 2026-12-07:** both held, no regressions; new finding N21 (see "Against `0.12.1-preview`" in the Shapely Shop
   section).
+
+### Release QueryShaper `0.13.0-preview` (2026-12-07)
+
+The Shapely Shop finding N21: a field a union branch or blend side doesn't have is a 400 at it, where it was ignored.
+A minor for QueryShaper because a request that used to run can now fail; the C# API is unchanged. The EF add-on has
+no change of its own and moves with QueryShaper's minor. PropertySelectors has no library changes and stays
+`0.10.0-preview` (not republished).
+- [x] Shared `VersionPrefix` `0.13.0`; PropertySelectors keeps its `0.10.0` override. QueryShaper's range on
+  PropertySelectors is unchanged, `[0.10.0-preview, 0.11.0-a)`; the EF add-on pins QueryShaper
+  `[0.13.0-preview, 0.14.0-a)`.
+- [x] Changelogs dated 2026-12-07: QueryShaper `[0.13.0-preview]` (Breaking, upgrade notes from 0.12) and the EF
+  add-on `[0.13.0-preview]`. `query-shaper.md`'s status names `0.13.0-preview`.
+- [x] Packed (Release) into `artifacts/` against the `0.12.1-preview` baselines with no suppressions needed, nuspec
+  ranges checked; tests passing in Release (2845 PropertySelectors, 1766 QueryShaper, 1362 provider).
+- [ ] Publish QueryShaper, then the EF add-on, and tag `queryshaper-v0.13.0-preview` and
+  `queryshaper-entityframeworkcore-v0.13.0-preview`.
+- [ ] Once nuget.org serves them, raise the shared baseline to `0.13.0-preview`.
+- [ ] Brief the demo's session (`shapley-shop`) to move to QueryShaper + EF `0.13.0-preview` and confirm N21.
 
 ### Before 1.0 (wanted for the production release)
 

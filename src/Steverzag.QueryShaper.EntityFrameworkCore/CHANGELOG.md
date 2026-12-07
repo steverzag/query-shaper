@@ -11,6 +11,14 @@ against and the Steverzag.QueryShaper range it depends on. Releases are tagged
 
 ## [Unreleased]
 
+## [0.13.0-preview] - 2026-12-07
+
+Built against EF Core 9 (`Microsoft.EntityFrameworkCore` 9.0.10) on `net9.0`.
+Depends on Steverzag.QueryShaper `[0.13.0-preview, 0.14.0-a)` and moves with its minor. No change of its own and no
+API change; package validation passes against `0.12.1-preview`. QueryShaper's breaking change (a union branch or
+blend side with a field it doesn't have is a 400) reaches `TableAsync` and `ValidateAsync` through it; see
+QueryShaper's `[0.13.0-preview]` notes.
+
 ## [0.12.1-preview] - 2026-12-07
 
 Built against EF Core 9 (`Microsoft.EntityFrameworkCore` 9.0.10) on `net9.0`.
