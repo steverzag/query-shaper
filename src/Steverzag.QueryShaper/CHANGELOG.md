@@ -7,6 +7,16 @@ minor and an additive or fix-only release bumps the patch. Pre-releases (`0.1.0-
 Every break is listed under **Breaking**, whatever the version. Each release names the Steverzag.PropertySelectors
 range it depends on. Releases are tagged `queryshaper-v<version>`.
 
+## [Unreleased]
+
+### Fixed
+
+- A table without `groupBy` whose columns don't read the row (`{ "columns": ["2.7m"] }`, also `7|ToText()` or
+  `2.7m|Round(0)`) threw EF Core's "The client projection contains a reference to a constant expression of
+  'object[]'" (Shapely Shop N15). The database now reads the first default-order field, or the primary key in
+  `TableAsync`, so each row has its own array of the values. A source with neither is a 400 at `columns`, as for a
+  union branch of literals only.
+
 ## [0.11.0-preview] - 2026-12-06
 
 Depends on Steverzag.PropertySelectors `[0.10.0-preview, 0.11.0-a)`, for the casts (grammar 0.7). Breaks the table

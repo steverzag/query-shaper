@@ -810,6 +810,48 @@ below was worked around, decisions 083/088/089/090 behaved as documented on Post
   `Purchases|Count()` through a bound shaper, with `Purchases.DomainEvents|Count()` still a 400 at `columns[1]`), both
   failing before the fix. Docs: the `MappedOnly` table in `query-shaper.md`, the EF changelog `[Unreleased]`.
 
+**Against `0.11.0-preview` (2026-12-06).** The demo moved to PropertySelectors `0.10.0-preview` / QueryShaper
+`0.11.0-preview` and to `dataSource`. The C# compiled unchanged. The old shape is a 400 at `dataSource`, and the moved
+error paths are as documented. No stored builder views had the old shape; the builder reads both anyway. N14 held: the
+filter is plain `MappedOnly(model)` again, with relations allowed and `DomainEvents` and the vendor's `Customer.Orders`
+still 400s, also through a join alias. Tests 86/86, and all 129 `.http` requests give the status and path their
+titles state, on the seeded stack. The demo also tried every new feature:
+- joins: a card by customer country; the vendor scope holds through a relation;
+- the casts (`trunc(x)::int` on PostgreSQL), in columns, `groupBy` and filters;
+- a row set (`ShopRowSets`, admin only) with the Parse family, search, ordinal order, `Previous` and the overflow 400;
+- a blend card (revenue against a target sheet, `full` on year and month);
+- `ValidateAsync` for saved views.
+The limits and misuse it tried gave clear 400s. Four new findings, plus two smaller notes:
+- [x] **N15. A per-row table whose columns are all constants is a 500 on EF Core** (bug). `{ "dataSource": {
+  "source": "Orders" }, "columns": ["2.7m"] }` (also `"7|ToText()"`, `"2.7m|Round(0)"`) fails with EF's "The client
+  projection contains a reference to a constant expression of 'object[]'…". It's a 200 with a field beside the
+  constant, grouped, or through a `let` variable; the casts don't cause it. Suggested: a 400 at `columns`, or project
+  the constants as parameters.
+  **Done 2026-12-06 (user's choice: read the key, as an all-literal union branch does), unreleased QueryShaper fix:**
+  Cause: when no column reads the row, the whole `new object[] { … }` doesn't depend on the row, so EF evaluates it
+  once into one constant array, which it refuses in a client projection. Parameters wouldn't help, since the array
+  would still be one value shared by every row. Now, when no column reads the row, the first value passes through a
+  client-side no-op that also takes the tie-breaker's first field (default order, else the primary key in
+  `TableAsync`). The SQL reads only that column, and each row gets its own array. With neither it's a 400 at `columns`.
+  Tests: 4 cases in `TableRequestProviderTests` on all three providers (the demo's three requests, `[":n", "1"]`,
+  `1|Previous()` beside a constant; the demo's two failed before); 2 in `TableRequestTests` (key-only SQL, separate arrays,
+  same rows in memory; the 400 on an ordered source with no key). Docs: the `columns` row in "Tables",
+  the QueryShaper changelog `[Unreleased]`.
+- [ ] **N16. A cast out of range in SQL is a 500** (rough edge). `(Subtotal * 10000000)|ToInt()` runs
+  `trunc(...)::int`, and Npgsql raises 22003 "integer out of range"; on a row set or a blend the same cast is a 400 at
+  `columns[0]`. Suggested: the EF add-on maps numeric overflow to a `QueryRequestException`, or "Casts" says a
+  provider error can come back.
+- [ ] **N17. With a join, every column's `typeName` turns nullable** (rough edge). `{ "dataSource": { "source":
+  "Orders", "join": [{ "relation": "Customer", "as": "c" }] }, "columns": ["Status", "Subtotal", "c.Id"] }` gives
+  `OrderStatus?`, `decimal?`, `Guid?`; without the join, `OrderStatus` and `decimal`. The join is inner: only a left
+  join's side should turn nullable.
+- [ ] **N18. A blend side's columns change type** (rough edge or doc gap). A side with `{ "S": "Status", "N":
+  "Count()", "Y": "Max(CreatedAt.Year)" }` comes out as `string`, `long?`, `long?` (directly: `OrderStatus`, `int`,
+  `int?`). If intended, "Blends" should say what type a side's column comes out as.
+- Notes: the `dataSource: {}` message ("needs a 'source' or a 'union'") leaves out `rowSet` and `blend`, though a
+  `rowSet` sent with a `source` lists all four; a blend side ignores an `order` field silently (the same unknown-field
+  tolerance that makes the old shape a 400 at `dataSource`).
+
 ### Release `0.2.0-preview` ✅ (2026-12-01)
 
 The Shapely Shop fixes, released as one minor bump for all three packages. PropertySelectors and QueryShaper both had
@@ -1098,7 +1140,8 @@ EF add-on is additive; its range moves with QueryShaper's, since it reads `JoinR
   `39d62de`.
 - [x] Once nuget.org serves them, raise the baselines: the shared one to `0.11.0-preview`, PropertySelectors' own to
   `0.10.0-preview`; delete QueryShaper's `CompatibilitySuppressions.xml`. **Done 2026-12-06.**
-- [ ] Update the Shapely Shop demo to the new packages and move its requests to `dataSource`.
+- [x] Update the Shapely Shop demo to the new packages and move its requests to `dataSource`. **Done 2026-12-06**
+  (see "Against `0.11.0-preview`" in the Shapely Shop section; new findings N15–N18).
 
 ### Before 1.0 (wanted for the production release)
 

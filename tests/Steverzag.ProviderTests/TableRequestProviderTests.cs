@@ -32,6 +32,10 @@ namespace Steverzag.ProviderTests
 			"""{ "let": { "avg": { "selector": "Average(Real)", "over": "all" } }, "groupBy": ["Level"], "columns": ["Real|Average()"], "having": [{ "field": "Real|Average() > :avg", "condition": "Equals", "value": true }] }""",
 			"""{ "columns": ["Id", "Number|Previous()", "(Number - Number|Previous()) * 100 / Number|Previous()", "Number|Next()"], "page": { "index": 2, "size": 1 } }""",
 			"""{ "groupBy": ["Level"], "columns": ["Number|Sum()", "Number|Sum()|Previous()", "Number|Sum()|Next()"] }""",
+			"""{ "columns": ["2.7m"] }""",
+			"""{ "columns": ["7|ToText()", "2.7m|Round(0)"], "page": { "size": 3 } }""",
+			"""{ "let": { "n": "Count()" }, "columns": [":n", "1"] }""",
+			"""{ "columns": ["1|Previous()", "2"], "page": { "index": 2, "size": 2 } }""",
 		];
 
 		private IQueryShaper Shaper()

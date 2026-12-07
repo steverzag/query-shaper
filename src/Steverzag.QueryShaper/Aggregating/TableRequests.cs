@@ -18,10 +18,45 @@ namespace Steverzag.QueryShaper
 			public IReadOnlyList<Expression>? Hidden { get; set; }
 			public InMemoryTable? InMemory { get; set; }
 
+			public Expression? Key { get; set; }
+
+			public bool ReadsRow => (Hidden ?? Values).Any(v => RowFinder.Reads(v, Row));
+
 			public IQueryable<object?[]> Project(IQueryable<T> rows)
 			{
-				var values = Expression.NewArrayInit(typeof(object), (Hidden ?? Values).Select(v => Expression.Convert(v, typeof(object))));
+				var projected = (Hidden ?? Values).Select(v => (Expression)Expression.Convert(v, typeof(object))).ToList();
+				if (Key is not null)
+				{
+					var key = Expression.Convert(Key, typeof(object));
+					if (projected.Count == 0)
+						projected.Add(Expression.Call(KeepRowMethod, key, Expression.Constant(null)));
+					else
+						projected[0] = Expression.Call(KeepRowMethod, key, projected[0]);
+				}
+				var values = Expression.NewArrayInit(typeof(object), projected);
 				return rows.Select(Expression.Lambda<Func<T, object?[]>>(values, Row));
+			}
+		}
+
+		private static readonly System.Reflection.MethodInfo KeepRowMethod = typeof(TableRequests).GetMethod(nameof(KeepRow), System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static)!;
+
+		private static object? KeepRow(object? key, object? value) => value;
+
+		private sealed class RowFinder(ParameterExpression row) : ExpressionVisitor
+		{
+			private bool _found;
+
+			public static bool Reads(Expression value, ParameterExpression row)
+			{
+				var finder = new RowFinder(row);
+				finder.Visit(value);
+				return finder._found;
+			}
+
+			protected override Expression VisitParameter(ParameterExpression node)
+			{
+				_found |= node == row;
+				return node;
 			}
 		}
 

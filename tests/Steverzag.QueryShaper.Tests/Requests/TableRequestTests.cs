@@ -1,4 +1,5 @@
 using System.Text.Json;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Steverzag.PropertySelectors;
 using Steverzag.QueryShaper.Configuration;
@@ -250,6 +251,35 @@ namespace Steverzag.QueryShaper.Tests.Requests
 			Assert.Equal([["Hammer"], ["Shovel"], ["Wrench"], ["Rake"]], (await shaper.TableAsync(context.Products, request)).Rows);
 			Assert.Equal([["Rake"], ["Wrench"]],
 				shaper.Table(context.Products.OrderByDescending(p => p.Id), request with { Page = new PageRequest(1, 2) }).Rows);
+		}
+
+		[Fact]
+		public async Task WithoutGroupBy_ColumnsThatDontReadTheRows_ReadOnlyTheKey_AndEachRowHasItsOwnArray()
+		{
+			using var context = Database.CreateContext();
+			var request = Bind("""{ "columns": ["2.7m", "7|ToText()", "2.7m|Round(0)"], "page": { "size": 3 } }""");
+
+			var page = await Shaper().TableAsync(context.Products, request);
+			var sql = Shaper().QueryTable(context.Products, request).Rows.ToQueryString();
+
+			Assert.Equal([[2.7m, "7", 3m], [2.7m, "7", 3m], [2.7m, "7", 3m]], Rows(page));
+			Assert.Equal(4, page.TotalCount);
+			Assert.NotSame(page.Rows[0], page.Rows[1]);
+			Assert.Equal(Rows(page), Rows(Shaper().Table(SeedData.Products().AsQueryable(), request)));
+			Assert.Contains("\"Id\"", sql);
+			Assert.DoesNotContain("\"Name\"", sql);
+		}
+
+		[Fact]
+		public void WithoutGroupBy_ColumnsThatDontReadTheRows_WithNoKeyToRead_AreReportedAtColumns()
+		{
+			var shaper = Provider<TablesWithoutDefaultOrderConfiguration>().GetRequiredService<IQueryShaper>();
+			using var context = Database.CreateContext();
+
+			var ex = Assert.Throws<QueryRequestException>(() => shaper.Table(context.Products.OrderByDescending(p => p.Id), Bind("""{ "columns": ["1"] }""")));
+
+			Assert.Equal("columns", ex.Path);
+			Assert.Equal("No column reads the rows, and Product has no key or default order, so the database can't read one value per row. Add a column that reads the rows.", ex.Detail);
 		}
 
 		[Fact]

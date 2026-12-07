@@ -363,6 +363,17 @@ namespace Steverzag.QueryShaper
 			{
 				var rowPlan = TableRequests.PlanRows<T>(request, _memberFilter, _options, names);
 				var tieBreaker = _defaultOrders.For<T>() ?? (fallbackOrder is { Count: > 0 } ? fallbackOrder : null);
+				if (!rowPlan.ReadsRow)
+				{
+					if (tieBreaker is not { Count: > 0 })
+					{
+						throw new QueryRequestException("columns",
+							$"No column reads the rows, and {TypeDisplay.Name(typeof(T))} has no key or default order, so the database can't read one value per row. Add a column that reads the rows.");
+					}
+					var field = tieBreaker[0];
+					PropertySelector<T> keySelector = field is OrderParameters<T> typed ? typed.Field : field.Field;
+					rowPlan.Key = SelectorExpressions.CreateMemberAccess(rowPlan.Row, keySelector);
+				}
 				return new TableQuery(rowPlan.Columns, rowPlan.Project(OrderTableRows(rows, rowPlan.Order, tieBreaker, stableOrder)), rowPlan.InMemory);
 			}
 
