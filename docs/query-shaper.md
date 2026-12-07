@@ -782,7 +782,8 @@ with an uploaded sheet, or with a report from another database.
 ```
 
 - **A side** (`BlendSide`) has an alias (`as`), a `dataSource`, named `columns`, and `filters`, `search`, `groupBy` and
-  `having` as a table request does; no order or page, since it's read whole. `groupBy` lists the names of the columns
+  `having` as a table request does; no order or page, since it's read whole (an `order` or `page` on a side is a 400
+  at `dataSource.blend[i].order`; order the blended rows in the request's own `order`). `groupBy` lists the names of the columns
   that are its keys: those are read on each row, the others on each group. A key on a database side can't use an
   in-memory function (the database groups); on a row-set side it can. A side can't be a blend.
 - **The join.** From the second side on, `on` lists pairs of an earlier side's column and this side's, all of which
@@ -790,6 +791,12 @@ with an uploaded sheet, or with a report from another database.
   columns. The pair's types must match (integers of any width match; a date and text don't, so convert on a side with
   `ParseDate` or `Format`), else a 400 at `dataSource.blend[i].on[m]`. An empty key never matches. `right` and `full`
   are for blends only; a request's `join` stays `inner` or `left`.
+- **A side's column types.** The sides are held in one type per kind of value, as a union's columns are: integers
+  of any width come out as `long?`, `float` and `double` as `double?`, an enum as its name (text, so `o.S ==
+  "Delivered"` filters it and it orders alphabetically), and the rest as their own type made nullable. Every column is
+  nullable, since a side can have no match. So `{ "S": "Status", "N": "Count()" }` gives `o.S` as `string` and `o.N`
+  as `long?`, where the same side read on its own gives `OrderStatus` and `int`. The values don't change.
+  `DescribeSourceAsync` reports these types.
 - **The top layer** is the rest of the request, run in memory: `columns`, `filters`, `groupBy`, `having`, `let`,
   `order` and `page`, with every in-memory function. Every column is `alias.Column`, the first side's too; a bare name
   is a 400 even when only one side has it, so a column added to another side later can't break a saved report. With no

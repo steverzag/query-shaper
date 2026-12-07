@@ -113,6 +113,10 @@ namespace Steverzag.QueryShaper
 				{
 					throw new QueryRequestException(path + ".as", $"Two sides are named '{side.As}'; aliases are compared ignoring case.");
 				}
+				if (side.OtherFields?.Keys.FirstOrDefault(k => k.Equals("order", StringComparison.OrdinalIgnoreCase) || k.Equals("page", StringComparison.OrdinalIgnoreCase)) is { } unread)
+				{
+					throw new QueryRequestException($"{path}.{unread.ToLowerInvariant()}", "A side is read whole, so it has no order or page. Order the blend's rows in the request's own 'order'.");
+				}
 				if (i == 0 && (side.On.Count > 0 || side.Kind != JoinKind.Inner))
 				{
 					throw new QueryRequestException(path + (side.On.Count > 0 ? ".on" : ".kind"), "The first side joins nothing: 'kind' and 'on' start on the second side.");
@@ -125,6 +129,10 @@ namespace Steverzag.QueryShaper
 				if (dataSource.Blend is not null)
 				{
 					throw new QueryRequestException(path + ".dataSource.blend", "A side can't be a blend. Add its sides to this blend.");
+				}
+				if (string.IsNullOrWhiteSpace(dataSource.Source) && dataSource.Union is null && dataSource.RowSet is null)
+				{
+					throw new QueryRequestException(path + ".dataSource.source", "A side's data source needs a 'source', a 'union' or a 'rowSet'.");
 				}
 
 				var (request, names) = SideRequest(side, path);

@@ -871,12 +871,26 @@ The limits and misuse it tried gave clear 400s. Four new findings, plus two smal
   **Found on the way:** `SelectorCompletionTests.EveryContinuation_Parses_AndHiddenMembersNeverAppear` failed twice
   in full-solution runs and passes alone (it doesn't reference QueryShaper). Likely a race over a shared function
   registry with another test class; not investigated.
-- [ ] **N18. A blend side's columns change type** (rough edge or doc gap). A side with `{ "S": "Status", "N":
+- [x] **N18. A blend side's columns change type** (rough edge or doc gap). A side with `{ "S": "Status", "N":
   "Count()", "Y": "Max(CreatedAt.Year)" }` comes out as `string`, `long?`, `long?` (directly: `OrderStatus`, `int`,
   `int?`). If intended, "Blends" should say what type a side's column comes out as.
-- Notes: the `dataSource: {}` message ("needs a 'source' or a 'union'") leaves out `rowSet` and `blend`, though a
+  **Done 2026-12-06 (docs only, user's choice):** intended. A side's rows are held in `UnionRow` slots, one type per
+  kind of value (`UnionSlotFamily`), as a union's columns are, and every slot is nullable because a side can have no
+  match. "Blends" in `query-shaper.md` now states the rule with this example. Ruled out: a typed row built at runtime
+  per side, which would keep `OrderStatus` and `int` (and order an enum by value) at the cost of reworking the blend's
+  in-memory layer and splitting the union and blend type rules.
+- [x] Notes (both done 2026-12-06, unreleased QueryShaper fix): the `dataSource: {}` message ("needs a 'source' or a 'union'") leaves out `rowSet` and `blend`, though a
   `rowSet` sent with a `source` lists all four; a blend side ignores an `order` field silently (the same unknown-field
   tolerance that makes the old shape a 400 at `dataSource`).
+  **Message:** `FindSource` takes the text per caller, so each place names what it accepts: the request's `dataSource`
+  (`source`, `union`, `rowSet`, `blend`; describe and complete leave out `union`, which they reject), a union branch
+  (`source` only) and a blend side (`source`, `union`, `rowSet`, checked before the side runs). **Side order (user's
+  choice: reject only `order` and `page`):** `BlendSide` collects unknown fields in an internal `[JsonExtensionData]`
+  property, and `order` or `page` there (ignoring case) is a 400 at `dataSource.blend[i].order` / `.page`. Every other
+  unknown field stays ignored, as in the rest of a request; no library-wide strictness. Tests: the message pin in
+  `NamedSourceTests`, `ABranchWithAnEmptyDataSource_IsToldItNeedsASource` in `UnionTests`,
+  `ASideWithAnEmptyDataSource_IsToldWhatASideCanBe` and `ASidesOrderOrPage_IsA400_OtherUnknownFieldsAreIgnored` in
+  `BlendTests`. Docs: the side bullet in "Blends", the QueryShaper changelog `[Unreleased]`.
 
 ### Release `0.2.0-preview` ✅ (2026-12-01)
 

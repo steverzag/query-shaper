@@ -79,7 +79,7 @@ namespace Steverzag.QueryShaper
 				throw new QueryRequestException(DataSourcePath + ".union",
 					"A union's columns are the request's own. Describe or complete each branch with its own 'dataSource'.");
 			}
-			var source = FindSource(dataSource, DataSourcePath);
+			var source = FindSource(dataSource, DataSourcePath, "The data source needs a 'source', a 'rowSet' or a 'blend'.");
 			if (dataSource.Join.Count == 0)
 			{
 				return (source, null);

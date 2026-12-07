@@ -245,6 +245,10 @@ namespace Steverzag.QueryShaper
 			get => _on;
 			init => _on = value ?? [];
 		}
+
+		[JsonExtensionData]
+		[JsonInclude]
+		internal Dictionary<string, System.Text.Json.JsonElement>? OtherFields { get; init; }
 	}
 
 	/// <summary>

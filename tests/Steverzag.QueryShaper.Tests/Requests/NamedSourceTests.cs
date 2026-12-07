@@ -99,8 +99,11 @@ namespace Steverzag.QueryShaper.Tests.Requests
 			var ex = Rejected("""{ "columns": ["Id"] }""");
 
 			Assert.Equal("dataSource", ex.Path);
-			Assert.Equal("The request needs a 'dataSource', with a 'source' or a 'union'.", ex.Detail);
-			Assert.Equal("dataSource.source", Rejected("""{ "dataSource": { }, "columns": ["Id"] }""").Path);
+			Assert.Equal("The request needs a 'dataSource', with a 'source', a 'union', a 'rowSet' or a 'blend'.", ex.Detail);
+
+			var empty = Rejected("""{ "dataSource": { }, "columns": ["Id"] }""");
+			Assert.Equal("dataSource.source", empty.Path);
+			Assert.Equal("The data source needs a 'source', a 'union', a 'rowSet' or a 'blend'.", empty.Detail);
 		}
 
 		[Fact]

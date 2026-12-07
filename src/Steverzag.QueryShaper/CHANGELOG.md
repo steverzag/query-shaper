@@ -20,6 +20,11 @@ range it depends on. Releases are tagged `queryshaper-v<version>`.
   `c.Id`; Shapely Shop N17), because .NET reads `JoinRow`'s generic `Left` and `Right` as possibly null. Now an inner
   join's rows are `JoinRow`, with neither side null, and a left join's are `LeftJoinRow`, whose `Right` may be null.
   The source's columns and an inner join's keep their types, and only a left join's side turns nullable.
+- An empty data source said "needs a 'source' or a 'union'" everywhere. Now each place names what it accepts: the
+  request's `dataSource` a `source`, `union`, `rowSet` or `blend`; a union branch a `source`; a blend side a `source`,
+  `union` or `rowSet` (Shapely Shop note on `0.11.0-preview`).
+- A blend side ignored an `order` or `page` sent with it. It's now a 400 at `dataSource.blend[i].order` (or `.page`):
+  a side is read whole. Other fields a request doesn't know are still ignored.
 
 - A table without `groupBy` whose columns don't read the row (`{ "columns": ["2.7m"] }`, also `7|ToText()` or
   `2.7m|Round(0)`) threw EF Core's "The client projection contains a reference to a constant expression of

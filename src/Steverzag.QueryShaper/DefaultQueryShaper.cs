@@ -71,7 +71,7 @@ namespace Steverzag.QueryShaper
 		{
 			ArgumentNullException.ThrowIfNull(request);
 			var dataSource = request.DataSource
-				?? throw new QueryRequestException(DataSourcePath, "The request needs a 'dataSource', with a 'source' or a 'union'.");
+				?? throw new QueryRequestException(DataSourcePath, "The request needs a 'dataSource', with a 'source', a 'union', a 'rowSet' or a 'blend'.");
 			if (_context is null)
 			{
 				throw new QueryRequestException(DataSourcePath, "This endpoint doesn't read from named sources. Send no 'dataSource'.");
@@ -98,17 +98,17 @@ namespace Steverzag.QueryShaper
 				}
 				return QueryUnion(request, dataSource.Union, fallbackOrder, stableOrder);
 			}
-			var source = FindSource(dataSource, DataSourcePath);
+			var source = FindSource(dataSource, DataSourcePath, "The data source needs a 'source', a 'union', a 'rowSet' or a 'blend'.");
 			return source.Use(_context, new NamedTable(this, source.Name, request, dataSource.Join, fallbackOrder, stableOrder));
 		}
 
 		private const string DataSourcePath = "dataSource";
 
-		private NamedSource FindSource(TableDataSource dataSource, string path)
+		private NamedSource FindSource(TableDataSource dataSource, string path, string needs)
 		{
 			if (string.IsNullOrWhiteSpace(dataSource.Source))
 			{
-				throw new QueryRequestException(path + ".source", "The data source needs a 'source' or a 'union'.");
+				throw new QueryRequestException(path + ".source", needs);
 			}
 			return _sources.Find(dataSource.Source) ?? throw UnknownSource(dataSource.Source, path + ".source");
 		}

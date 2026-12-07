@@ -209,6 +209,38 @@ namespace Steverzag.QueryShaper.Tests.Requests
 		}
 
 		[Fact]
+		public async Task ASideWithAnEmptyDataSource_IsToldWhatASideCanBe()
+		{
+			var ex = await Rejected(Request("""
+				"columns": ["b.Name"]
+				""", """{ "as": "b", "dataSource": { }, "columns": { "Name": "Name" } }"""));
+
+			Assert.Equal("dataSource.blend[0].dataSource.source", ex.Path);
+			Assert.Equal("A side's data source needs a 'source', a 'union' or a 'rowSet'.", ex.Detail);
+		}
+
+		[Theory]
+		[InlineData("""
+			"order": [{ "column": 0 }]
+			""", "dataSource.blend[0].order")]
+		[InlineData("""
+			"Page": { "size": 2 }
+			""", "dataSource.blend[0].page")]
+		public async Task ASidesOrderOrPage_IsA400_OtherUnknownFieldsAreIgnored(string field, string path)
+		{
+			var ex = await Rejected(Request("""
+				"columns": ["b.Id"]
+				""", $$"""{ "as": "b", "dataSource": { "rowSet": "ids" }, "columns": { "Id": "Id" }, {{field}} }"""));
+
+			Assert.Equal(path, ex.Path);
+			Assert.Equal("A side is read whole, so it has no order or page. Order the blend's rows in the request's own 'order'.", ex.Detail);
+
+			await Table(Request("""
+				"columns": ["b.Id"]
+				""", """{ "as": "b", "dataSource": { "rowSet": "ids" }, "columns": { "Id": "Id" }, "note": "kept for the builder" }"""));
+		}
+
+		[Fact]
 		public async Task AnOverflowingCast_PointsAtTheSideColumn_OrTheTopLayer()
 		{
 			var big = new RowSet(["N"], [["9000000000"]]);

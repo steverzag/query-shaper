@@ -40,7 +40,7 @@ namespace Steverzag.QueryShaper
 				{
 					throw new QueryRequestException(path + ".blend", "A branch can't be a blend.");
 				}
-				var source = FindSource(dataSource, path);
+				var source = FindSource(dataSource, path, "A branch's data source needs a 'source'.");
 				plans.Add(source.Use(_context!, new UnionBranchPlanner(this, source.Name, request.Search, branch, dataSource.Join, i, aliases, perRow, fallbackOrder)));
 			}
 

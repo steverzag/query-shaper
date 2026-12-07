@@ -170,6 +170,15 @@ namespace Steverzag.QueryShaper.Tests.Requests
 			=> Assert.Equal(path, Rejected($$"""{ "dataSource": { "union": {{union}} }, "groupBy": ["A"], "columns": ["Count()"] }""").Path);
 
 		[Fact]
+		public void ABranchWithAnEmptyDataSource_IsToldItNeedsASource()
+		{
+			var ex = Rejected("""{ "dataSource": { "union": [{ "dataSource": { }, "columns": { "A": "Name" } }] }, "groupBy": ["A"], "columns": ["Count()"] }""");
+
+			Assert.Equal("dataSource.union[0].dataSource.source", ex.Path);
+			Assert.Equal("A branch's data source needs a 'source'.", ex.Detail);
+		}
+
+		[Fact]
 		public void TheClientWritesAliases_NeverSlots_AndErrorsUseTheAliases()
 		{
 			var slot = Rejected($$"""{ {{Kinds}}, "groupBy": ["S0"], "columns": ["Count()"] }""");
