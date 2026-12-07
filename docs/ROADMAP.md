@@ -869,8 +869,14 @@ The limits and misuse it tried gave clear 400s. Four new findings, plus two smal
   (inner and left, with a second inner join), both failing before. Docs: "kind" in the joins section of
   `query-shaper.md`, both changelogs `[Unreleased]`.
   **Found on the way:** `SelectorCompletionTests.EveryContinuation_Parses_AndHiddenMembersNeverAppear` failed twice
-  in full-solution runs and passes alone (it doesn't reference QueryShaper). Likely a race over a shared function
-  registry with another test class; not investigated.
+  in full-solution runs and passes alone (it doesn't reference QueryShaper). **Fixed 2026-12-06 (tests only):** a
+  race over the process-wide `SelectorRegistry`. The walk completes and then parses every function, and
+  `FunctionSetTests.ATypeRegisteredBeforeItsSetExists_MovesToTheSet` registers `TestSetLate` in the main registry and
+  then moves it into a set, so a parse in between failed with "'TestSetLate' can't be used here" (reproduced in 1 of
+  4 suite runs). `FunctionSetTests.CompleteWith_OffersThePlainFunctionsAndTheSets_EachWithItsSet` raced the same way
+  (2 of 30), and `ObsoleteNextTests` compares two completions' function counts. All three classes are now in the
+  `WholeRegistryCollection` xUnit collection (`DisableParallelization = true`), which runs after the parallel tests:
+  0 failures in 40 suite runs. A new test that reads the whole registry twice, or moves a function, belongs there.
 - [x] **N18. A blend side's columns change type** (rough edge or doc gap). A side with `{ "S": "Status", "N":
   "Count()", "Y": "Max(CreatedAt.Year)" }` comes out as `string`, `long?`, `long?` (directly: `OrderStatus`, `int`,
   `int?`). If intended, "Blends" should say what type a side's column comes out as.
