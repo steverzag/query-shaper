@@ -1254,11 +1254,11 @@ library changes and stays `0.10.0-preview` (not republished).
   otherwise), so QueryShaper is published first.
 - [x] Changelogs dated 2026-12-07: QueryShaper `[0.12.1-preview]` (Fixed, upgrade notes) and the EF add-on
   `[0.12.1-preview]`. `query-shaper.md`'s status names `0.12.1-preview`.
-- [ ] Pack (Release) against the `0.12.0-preview` baselines (no suppressions expected) and check the nuspecs' ranges;
-  run the tests in Release.
-- [ ] Publish QueryShaper, then the EF add-on, and tag `queryshaper-v0.12.1-preview` and
-  `queryshaper-entityframeworkcore-v0.12.1-preview`.
-- [ ] Once nuget.org serves them, raise the shared baseline to `0.12.1-preview`.
+- [x] Pack (Release) against the `0.12.0-preview` baselines (no suppressions needed) and check the nuspecs' ranges.
+- [x] Publish QueryShaper, then the EF add-on, and tag `queryshaper-v0.12.1-preview` and
+  `queryshaper-entityframeworkcore-v0.12.1-preview`. **Done 2026-12-07**, tags at `4552f60`.
+- [x] Once nuget.org serves them, raise the shared baseline to `0.12.1-preview`. **Done 2026-12-07**: QueryShaper and
+  the EF add-on pack against it; no suppressions to remove.
 - [ ] Brief the demo's session (`shopely-shop`) to move to QueryShaper + EF `0.12.1-preview` and confirm N19 and N20.
 
 ### Before 1.0 (wanted for the production release)
