@@ -1189,6 +1189,26 @@ EF add-on is additive; its range moves with QueryShaper's, since it reads `JoinR
 - [x] Update the Shapely Shop demo to the new packages and move its requests to `dataSource`. **Done 2026-12-06**
   (see "Against `0.11.0-preview`" in the Shapely Shop section; new findings N15–N18).
 
+### Release QueryShaper `0.12.0-preview` (2026-12-06)
+
+The Shapely Shop findings against `0.11.0-preview`: N15 (all-constant tables), N16 (overflow in the database, EF
+add-on), N17 (column types through joins), the two notes (data source messages, a blend side's `order`/`page`), and
+N18 documented. A minor for QueryShaper and the EF add-on (user's choice): a blend side's `order` is now a 400, joined
+columns' `typeName` changes, and left joins give `LeftJoinRow`. PropertySelectors has no library changes and stays
+`0.10.0-preview` (not republished).
+- [x] Shared `VersionPrefix` `0.12.0`; PropertySelectors keeps its `0.10.0` override. QueryShaper's range on
+  PropertySelectors is unchanged, `[0.10.0-preview, 0.11.0-a)`; the EF add-on pins QueryShaper
+  `[0.12.0-preview, 0.13.0-a)`, for `LeftJoinRow`.
+- [x] Changelogs dated 2026-12-06: QueryShaper `[0.12.0-preview]` (Breaking, Added, Fixed, upgrade notes from 0.11)
+  and the EF add-on `[0.12.0-preview]`. `query-shaper.md`'s status names `0.12.0-preview`.
+- [x] Packed (Release) against the `0.11.0-preview` baselines with no suppressions needed, nuspec ranges checked;
+  4,000-odd tests passing in Release (2845 PropertySelectors, 1754 QueryShaper, 1359 provider).
+- [ ] Publish QueryShaper, then the EF add-on, and tag `queryshaper-v0.12.0-preview` and
+  `queryshaper-entityframeworkcore-v0.12.0-preview`.
+- [ ] Once nuget.org serves them, raise the shared baseline to `0.12.0-preview`.
+- [ ] Brief the demo's session (`shopely-shop`) to move to QueryShaper + EF `0.12.0-preview`: drop any blend side
+  `order`, expect non-nullable joined types, and confirm N15–N17.
+
 ### Before 1.0 (wanted for the production release)
 
 Items wanted before the production release, discussed 2026-12-02. Each one needs a decision before it's built; the

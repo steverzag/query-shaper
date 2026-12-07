@@ -7,7 +7,24 @@ minor and an additive or fix-only release bumps the patch. Pre-releases (`0.1.0-
 Every break is listed under **Breaking**, whatever the version. Each release names the Steverzag.PropertySelectors
 range it depends on. Releases are tagged `queryshaper-v<version>`.
 
-## [Unreleased]
+## [0.12.0-preview] - 2026-12-06
+
+Depends on Steverzag.PropertySelectors `[0.10.0-preview, 0.11.0-a)`, unchanged. The Shapely Shop findings against
+`0.11.0-preview` (N15, N17 and two notes; N18 is documented in "Blends"). A minor release because three fixes can
+change what a client gets (listed under Breaking); the C# API is additive. Package validation passes against
+`0.11.0-preview`.
+
+### Breaking
+
+- A blend side's `order` or `page` was ignored; it's now a 400 at `dataSource.blend[i].order` (or `.page`), since a
+  side is read whole. A saved view that sent one fails until it's removed. Other fields a request doesn't know are
+  still ignored.
+- With a join, a column's type (`TableColumn.Type`, `typeName` in JSON) is no longer nullable unless a `left` join
+  makes it so: `Status`, `Subtotal` and an inner join's `c.Id` come out as `OrderStatus`, `decimal` and `Guid`, not
+  `OrderStatus?`, `decimal?`, `Guid?` (Shapely Shop N17). The values don't change. A client that formats or validates
+  by `typeName` sees the non-nullable names.
+- A `left` join's rows are now `Linq.LeftJoinRow<TLeft, TRight>`, not `JoinRow`. Requests never name either; only a
+  member filter rule that tests for `JoinRow<,>` by type sees the difference, and should accept both.
 
 ### Added
 
@@ -16,21 +33,37 @@ range it depends on. Releases are tagged `queryshaper-v<version>`.
 
 ### Fixed
 
-- With a join, every column's type turned nullable (`OrderStatus?`, `decimal?`, `Guid?` for `Status`, `Subtotal`,
-  `c.Id`; Shapely Shop N17), because .NET reads `JoinRow`'s generic `Left` and `Right` as possibly null. Now an inner
-  join's rows are `JoinRow`, with neither side null, and a left join's are `LeftJoinRow`, whose `Right` may be null.
-  The source's columns and an inner join's keep their types, and only a left join's side turns nullable.
+- With a join, every column's type turned nullable, because .NET reads `JoinRow`'s generic `Left` and `Right` as
+  possibly null. Now an inner join's rows are `JoinRow`, with neither side null, and a left join's are `LeftJoinRow`,
+  whose `Right` may be null. The source's columns and an inner join's keep their types, and only a left join's side
+  turns nullable.
 - An empty data source said "needs a 'source' or a 'union'" everywhere. Now each place names what it accepts: the
   request's `dataSource` a `source`, `union`, `rowSet` or `blend`; a union branch a `source`; a blend side a `source`,
-  `union` or `rowSet` (Shapely Shop note on `0.11.0-preview`).
-- A blend side ignored an `order` or `page` sent with it. It's now a 400 at `dataSource.blend[i].order` (or `.page`):
-  a side is read whole. Other fields a request doesn't know are still ignored.
-
+  `union` or `rowSet`.
 - A table without `groupBy` whose columns don't read the row (`{ "columns": ["2.7m"] }`, also `7|ToText()` or
   `2.7m|Round(0)`) threw EF Core's "The client projection contains a reference to a constant expression of
   'object[]'" (Shapely Shop N15). The database now reads the first default-order field, or the primary key in
   `TableAsync`, so each row has its own array of the values. A source with neither is a 400 at `columns`, as for a
   union branch of literals only.
+
+### Upgrade notes
+
+From 0.11, remove any `order` or `page` from a blend's sides and order the blended rows in the request's own
+`order`:
+
+```json
+// before: the side's order was ignored
+{ "dataSource": { "blend": [{ "as": "o", "dataSource": { "source": "Orders" }, "columns": { "N": "Count()" },
+                              "order": [{ "column": 0 }] }] }, "columns": ["o.N"] }
+
+// after
+{ "dataSource": { "blend": [{ "as": "o", "dataSource": { "source": "Orders" }, "columns": { "N": "Count()" } }] },
+  "columns": ["o.N"], "order": [{ "column": 0 }] }
+```
+
+A report builder that picks a renderer by `typeName` gets joined columns' own types now (`int`, `decimal`); only a
+`left` join's side stays nullable. Code is unchanged unless a custom member filter rule tests for `JoinRow<,>`, which
+should also accept `LeftJoinRow<,>`. From 0.10 or earlier, apply the 0.11 notes below first.
 
 ## [0.11.0-preview] - 2026-12-06
 

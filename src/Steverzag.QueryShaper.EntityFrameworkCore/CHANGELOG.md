@@ -9,7 +9,13 @@ Every break is listed under **Breaking**, whatever the version. Each release nam
 against and the Steverzag.QueryShaper range it depends on. Releases are tagged
 `queryshaper-entityframeworkcore-v<version>`.
 
-## [Unreleased]
+## [0.12.0-preview] - 2026-12-06
+
+Built against EF Core 9 (`Microsoft.EntityFrameworkCore` 9.0.10) on `net9.0`.
+Depends on Steverzag.QueryShaper `[0.12.0-preview, 0.13.0-a)`, for `LeftJoinRow`, and moves with its minor. No API
+change; package validation passes against `0.11.0-preview`. Fixed: an overflow in the database is a 400 (Shapely Shop
+N16). A client that caught the provider's overflow exception around these readers gets a `QueryRequestException`
+instead.
 
 ### Fixed
 
