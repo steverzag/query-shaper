@@ -1203,9 +1203,10 @@ columns' `typeName` changes, and left joins give `LeftJoinRow`. PropertySelector
   and the EF add-on `[0.12.0-preview]`. `query-shaper.md`'s status names `0.12.0-preview`.
 - [x] Packed (Release) against the `0.11.0-preview` baselines with no suppressions needed, nuspec ranges checked;
   4,000-odd tests passing in Release (2845 PropertySelectors, 1754 QueryShaper, 1359 provider).
-- [ ] Publish QueryShaper, then the EF add-on, and tag `queryshaper-v0.12.0-preview` and
-  `queryshaper-entityframeworkcore-v0.12.0-preview`.
-- [ ] Once nuget.org serves them, raise the shared baseline to `0.12.0-preview`.
+- [x] Publish QueryShaper, then the EF add-on, and tag `queryshaper-v0.12.0-preview` and
+  `queryshaper-entityframeworkcore-v0.12.0-preview`. **Done 2026-12-06**, tags at `56ca182`.
+- [x] Once nuget.org serves them, raise the shared baseline to `0.12.0-preview`. **Done 2026-12-06**: all three
+  packages pack against their baselines; no suppressions to remove.
 - [ ] Brief the demo's session (`shopely-shop`) to move to QueryShaper + EF `0.12.0-preview`: drop any blend side
   `order`, expect non-nullable joined types, and confirm N15–N17.
 
