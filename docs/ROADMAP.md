@@ -837,10 +837,23 @@ The limits and misuse it tried gave clear 400s. Four new findings, plus two smal
   `1|Previous()` beside a constant; the demo's two failed before); 2 in `TableRequestTests` (key-only SQL, separate arrays,
   same rows in memory; the 400 on an ordered source with no key). Docs: the `columns` row in "Tables",
   the QueryShaper changelog `[Unreleased]`.
-- [ ] **N16. A cast out of range in SQL is a 500** (rough edge). `(Subtotal * 10000000)|ToInt()` runs
+- [x] **N16. A cast out of range in SQL is a 500** (rough edge). `(Subtotal * 10000000)|ToInt()` runs
   `trunc(...)::int`, and Npgsql raises 22003 "integer out of range"; on a row set or a blend the same cast is a 400 at
   `columns[0]`. Suggested: the EF add-on maps numeric overflow to a `QueryRequestException`, or "Casts" says a
   provider error can come back.
+  **Done 2026-12-06 (first suggestion, user's choice), unreleased EF add-on fix:** probed first: SQLite throws
+  `OverflowException` while EF reads the value, SQL Server a `SqlException` 8115 (cast) or 232 (arithmetic), PostgreSQL
+  a `PostgresException` with SQLSTATE 22003. The add-on's readers (`TableAsync` both overloads, `PageAsync` both,
+  `CursorPageAsync` both, `ApplyGroupedPagedAsync`) now rethrow those as a `QueryRequestException` at path `""` with
+  the provider's exception inside: the database doesn't say which part overflowed. SQL Server is matched by type name
+  and `Number`, since the add-on doesn't reference SqlClient. A query the app runs itself still gets the raw error.
+  Tests: `AnOverflow_ThroughTheEfReaders_IsA400` in `CastProviderTests` (a cast and arithmetic, through `TableAsync`
+  on all three providers and a `PageAsync` filter on SQL Server and PostgreSQL), all 6 failing before. Docs: "Casts"
+  in `query-shaper.md`, the EF changelog `[Unreleased]`.
+  **Found on the way (open, not the demo's):** SQLite gives no error for `(Big * 1000000000000)|ToLong()`: integer
+  arithmetic past a `long` becomes a real, and its cast back saturates to `long.MaxValue`. Documented in "Casts"; no
+  fix decided. (The test skips the `PageAsync` filter on SQLite, where only reading the value is known to throw; a
+  `WHERE` there wasn't probed.)
 - [ ] **N17. With a join, every column's `typeName` turns nullable** (rough edge). `{ "dataSource": { "source":
   "Orders", "join": [{ "relation": "Customer", "as": "c" }] }, "columns": ["Status", "Subtotal", "c.Id"] }` gives
   `OrderStatus?`, `decimal?`, `Guid?`; without the join, `OrderStatus` and `decimal`. The join is inner: only a left

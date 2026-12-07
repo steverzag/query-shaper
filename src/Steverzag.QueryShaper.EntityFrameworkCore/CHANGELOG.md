@@ -9,6 +9,16 @@ Every break is listed under **Breaking**, whatever the version. Each release nam
 against and the Steverzag.QueryShaper range it depends on. Releases are tagged
 `queryshaper-entityframeworkcore-v<version>`.
 
+## [Unreleased]
+
+### Fixed
+
+- A value out of range in the database, such as `Big|ToInt()` or `(Subtotal * 10000000)|ToInt()` past an `int`,
+  came out of `TableAsync`, `PageAsync`, `CursorPageAsync` and `ApplyGroupedPagedAsync` as the provider's exception,
+  so a 500 (Shapely Shop N16). It's now a `QueryRequestException` at path `""`: the database doesn't say which part of
+  the request overflowed. It's recognized as `OverflowException` (SQLite, while reading), SQLSTATE 22003 (PostgreSQL)
+  and SQL Server errors 8115 and 232. A query you run yourself still gets the provider's exception.
+
 ## [0.11.0-preview] - 2026-12-06
 
 Built against EF Core 9 (`Microsoft.EntityFrameworkCore` 9.0.10) on `net9.0`.

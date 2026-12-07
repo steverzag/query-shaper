@@ -1,7 +1,10 @@
 using System.Linq.Expressions;
+using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
 using Steverzag.PropertySelectors;
 using Steverzag.ProviderTests.Infrastructure;
+using Steverzag.QueryShaper;
 using Steverzag.QueryShaper.EntityFrameworkCore;
 
 namespace Steverzag.ProviderTests
@@ -89,6 +92,28 @@ namespace Steverzag.ProviderTests
 
 			Assert.ThrowsAny<Exception>(() => context.Scalars.Where(s => s.Id == 1).GroupBy(lambda).Select(g => g.Key).Single());
 			Assert.Throws<OverflowException>(() => lambda.Compile()(fixture.Scalars[0]));
+		}
+
+		[Theory]
+		[InlineData("Big|ToInt()")]
+		[InlineData("(Real * 10000000000)|ToInt()")]
+		public async Task AnOverflow_ThroughTheEfReaders_IsA400(string text)
+		{
+			var web = new JsonSerializerOptions(JsonSerializerDefaults.Web);
+			var shaper = new ServiceCollection().AddQueryShaper<ScalarTableConfiguration>().BuildServiceProvider().GetRequiredService<IQueryShaper>();
+			await using var context = fixture.CreateContext();
+
+			var table = JsonSerializer.Deserialize<TableRequest>($$"""{ "columns": ["{{text}}"] }""", web)!;
+			var ex = await Assert.ThrowsAsync<QueryRequestException>(() => shaper.TableAsync(context.Scalars, table));
+			Assert.Equal("", ex.Path);
+			Assert.StartsWith("A value is out of range in the database", ex.Detail);
+
+			if (fixture.Provider != Provider.Sqlite)
+			{
+				var query = JsonSerializer.Deserialize<QueryRequest>($$"""{ "filters": [{ "field": "{{text}}", "condition": "GreaterThan", "value": 0 }] }""", web)!;
+				ex = await Assert.ThrowsAsync<QueryRequestException>(() => shaper.PageAsync(context.Scalars, query));
+				Assert.Equal("", ex.Path);
+			}
 		}
 	}
 

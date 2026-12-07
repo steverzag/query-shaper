@@ -473,7 +473,10 @@ The casts (`ToInt()`, `ToLong()`, `ToDouble()`, `ToDecimal()`, `ToText()`) are P
 by the database, and take numbers (and `ToText()` a `bool`), never text: parse text first (`Budget|ParseDecimal()|ToInt()`).
 On a row set or a blend's top layer, a cast whose value is out of range (`ToInt()` on 9,000,000,000) is a 400 where it's
 written: `columns[1]`, `groupBy`, `filters`, `having` or `order`, and a side's column
-(`dataSource.blend[0].columns.Small`). On a database it's the database's error.
+(`dataSource.blend[0].columns.Small`). On a database, the EF add-on's readers (`TableAsync`, `PageAsync`,
+`CursorPageAsync`) turn the database's overflow error into a 400 at path `""`, since the database doesn't say which
+part overflowed; a query you run yourself gets the provider's exception. SQLite doesn't always fail: arithmetic past
+a `long` becomes a real, and its cast to a `long` saturates.
 
 #### From `GroupRequest` (obsolete)
 
