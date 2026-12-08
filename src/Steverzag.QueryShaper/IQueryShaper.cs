@@ -529,7 +529,7 @@ namespace Steverzag.QueryShaper
 		/// a row set: one text field per column, named as the app named it.
 		/// </summary>
 		/// <param name="dataSource">The data source, as the request sends it.</param>
-		/// <param name="from">The selector to start from, or <see langword="null"/>; for a row set, <see langword="null"/> or a column's name.</param>
+		/// <param name="from">The selector to start from, or <see langword="null"/>; on a row set or a blend, any selector a filter or column of its rows could read, such as <c>Spend|ParseDecimal()</c>.</param>
 		/// <param name="depth">As for <see cref="DescribeSource(TableDataSource, string?, int)"/>.</param>
 		/// <param name="cancellationToken">Passed to the row set resolver.</param>
 		/// <returns>The description. Each call builds a new one.</returns>

@@ -39,6 +39,21 @@ namespace Steverzag.QueryShaper.Tests.Requests
 			=> Assert.Throws<QueryRequestException>(() => Page(json, "1"));
 
 		[Fact]
+		public void TheyAreConversions_AsTheCastsAre()
+		{
+			var afterText = Shaper.CompleteWithInMemory<SheetLine>("Text|").Functions;
+			var afterAmount = Shaper.CompleteWithInMemory<SheetLine>("Amount|").Functions;
+
+			foreach (var name in new[] { "ParseInt", "ParseLong", "ParseDecimal", "ParseDouble", "ParseDate" })
+			{
+				Assert.All(afterText.Where(f => f.Function.Name == name), f => Assert.Equal(PropertySelectors.FunctionCategory.Conversion, f.Function.Category));
+				Assert.Contains(afterText, f => f.Function.Name == name);
+			}
+			Assert.Contains(afterAmount, f => f.Function.Name == "Format" && f.Function.Category == PropertySelectors.FunctionCategory.Conversion);
+			Assert.Contains(afterAmount, f => f.Function.Name == "ToInt" && f.Function.Category == PropertySelectors.FunctionCategory.Conversion);
+		}
+
+		[Fact]
 		public void ParseInt_TrimsAndGivesNullForEmptyUnparsableOrNullText()
 		{
 			var page = Page("""{ "columns": ["Text|ParseInt()"] }""", " 42 ", "1,200", "", "  ", "n/a", null, "-7", "3.5");

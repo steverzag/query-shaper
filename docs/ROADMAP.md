@@ -1116,7 +1116,7 @@ Its findings are numbered R1, R2, … (the shop's are N); the full write-up is i
   `QueryLimits`, copied from the options in every description. Test: `BlendTests.TheRowSetAndBlendLimits_AreInTheDescription`
   (defaults and configured values). Docs: the Size bullet under Row sets and the Limits bullet under Blends in
   `query-shaper.md`; changelog `[Unreleased]`.
-- [ ] **R15. On a row set or a blend only a column can be described; the row types are QueryShaper's own** (missing
+- [x] **R15. On a row set or a blend only a column can be described; the row types are QueryShaper's own** (missing
   feature, TypeScript). `DescribeSource` with `from: "Spend_EUR|ParseDecimal()"` on a row set, or `"s.Spend /
   o.Orders"` on a blend, is a 400 at `from` ("isn't a column of the row set", "The side 's' has no column…"), though
   the run accepts these everywhere; on a row set nearly every useful filter is such an expression. The demo describes,
@@ -1125,6 +1125,19 @@ Its findings are numbered R1, R2, … (the shop's are N); the full write-up is i
   `ParseDecimal`/`ParseInt`/`ParseDate`/`Format` have `category: "Other"` where the `ToInt()`/`ToDecimal()` casts are
   `Conversion`. Suggested: describe any selector on a row set and a blend's top layer, as on a source; a neutral
   display (the row set's key, the side's alias) or a `Kind` (RowSet, BlendSide). Needs a decision.
+  **Describing any selector done 2026-12-08 (user's choice: as suggested):** `DescribeSourceAsync` with a non-column
+  `from` on a row set (names rewritten to slots, `RowSetFilter`) or a blend's top layer (`RewriteBlend`, the blend row
+  type, `Root` kept as `UnionRow`) runs `QueryDescriber.DescribeFields` with the row function set threaded through
+  parse, completion and the functions listed (`(from)|` completed with the set). Errors as a read's (unslotted /
+  unpathed). In-memory options on row sets and blends (no provider unsupported conditions or unsortable types).
+  Tests: 2 in `BlendTests`. Docs: Row sets and Blends sections, `IQueryShaper` `from` docs, changelog `[Unreleased]`.
+  **Root types done 2026-12-08 (user's choice (a): a kind, `Root` unchanged):** `QueryDescription.Kind`
+  (`DataSourceKind` Source / Union / RowSet / Blend, name-only JSON), set where a union, row set or blend description
+  leaves `DescribeSource` / `DescribeSourceAsync`; `Root` documented as internal for those. Working names. Test:
+  `BlendTests.EachDescription_SaysWhatRowsItDescribes`. Docs: describing section, changelog `[Unreleased]`.
+  **Category done 2026-12-08 (user's choice: all six, `Format` included):** the Parse family and `Format` registered
+  with `Category = FunctionCategory.Conversion`. Test: `ParseFunctionTests.TheyAreConversions_AsTheCastsAre`. Docs:
+  the Conversions section, changelog `[Unreleased]` (Changed).
 
 **Against `0.13.0-preview`, batch 5 (M5: roles and saved reports):**
 - [ ] **R16. A per-request member filter is threaded into every endpoint by hand** (API friction). The recipe is

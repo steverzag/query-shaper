@@ -46,7 +46,7 @@ namespace Steverzag.QueryShaper
 			set.Register(Next, NeighborTable(Next, next: true), options);
 			foreach (var (name, signatures) in ParseFunctions.Tables())
 			{
-				RegisterRowFunction(set, name, signatures, null);
+				RegisterRowFunction(set, name, signatures, new FunctionOptions { Category = FunctionCategory.Conversion });
 			}
 			return set;
 		}, LazyThreadSafetyMode.ExecutionAndPublication);

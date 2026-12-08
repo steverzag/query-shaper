@@ -1,13 +1,14 @@
 using System.Linq.Expressions;
 using Steverzag.PropertySelectors;
 using Steverzag.PropertySelectors.Metadata;
+using Steverzag.PropertySelectors.Registration;
 using Steverzag.QueryShaper.Configuration;
 
 namespace Steverzag.QueryShaper
 {
 	internal static class QueryDescriber
 	{
-		internal static QueryDescription DescribeFields<T>(MemberFilter filter, QueryShaperOptions options, bool searchable, string? from, int depth, Func<Type, string, RelationKind?>? relationOf = null, Func<Type, string, Type, bool>? joinable = null)
+		internal static QueryDescription DescribeFields<T>(MemberFilter filter, QueryShaperOptions options, bool searchable, string? from, int depth, Func<Type, string, RelationKind?>? relationOf = null, Func<Type, string, Type, bool>? joinable = null, FunctionSet[]? sets = null)
 		{
 			from ??= string.Empty;
 			CheckDepth(depth, from, options);
@@ -17,27 +18,27 @@ namespace Steverzag.QueryShaper
 			if (from.Length == 0)
 			{
 				var visitedRoot = new HashSet<Type> { typeof(T) };
-				var rootFields = Fields<T>(filter, options, filter.Complete<T>(string.Empty), depth, visitedRoot, relationOf, joinable);
+				var rootFields = Fields<T>(filter, options, Next<T>(filter, string.Empty, sets)!, depth, visitedRoot, relationOf, joinable, sets);
 				return new QueryDescription(typeof(T), from, null, false, false, [], [], [], rootFields, searchable, limits);
 			}
 
 			Type chainType;
 			try
 			{
-				chainType = TypeOf(filter.Parse<T>(from));
+				chainType = TypeOf(sets is null ? filter.Parse<T>(from) : filter.Parse<T>(from, SelectorNames.Empty, sets));
 			}
 			catch (SelectorParseException ex)
 			{
 				throw new QueryRequestException("from", ex.Message, ex);
 			}
 
-			var next = Next<T>(filter, from + ".");
+			var next = Next<T>(filter, from + ".", sets);
 			if (next is null || next.Members.Count == 0)
-				next = Next<T>(filter, from + SelectorDefaults.PropertyDelimiter) ?? next;
+				next = Next<T>(filter, from + SelectorDefaults.PropertyDelimiter, sets) ?? next;
 
 			var visited = new HashSet<Type> { MembersType(chainType) };
-			var fields = next is null || depth == 0 ? [] : Fields<T>(filter, options, next, depth, visited, relationOf, joinable);
-			return new QueryDescription(typeof(T), from, chainType, IsSortable(chainType, options), GroupedRequests.IsGroupable(chainType), Conditions(chainType, options), FunctionsAfter(chainType), OperatorCatalog.After(chainType), fields, searchable, limits);
+			var fields = next is null || depth == 0 ? [] : Fields<T>(filter, options, next, depth, visited, relationOf, joinable, sets);
+			return new QueryDescription(typeof(T), from, chainType, IsSortable(chainType, options), GroupedRequests.IsGroupable(chainType), Conditions(chainType, options), FunctionsAfter<T>(filter, from, chainType, sets), OperatorCatalog.After(chainType), fields, searchable, limits);
 		}
 
 		internal static void CheckDepth(int depth, string? from, QueryShaperOptions options)
@@ -148,7 +149,7 @@ namespace Steverzag.QueryShaper
 				MaxDescribeDepth = options.MaxDescribeDepth,
 			};
 
-		private static List<FieldDescription> Fields<T>(MemberFilter filter, QueryShaperOptions options, SelectorContinuations next, int depth, HashSet<Type> visited, Func<Type, string, RelationKind?>? relationOf, Func<Type, string, Type, bool>? joinable)
+		private static List<FieldDescription> Fields<T>(MemberFilter filter, QueryShaperOptions options, SelectorContinuations next, int depth, HashSet<Type> visited, Func<Type, string, RelationKind?>? relationOf, Func<Type, string, Type, bool>? joinable, FunctionSet[]? sets)
 		{
 			var separator = next.Separator switch
 			{
@@ -167,29 +168,29 @@ namespace Steverzag.QueryShaper
 
 				if (depth > 1 && visited.Add(membersType))
 				{
-					if (Next<T>(filter, selector + ".") is { } below)
-						children = Fields<T>(filter, options, below, depth - 1, visited, relationOf, joinable);
+					if (Next<T>(filter, selector + ".", sets) is { } below)
+						children = Fields<T>(filter, options, below, depth - 1, visited, relationOf, joinable, sets);
 					visited.Remove(membersType);
 				}
 				else
 				{
-					hasMore = Next<T>(filter, selector + ".") is { Members.Count: > 0 };
+					hasMore = Next<T>(filter, selector + ".", sets) is { Members.Count: > 0 };
 				}
 
 				fields.Add(new FieldDescription(
 					member.Name, selector, member.MemberType, member.ChainType, IsSortable(member.ChainType, options), GroupedRequests.IsGroupable(member.ChainType), Conditions(member.ChainType, options),
-					FunctionsAfter(member.ChainType), OperatorCatalog.After(member.ChainType), children, hasMore, relationOf?.Invoke(MembersType(next.ChainType ?? typeof(T)), member.Name),
+					FunctionsAfter<T>(filter, selector, member.ChainType, sets), OperatorCatalog.After(member.ChainType), children, hasMore, relationOf?.Invoke(MembersType(next.ChainType ?? typeof(T)), member.Name),
 					joinable: joinable?.Invoke(MembersType(next.ChainType ?? typeof(T)), member.Name, member.MemberType) ?? false));
 			}
 
 			return fields;
 		}
 
-		private static SelectorContinuations? Next<T>(MemberFilter filter, string prefix)
+		private static SelectorContinuations? Next<T>(MemberFilter filter, string prefix, FunctionSet[]? sets)
 		{
 			try
 			{
-				return filter.Complete<T>(prefix);
+				return sets is null ? filter.Complete<T>(prefix) : filter.CompleteWith<T>(prefix, sets);
 			}
 			catch (Exception ex) when (ex is SelectorParseException or ArgumentException)
 			{
@@ -204,6 +205,14 @@ namespace Steverzag.QueryShaper
 
 		private static List<FunctionMatch> FunctionsAfter(Type type) =>
 			[.. FunctionCatalog.After(type).Where(match => match.Function.HasGenericForm)];
+
+		private static List<FunctionMatch> FunctionsAfter<T>(MemberFilter filter, string selector, Type type, FunctionSet[]? sets)
+		{
+			if (sets is null)
+				return FunctionsAfter(type);
+			var next = Next<T>(filter, $"({selector}){SelectorDefaults.PropertyDelimiter}", sets);
+			return next is null ? FunctionsAfter(type) : [.. next.Functions.Where(match => match.Function.HasGenericForm)];
+		}
 
 		private static Type MembersType(Type type)
 		{

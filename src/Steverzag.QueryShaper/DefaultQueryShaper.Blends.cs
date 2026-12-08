@@ -634,23 +634,48 @@ namespace Steverzag.QueryShaper
 
 		private static bool IsSlotOrBranch(string name) => name == nameof(UnionRow.Branch) || SlotMember().IsMatch(name);
 
-		private async ValueTask<QueryDescription> DescribeBlend(TableDataSource dataSource, string from, CancellationToken cancellationToken)
+		private async ValueTask<QueryDescription> DescribeBlend(TableDataSource dataSource, string from, int depth, CancellationToken cancellationToken)
 		{
 			CheckBlend(dataSource, null);
 			var sides = await PlanBlend(dataSource.Blend!, null, readRows: false, cancellationToken);
 			var described = sides.Select(s => (s.Alias, s.Kind, (IReadOnlyList<(string, Type)>)[.. s.Columns.Select(c => (c.Name, c.Type))])).ToList();
-			if (from.Length > 0)
+			var dot = from.IndexOf('.');
+			var side = sides.FirstOrDefault(s => s.Alias == (dot < 0 ? from : from[..dot]));
+			if (from.Length == 0 || (side is not null && (dot < 0 || side.Find(from[(dot + 1)..]) is not null)))
 			{
-				var dot = from.IndexOf('.');
-				var alias = dot < 0 ? from : from[..dot];
-				var side = sides.FirstOrDefault(s => s.Alias == alias) ?? throw new QueryRequestException("from", $"'{alias}' isn't a side of the blend.");
-				if (dot >= 0 && side.Find(from[(dot + 1)..]) is null)
-				{
-					throw new QueryRequestException("from", $"The side '{alias}' has no column '{from[(dot + 1)..]}'.");
-				}
+				return QueryDescriber.OfBlend(described, from, _options.InMemory());
 			}
-			return QueryDescriber.OfBlend(described, from, _options);
+
+			QueryDescription expression;
+			try
+			{
+				var rewritten = RewriteBlend(from, "from", sides, partialAt: null).Text;
+				expression = DescribeInMemory(BlendRows.RowType(sides.Count), rewritten, depth);
+			}
+			catch (QueryRequestException ex)
+			{
+				throw Unpath(ex, sides);
+			}
+			return expression.With(from, [.. expression.Fields.Select(f => f.Renamed(f.Name, selector => Unpath(selector, sides)))], typeof(UnionRow));
 		}
+
+		private static readonly MethodInfo DescribeInMemoryMethod = typeof(DefaultQueryShaper).GetMethod(nameof(DescribeInMemoryOf), BindingFlags.NonPublic | BindingFlags.Instance)!;
+
+		private QueryDescription DescribeInMemory(Type root, string from, int depth)
+		{
+			try
+			{
+				return (QueryDescription)DescribeInMemoryMethod.MakeGenericMethod(root).Invoke(this, [from, depth])!;
+			}
+			catch (TargetInvocationException ex) when (ex.InnerException is not null)
+			{
+				System.Runtime.ExceptionServices.ExceptionDispatchInfo.Throw(ex.InnerException);
+				throw;
+			}
+		}
+
+		private QueryDescription DescribeInMemoryOf<T>(string from, int depth) =>
+			QueryDescriber.DescribeFields<T>(MemberFilter.All, _options.InMemory(), searchable: false, from, depth, sets: [InMemoryFunctions.RowFunctions]);
 
 		[GeneratedRegex(@"^[A-Za-z_][A-Za-z0-9_]*$")]
 		private static partial Regex Identifier();

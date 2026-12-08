@@ -23,6 +23,15 @@ range it depends on. Releases are tagged `queryshaper-v<version>`.
 ### Added
 - `depth: 0` on the describe calls describes the field at `from` alone, with no `Fields` (Shapely Lens finding R5).
   `QueryShaperOptions.MaxDescribeDepth` (5, also `QueryLimits.MaxDescribeDepth`) caps `depth`. Names are working names.
+- Describing any selector on a row set or a blend (Shapely Lens finding R15): `DescribeSourceAsync` takes as `from`
+  any selector a filter or column could read, such as `Spend|ParseDecimal()` on a row set or `s.Spend / o.Orders` on a
+  blend, where only a column name or `alias.Column` was accepted (a 400 at `from`). The description has the type it
+  builds, its conditions, and the functions that can follow, the in-memory ones (`ParseDecimal`, …) included. On a row
+  set or a blend, conditions and order are now the in-memory ones, without the provider's `UnsupportedConditions` and
+  `UnsortableTypes`, as a read applies them.
+- `QueryDescription.Kind` (`DataSourceKind`: `Source`, `Union`, `RowSet`, `Blend`; by name in JSON), what rows a
+  description is of, so a client can label a row set or a blend without showing `Root`, which is QueryShaper's own row
+  type for those (Shapely Lens finding R15). Names are working names.
 - Tables by cursor (Shapely Lens finding R4): `IQueryShaper.QueryCursorTable` (with a source, or on a named source)
   returns a `TableCursorQuery`, and `CursorTable` reads a `TableCursorPage` (`columns`, `rows`, `nextCursor`, `hasMore`,
   `pageSize`). Per-row tables only; `groupBy`, unions, row sets, blends, joins and `Previous` / `Next` columns are a
@@ -58,6 +67,9 @@ range it depends on. Releases are tagged `queryshaper-v<version>`.
 ### Changed
 - Docs only: "Serving the description to a UI" says the app maps a column's `Type` to its client's value kinds;
   `typeName` is a label (Shapely Lens finding R3, closed without an API change).
+- The Parse family (`ParseInt`, `ParseLong`, `ParseDecimal`, `ParseDouble`, `ParseDate`) and `Format` are in
+  `FunctionCategory.Conversion`, as the casts are, where completion and descriptions said `Other` (Shapely Lens
+  finding R15).
 
 ## [0.13.0-preview] - 2026-12-07
 

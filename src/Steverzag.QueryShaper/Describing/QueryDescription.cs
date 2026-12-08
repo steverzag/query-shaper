@@ -2,6 +2,20 @@ using Steverzag.PropertySelectors.Metadata;
 
 namespace Steverzag.QueryShaper
 {
+	/// <summary>What rows a <see cref="QueryDescription"/> describes, as <see cref="QueryDescription.Kind"/> reports it.</summary>
+	[System.Text.Json.Serialization.JsonConverter(typeof(Serialization.NameOnlyEnumConverter<DataSourceKind>))]
+	public enum DataSourceKind
+	{
+		/// <summary>A source's rows, or a type's: <see cref="QueryDescription.Root"/> is the source type.</summary>
+		Source,
+		/// <summary>A union's columns. <see cref="QueryDescription.Root"/> is QueryShaper's own row type.</summary>
+		Union,
+		/// <summary>A row set's columns. <see cref="QueryDescription.Root"/> is QueryShaper's own row type.</summary>
+		RowSet,
+		/// <summary>A blend's sides and top layer. <see cref="QueryDescription.Root"/> is QueryShaper's own row type.</summary>
+		Blend,
+	}
+
 	/// <summary>
 	/// What a client may send to an <see cref="IQueryShaper"/> for one source type, as
 	/// <see cref="IQueryShaper.DescribeFields{T}(string?, int)"/> returns it: the fields below <see cref="From"/>, under the
@@ -35,8 +49,14 @@ namespace Steverzag.QueryShaper
 			Limits = limits;
 		}
 
-		/// <summary>The source type.</summary>
+		/// <summary>
+		/// The source type. For a union, a row set or a blend (see <see cref="Kind"/>) it's QueryShaper's own row type, which
+		/// a client shouldn't show or rely on.
+		/// </summary>
 		public Type Root { get; }
+
+		/// <summary>What rows this describes: a source's, a union's, a row set's or a blend's.</summary>
+		public DataSourceKind Kind { get; private init; }
 
 		/// <summary>The selector the description starts from, as written, or an empty string for <see cref="Root"/>.</summary>
 		public string From { get; }
@@ -83,8 +103,11 @@ namespace Steverzag.QueryShaper
 		/// <summary>The caps a request is checked against.</summary>
 		public QueryLimits Limits { get; }
 
-		internal QueryDescription With(string from, IReadOnlyList<FieldDescription> fields) =>
-			new(Root, from, ChainType, Sortable, Groupable, Conditions, Functions, Operators, fields, Searchable, Limits);
+		internal QueryDescription With(string from, IReadOnlyList<FieldDescription> fields, Type? root = null) =>
+			new(root ?? Root, from, ChainType, Sortable, Groupable, Conditions, Functions, Operators, fields, Searchable, Limits) { Kind = Kind };
+
+		internal QueryDescription Of(DataSourceKind kind) =>
+			new(Root, From, ChainType, Sortable, Groupable, Conditions, Functions, Operators, Fields, Searchable, Limits) { Kind = kind };
 	}
 
 	/// <summary>One field a client may send as a <c>field</c>, as <see cref="QueryDescription.Fields"/> lists it.</summary>

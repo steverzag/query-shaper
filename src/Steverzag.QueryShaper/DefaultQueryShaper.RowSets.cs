@@ -56,25 +56,43 @@ namespace Steverzag.QueryShaper
 			{
 				return DescribeSource(dataSource, from, depth);
 			}
-			var described = await DescribeInMemoryRows(dataSource, from, cancellationToken);
+			var described = (await DescribeInMemoryRows(dataSource, from, Math.Max(depth, 1), cancellationToken))
+				.Of(dataSource.Blend is null ? DataSourceKind.RowSet : DataSourceKind.Blend);
 			return depth == 0 ? described.With(from, []) : described;
 		}
 
-		private async ValueTask<QueryDescription> DescribeInMemoryRows(TableDataSource dataSource, string from, CancellationToken cancellationToken)
+		private async ValueTask<QueryDescription> DescribeInMemoryRows(TableDataSource dataSource, string from, int depth, CancellationToken cancellationToken)
 		{
 			if (dataSource.Blend is not null)
 			{
 				RequireRowSetContext();
-				return await DescribeBlend(dataSource, from, cancellationToken);
+				return await DescribeBlend(dataSource, from, depth, cancellationToken);
 			}
 			var key = CheckRowSet(dataSource);
 			RequireRowSetContext();
 			var columns = (await LoadRowSet(key, cancellationToken)).Columns;
-			if (from.Length > 0 && !columns.Contains(from, StringComparer.Ordinal))
+			return from.Length == 0
+				? QueryDescriber.OfRowSet(columns, from, _options.InMemory())
+				: DescribeRowSetSelector(columns, from, depth);
+		}
+
+		private QueryDescription DescribeRowSetSelector(IReadOnlyList<string> columns, string from, int depth)
+		{
+			var slots = Slots(columns);
+			var names = slots.ToDictionary(s => s.Value, s => s.Key, StringComparer.Ordinal);
+			QueryDescription described;
+			try
 			{
-				throw new QueryRequestException("from", UnknownRowSetColumn(from));
+				var rewritten = UnionAliases.Rewrite(from, slots, "from", UnknownRowSetColumn);
+				described = QueryDescriber.DescribeFields<TextRow>(RowSetFilter(slots, index: false), _options.InMemory(), searchable: true, rewritten, depth,
+					sets: [InMemoryFunctions.RowFunctions]);
 			}
-			return QueryDescriber.OfRowSet(columns, from, _options);
+			catch (QueryRequestException ex)
+			{
+				throw Unslot(ex, columns);
+			}
+			string Back(string selector) => SlotName().Replace(selector, m => names.GetValueOrDefault(m.Value, m.Value));
+			return described.With(from, [.. described.Fields.Select(f => f.Renamed(f.Name, Back))]);
 		}
 
 		private async ValueTask<SelectorContinuations> CompleteOnAsync(TableDataSource dataSource, string prefix, bool grouped, bool inMemory, CancellationToken cancellationToken)

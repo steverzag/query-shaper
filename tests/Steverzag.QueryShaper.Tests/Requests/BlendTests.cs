@@ -414,6 +414,65 @@ namespace Steverzag.QueryShaper.Tests.Requests
 		}
 
 		[Fact]
+		public async Task DescribeSourceAsync_OnARowSet_DescribesAnySelector()
+		{
+			var rowSet = new TableDataSource { RowSet = "budgets" };
+			var shaper = Bound();
+
+			var parsed = await shaper.DescribeSourceAsync(rowSet, "Budget|ParseInt()");
+			Assert.Equal(("Budget|ParseInt()", typeof(int?)), (parsed.From, parsed.ChainType));
+			Assert.Contains(FilterCondition.GreaterThan, parsed.Conditions);
+			Assert.True(parsed.Sortable);
+
+			var computed = await shaper.DescribeSourceAsync(rowSet, "Budget|ParseInt() * 2 > 10");
+			Assert.Equal(typeof(bool), computed.ChainType);
+
+			var column = await shaper.DescribeSourceAsync(rowSet, "Category");
+			Assert.Equal(typeof(string), column.ChainType);
+			Assert.Contains(column.Functions, f => f.Function.Name == "ParseDecimal");
+
+			var unknown = await Assert.ThrowsAsync<QueryRequestException>(() => shaper.DescribeSourceAsync(rowSet, "Nope|ParseInt()").AsTask());
+			Assert.Equal(("from", "'Nope' isn't a column of the row set."), (unknown.Path, unknown.Detail));
+		}
+
+		[Fact]
+		public async Task DescribeSourceAsync_OnABlend_DescribesAnySelectorOfTheTopLayer()
+		{
+			var blend = Bind(Request("\"columns\": []", Stock, Budget())).DataSource!;
+			var shaper = Bound();
+
+			var difference = await shaper.DescribeSourceAsync(blend, "p.Stock - b.Budget");
+			Assert.Equal(("p.Stock - b.Budget", typeof(long?), "UnionRow"), (difference.From, difference.ChainType, difference.Root.Name));
+			Assert.Contains(FilterCondition.GreaterThan, difference.Conditions);
+
+			var parsed = await shaper.DescribeSourceAsync(blend, "p.Category|ParseInt()");
+			Assert.Equal(typeof(int?), parsed.ChainType);
+
+			var unknown = await Assert.ThrowsAsync<QueryRequestException>(() => shaper.DescribeSourceAsync(blend, "b.Nope + 1").AsTask());
+			Assert.Equal(("from", "The side 'b' has no column 'Nope'."), (unknown.Path, unknown.Detail));
+			var bare = await Assert.ThrowsAsync<QueryRequestException>(() => shaper.DescribeSourceAsync(blend, "Budget * 2").AsTask());
+			Assert.Equal(("from", "'Budget' needs its side: write 'b.Budget'."), (bare.Path, bare.Detail));
+		}
+
+		[Fact]
+		public async Task EachDescription_SaysWhatRowsItDescribes()
+		{
+			var shaper = Bound();
+			var blend = Bind(Request("\"columns\": []", Stock, Budget())).DataSource!;
+			var rowSet = new TableDataSource { RowSet = "budgets" };
+			var union = Bind("""{ "dataSource": { "union": [{ "dataSource": { "source": "Products" }, "columns": { "Name": "Name" } }] } }""").DataSource!;
+
+			Assert.Equal(DataSourceKind.Source, (await shaper.DescribeSourceAsync(new TableDataSource { Source = "Products" })).Kind);
+			Assert.Equal(DataSourceKind.Source, shaper.DescribeSource("Products", "Name", depth: 0).Kind);
+			Assert.Equal(DataSourceKind.Union, (await shaper.DescribeSourceAsync(union, "Name", depth: 0)).Kind);
+			Assert.Equal(DataSourceKind.RowSet, (await shaper.DescribeSourceAsync(rowSet)).Kind);
+			Assert.Equal(DataSourceKind.RowSet, (await shaper.DescribeSourceAsync(rowSet, "Budget|ParseInt()", depth: 0)).Kind);
+			Assert.Equal(DataSourceKind.Blend, (await shaper.DescribeSourceAsync(blend)).Kind);
+			Assert.Equal(DataSourceKind.Blend, (await shaper.DescribeSourceAsync(blend, "p.Stock - b.Budget")).Kind);
+			Assert.Equal("\"RowSet\"", JsonSerializer.Serialize(DataSourceKind.RowSet));
+		}
+
+		[Fact]
 		public async Task DescribeSourceAsync_AtDepthZero_DescribesTheFieldAlone()
 		{
 			var blend = Bind(Request("\"columns\": []", Stock, Budget())).DataSource!;

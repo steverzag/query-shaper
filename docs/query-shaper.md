@@ -482,7 +482,8 @@ as text (a row set, below) or a report that wants a formatted value:
 The text is trimmed, and empty or unparsable text gives `null`, never an error: `"n/a"|ParseDecimal()` is `null`. The
 culture is invariant by default; `"es-ES"` reads `1.234,50`. An unknown culture, a bad format or an empty date format
 is a 400 at the column, when the request is read. On a database source they run in table columns only, like any
-in-memory function; on a row set they work everywhere. Their names are taken.
+in-memory function; on a row set they work everywhere. Their names are taken. Completion lists them under
+`FunctionCategory.Conversion`, with the casts.
 
 The casts (`ToInt()`, `ToLong()`, `ToDouble()`, `ToDecimal()`, `ToText()`) are PropertySelectors functions, translated
 by the database, and take numbers (and `ToText()` a `bool`), never text: parse text first (`Budget|ParseDecimal()|ToInt()`).
@@ -809,6 +810,9 @@ builder.AddRowSets(async (ReportContext ctx, string key, CancellationToken ct) =
 - **Async only.** The rows are read through `TableAsync(request)` (EF add-on) or `QueryTableAsync`, completion and
   descriptions through `CompleteAsync`, `CompleteWithInMemoryAsync` and `DescribeSourceAsync`. The sync forms throw for
   a row set. The async forms serve every other data source too, so an endpoint can use them throughout.
+  `DescribeSourceAsync` lists the columns, and with a `from` describes any selector on them, as a filter or column
+  would read it (`Spend|ParseDecimal()`, `Budget|ParseInt() * 2`): its type, conditions and the functions that can
+  follow, the Parse family included. A bad `from` is the 400 a read gives.
 - **Size.** A read takes up to `MaxRowSetRows` (50,000) rows and stops at the next one, a 400 at `dataSource.rowSet`.
   Completion and descriptions read only the columns. Both caps are also in `QueryLimits`, so an upload form can refuse
   a file before sending it.
@@ -869,7 +873,8 @@ with an uploaded sheet, or with a report from another database.
   server. A side read from a database compares text as the database does.
 - **Async only,** as row sets: `TableAsync(request)` / `QueryTableAsync`, `CompleteAsync` and `DescribeSourceAsync`.
   `ValidateAsync` checks a blend without reading its sides. `DescribeSourceAsync` lists each alias (with its `Join` kind) and its columns with their types; `from` may be an
-  alias or `alias.Column`. `CompleteAsync` offers the aliases, then a side's columns after `alias.`.
+  alias, `alias.Column`, or any selector of the top layer (`s.Spend / o.Orders`), described with the type it builds.
+  `CompleteAsync` offers the aliases, then a side's columns after `alias.`.
 - **Several databases.** `WithContext` binds one object, which needn't be a `DbContext`: bind the app's own composite
   (`record ReportContext(SalesDb Sales, HrDb Hr)`) and register sources and row sets on it. One side is one query:
   joins, relations and unions inside a side can't cross contexts (a 400 at the part that crosses, as on a table). Across
@@ -969,6 +974,9 @@ app.MapGet("/products/fields", (string? from, IQueryShaperFactory shapers, Claim
   `MaxDescribeDepth` (5, also in `Limits`), or 0 with no `from` is a `QueryRequestException` with path `depth`, on
   every describe call (`DescribeFields`, `DescribeSource`, `DescribeSourceAsync`, `DescribeSources`, which takes 1 or
   more).
+- **`Kind`** says what rows are described: `Source`, `Union`, `RowSet` or `Blend` (by name in JSON). For the last
+  three `Root` is QueryShaper's own row type (`UnionRow`, `TextRow`), not one to show: label those rows from `Kind`
+  and what the app already knows, such as the upload's name.
 - **A field under a collection is a collection.** `Reviews.Stars` offers the collection conditions (`ContainsAny`, …),
   isn't sortable, and lists the aggregates in `Functions`; `DescribeFields<Product>("Reviews.Stars|Sum()")`
   describes the sum (`ChainType` `int`, sortable, comparisons).

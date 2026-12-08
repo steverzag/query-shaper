@@ -27,7 +27,7 @@ namespace Steverzag.QueryShaper
 		{
 			if (dataSource is { Blend: null, RowSet: null, Union: not null })
 			{
-				return DescribeUnion(dataSource, from, depth);
+				return DescribeUnion(dataSource, from, depth).Of(DataSourceKind.Union);
 			}
 			var (source, joined) = RowsOf(dataSource);
 			if (joined is null)
