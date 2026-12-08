@@ -939,6 +939,33 @@ app.MapPost("/products/query", (QueryRequest request, AppDb db, IQueryShaperFact
   to its own DTO.
 - Creating a shaper is cheap. Create one per request; don't cache one per role unless the filters are fixed.
 
+**With several endpoints, register it once.** `Create` in every endpoint works until an endpoint injects
+`IQueryShaper` instead: it runs with the global filter only, and nothing fails. `AddScopedQueryShaper` makes the
+injected `IQueryShaper` the request's own, so every endpoint gets the filter:
+
+```csharp
+builder.Services
+    .AddQueryShaper<ReportConfig>(o => o.MemberFilter = ProviderMemberFilters.SqlServer)
+    .AddScopedQueryShaper<ReportContext>(sp => RoleFilters.For(sp.GetRequiredService<CurrentUser>()));
+
+app.MapPost("/reports/table", (TableRequest request, IQueryShaper shaper, CancellationToken ct) =>
+    shaper.TableAsync(request, ct));   // the caller's filter, bound to the request's ReportContext
+```
+
+- **`AddScopedQueryShaper<TContext>(filter)`** also binds the shaper to the request's `TContext` (resolved from the
+  request's services), so endpoints read named sources, relations, row sets and blends without `WithContext`.
+  **`AddScopedQueryShaper(filter)`** only adds the filter; endpoints that read named sources bind it themselves.
+- Call it after `AddQueryShaper` (before it, it throws). It replaces the singleton registration; `IQueryShaperFactory`
+  stays, for code that wants another filter.
+- A singleton that injects `IQueryShaper` can't use the scoped one: with scope validation on (the default in
+  Development, or `ValidateOnBuild`) the app fails at startup, naming it. Inject the factory there.
+- **Binding changes what a typed endpoint accepts.** A bound shaper offers the relations on a query the endpoint passes
+  (`shaper.Table(db.Products, request)` accepts `ReviewRows|Count()`), and `DescribeSources` lists them. Use the
+  unbound form, or the factory, where an endpoint shouldn't offer them.
+- **Cost:** a few microseconds a request. Creating the filtered shaper is one object; binding with three relations
+  measured about 5 µs, and 10–30 µs more on a request that wouldn't have bound (a typed table, a completion), against
+  a database round trip in milliseconds. Only requests that inject `IQueryShaper` create it.
+
 ### Describing what a client may send
 
 A UI that builds filter and sort controls needs each field's selector, its conditions and whether it can be ordered,

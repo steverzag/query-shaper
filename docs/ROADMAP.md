@@ -1140,14 +1140,22 @@ Its findings are numbered R1, R2, … (the shop's are N); the full write-up is i
   the Conversions section, changelog `[Unreleased]` (Changed).
 
 **Against `0.13.0-preview`, batch 5 (M5: roles and saved reports):**
-- [ ] **R16. A per-request member filter is threaded into every endpoint by hand** (API friction). The recipe is
+- [x] **R16. A per-request member filter is threaded into every endpoint by hand** (API friction). The recipe is
   `IQueryShaperFactory.Create(filter)` per endpoint; the demo has eight selector endpoints, and the singleton
   `IQueryShaper` stays injectable, so an endpoint that injects it (new or missed) runs with only the global filter and
   nothing fails (an analyst's `Salary` works there). Workaround: a scoped `ReportShaper(IQueryShaperFactory,
   CurrentUser, ReportContext)` with `Unbound` / `Bound`. Suggested: choose it at registration
   (`.WithRequestMemberFilter(sp => …)`) with a scoped shaper that has it; until then a docs line under "A member
-  filter per request": with several endpoints, register a scoped shaper of your own and inject only that. Needs a
-  decision.
+  filter per request": with several endpoints, register a scoped shaper of your own and inject only that.
+  **Done 2026-12-08 (user's choice A: an additive, opt-in registration; `AddQueryShaper` unchanged):**
+  `AddScopedQueryShaper(Func<IServiceProvider, MemberFilter>)` and `AddScopedQueryShaper<TContext>(…)` replace the
+  `IQueryShaper` registration with a scoped one (`Create(filter)`, plus `WithContext(TContext)`); they throw before
+  `AddQueryShaper`, and a later `AddQueryShaper` keeps them (`TryAddSingleton`). Measured (SQLite, 3 relations,
+  Release): `Create` ~0, binding ~5 µs, +10–30 µs on requests that wouldn't bind; bound typed endpoints and
+  `DescribeSources` also offer relations (documented). The demo's `Unbound` (catalog, typed cursor grids,
+  `SourceDatabases.CheckUnion`, now covered by R11) can move to it. Working names. Tests: 6 in
+  `ScopedQueryShaperTests` (one per scope, the filter, the context, unbound, singleton fails at startup, order).
+  Docs: "A member filter per request", changelog `[Unreleased]`.
 - [ ] **R17. A source factory is synchronous** (missing feature). Scoping WebEvents (EventsDb) by region needs the
   region's customer ids from SalesDb first (R11: one query can't reach both), so the factory blocks on `ToList()`
   (cached per request) and filters with `EF.Parameter(ids).Contains(…)` (one JSON parameter past SQL Server's 2,100);

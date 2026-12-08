@@ -32,6 +32,11 @@ range it depends on. Releases are tagged `queryshaper-v<version>`.
 - `QueryDescription.Kind` (`DataSourceKind`: `Source`, `Union`, `RowSet`, `Blend`; by name in JSON), what rows a
   description is of, so a client can label a row set or a blend without showing `Root`, which is QueryShaper's own row
   type for those (Shapely Lens finding R15). Names are working names.
+- `AddScopedQueryShaper(filter)` and `AddScopedQueryShaper<TContext>(filter)` (Shapely Lens finding R16): after
+  `AddQueryShaper`, they make the injected `IQueryShaper` one per request, created with the filter the delegate returns
+  from the request's services, and with `<TContext>` also bound to the request's `TContext`. An endpoint that injects
+  `IQueryShaper` can no longer miss the caller's filter. Opt-in: without them `IQueryShaper` stays the singleton.
+  Names are working names.
 - Tables by cursor (Shapely Lens finding R4): `IQueryShaper.QueryCursorTable` (with a source, or on a named source)
   returns a `TableCursorQuery`, and `CursorTable` reads a `TableCursorPage` (`columns`, `rows`, `nextCursor`, `hasMore`,
   `pageSize`). Per-row tables only; `groupBy`, unions, row sets, blends, joins and `Previous` / `Next` columns are a
