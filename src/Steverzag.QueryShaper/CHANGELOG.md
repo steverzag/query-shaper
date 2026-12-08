@@ -20,6 +20,11 @@ range it depends on. Releases are tagged `queryshaper-v<version>`.
   returns a `TableCursorQuery`, and `CursorTable` reads a `TableCursorPage` (`columns`, `rows`, `nextCursor`, `hasMore`,
   `pageSize`). Per-row tables only; `groupBy`, unions, row sets, blends, joins and `Previous` / `Next` columns are a
   400, paged by number as before. Additive: both interface members have default bodies.
+- What can be joined (Shapely Lens finding R13): `FieldDescription.Joinable`, whether a join from the field's row
+  would follow it, and `QueryShaperOptions.Navigations`, a rule saying which members are navigations (the EF add-on
+  builds it from a model). With the rule, a join of a member it rejects is a 400 at `dataSource.join[i].relation` that
+  says to read its members ("Read it on its row instead, as 'Contact.Email'."), instead of "has no key" when read row
+  by row. Without it, joins and `Joinable` follow the member's shape, as before. Names are working names.
 - Describing and completing a union (Shapely Lens finding R12): `DescribeSource(dataSource, from, depth)` and
   `Complete(dataSource, prefix, grouped)` (and their in-memory and async forms) take a `union`, where they were a 400
   at `dataSource.union`. The union's columns are its fields, in the first branch's order, with the types the branches

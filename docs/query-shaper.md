@@ -696,7 +696,13 @@ alias the rest of the request uses as a prefix:
   (`Orders`) or a reference (`Order.Product`), from the source (`Visits`) or from an earlier alias (`v.Campaign`), one
   step per entry. A relation's rows come from its target source, with its row restrictions; a navigation's carry only
   what the provider applies (EF global query filters), as `Orders|Sum(Quantity)` does. An app that needs restrictions
-  on a navigation declares a relation instead.
+  on a navigation declares a relation instead. Two tables with no foreign key join through a relation.
+- **Navigations from the model.** On its own, QueryShaper takes any class-typed member (or collection of classes) as a
+  navigation, so a complex or owned member such as `Customer.Contact` gets through and fails later ("has no key…").
+  On EF Core, set `QueryShaperOptions.Navigations` from the model, one call per context:
+  `o.NavigationsOf(sales.Model).NavigationsOf(events.Model)`. Then only navigations, skip navigations and owned
+  collections join, and any other member is a 400 at `dataSource.join[i].relation`: "'Contact' isn't a navigation or a
+  relation of Customer, so it can't be joined. Read it on its row instead, as 'Contact.Email'." Relations always join.
 - **Aliases.** The source's fields stay unprefixed (`Email`); a joined side's fields are `alias.Field` (`v.Page`,
   `Sum(v.Seconds)`, `v.Contact|Visits|Count()`). An alias is a letter or `_`, then letters, digits or `_`, unique in
   the request and not a member of the source (both ignoring case), so `v.Page` reads one way only. The result's
@@ -758,6 +764,9 @@ record CompleteBody(TableDataSource DataSource, string Prefix);
 - **`DescribeSource(dataSource, from, depth)`** describes the source as `DescribeSource(name)` does, plus one field per
   alias, marked with `FieldDescription.Join` (`Inner` or `Left`; `null` on any other field), whose fields are the
   side's (`v.Page`). `from: "v"` or `"v.Campaign"` describes a side; `Root` stays the source's type.
+- **What can be joined.** Every field has `Joinable`: whether a join from its row would follow it (a relation, or a
+  navigation as `Navigations` judges it, by its shape when that isn't set). A join picker offers the source's joinable
+  fields, then an alias's (`Orders` from the source, then `o.Lines` from the alias `o`).
 - **Without joins** both answer as for the source's type. A data source with joins needs a shaper bound with
   `WithContext`.
 - **A union** (its `union` is read, with each branch's `dataSource`, `columns` and `filters`) is described as its

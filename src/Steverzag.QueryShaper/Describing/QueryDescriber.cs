@@ -7,7 +7,7 @@ namespace Steverzag.QueryShaper
 {
 	internal static class QueryDescriber
 	{
-		internal static QueryDescription DescribeFields<T>(MemberFilter filter, QueryShaperOptions options, bool searchable, string? from, int depth, Func<Type, string, RelationKind?>? relationOf = null)
+		internal static QueryDescription DescribeFields<T>(MemberFilter filter, QueryShaperOptions options, bool searchable, string? from, int depth, Func<Type, string, RelationKind?>? relationOf = null, Func<Type, string, Type, bool>? joinable = null)
 		{
 			ArgumentOutOfRangeException.ThrowIfLessThan(depth, 1);
 			from ??= string.Empty;
@@ -17,7 +17,7 @@ namespace Steverzag.QueryShaper
 			if (from.Length == 0)
 			{
 				var visitedRoot = new HashSet<Type> { typeof(T) };
-				var rootFields = Fields<T>(filter, options, filter.Complete<T>(string.Empty), depth, visitedRoot, relationOf);
+				var rootFields = Fields<T>(filter, options, filter.Complete<T>(string.Empty), depth, visitedRoot, relationOf, joinable);
 				return new QueryDescription(typeof(T), from, null, false, false, [], [], [], rootFields, searchable, limits);
 			}
 
@@ -36,7 +36,7 @@ namespace Steverzag.QueryShaper
 				next = Next<T>(filter, from + SelectorDefaults.PropertyDelimiter) ?? next;
 
 			var visited = new HashSet<Type> { MembersType(chainType) };
-			var fields = next is null ? [] : Fields<T>(filter, options, next, depth, visited, relationOf);
+			var fields = next is null ? [] : Fields<T>(filter, options, next, depth, visited, relationOf, joinable);
 			return new QueryDescription(typeof(T), from, chainType, IsSortable(chainType, options), GroupedRequests.IsGroupable(chainType), Conditions(chainType, options), FunctionsAfter(chainType), OperatorCatalog.After(chainType), fields, searchable, limits);
 		}
 
@@ -129,7 +129,7 @@ namespace Steverzag.QueryShaper
 				MaxJoins = options.MaxJoins,
 			};
 
-		private static List<FieldDescription> Fields<T>(MemberFilter filter, QueryShaperOptions options, SelectorContinuations next, int depth, HashSet<Type> visited, Func<Type, string, RelationKind?>? relationOf)
+		private static List<FieldDescription> Fields<T>(MemberFilter filter, QueryShaperOptions options, SelectorContinuations next, int depth, HashSet<Type> visited, Func<Type, string, RelationKind?>? relationOf, Func<Type, string, Type, bool>? joinable)
 		{
 			var separator = next.Separator switch
 			{
@@ -149,7 +149,7 @@ namespace Steverzag.QueryShaper
 				if (depth > 1 && visited.Add(membersType))
 				{
 					if (Next<T>(filter, selector + ".") is { } below)
-						children = Fields<T>(filter, options, below, depth - 1, visited, relationOf);
+						children = Fields<T>(filter, options, below, depth - 1, visited, relationOf, joinable);
 					visited.Remove(membersType);
 				}
 				else
@@ -159,7 +159,8 @@ namespace Steverzag.QueryShaper
 
 				fields.Add(new FieldDescription(
 					member.Name, selector, member.MemberType, member.ChainType, IsSortable(member.ChainType, options), GroupedRequests.IsGroupable(member.ChainType), Conditions(member.ChainType, options),
-					FunctionsAfter(member.ChainType), OperatorCatalog.After(member.ChainType), children, hasMore, relationOf?.Invoke(MembersType(next.ChainType ?? typeof(T)), member.Name)));
+					FunctionsAfter(member.ChainType), OperatorCatalog.After(member.ChainType), children, hasMore, relationOf?.Invoke(MembersType(next.ChainType ?? typeof(T)), member.Name),
+					joinable: joinable?.Invoke(MembersType(next.ChainType ?? typeof(T)), member.Name, member.MemberType) ?? false));
 			}
 
 			return fields;

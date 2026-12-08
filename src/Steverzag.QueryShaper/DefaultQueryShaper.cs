@@ -166,7 +166,7 @@ namespace Steverzag.QueryShaper
 		}
 
 		public QueryDescription DescribeFields<T>(string? from = null, int depth = 2) =>
-			QueryDescriber.DescribeFields<T>(_memberFilter, _options, IsSearchable<T>(), from, depth, RelationOf);
+			QueryDescriber.DescribeFields<T>(_memberFilter, _options, IsSearchable<T>(), from, depth, RelationOf, IsJoinable);
 
 		public ColumnsDescription DescribeColumns<TIn, TOut>() =>
 			QueryDescriber.DescribeColumns<TIn>(_memberFilter, _options, IsSearchable<TIn>(), _mapper.Describe<TIn, TOut>());

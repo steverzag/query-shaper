@@ -1079,11 +1079,20 @@ Its findings are numbered R1, R2, … (the shop's are N); the full write-up is i
   section of `query-shaper.md`, `IQueryShaper` remarks, changelog `[Unreleased]`.
   **Types: docs only (user's choice):** "A column's type" under Unions in `query-shaper.md`, as Blends says it: nullable,
   integers as `long?`, floats as `double?`, enums as `string`; values unchanged. No narrower reported type.
-- [ ] **R13. Nothing says which fields can be joined; joining a complex property says it "has no key"** (API
+- [x] **R13. Nothing says which fields can be joined; joining a complex property says it "has no key"** (API
   friction). `FieldDescription` marks relations but not navigations, so a join picker guesses; joining
   `Customer.Contact` is a 400 at `dataSource.join[0].relation` with "'Contact' has no key to order the joined rows by…
   Group them with 'groupBy'". Suggested: a navigation kind or joinable flag from the EF model, and the message
   "'Contact' isn't a navigation or a relation; read its members as 'Contact.Email'". Needs a decision.
+  **Done 2026-12-07 (user's choice (b): model-aware, opt-in, shape as the fallback):** core `QueryShaperOptions.Navigations`
+  (`Func<Type, PropertyInfo, bool?>`: true a navigation, false not one, null unknown type) and `FieldDescription.Joinable`
+  (a relation, or a class / collection-of-classes member the rule doesn't reject). A join of a member the rule rejects is a
+  400 at `dataSource.join[i].relation`: "'Contact' isn't a navigation or a relation of Customer, so it can't be joined.
+  Read it on its row instead, as 'Contact.Email'." (the example member is one the filter allows; `|Count()` for a
+  collection). EF add-on: `ModelNavigations.NavigationsOf(options, model / context)`, chained per model; navigations,
+  skip navigations and owned collections join, complex properties, owned references and unmapped members don't.
+  Relations always join. Names are working names. Tests: 7 in `NavigationsTests` (the MappedOnly shop model). Docs:
+  Joins and describing sections of `query-shaper.md`, EF README, both changelogs `[Unreleased]`.
 
 **Against `0.13.0-preview`, batch 4 (M4: row sets, blends across SalesDb, EventsDb and an upload):**
 - **R11 follow-up.** The Blends section states the limit ("joins, relations and unions inside a side can't cross

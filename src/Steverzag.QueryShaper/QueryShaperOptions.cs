@@ -133,6 +133,16 @@ namespace Steverzag.QueryShaper
 		/// </summary>
 		public NullsPosition? OrderNulls { get; set; }
 
+		/// <summary>
+		/// Which members of a row type are navigations a join may follow, from the model: <see langword="true"/> for a
+		/// navigation, <see langword="false"/> for a member that isn't one, such as a complex type, and <see langword="null"/>
+		/// for a type it doesn't know, which is judged by its shape (a class, or a collection of classes). A join of a member
+		/// it rejects is a request error that says to read its members instead, and
+		/// <see cref="FieldDescription.Joinable"/> follows it. <see langword="null"/> (the default) judges every member by its
+		/// shape. The EF Core add-on builds it from a model.
+		/// </summary>
+		public Func<Type, System.Reflection.PropertyInfo, bool?>? Navigations { get; set; }
+
 		internal QueryShaperOptions InMemory()
 		{
 			var copy = (QueryShaperOptions)MemberwiseClone();

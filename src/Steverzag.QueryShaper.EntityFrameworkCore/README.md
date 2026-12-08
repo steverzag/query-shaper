@@ -21,6 +21,9 @@ works on any `IQueryable`; this package adds what needs EF Core.
   model doesn't map (domain events, computed getters, `[NotMapped]`), so a request naming one is a 400, not a 500.
   With several contexts, chain one call per model: `.MappedOnly(sales.Model).MappedOnly(events.Model)`. The presets
   assume every context uses the same provider.
+- **Joins follow navigations:** `o.NavigationsOf(db.Model)` sets `QueryShaperOptions.Navigations`, so a join of a
+  complex or owned member (`Customer.Contact`) is a 400 that says to read its members, and descriptions mark exactly
+  the navigations and relations `Joinable`. One call per model: `o.NavigationsOf(sales.Model).NavigationsOf(events.Model)`.
 - **Decimal math on SQLite:** `options.UseSqlite(connection).UseDecimalMathAsDouble()` lets `ROUND`, `CEILING`,
   `FLOOR` and `TRUNCATE` over a `decimal` translate on SQLite, in `double` precision. Register it on SQLite only.
 - **Rounding doubles on PostgreSQL:** `options.UseNpgsql(cs).UseDoubleRoundingAsDecimal()` lets `ROUND` with digits

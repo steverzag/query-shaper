@@ -209,16 +209,44 @@ namespace Steverzag.QueryShaper
 				{
 					throw new QueryRequestException("", $"'{relationText}' is a collection of {TypeDisplay.Name(element)} values, not of rows. Join a relation or a navigation to other rows.");
 				}
+				RejectNonNavigation(from, property, relationText, $"'{relationText}|Count()'");
 				return new JoinStep(element, Many: true, side => Expression.Property(side, property));
 			}
 			if (!IsRowType(type))
 			{
 				throw new QueryRequestException("", $"'{relationText}' is a value ({TypeDisplay.Name(type)}), not a relation or navigation. Join a relation or a navigation to other rows.");
 			}
+			RejectNonNavigation(from, property, relationText,
+				type.GetProperties(BindingFlags.Public | BindingFlags.Instance).FirstOrDefault(p => _memberFilter.Allows(new MemberContext(type, p, property, from))) is { } first ? $"'{relationText}.{first.Name}'" : $"'{relationText}.'");
 			return new JoinStep(type, Many: false, side => Expression.Property(side, property));
 		}
 
+		private void RejectNonNavigation(Type from, PropertyInfo property, string relationText, string example)
+		{
+			if (_options.Navigations?.Invoke(from, property) == false)
+			{
+				throw new QueryRequestException("",
+					$"'{relationText}' isn't a navigation or a relation of {TypeDisplay.Name(from)}, so it can't be joined. Read it on its row instead, as {example}.");
+			}
+		}
+
 		private static bool IsRowType(Type type) => type.IsClass && type != typeof(string) && type != typeof(byte[]);
+
+		internal bool IsJoinable(Type owner, string name, Type memberType)
+		{
+			if (_context is not null && _sources.FindRelation(owner, name, StringComparison.Ordinal) is not null)
+			{
+				return true;
+			}
+			if (owner.GetProperty(name, BindingFlags.Public | BindingFlags.Instance) is not { } property)
+			{
+				return false;
+			}
+			var rows = memberType != typeof(string) && memberType != typeof(byte[]) && SelectorExpressions.TryGetEnumerableElementType(memberType, out var element) && element is not null
+				? IsRowType(element)
+				: IsRowType(memberType);
+			return rows && _options.Navigations?.Invoke(owner, property) != false;
+		}
 
 		private static IQueryable Apply(IQueryable rows, JoinSide from, JoinStep step, bool left, bool memory)
 		{

@@ -103,8 +103,10 @@ namespace Steverzag.QueryShaper
 			IReadOnlyList<FieldDescription> fields,
 			bool hasMore,
 			RelationKind? relation = null,
-			JoinKind? join = null)
+			JoinKind? join = null,
+			bool joinable = false)
 		{
+			Joinable = joinable;
 			Relation = relation;
 			Join = join;
 			Name = name;
@@ -138,6 +140,14 @@ namespace Steverzag.QueryShaper
 		/// it (<c>v.Page</c>).
 		/// </summary>
 		public JoinKind? Join { get; }
+
+		/// <summary>
+		/// Whether a join from the field's row can follow it (<c>{ "relation": "Orders", "as": "o" }</c>): a relation the
+		/// server declared, or a navigation to other rows, judged by <see cref="QueryShaperOptions.Navigations"/> when it's
+		/// set and by the member's shape (a class, or a collection of classes) otherwise. A join starts from the source or an
+		/// earlier alias, one step per entry, so a field further down is joined from an alias of its row.
+		/// </summary>
+		public bool Joinable { get; }
 
 		/// <summary>The text to send as a filter or order <c>field</c>, such as <c>Category.Name</c>.</summary>
 		public string Selector { get; }
@@ -190,11 +200,11 @@ namespace Steverzag.QueryShaper
 
 		internal FieldDescription Renamed(string name, Func<string, string> selector) =>
 			new(name, selector(Selector), MemberType, ChainType, Sortable, Groupable, Conditions, Functions, Operators,
-				[.. Fields.Select(f => f.Renamed(f.Name, selector))], HasMore, Relation, Join);
+				[.. Fields.Select(f => f.Renamed(f.Name, selector))], HasMore, Relation, Join, Joinable);
 
 		internal FieldDescription WithPrefix(string prefix) =>
 			new(Name, prefix + Selector, MemberType, ChainType, Sortable, Groupable, Conditions, Functions, Operators,
-				[.. Fields.Select(f => f.WithPrefix(prefix))], HasMore, Relation, Join);
+				[.. Fields.Select(f => f.WithPrefix(prefix))], HasMore, Relation, Join, Joinable);
 
 		internal static Type? ElementOf(Type type) =>
 			PropertySelectors.SelectorExpressions.TryGetEnumerableElementType(type, out var element) ? element : null;

@@ -20,6 +20,10 @@ Built against EF Core 10 (`Microsoft.EntityFrameworkCore` 10.0.15) on `net10.0` 
 ### Added
 - `CursorTableAsync` (with a source, or on a named source): a per-row table read by cursor, in one query with no count,
   with the primary key ending the order (Shapely Lens finding R4).
+- `ModelNavigations.NavigationsOf(options, model)` (and a `DbContext` overload): sets `QueryShaperOptions.Navigations`
+  from an EF Core model, so joins follow only navigations, skip navigations and owned collections, a complex or owned
+  reference is a 400 that says to read its members, and `FieldDescription.Joinable` is exact (Shapely Lens finding
+  R13). Chains one call per model. Names are working names.
 
 ### Changed
 - The provider presets are re-measured on EF Core 10. They allow more (nothing that ran before is refused):
