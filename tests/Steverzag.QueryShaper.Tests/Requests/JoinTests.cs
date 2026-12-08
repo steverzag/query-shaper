@@ -630,6 +630,23 @@ namespace Steverzag.QueryShaper.Tests.Requests
 		}
 
 		[Fact]
+		public void DescribeSource_AtDepthZero_DescribesTheFieldAlone()
+		{
+			var side = Bound(s => s.DescribeSource(WithReviews, "r", depth: 0));
+			Assert.Equal(("r", typeof(Review)), (side.From, side.ChainType));
+			Assert.Empty(side.Fields);
+
+			var stars = Bound(s => s.DescribeSource(WithReviews, "r.Stars", depth: 0));
+			Assert.Equal((typeof(int), true), (stars.ChainType, stars.Sortable));
+			Assert.Empty(Bound(s => s.DescribeSource(WithReviews, "Category", depth: 0)).Fields);
+
+			Assert.Equal("depth", Refused(s => s.DescribeSource(WithReviews, depth: 0)).Path);
+			Assert.Equal("depth", Refused(s => s.DescribeSource("Products", depth: 0)).Path);
+			Assert.Equal("depth", Refused(s => s.DescribeSources(depth: 0)).Path);
+			Assert.Equal("depth", Refused(s => s.DescribeSources(depth: 6)).Path);
+		}
+
+		[Fact]
 		public void DescribeSource_WithoutJoins_IsTheNamedSources()
 			=> Assert.Equal(
 				Bound(s => s.DescribeSource("Products")).Fields.Select(f => f.Selector),

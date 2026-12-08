@@ -241,9 +241,43 @@ namespace Steverzag.QueryShaper.Tests.Requests
 		}
 
 		[Fact]
-		public void Depth_BelowOne_Throws()
+		public void DepthZero_DescribesTheFieldAlone()
 		{
-			Assert.Throws<ArgumentOutOfRangeException>(() => Shaper().DescribeFields<Product>(depth: 0));
+			var shaper = Shaper();
+
+			var category = shaper.DescribeFields<Product>("Category", depth: 0);
+			Assert.Equal((typeof(Category), "Category"), (category.ChainType, category.From));
+			Assert.Empty(category.Fields);
+
+			var price = shaper.DescribeFields<Product>("Price|Round()", depth: 0);
+			Assert.Equal(shaper.DescribeFields<Product>("Price|Round()", depth: 1).Conditions, price.Conditions);
+			Assert.True(price.Sortable);
+			Assert.NotEmpty(price.Functions);
+			Assert.Empty(price.Fields);
+		}
+
+		[Theory]
+		[InlineData(null, 0)]
+		[InlineData("", 0)]
+		[InlineData("Category", -1)]
+		[InlineData(null, -1)]
+		[InlineData("Category", 6)]
+		[InlineData(null, 6)]
+		public void ABadDepth_IsA400AtDepth(string? from, int depth)
+		{
+			var exception = Assert.Throws<QueryRequestException>(() => Shaper().DescribeFields<Product>(from, depth));
+			Assert.Equal("depth", exception.Path);
+		}
+
+		[Fact]
+		public void TheDepthCap_IsConfigurable_AndInTheLimits()
+		{
+			Assert.Equal(5, Shaper().DescribeFields<Product>(depth: 5).Limits.MaxDescribeDepth);
+
+			var shaper = Shaper(o => o.MaxDescribeDepth = 2);
+			Assert.Equal(2, shaper.DescribeFields<Product>(depth: 2).Limits.MaxDescribeDepth);
+			Assert.Equal("The depth must be from 0 to 2, not 3.", Assert.Throws<QueryRequestException>(() => shaper.DescribeFields<Product>(depth: 3)).Detail);
+			Assert.Throws<InvalidOperationException>(() => Shaper(o => o.MaxDescribeDepth = 0));
 		}
 
 		[Fact]

@@ -177,10 +177,10 @@ namespace Steverzag.QueryShaper
 		/// The selector to start from, such as <c>Reviews</c> or <c>Reviews|First()</c>, or <see langword="null"/> for
 		/// <typeparamref name="T"/> itself.
 		/// </param>
-		/// <param name="depth">How many levels of members to list below <paramref name="from"/>; at least 1.</param>
+		/// <param name="depth">How many levels of members to list below <paramref name="from"/>, up to <see cref="QueryShaperOptions.MaxDescribeDepth"/>; 0 for the field at <paramref name="from"/> alone, with an empty <see cref="QueryDescription.Fields"/>.</param>
 		/// <returns>The description. Each call builds a new one.</returns>
 		/// <exception cref="QueryRequestException"><paramref name="from"/> doesn't parse under the filter. The path is <c>from</c>.</exception>
-		/// <exception cref="ArgumentOutOfRangeException"><paramref name="depth"/> is below 1.</exception>
+		/// <exception cref="QueryRequestException"><paramref name="depth"/> is negative, past <see cref="QueryShaperOptions.MaxDescribeDepth"/>, or 0 with no <paramref name="from"/>. The path is <c>depth</c>.</exception>
 		/// <exception cref="NotSupportedException">The implementation doesn't describe its requests.</exception>
 		/// <example>
 		/// <code>
@@ -534,7 +534,7 @@ namespace Steverzag.QueryShaper
 		/// <param name="cancellationToken">Passed to the row set resolver.</param>
 		/// <returns>The description. Each call builds a new one.</returns>
 		/// <exception cref="QueryRequestException">As for <see cref="DescribeSource(TableDataSource, string?, int)"/>, and at <c>dataSource.rowSet</c> for a row set the resolver doesn't return.</exception>
-		/// <exception cref="ArgumentOutOfRangeException"><paramref name="depth"/> is below 1.</exception>
+		/// <exception cref="QueryRequestException"><paramref name="depth"/> is negative, past <see cref="QueryShaperOptions.MaxDescribeDepth"/>, or 0 with no <paramref name="from"/>. The path is <c>depth</c>.</exception>
 		/// <exception cref="InvalidOperationException">As for <see cref="CompleteAsync(TableDataSource, string, bool, CancellationToken)"/>.</exception>
 		/// <exception cref="NotSupportedException">The implementation doesn't support named sources.</exception>
 		ValueTask<QueryDescription> DescribeSourceAsync(TableDataSource dataSource, string? from = null, int depth = 2, CancellationToken cancellationToken = default) =>
@@ -561,9 +561,9 @@ namespace Steverzag.QueryShaper
 		/// fields, as <see cref="DescribeFields{T}(string?, int)"/> describes them under this shaper's member filter.
 		/// </summary>
 		/// <remarks>It needs no context: the singleton shaper describes the catalog.</remarks>
-		/// <param name="depth">How many levels of members to list for each source; at least 1.</param>
+		/// <param name="depth">How many levels of members to list for each source, from 1 to <see cref="QueryShaperOptions.MaxDescribeDepth"/>.</param>
 		/// <returns>The sources. Each call builds a new list.</returns>
-		/// <exception cref="ArgumentOutOfRangeException"><paramref name="depth"/> is below 1.</exception>
+		/// <exception cref="QueryRequestException"><paramref name="depth"/> is below 1 or past <see cref="QueryShaperOptions.MaxDescribeDepth"/>. The path is <c>depth</c>.</exception>
 		/// <exception cref="NotSupportedException">The implementation doesn't support named sources.</exception>
 		IReadOnlyList<SourceDescription> DescribeSources(int depth = 2) =>
 			throw new NotSupportedException($"{GetType().Name} doesn't implement {nameof(DescribeSources)}.");
@@ -574,10 +574,10 @@ namespace Steverzag.QueryShaper
 		/// </summary>
 		/// <param name="name">The source's name, ignoring case.</param>
 		/// <param name="from">The selector to start from, or <see langword="null"/> for the source type itself.</param>
-		/// <param name="depth">How many levels of members to list below <paramref name="from"/>; at least 1.</param>
+		/// <param name="depth">How many levels of members to list below <paramref name="from"/>, up to <see cref="QueryShaperOptions.MaxDescribeDepth"/>; 0 for the field at <paramref name="from"/> alone.</param>
 		/// <returns>The description. Each call builds a new one.</returns>
 		/// <exception cref="QueryRequestException">No source has that name (path <c>source</c>), or <paramref name="from"/> doesn't parse under the filter (path <c>from</c>).</exception>
-		/// <exception cref="ArgumentOutOfRangeException"><paramref name="depth"/> is below 1.</exception>
+		/// <exception cref="QueryRequestException"><paramref name="depth"/> is negative, past <see cref="QueryShaperOptions.MaxDescribeDepth"/>, or 0 with no <paramref name="from"/>. The path is <c>depth</c>.</exception>
 		/// <exception cref="NotSupportedException">The implementation doesn't support named sources.</exception>
 		QueryDescription DescribeSource(string name, string? from = null, int depth = 2) =>
 			throw new NotSupportedException($"{GetType().Name} doesn't implement {nameof(DescribeSource)}.");
@@ -596,14 +596,14 @@ namespace Steverzag.QueryShaper
 		/// </remarks>
 		/// <param name="dataSource">The data source, as the request sends it.</param>
 		/// <param name="from">The selector to start from, or <see langword="null"/> for the source and the aliases.</param>
-		/// <param name="depth">How many levels of members to list below <paramref name="from"/>, an alias's fields counting as one; at least 1.</param>
+		/// <param name="depth">How many levels of members to list below <paramref name="from"/>, an alias's fields counting as one, up to <see cref="QueryShaperOptions.MaxDescribeDepth"/>; 0 for the field at <paramref name="from"/> alone.</param>
 		/// <returns>The description. Each call builds a new one.</returns>
 		/// <exception cref="QueryRequestException">
 		/// The data source is invalid, as a table request with it would be (paths such as <c>dataSource.source</c> or
 		/// <c>dataSource.join[0].relation</c>), it's a union (path <c>dataSource.union</c>), or <paramref name="from"/> doesn't
 		/// parse under the filter (path <c>from</c>).
 		/// </exception>
-		/// <exception cref="ArgumentOutOfRangeException"><paramref name="depth"/> is below 1.</exception>
+		/// <exception cref="QueryRequestException"><paramref name="depth"/> is negative, past <see cref="QueryShaperOptions.MaxDescribeDepth"/>, or 0 with no <paramref name="from"/>. The path is <c>depth</c>.</exception>
 		/// <exception cref="InvalidOperationException">The data source joins, and the shaper isn't bound with <see cref="WithContext{TContext}(TContext)"/>.</exception>
 		/// <exception cref="NotSupportedException">The implementation doesn't support named sources.</exception>
 		/// <example>

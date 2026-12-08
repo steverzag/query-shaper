@@ -14,8 +14,15 @@ range it depends on. Releases are tagged `queryshaper-v<version>`.
   10.0.15 (decision 094, Shapely Lens finding R2). `0.13.0-preview` is the last release for `net9.0`. Upgrade notes:
   move the app to .NET 10 first; nothing else changes. Steverzag.PropertySelectors stays on `net9.0`, which .NET 10
   apps use as it is.
+- A bad `depth` on a describe call (`DescribeFields`, `DescribeSource`, `DescribeSourceAsync`, `DescribeSources`) is a
+  `QueryRequestException` at `depth`, a 400, where it was an `ArgumentOutOfRangeException`, a 500 (Shapely Lens finding
+  R5). Bad is negative, past the new `MaxDescribeDepth`, or 0 with no `from` (`DescribeSources`: below 1). Upgrade
+  notes: code that caught `ArgumentOutOfRangeException` there catches `QueryRequestException`; a depth above 5 needs
+  `MaxDescribeDepth` raised.
 
 ### Added
+- `depth: 0` on the describe calls describes the field at `from` alone, with no `Fields` (Shapely Lens finding R5).
+  `QueryShaperOptions.MaxDescribeDepth` (5, also `QueryLimits.MaxDescribeDepth`) caps `depth`. Names are working names.
 - Tables by cursor (Shapely Lens finding R4): `IQueryShaper.QueryCursorTable` (with a source, or on a named source)
   returns a `TableCursorQuery`, and `CursorTable` reads a `TableCursorPage` (`columns`, `rows`, `nextCursor`, `hasMore`,
   `pageSize`). Per-row tables only; `groupBy`, unions, row sets, blends, joins and `Previous` / `Next` columns are a

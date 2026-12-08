@@ -259,5 +259,8 @@ namespace Steverzag.QueryShaper
 
 		/// <summary>See <see cref="QueryShaperOptions.MaxBlendRows"/>.</summary>
 		public int MaxBlendRows { get; init; } = 100_000;
+
+		/// <summary>See <see cref="QueryShaperOptions.MaxDescribeDepth"/>.</summary>
+		public int MaxDescribeDepth { get; init; } = 5;
 	}
 }

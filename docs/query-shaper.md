@@ -964,6 +964,11 @@ app.MapGet("/products/fields", (string? from, IQueryShaperFactory shapers, Claim
   `from`. `from` can also end in a function: `DescribeFields<Product>("Reviews|First()")` lists a review's fields as
   `Reviews|First()|Stars`. A `from` that doesn't parse under the filter, hidden members included, is a
   `QueryRequestException` with path `from`.
+- **`depth: 0`** describes the field at `from` alone: its type, conditions, order, functions and operators, with no
+  `Fields`, which is what a filter builder needs for one selector. It needs a `from`. A `depth` that's negative, past
+  `MaxDescribeDepth` (5, also in `Limits`), or 0 with no `from` is a `QueryRequestException` with path `depth`, on
+  every describe call (`DescribeFields`, `DescribeSource`, `DescribeSourceAsync`, `DescribeSources`, which takes 1 or
+  more).
 - **A field under a collection is a collection.** `Reviews.Stars` offers the collection conditions (`ContainsAny`, …),
   isn't sortable, and lists the aggregates in `Functions`; `DescribeFields<Product>("Reviews.Stars|Sum()")`
   describes the sum (`ChainType` `int`, sortable, comparisons).

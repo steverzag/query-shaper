@@ -106,6 +106,12 @@ namespace Steverzag.QueryShaper
 		public int MaxBlendRows { get; set; } = 100_000;
 
 		/// <summary>
+		/// The largest <c>depth</c> a describe call takes (<c>DescribeFields</c>, <c>DescribeSource</c>,
+		/// <c>DescribeSources</c>); past it is a 400 at <c>depth</c>. 5 by default.
+		/// </summary>
+		public int MaxDescribeDepth { get; set; } = 5;
+
+		/// <summary>
 		/// The members a request's filters and orders may reach. A field that reaches a hidden member is rejected as if
 		/// the member didn't exist. <see cref="MemberFilter.All"/> by default; consider <see cref="MemberFilter.Portable"/>
 		/// or a provider preset from the EF Core add-on.

@@ -9,8 +9,8 @@ namespace Steverzag.QueryShaper
 	{
 		internal static QueryDescription DescribeFields<T>(MemberFilter filter, QueryShaperOptions options, bool searchable, string? from, int depth, Func<Type, string, RelationKind?>? relationOf = null, Func<Type, string, Type, bool>? joinable = null)
 		{
-			ArgumentOutOfRangeException.ThrowIfLessThan(depth, 1);
 			from ??= string.Empty;
+			CheckDepth(depth, from, options);
 
 			var limits = Limits(options);
 
@@ -36,8 +36,21 @@ namespace Steverzag.QueryShaper
 				next = Next<T>(filter, from + SelectorDefaults.PropertyDelimiter) ?? next;
 
 			var visited = new HashSet<Type> { MembersType(chainType) };
-			var fields = next is null ? [] : Fields<T>(filter, options, next, depth, visited, relationOf, joinable);
+			var fields = next is null || depth == 0 ? [] : Fields<T>(filter, options, next, depth, visited, relationOf, joinable);
 			return new QueryDescription(typeof(T), from, chainType, IsSortable(chainType, options), GroupedRequests.IsGroupable(chainType), Conditions(chainType, options), FunctionsAfter(chainType), OperatorCatalog.After(chainType), fields, searchable, limits);
+		}
+
+		internal static void CheckDepth(int depth, string? from, QueryShaperOptions options)
+		{
+			var max = options.MaxDescribeDepth;
+			if (depth < 0 || depth > max)
+			{
+				throw new QueryRequestException("depth", $"The depth must be from 0 to {max}, not {depth}.");
+			}
+			if (depth == 0 && string.IsNullOrEmpty(from))
+			{
+				throw new QueryRequestException("depth", $"A depth of 0 describes the field at 'from' alone; with no 'from', give a depth from 1 to {max}.");
+			}
 		}
 
 		internal static FieldDescription JoinField(string alias, Type type, JoinKind kind, IReadOnlyList<FieldDescription> fields, bool hasMore, QueryShaperOptions options) =>
@@ -132,6 +145,7 @@ namespace Steverzag.QueryShaper
 				MaxBlendSides = options.MaxBlendSides,
 				MaxBlendSideRows = options.MaxBlendSideRows,
 				MaxBlendRows = options.MaxBlendRows,
+				MaxDescribeDepth = options.MaxDescribeDepth,
 			};
 
 		private static List<FieldDescription> Fields<T>(MemberFilter filter, QueryShaperOptions options, SelectorContinuations next, int depth, HashSet<Type> visited, Func<Type, string, RelationKind?>? relationOf, Func<Type, string, Type, bool>? joinable)

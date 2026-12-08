@@ -1033,12 +1033,20 @@ Its findings are numbered R1, R2, … (the shop's are N); the full write-up is i
   Tests: 21 in `CursorTableTests` (walking the pages equals the numbered table for orders with ties, nulls, filters
   and `let`; in-memory column; error paths; EF primary-key fallback; named source restrictions; JSON shape), on SQLite
   only (the keyset itself is provider-tested through `CursorPage`). Docs: "Tables by cursor" under "Cursor paging".
-- [ ] **R5. `depth` on the describe calls** (API friction; confirmed in code). `DescribeSource` / `DescribeSources`
+- [x] **R5. `depth` on the describe calls** (API friction; confirmed in code). `DescribeSource` / `DescribeSources`
   (and the other describe overloads) throw `ArgumentOutOfRangeException` for `depth < 1`, a 500 when a client sends
   it, where a bad `from` is a `QueryRequestException` at `from`; there's no upper bound and none documented. Smaller:
   `QueryDescription.ChainType` is `null` and `From` is `""` at the root. Suggested: `depth: 0` = "this field only"
   (what a filter builder needs for one selector), a `QueryRequestException` at `depth` outside
-  `0..MaxDescribeDepth`, that max in `QueryLimits`. Needs a decision.
+  `0..MaxDescribeDepth`, that max in `QueryLimits`.
+  **Done 2026-12-08 (user's choices: `depth: 0` is the field alone and a 400 at the root; a bad depth is a 400 at
+  `depth` everywhere; the rest as suggested):** `QueryDescriber.CheckDepth` on every describe entry point (negative,
+  past `MaxDescribeDepth`, or 0 with no `from`; `DescribeSources` 1 or more), the data source paths describe at depth 1
+  and drop the fields for 0. `QueryShaperOptions.MaxDescribeDepth` 5 (at least 1, checked at startup), also in
+  `QueryLimits`; a working name. Root `ChainType` / `From` unchanged (documented). Breaking: the exception type.
+  Tests: `QueryDescriptionTests` (depth 0, 6 bad-depth cases, the cap), `JoinTests` and `BlendTests` (depth 0 on aliases,
+  columns, row sets, blends; the 400s). Docs: the describing section of `query-shaper.md`, `IQueryShaper` docs,
+  changelog `[Unreleased]` (Breaking and Added).
 
 **Against `0.13.0-preview`, batch 3 (M3: relations, joins, unions):** (the demo numbers them R11–R13)
 - [x] **R11. A relation or union across two `DbContext`s validates, then is a 500** (bug, docs). With

@@ -45,7 +45,7 @@ namespace Steverzag.QueryShaper
 
 		public IReadOnlyList<SourceDescription> DescribeSources(int depth = 2)
 		{
-			ArgumentOutOfRangeException.ThrowIfLessThan(depth, 1);
+			QueryDescriber.CheckDepth(depth, from: null, _options);
 			return [.. _sources.All.Select(s => new SourceDescription(s.Name, s.Use(new SourceDescriber(this, from: null, depth))))];
 		}
 
@@ -274,6 +274,7 @@ namespace Steverzag.QueryShaper
 			RequireAtLeastOne(_options.MaxRowSetRows, nameof(QueryShaperOptions.MaxRowSetRows));
 			RequireAtLeastOne(_options.MaxBlendSideRows, nameof(QueryShaperOptions.MaxBlendSideRows));
 			RequireAtLeastOne(_options.MaxBlendRows, nameof(QueryShaperOptions.MaxBlendRows));
+			RequireAtLeastOne(_options.MaxDescribeDepth, nameof(QueryShaperOptions.MaxDescribeDepth));
 			if (_options.MaxBlendSides < 0)
 			{
 				throw new InvalidOperationException($"{nameof(QueryShaperOptions)}: {nameof(QueryShaperOptions.MaxBlendSides)} can't be negative; 0 turns blends off.");

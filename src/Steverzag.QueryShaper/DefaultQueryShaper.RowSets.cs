@@ -50,20 +50,26 @@ namespace Steverzag.QueryShaper
 		public async ValueTask<QueryDescription> DescribeSourceAsync(TableDataSource dataSource, string? from = null, int depth = 2, CancellationToken cancellationToken = default)
 		{
 			ArgumentNullException.ThrowIfNull(dataSource);
-			ArgumentOutOfRangeException.ThrowIfLessThan(depth, 1);
+			from ??= string.Empty;
+			QueryDescriber.CheckDepth(depth, from, _options);
+			if (dataSource.Blend is null && dataSource.RowSet is null)
+			{
+				return DescribeSource(dataSource, from, depth);
+			}
+			var described = await DescribeInMemoryRows(dataSource, from, cancellationToken);
+			return depth == 0 ? described.With(from, []) : described;
+		}
+
+		private async ValueTask<QueryDescription> DescribeInMemoryRows(TableDataSource dataSource, string from, CancellationToken cancellationToken)
+		{
 			if (dataSource.Blend is not null)
 			{
 				RequireRowSetContext();
-				return await DescribeBlend(dataSource, from ?? string.Empty, cancellationToken);
-			}
-			if (dataSource.RowSet is null)
-			{
-				return DescribeSource(dataSource, from, depth);
+				return await DescribeBlend(dataSource, from, cancellationToken);
 			}
 			var key = CheckRowSet(dataSource);
 			RequireRowSetContext();
 			var columns = (await LoadRowSet(key, cancellationToken)).Columns;
-			from ??= string.Empty;
 			if (from.Length > 0 && !columns.Contains(from, StringComparer.Ordinal))
 			{
 				throw new QueryRequestException("from", UnknownRowSetColumn(from));

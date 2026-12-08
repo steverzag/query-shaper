@@ -414,6 +414,24 @@ namespace Steverzag.QueryShaper.Tests.Requests
 		}
 
 		[Fact]
+		public async Task DescribeSourceAsync_AtDepthZero_DescribesTheFieldAlone()
+		{
+			var blend = Bind(Request("\"columns\": []", Stock, Budget())).DataSource!;
+			var rowSet = new TableDataSource { RowSet = "budgets" };
+			var shaper = Bound();
+
+			Assert.Empty((await shaper.DescribeSourceAsync(blend, "p", depth: 0)).Fields);
+			Assert.Equal(typeof(long?), (await shaper.DescribeSourceAsync(blend, "b.Budget", depth: 0)).ChainType);
+			Assert.Equal(typeof(string), (await shaper.DescribeSourceAsync(rowSet, "Budget", depth: 0)).ChainType);
+
+			foreach (var (dataSource, depth) in new[] { (blend, 0), (rowSet, 0), (blend, -1), (rowSet, 6) })
+			{
+				var exception = await Assert.ThrowsAsync<QueryRequestException>(() => shaper.DescribeSourceAsync(dataSource, depth: depth).AsTask());
+				Assert.Equal("depth", exception.Path);
+			}
+		}
+
+		[Fact]
 		public async Task CompleteAsync_OffersTheAliases_ThenASidesColumns()
 		{
 			var dataSource = Bind(Request("\"columns\": []", Stock, Budget())).DataSource!;

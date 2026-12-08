@@ -17,8 +17,14 @@ namespace Steverzag.QueryShaper
 		public QueryDescription DescribeSource(TableDataSource dataSource, string? from = null, int depth = 2)
 		{
 			ArgumentNullException.ThrowIfNull(dataSource);
-			ArgumentOutOfRangeException.ThrowIfLessThan(depth, 1);
 			from ??= string.Empty;
+			QueryDescriber.CheckDepth(depth, from, _options);
+			var described = DescribeRows(dataSource, from, Math.Max(depth, 1));
+			return depth == 0 ? described.With(from, []) : described;
+		}
+
+		private QueryDescription DescribeRows(TableDataSource dataSource, string from, int depth)
+		{
 			if (dataSource is { Blend: null, RowSet: null, Union: not null })
 			{
 				return DescribeUnion(dataSource, from, depth);
