@@ -32,6 +32,8 @@ namespace Steverzag.QueryShaper.Configuration
 		public abstract SelectorMembers AddTo(SelectorMembers members, Func<IQueryable> createTarget);
 
 		public abstract LambdaExpression Matches(Func<IQueryable> createTarget);
+
+		public abstract SelectorMembers AddUnavailableTo(SelectorMembers members, string reason);
 	}
 
 	internal sealed class Relation<TFrom, TTo, TFromKey, TToKey> : Relation
@@ -60,6 +62,11 @@ namespace Steverzag.QueryShaper.Configuration
 				? members.Add(Name, matches)
 				: members.Add(Name, Expression.Lambda<Func<TFrom, TTo>>(Expression.Call(FirstOrDefaultMethod, matches.Body), matches.Parameters));
 		}
+
+		public override SelectorMembers AddUnavailableTo(SelectorMembers members, string reason)
+			=> Kind == RelationKind.Many
+				? members.AddUnavailable<TFrom, IQueryable<TTo>>(Name, reason)
+				: members.AddUnavailable<TFrom, TTo>(Name, reason);
 
 		public override LambdaExpression Matches(Func<IQueryable> createTarget)
 		{

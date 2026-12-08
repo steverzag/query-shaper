@@ -88,13 +88,46 @@ namespace Steverzag.QueryShaper.Configuration
 		public SelectorMembers Members(object context, int maxDepth)
 		{
 			var members = SelectorMembers.Empty.WithMaxDepth(maxDepth);
+			Dictionary<NamedSource, IQueryProvider>? providers = null;
 			foreach (var relation in _relations)
 			{
 				var target = Find(relation.Target)!;
-				if (target.Accepts(context))
-					members = relation.AddTo(members, () => target.Create(context));
+				if (!target.Accepts(context))
+					continue;
+				providers ??= [];
+				members = CrossingFrom(relation, target, context, providers) is { } from
+					? relation.AddUnavailableTo(members, CrossingReason(relation.Name, target.Name, from.Name))
+					: relation.AddTo(members, () => target.Create(context));
 			}
 			return members;
+		}
+
+		public static string CrossingReason(string relation, string target, string from)
+			=> $"'{relation}' reads the source '{target}' from another context than '{from}', and one query reads one context. "
+				+ "Read them side by side in a blend.";
+
+		public static bool SameQuery(IQueryProvider a, IQueryProvider b) => ReferenceEquals(a, b) || (a is EnumerableQuery && b is EnumerableQuery);
+
+		private NamedSource? CrossingFrom(Relation relation, NamedSource target, object context, Dictionary<NamedSource, IQueryProvider> providers)
+		{
+			var targetProvider = ProviderOf(target, context, providers);
+			NamedSource? crossing = null;
+			foreach (var source in _ordered)
+			{
+				if (!source.Accepts(context) || !relation.FromType.IsAssignableFrom(source.ElementType))
+					continue;
+				if (SameQuery(ProviderOf(source, context, providers), targetProvider))
+					return null;
+				crossing ??= source;
+			}
+			return crossing;
+		}
+
+		private static IQueryProvider ProviderOf(NamedSource source, object context, Dictionary<NamedSource, IQueryProvider> providers)
+		{
+			if (!providers.TryGetValue(source, out var provider))
+				providers[source] = provider = source.Create(context).Provider;
+			return provider;
 		}
 
 		public RelationKind? KindOf(Type type, string name) => FindRelation(type, name, StringComparison.Ordinal)?.Kind;

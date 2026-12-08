@@ -15,6 +15,29 @@ range it depends on. Releases are tagged `queryshaper-v<version>`.
   move the app to .NET 10 first; nothing else changes. Steverzag.PropertySelectors stays on `net9.0`, which .NET 10
   apps use as it is.
 
+### Added
+- Tables by cursor (Shapely Lens finding R4): `IQueryShaper.QueryCursorTable` (with a source, or on a named source)
+  returns a `TableCursorQuery`, and `CursorTable` reads a `TableCursorPage` (`columns`, `rows`, `nextCursor`, `hasMore`,
+  `pageSize`). Per-row tables only; `groupBy`, unions, row sets, blends, joins and `Previous` / `Next` columns are a
+  400, paged by number as before. Additive: both interface members have default bodies.
+
+### Fixed
+- Relations, joins and unions across contexts (Shapely Lens finding R11). A request that reads sources from two
+  contexts in one query, as two `DbContext`s on a composite context, passed validation and then failed in EF Core
+  ("Cannot use multiple context instances…"), a 500; a crossing union or join read row by row said "has no key"
+  instead. Now each is a 400 at the part that crosses, from `Validate` / `ValidateAsync` as from a read: a relation in a
+  field at that field ("'Visits' reads the source 'WebEvents' from another context than 'Customers', and one query
+  reads one context. Read them side by side in a blend."), a join at `dataSource.join[i].relation`, a union branch at
+  `dataSource.union[i].dataSource.source`, also inside a blend side. Two sources are one context when their queries
+  share a provider (in-memory queries always do). A crossing relation is still described and completed. To decide
+  it, a bound shaper with relations creates the queries of their targets and of the sources of their row types when
+  it's bound; the factories only build queries, so nothing is read. Needs Steverzag.PropertySelectors'
+  `SelectorMembers.AddUnavailable` (its next patch).
+
+### Changed
+- Docs only: "Serving the description to a UI" says the app maps a column's `Type` to its client's value kinds;
+  `typeName` is a label (Shapely Lens finding R3, closed without an API change).
+
 ## [0.13.0-preview] - 2026-12-07
 
 Depends on Steverzag.PropertySelectors `[0.10.0-preview, 0.11.0-a)`, unchanged. The Shapely Shop finding N21 against

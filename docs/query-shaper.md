@@ -606,6 +606,9 @@ runs on, unchanged:
   neither is a 400 at `dataSource.union[i].dataSource.source` there; group the rows instead. A grouped union is ordered by its keys.
 - **A branch of literals only** (`{ "Kind": "\"Tours\"" }`, to count a table) needs its source's key too, which the
   database reads to append the branch's rows; without one it's a 400 at `dataSource.union[i].columns`.
+- **One context.** A union is one query, so every branch's source comes from the first branch's context. A branch read
+  from another `DbContext` is a 400 at `dataSource.union[i].dataSource.source`, inside a blend side too; read such
+  sources side by side in a [blend](#blends).
 - **Caps:** `MaxUnionColumns` (20, which is also the most) and `MaxUnionBranches` (10), both in `QueryLimits`.
 - Literals in branch columns are sent as parameters, so a report builder's variations share one query plan.
 
@@ -639,6 +642,14 @@ protected override void OnConfiguring(QueryShaperConfigurationBuilder b) => b
 - **Row restrictions.** The related rows come from the target source, so its restrictions apply: a relation never
   reaches a row its source wouldn't return. A relation to a source registered for another context type than the
   bound one isn't offered.
+- **One context.** A relation is a subquery, so its rows come from the same context as the row it starts from. On a
+  composite context (`record ReportContext(SalesDb Sales, EventsDb Events)`), a relation from Customers (SalesDb) to
+  WebEvents (EventsDb) is still described and completed, but using it is a 400 at the field, from validation as from a
+  read: "'Visits' reads the source 'WebEvents' from another context than 'Customers', and one query reads one
+  context. Read them side by side in a blend." Join across contexts with a [blend](#blends) instead. Two sources are
+  one context when their queries share a provider; a relation is checked against the sources registered with its row
+  type, and if those come from several contexts it's offered as usual. To decide this, a bound shaper creates the
+  queries of the relations' targets and of those sources when it's bound (nothing is read).
 - **Bound shapers only.** A relation needs the request's context, so only a shaper bound with `WithContext` has
   relations; an unbound one reports a relation as an unknown field. DTO maps and base search lookups, configured at
   startup, can't use them.
@@ -708,6 +719,8 @@ alias the rest of the request uses as a prefix:
 - **Unions.** A union branch may join, with aliases of its own, and fill the union's columns from any side
   (`"Detail": "c.Name"`); its rows are keyed by every side's key. A `join` next to `union` is a 400 at `dataSource.join`: join
   inside each branch instead.
+- **One context.** A joined relation's target must come from the source's context; one from another `DbContext` is a
+  400 at `dataSource.join[i].relation` (see Relations, "One context"). Blend them instead.
 - **Named sources only.** Joins start from a named source; an endpoint that passes its own query rejects any
   `dataSource` with a 400 at `dataSource`.
 - **The cap.** `MaxJoins` (3, also in `QueryLimits`) caps the joins of one source: the request's, or each union
@@ -839,8 +852,8 @@ with an uploaded sheet, or with a report from another database.
   alias or `alias.Column`. `CompleteAsync` offers the aliases, then a side's columns after `alias.`.
 - **Several databases.** `WithContext` binds one object, which needn't be a `DbContext`: bind the app's own composite
   (`record ReportContext(SalesDb Sales, HrDb Hr)`) and register sources and row sets on it. One side is one query:
-  joins, relations and unions inside a side can't cross contexts (EF throws). Across sides any mix works; sides are
-  read one after another.
+  joins, relations and unions inside a side can't cross contexts (a 400 at the part that crosses, as on a table). Across
+  sides any mix works; sides are read one after another.
 
 ### Checking a request without running it
 
@@ -995,6 +1008,10 @@ app.UseExceptionHandler(e => e.Run(async http =>
 - **Project before serializing.** The descriptions hold `Type`s and `PropertyInfo`s, which `System.Text.Json` can't
   write; pick the members the UI needs and name types with `TypeDisplay.Name`. `FilterCondition` is written by name.
 - **The JSON shape is the app's contract**, not the library's: rename, add labels or hide columns there.
+- **Value types for the client are the app's too.** `TypeDisplay.Name` (and a table's `typeName`) is a C# name, meant
+  as a label, not for a client to parse. To tell a client how to show a value (a number to right-align, an enum, a
+  date), map the `Type` (`TableColumn.Type`, `FieldDescription.ChainType`) to the client's own kinds in the
+  projection: a `switch` on the type with `Nullable.GetUnderlyingType` and `IsEnum` covers it.
 - A column's fields and functions come from a second call, `shaper.DescribeFields<TIn>(column.Selector)`, served the
   same way (see the `/products/fields` example above).
 
@@ -1440,7 +1457,22 @@ The response is a `CursorPage<T>`, written as `{ "items": [ … ], "nextCursor":
   needn't be in the DTO. It needs the registered `IMapper` to project with one `Select`, as the built-in `Mapper` does.
 - **Computed fields** work (`Reviews|Average()`, a condition, `If(…)`), but no index helps them, so a deep page costs
   more than over a column. Binary values (`byte[]`) can't be compared, so ordering by one is a 400.
-- Not yet: a previous page (`before`), and tables by cursor.
+- Not yet: a previous page (`before`).
+
+**Tables by cursor.** A per-row table (no `groupBy`) pages by cursor through `CursorTable` (core) or, on EF Core,
+`CursorTableAsync`, with a source or on a named source:
+
+```csharp
+app.MapPost("/reports/scroll", (TableRequest request, AppDb db, IQueryShaper shaper, CancellationToken ct) =>
+    shaper.WithContext(db).CursorTableAsync(request, ct));   // { columns, rows, nextCursor, hasMore, pageSize }
+```
+
+The rules above apply: the order is the request's columns, then the default order, then (on EF Core) the primary
+key, and the cursor carries those values, not the columns'. Paths are the table's: an order column that can't be
+compared is a 400 at `order[i].column`. Page by number (`Table`, `TableAsync`) what a cursor can't follow, each a 400:
+`groupBy` (at `groupBy`), a union, row set or blend (at `dataSource.union`, `.rowSet`, `.blend`), joins (at
+`dataSource.join`), and a column that reads neighbor rows, `Previous` or `Next` (at `columns`), since the rows before
+the page aren't read. Other in-memory functions work.
 
 ## Empty values in an order
 

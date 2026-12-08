@@ -17,6 +17,10 @@ Built against EF Core 10 (`Microsoft.EntityFrameworkCore` 10.0.15) on `net10.0` 
 - Targets `net10.0` only, on EF Core 10. `0.13.0-preview` is the last release for `net9.0` and EF Core 9. Upgrade
   notes: move the app to .NET 10 and EF Core 10 first.
 
+### Added
+- `CursorTableAsync` (with a source, or on a named source): a per-row table read by cursor, in one query with no count,
+  with the primary key ending the order (Shapely Lens finding R4).
+
 ### Changed
 - The provider presets are re-measured on EF Core 10. They allow more (nothing that ran before is refused):
   - `ProviderMemberFilters.SqlServer` allows `Microsecond` and `Nanosecond` on `DateTime`, `DateTimeOffset` and

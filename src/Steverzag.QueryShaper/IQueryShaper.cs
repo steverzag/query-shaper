@@ -455,6 +455,39 @@ namespace Steverzag.QueryShaper
 			new(QueryTable(request, fallbackOrder));
 
 		/// <summary>
+		/// Applies a table request without <c>groupBy</c> for cursor paging: the columns as <see cref="QueryTable{T}"/>
+		/// builds them, the rows after <c>page.after</c> (or the first ones without it), in an order that ends in a unique
+		/// field. Read it with <c>CursorTable</c> or, on EF Core, <c>CursorTableAsync</c>.
+		/// </summary>
+		/// <remarks>
+		/// The order is the request's, then the default order configured with <c>ConfigureDefaultOrder</c>, then
+		/// <paramref name="uniqueKey"/>. A column that reads neighbor rows (<c>Previous</c>, <c>Next</c>) is a request error,
+		/// since a page read by cursor doesn't have the rows before it.
+		/// </remarks>
+		/// <typeparam name="T">The source type.</typeparam>
+		/// <param name="source">The query.</param>
+		/// <param name="request">The request, with no <c>dataSource</c> and no <c>groupBy</c>.</param>
+		/// <param name="uniqueKey">Fields that end the order, such as the primary key, when no default order is configured.</param>
+		/// <returns>The columns and the query for one page.</returns>
+		/// <exception cref="QueryRequestException">The request is invalid. A page error's path starts with <c>page</c>, such as <c>page.after</c>.</exception>
+		/// <exception cref="InvalidOperationException">No default order is configured and no unique key is given, which is a server error.</exception>
+		TableCursorQuery QueryCursorTable<T>(IQueryable<T> source, TableRequest request, IReadOnlyList<OrderParameters>? uniqueKey = null) =>
+			throw new NotSupportedException($"{GetType().Name} doesn't implement {nameof(QueryCursorTable)}.");
+
+		/// <summary>
+		/// Applies a table request for cursor paging as <see cref="QueryCursorTable{T}"/> does, on the named source it names.
+		/// A union, row set, blend or join is a request error: page those by number.
+		/// </summary>
+		/// <remarks>Call it on a shaper bound with <see cref="WithContext{TContext}(TContext)"/>.</remarks>
+		/// <param name="request">The request, naming its <c>source</c>.</param>
+		/// <param name="uniqueKey">Returns the fields that end the order for the source's query, such as its primary key.</param>
+		/// <returns>The columns and the query for one page.</returns>
+		/// <exception cref="QueryRequestException">The request is invalid, such as a missing or unknown source (path <c>dataSource.source</c>).</exception>
+		/// <exception cref="InvalidOperationException">The source is registered for another context type, or there's no unique field to end the order with. Both are server errors.</exception>
+		TableCursorQuery QueryCursorTable(TableRequest request, Func<IQueryable, IReadOnlyList<OrderParameters>?>? uniqueKey = null) =>
+			throw new NotSupportedException($"{GetType().Name} doesn't implement {nameof(QueryCursorTable)} from named sources.");
+
+		/// <summary>
 		/// What can be written next in a selector being typed, for the rows of a data source, as
 		/// <see cref="Complete(TableDataSource, string, bool)"/> does, and also for a row set, whose columns it reads from
 		/// the app's resolver.

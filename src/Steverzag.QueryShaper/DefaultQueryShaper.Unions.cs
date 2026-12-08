@@ -29,6 +29,7 @@ namespace Steverzag.QueryShaper
 			var aliases = UnionColumns.Aliases(branches, _options.MaxUnionColumns);
 			var perRow = request.GroupBy.Count == 0;
 			var plans = new List<UnionBranchPlan>(branches.Count);
+			var first = new FirstBranch();
 			for (var i = 0; i < branches.Count; i++)
 			{
 				var branch = branches[i];
@@ -47,7 +48,7 @@ namespace Steverzag.QueryShaper
 					throw new QueryRequestException(path + ".blend", "A branch can't be a blend.");
 				}
 				var source = FindSource(dataSource, path, "A branch's data source needs a 'source'.");
-				plans.Add(source.Use(_context!, new UnionBranchPlanner(this, source.Name, request.Search, branch, dataSource.Join, i, aliases, perRow, fallbackOrder)));
+				plans.Add(source.Use(_context!, new UnionBranchPlanner(this, source.Name, request.Search, branch, dataSource.Join, i, aliases, perRow, fallbackOrder, first)));
 			}
 
 			var slots = UnionColumns.Settle(plans, aliases);
@@ -81,6 +82,13 @@ namespace Steverzag.QueryShaper
 				: table;
 		}
 
+		private sealed class FirstBranch
+		{
+			public IQueryProvider? Provider { get; set; }
+
+			public string? Name { get; set; }
+		}
+
 		private sealed class UnionBranchPlanner(
 			DefaultQueryShaper shaper,
 			string sourceName,
@@ -90,11 +98,21 @@ namespace Steverzag.QueryShaper
 			int index,
 			IReadOnlyList<string> aliases,
 			bool perRow,
-			Func<IQueryable, IReadOnlyList<OrderParameters>?>? fallbackOrder) : ISourceUser<UnionBranchPlan>
+			Func<IQueryable, IReadOnlyList<OrderParameters>?>? fallbackOrder,
+			FirstBranch first) : ISourceUser<UnionBranchPlan>
 		{
 			public UnionBranchPlan Use<T>(IQueryable<T> source)
 			{
 				var path = $"{DataSourcePath}.union[{index}]";
+				if (first.Provider is null)
+				{
+					(first.Provider, first.Name) = (source.Provider, sourceName);
+				}
+				else if (!SourceCatalog.SameQuery(source.Provider, first.Provider))
+				{
+					throw new QueryRequestException(path + ".dataSource.source",
+						$"The source '{sourceName}' is read from another context than '{first.Name}', and a union is one query on one context. Read them side by side in a blend.");
+				}
 				var rows = source;
 				if (!string.IsNullOrWhiteSpace(search))
 				{

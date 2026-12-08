@@ -1005,28 +1005,104 @@ Its findings are numbered R1, R2, … (the shop's are N); the full write-up is i
   READMEs, both changelogs `[Unreleased]` (Breaking). Next release is a minor (`0.14.0-preview`).
   Follow-up to consider: the `TimeOnly` / `DateTimeOffset` list inlining (decision 072) was for EF 9's JSON list
   parameter; with EF 10's per-value parameters it may no longer be needed.
-- [ ] **R3. Column types only as .NET names** (API, TypeScript). `TableColumn.TypeName` gives `int`, `decimal?`,
+- [x] **R3. Column types only as .NET names** (API, TypeScript). `TableColumn.TypeName` gives `int`, `decimal?`,
   `OrderStatus`: a client hard-codes .NET numeric names to right-align numbers, strips the `?`, and can't tell an enum
   from another type. Suggested: a closed `valueKind` (text, integer, decimal, float, boolean, date, datetime,
-  datetimeoffset, time, guid, enum) plus `nullable`, shared with `DescribeSource`'s field types. Needs a decision.
+  datetimeoffset, time, guid, enum) plus `nullable`, shared with `DescribeSource`'s field types.
+  **Closed 2026-12-07, docs only (user's choice):** out of scope. The client's vocabulary belongs to the app's JSON
+  contract (decision 070), and the app already has the `Type` (`TableColumn.Type`, `FieldDescription.ChainType`) to
+  map in one `switch`. A line under "Serving the description to a UI" in `query-shaper.md` says so; `typeName`
+  stays as a label.
 
 **Against `0.13.0-preview`, batch 2 (M1):**
 - **R2 follow-up.** On EF Core 10, `IsEmpty` on the optional complex `Customer.Contact` translates and returns exactly
   the null contacts. The "complex types are never null" note in `query-shaper.md` (after the `MappedOnly` table) is
   EF 9 only; update it with whatever R2 decides.
-- [ ] **R4. No cursor paging for tables** (missing feature). `TableAsync` rejects `page.after` (400); `CursorPageAsync`
+- [x] **R4. No cursor paging for tables** (missing feature). `TableAsync` rejects `page.after` (400); `CursorPageAsync`
   needs a `QueryRequest`, a typed `IQueryable` and a DTO. So a generic grid keeps a second hand-written catalog per
   source (an endpoint, a row class, an `AddMap`, the source's restriction moved into a shared static), can't show the
   user's columns or column types, and the client builds two request shapes for one grid. `CursorPageAsync` itself
   holds: its pages match the numbered table's ids in the same order, 0.5–0.9 s a page over 2M unindexed rows.
   Suggested: per-row tables on a named source accept `page.after` and return `{ columns, rows, nextCursor, hasMore,
-  pageSize }` (unions, joins, row sets and blends keep the 400). Until then, a docs line. Needs a decision.
+  pageSize }` (unions, joins, row sets and blends keep the 400). Until then, a docs line.
+  **Done 2026-12-07 (user's choices: per-row tables; separate methods, as `Page` / `CursorPage`):** core
+  `IQueryShaper.QueryCursorTable` (source and named-source overloads, default bodies) → `TableCursorQuery`, read by
+  `CursorTable` into `TableCursorPage`; EF `CursorTableAsync` with the primary key ending the order. Reuses `Keyset`
+  (cursor format, order fingerprint, `After`). No count. 400s: `groupBy`, union / rowSet / blend, `join`,
+  `Previous`/`Next` columns (at `columns`), a binary order column (at `order[i].column`). Names are working names.
+  Tests: 21 in `CursorTableTests` (walking the pages equals the numbered table for orders with ties, nulls, filters
+  and `let`; in-memory column; error paths; EF primary-key fallback; named source restrictions; JSON shape), on SQLite
+  only (the keyset itself is provider-tested through `CursorPage`). Docs: "Tables by cursor" under "Cursor paging".
 - [ ] **R5. `depth` on the describe calls** (API friction; confirmed in code). `DescribeSource` / `DescribeSources`
   (and the other describe overloads) throw `ArgumentOutOfRangeException` for `depth < 1`, a 500 when a client sends
   it, where a bad `from` is a `QueryRequestException` at `from`; there's no upper bound and none documented. Smaller:
   `QueryDescription.ChainType` is `null` and `From` is `""` at the root. Suggested: `depth: 0` = "this field only"
   (what a filter builder needs for one selector), a `QueryRequestException` at `depth` outside
   `0..MaxDescribeDepth`, that max in `QueryLimits`. Needs a decision.
+
+**Against `0.13.0-preview`, batch 3 (M3: relations, joins, unions):** (the demo numbers them R11–R13)
+- [x] **R11. A relation or union across two `DbContext`s validates, then is a 500** (bug, docs). With
+  `ReportContext(SalesDb, EventsDb)`, relations `Customer.Visits` → "WebEvents" and `WebEvent.Customer` → "Customers"
+  register and are described, `ValidateAsync` passes, and running `Visits|Count()`, `Customer.Name` or a grouped union
+  of Orders + WebEvents throws EF's "Cannot use multiple context instances within a single query execution". Read row
+  by row, the union says "'WebEvents' has no key the union can order its rows by", and a join of `Visits` says it has
+  no key: the key seems to be looked up in the first source's model. Suggested: a `QueryRequestException` at the
+  crossing part ("read by another DbContext; blend them"), the same from validation, and docs that relations, joins
+  and unions need one `DbContext`. Needs a decision.
+  **Done 2026-12-07 (user's choices: detect it; a crossing relation stays offered and is a 400 where used; the
+  rejection lives in PropertySelectors):** two sources are one context when their queries share a provider
+  (`IQueryable.Provider`, one per EF context instance; in-memory queries always match). PropertySelectors:
+  `SelectorMembers.AddUnavailable<TRow, TValue>(name, reason)` (working name), a member whose reading is a parse error
+  with the reason at its position, still listed by completion and the explorer (as a leaf). QueryShaper: when a shaper
+  is bound, each relation whose target's provider differs from that of every source registered with its row type is
+  added that way ("'Visits' reads the source 'WebEvents' from another context than 'Customers'… Read them side by
+  side in a blend."); a join compares the target with the root source (`dataSource.join[i].relation`); a union
+  compares each branch with the first (`dataSource.union[i].dataSource.source`, also inside a blend side). Same error
+  from validation and a read. Cost: binding creates the target and row-type sources' queries (factories only, nothing
+  read). Tests: 11 in `CrossContextTests` (SQLite, two `TestDbContext`s on one composite context), 2 in
+  `SelectorMembersTests`. Docs: "One context" under Relations, Joins and Unions; the Blends line; the unavailable
+  members bullet in `property-selectors.md`; both changelogs `[Unreleased]`. Release: needs a PropertySelectors patch
+  (`0.10.1-preview`) before QueryShaper, with `PinnedMinVersion` raised.
+  Open: whether a description marks a crossing relation (today it reads as an ordinary relation until used).
+- [ ] **R12. A union can't be described or completed; its column types are always nullable** (missing feature, docs).
+  `Complete` / `DescribeSource` with a union are a 400 at `dataSource.union`, so a designer can't know a union
+  column's type or conditions before running it. Two branches of non-nullable `DateTimeOffset` and `int` report
+  `DateTimeOffset?` and `long?`, undocumented. Suggested: describe/complete overloads for a union (the settled types
+  exist internally), and a docs line on nullability and `long`. The demo copies the settling rules in an endpoint.
+  Needs a decision.
+- [ ] **R13. Nothing says which fields can be joined; joining a complex property says it "has no key"** (API
+  friction). `FieldDescription` marks relations but not navigations, so a join picker guesses; joining
+  `Customer.Contact` is a 400 at `dataSource.join[0].relation` with "'Contact' has no key to order the joined rows by…
+  Group them with 'groupBy'". Suggested: a navigation kind or joinable flag from the EF model, and the message
+  "'Contact' isn't a navigation or a relation; read its members as 'Contact.Email'". Needs a decision.
+
+**Against `0.13.0-preview`, batch 4 (M4: row sets, blends across SalesDb, EventsDb and an upload):**
+- **R11 follow-up.** The Blends section states the limit ("joins, relations and unions inside a side can't cross
+  contexts"), but Relations, Joins and Unions don't, so R11's docs part stands. A blend side can hold a union, so the
+  demo's own check walks each side (a 400 at `dataSource.blend[0].dataSource.union[1].dataSource.source`); R11's fix
+  should cover blend sides too.
+- [ ] **R14. `QueryLimits` has none of the row set and blend limits** (API friction; confirmed in code).
+  `MaxRowSetColumns`, `MaxRowSetRows`, `MaxBlendSides`, `MaxBlendSideRows` and `MaxBlendRows` are only on
+  `QueryShaperOptions`, so a description's `limits` can't drive an upload form (refuse a 65-column file) or a blend
+  editor (disable "+ side" at 4). The demo reads `IOptions<QueryShaperOptions>` and sends them itself. Suggested: the
+  five on `QueryLimits`, next to `MaxUnionBranches` and `MaxJoins`. Needs a decision.
+- [ ] **R15. On a row set or a blend only a column can be described; the row types are QueryShaper's own** (missing
+  feature, TypeScript). `DescribeSource` with `from: "Spend_EUR|ParseDecimal()"` on a row set, or `"s.Spend /
+  o.Orders"` on a blend, is a 400 at `from` ("isn't a column of the row set", "The side 's' has no column…"), though
+  the run accepts these everywhere; on a row set nearly every useful filter is such an expression. The demo describes,
+  then on a 400 completes `"<selector>|"` for the type and guesses the conditions (as for R9). Smaller: a row set's
+  root is described as `TextRow` and each blend side as `UnionRow` (internal types a client shows); in completion
+  `ParseDecimal`/`ParseInt`/`ParseDate`/`Format` have `category: "Other"` where the `ToInt()`/`ToDecimal()` casts are
+  `Conversion`. Suggested: describe any selector on a row set and a blend's top layer, as on a source; a neutral
+  display (the row set's key, the side's alias) or a `Kind` (RowSet, BlendSide). Needs a decision.
+
+Worked well (batch 4): row sets from the docs alone (a `null` from the resolver is exactly the missing-key 400); the
+Parse functions on a deliberately messy CSV ("1,234.50", " 19,385.02 ", "n/a", blanks) with no errors; grouping by
+`Month|ParseDate("MMM yyyy")` with `Previous()`; a 3-side blend (SalesDb, EventsDb, an upload) matching each source
+read alone, column types as documented, `ValidateAsync` without reading; blend error messages that say what to write.
+
+Worked well (batch 3): joins (inner/left, from aliases, along relations), describing and completing with joins,
+relation restrictions (`Employee.Sales` skips soft-deleted customers' orders), precise union error paths.
 
 Worked well: describing any selector, computed ones included (`from: "Lines|Sum(Quantity * UnitPrice)"` gives
 `decimal` and its conditions), drives a generic filter builder; nested error paths (`filters[1].filters[0].value`)

@@ -177,6 +177,64 @@ namespace Steverzag.QueryShaper
 		}
 
 		/// <summary>
+		/// Applies a table request without <c>groupBy</c> as <see cref="IQueryShaper.QueryCursorTable{T}"/> does, with the
+		/// primary key as the order's last field, and reads its page asynchronously, in one query with no count: the rows
+		/// after <c>page.after</c>, or the first ones without it.
+		/// </summary>
+		/// <remarks>
+		/// The primary key is added after the request's order and the default order, unless it's already in them. It's found
+		/// only when <paramref name="source"/> starts from an entity of type <typeparamref name="T"/>; otherwise configure a
+		/// default order that ends in a unique field.
+		/// </remarks>
+		/// <typeparam name="T">The source type.</typeparam>
+		/// <param name="shaper">The shaper.</param>
+		/// <param name="source">The query. It must come from EF Core.</param>
+		/// <param name="request">The request.</param>
+		/// <param name="cancellationToken">Cancels the query.</param>
+		/// <returns>The columns, the page of rows and the cursor of the next page.</returns>
+		/// <exception cref="QueryRequestException">The request is invalid. A page error's path starts with <c>page</c>, such as <c>page.after</c>.</exception>
+		/// <exception cref="InvalidOperationException">No primary key is found and no default order is configured, which is a server error.</exception>
+		public static async Task<TableCursorPage> CursorTableAsync<T>(this IQueryShaper shaper, IQueryable<T> source, TableRequest request, CancellationToken cancellationToken = default)
+		{
+			ArgumentNullException.ThrowIfNull(shaper);
+			ArgumentNullException.ThrowIfNull(source);
+			ArgumentNullException.ThrowIfNull(request);
+			var query = shaper.QueryCursorTable(source, request, PrimaryKeyOrder.For(source));
+			return query.ToPage(await ValueOverflow.Guard(() => RequestCasts.Hint(request), () => query.Rows.ToListAsync(cancellationToken)));
+		}
+
+		/// <summary>
+		/// Applies a table request on the named source it names, as <see cref="IQueryShaper.QueryCursorTable(TableRequest, Func{IQueryable, IReadOnlyList{OrderParameters}?}?)"/>
+		/// does, with the source's primary key as the order's last field, and reads its page as
+		/// <see cref="CursorTableAsync{T}(IQueryShaper, IQueryable{T}, TableRequest, CancellationToken)"/> does.
+		/// </summary>
+		/// <remarks>Call it on a shaper bound with <see cref="IQueryShaper.WithContext{TContext}(TContext)"/>. A union, row
+		/// set, blend or join is a request error: page those with <c>TableAsync</c>.</remarks>
+		/// <param name="shaper">The shaper, bound to the request's context.</param>
+		/// <param name="request">The request, naming its <c>source</c>.</param>
+		/// <param name="cancellationToken">Cancels the query.</param>
+		/// <returns>The columns, the page of rows and the cursor of the next page.</returns>
+		/// <exception cref="QueryRequestException">The request is invalid, such as a missing or unknown source (path <c>dataSource.source</c>).</exception>
+		/// <exception cref="InvalidOperationException">The source is registered for another context type, or there's no unique field to end the order with. Both are server errors.</exception>
+		/// <example>
+		/// <code>
+		/// app.MapPost("/reports/scroll", (TableRequest request, AppDb db, IQueryShaper shaper, CancellationToken ct) =>
+		///     shaper.WithContext(db).CursorTableAsync(request, ct));   // { columns, rows, nextCursor, hasMore, pageSize }
+		/// </code>
+		/// </example>
+		public static async Task<TableCursorPage> CursorTableAsync(this IQueryShaper shaper, TableRequest request, CancellationToken cancellationToken = default)
+		{
+			ArgumentNullException.ThrowIfNull(shaper);
+			ArgumentNullException.ThrowIfNull(request);
+			var query = shaper.QueryCursorTable(request, PrimaryKeyOrder.For);
+			if (query.Rows.Provider is not IAsyncQueryProvider)
+			{
+				return query.ToPage([.. query.Rows]);
+			}
+			return query.ToPage(await ValueOverflow.Guard(() => RequestCasts.Hint(request), () => query.Rows.ToListAsync(cancellationToken)));
+		}
+
+		/// <summary>
 		/// Applies a request as <see cref="QueryShaperPagingExtensions.CursorPage{T}"/> does, with the primary key as the order's last
 		/// field, and reads its page asynchronously, in one query with no count: the rows after <c>page.after</c>, or the
 		/// first ones without it.

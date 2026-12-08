@@ -108,7 +108,7 @@ namespace Steverzag.QueryShaper
 				}
 				var alias = CheckAlias(join.As, at + ".as", typeof(T), aliases);
 				var (from, name) = FromSide(join.Relation, at + ".relation", sides, aliases);
-				var step = Within(at + ".relation", () => Step(from.Type, name, join.Relation!));
+				var step = Within(at + ".relation", () => Step(from.Type, name, join.Relation!, source.Provider, sourceName));
 				rows = Apply(rows, from, step, join.Kind == JoinKind.Left, memory);
 
 				for (var k = 0; k < sides.Count; k++)
@@ -177,7 +177,7 @@ namespace Steverzag.QueryShaper
 
 		private sealed record JoinStep(Type Type, bool Many, Func<Expression, Expression> Read);
 
-		private JoinStep Step(Type from, string name, string relationText)
+		private JoinStep Step(Type from, string name, string relationText, IQueryProvider rootProvider, string rootName)
 		{
 			try
 			{
@@ -190,7 +190,12 @@ namespace Steverzag.QueryShaper
 
 			if (_context is { } context && _sources.FindRelation(from, name, StringComparison.Ordinal) is { } relation && _sources.Find(relation.Target) is { } target && target.Accepts(context))
 			{
-				var matches = relation.Matches(() => target.Create(context));
+				var targetRows = target.Create(context);
+				if (!SourceCatalog.SameQuery(targetRows.Provider, rootProvider))
+				{
+					throw new QueryRequestException("", SourceCatalog.CrossingReason(relation.Name, target.Name, rootName));
+				}
+				var matches = relation.Matches(() => targetRows);
 				return new JoinStep(relation.ToType, Many: true, side =>
 					new ParameterSwap(matches.Parameters[0], side.Type == relation.FromType ? side : Expression.Convert(side, relation.FromType)).Visit(matches.Body));
 			}
