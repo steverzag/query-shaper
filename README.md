@@ -38,4 +38,4 @@ dotnet build Steverzag.Lab.sln
 dotnet test Steverzag.Lab.sln
 ```
 
-This requires the .NET 9 SDK. The sandbox app expects a SQL Server instance configured in `lab/Data/AppDbContext.cs`.
+This requires the .NET 10 SDK. The sandbox app expects a SQL Server instance configured in `lab/Data/AppDbContext.cs`.

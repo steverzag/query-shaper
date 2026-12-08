@@ -16,6 +16,8 @@ namespace Steverzag.QueryShaper.EntityFrameworkCore
 	/// <see cref="DateTime"/> or <see cref="string"/>, are left to the filter this one narrows: combine it with a
 	/// provider preset for their members. Members the server declares, such as relations between named sources and
 	/// <see cref="SelectorMembers"/>, aren't CLR properties and stay allowed; hide one with <c>Except</c> if needed.
+	/// With several contexts, chain one call per model (<c>.MappedOnly(sales.Model).MappedOnly(events.Model)</c>): each
+	/// narrows only the types its own model knows.
 	/// </remarks>
 	/// <example>
 	/// <code>

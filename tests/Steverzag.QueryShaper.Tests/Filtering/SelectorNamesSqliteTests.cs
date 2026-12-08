@@ -34,7 +34,7 @@ namespace Steverzag.QueryShaper.Tests.Filtering
 
 			var sql = context.Products.Where(Lambda<bool>(names, "Quantity > :min")).ToQueryString();
 
-			Assert.Contains("@__Value_", sql);
+			Assert.Contains("@Value", sql);
 			Assert.DoesNotContain("987654", string.Concat(sql.Split('\n').Where(line => !line.StartsWith(".param set"))));
 			Assert.Equal([1, 4], Where(SelectorNames.Empty.AddValue("min", 60), "Quantity > :min"));
 		}

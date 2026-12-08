@@ -19,6 +19,9 @@ namespace Steverzag.QueryShaper.Tests.Requests
 				.BuildServiceProvider()
 				.GetRequiredService<IQueryShaper>();
 
+		// SQLite sorts decimal since EF Core 10; the guard is checked with a set that names it anyway.
+		private static readonly Type[] DecimalAndTimeSpan = [typeof(decimal), typeof(TimeSpan)];
+
 		private static QueryRequest Bind(string json) => JsonSerializer.Deserialize<QueryRequest>(json, Web)!;
 
 		[Fact]
@@ -27,7 +30,7 @@ namespace Steverzag.QueryShaper.Tests.Requests
 			Assert.Empty(new QueryShaperOptions().UnsortableTypes);
 			using var context = Database.CreateContext();
 
-			var query = Shaper().Query(context.Products, Bind("""{ "order": [ { "field": "Price" } ] }"""));
+			var query = Shaper().Query(context.Products, Bind("""{ "order": [ { "field": "Warranty" } ] }"""));
 
 			Assert.Throws<NotSupportedException>(() => query.ToList());
 		}
@@ -42,7 +45,7 @@ namespace Steverzag.QueryShaper.Tests.Requests
 			using var context = Database.CreateContext();
 			var json = $$"""{ "order": [ { "field": "Name" }, { "field": {{JsonSerializer.Serialize(field)}} } ] }""";
 
-			var ex = Assert.Throws<QueryRequestException>(() => Shaper(ProviderUnsortableTypes.Sqlite).Query(context.Products, Bind(json)));
+			var ex = Assert.Throws<QueryRequestException>(() => Shaper(DecimalAndTimeSpan).Query(context.Products, Bind(json)));
 
 			Assert.Equal("order[1].field", ex.Path);
 			Assert.Equal($"'{field}' can't be ordered: the database can't sort {type} values.", ex.Detail);
@@ -106,7 +109,7 @@ namespace Steverzag.QueryShaper.Tests.Requests
 		{
 			using var context = Database.CreateContext();
 
-			var ex = Assert.Throws<QueryRequestException>(() => Shaper(ProviderUnsortableTypes.Sqlite).Order(context.Products, [new OrderParameters<Product>(nameof(Product.Price))]));
+			var ex = Assert.Throws<QueryRequestException>(() => Shaper(DecimalAndTimeSpan).Order(context.Products, [new OrderParameters<Product>(nameof(Product.Price))]));
 
 			Assert.Equal("[0].field", ex.Path);
 		}
@@ -117,7 +120,7 @@ namespace Steverzag.QueryShaper.Tests.Requests
 			using var context = Database.CreateContext();
 			const string json = """{ "order": [ { "field": "CreatedAt", "direction": "Descending" }, { "field": "Quantity" }, { "field": "Name" } ] }""";
 
-			var guarded = Shaper(ProviderUnsortableTypes.Sqlite).Query(context.Products, Bind(json));
+			var guarded = Shaper(DecimalAndTimeSpan).Query(context.Products, Bind(json));
 			var unguarded = Shaper().Query(context.Products, Bind(json));
 
 			Assert.Equal(unguarded.ToQueryString(), guarded.ToQueryString());
@@ -129,7 +132,7 @@ namespace Steverzag.QueryShaper.Tests.Requests
 		{
 			using var context = Database.CreateContext();
 
-			var query = Shaper(ProviderUnsortableTypes.Sqlite).Query(context.Products, Bind("""{ "filters": [ { "field": "Price", "condition": "GreaterThan", "value": 1 } ] }"""));
+			var query = Shaper(DecimalAndTimeSpan).Query(context.Products, Bind("""{ "filters": [ { "field": "Price", "condition": "GreaterThan", "value": 1 } ] }"""));
 
 			Assert.NotEmpty(query.ToList());
 		}

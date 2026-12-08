@@ -46,12 +46,12 @@ namespace Steverzag.ProviderTests
 			return data;
 		}
 
-		// Measured on EF Core 9 with SQLite, SQL Server 2022 and PostgreSQL 17.
-		private bool TranslatesWithout(string type) => fixture.Provider == Provider.PostgreSql;
+		// Measured on EF Core 10 with SQLite, SQL Server 2022 and PostgreSQL 17.
+		private bool TranslatesWithout(string type) => fixture.Provider == Provider.PostgreSql || type == nameof(DateOnly);
 
 		private bool TranslatesWith(string type) => fixture.Provider switch
 		{
-			Provider.Sqlite => type == nameof(DateTime),
+			Provider.Sqlite => type is nameof(DateTime) or nameof(DateOnly),
 			_ => true,
 		};
 

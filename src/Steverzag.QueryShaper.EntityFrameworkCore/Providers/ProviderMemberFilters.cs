@@ -10,7 +10,7 @@ namespace Steverzag.QueryShaper.EntityFrameworkCore
 	/// provider translates, and leaves your own types alone.
 	/// </summary>
 	/// <remarks>
-	/// The lists were measured on EF Core 9 with SQLite, SQL Server 2022 and PostgreSQL 17; the table is in
+	/// The lists were measured on EF Core 10 with SQLite, SQL Server 2022 and PostgreSQL 17; the table is in
 	/// <c>docs/query-shaper.md</c>. Add your own rules as usual, such as <c>ProviderMemberFilters.SqlServer.Hide&lt;User&gt;(u => u.PasswordHash)</c>.
 	/// </remarks>
 	public static class ProviderMemberFilters
@@ -29,18 +29,18 @@ namespace Steverzag.QueryShaper.EntityFrameworkCore
 		public static MemberFilter Sqlite { get; } = OneDateTimeMemberDeep
 			.Only<DateTime>(d => d.Year, d => d.Month, d => d.Day, d => d.Hour, d => d.Minute, d => d.Second, d => d.Millisecond,
 				d => d.Date, d => d.DayOfWeek, d => d.DayOfYear)
-			.Only<DateOnly>(d => d.Year, d => d.Month, d => d.Day, d => d.DayOfWeek, d => d.DayOfYear)
+			.Only<DateOnly>(d => d.Year, d => d.Month, d => d.Day, d => d.DayOfWeek, d => d.DayOfYear, d => d.DayNumber)
 			.Except((type, _) => type == typeof(DateTimeOffset) || type == typeof(TimeOnly) || type == typeof(TimeSpan));
 
 		/// <summary>The preset for SQL Server, which translates members of all five date and time types.</summary>
 		public static MemberFilter SqlServer { get; } = OneDateTimeMemberDeep
 			.Only<DateTime>(d => d.Year, d => d.Month, d => d.Day, d => d.Hour, d => d.Minute, d => d.Second, d => d.Millisecond,
-				d => d.Date, d => d.DayOfYear, d => d.TimeOfDay)
+				d => d.Microsecond, d => d.Nanosecond, d => d.Date, d => d.DayOfYear, d => d.TimeOfDay)
 			.Only<DateTimeOffset>(d => d.Year, d => d.Month, d => d.Day, d => d.Hour, d => d.Minute, d => d.Second, d => d.Millisecond,
-				d => d.Date, d => d.DayOfYear, d => d.TimeOfDay)
-			.Only<DateOnly>(d => d.Year, d => d.Month, d => d.Day, d => d.DayOfYear)
-			.Only<TimeOnly>(t => t.Hour, t => t.Minute, t => t.Second, t => t.Millisecond)
-			.Only<TimeSpan>(t => t.Hours, t => t.Minutes, t => t.Seconds, t => t.Milliseconds);
+				d => d.Microsecond, d => d.Nanosecond, d => d.Date, d => d.DayOfYear, d => d.TimeOfDay)
+			.Only<DateOnly>(d => d.Year, d => d.Month, d => d.Day, d => d.DayOfYear, d => d.DayNumber)
+			.Only<TimeOnly>(t => t.Hour, t => t.Minute, t => t.Second, t => t.Millisecond, t => t.Microsecond, t => t.Nanosecond)
+			.Only<TimeSpan>(t => t.Hours, t => t.Minutes, t => t.Seconds, t => t.Milliseconds, t => t.Microseconds, t => t.Nanoseconds);
 
 		/// <summary>The preset for PostgreSQL, which translates members of all five date and time types.</summary>
 		public static MemberFilter PostgreSql { get; } = OneDateTimeMemberDeep

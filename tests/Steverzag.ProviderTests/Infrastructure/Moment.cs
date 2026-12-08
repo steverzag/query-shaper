@@ -124,14 +124,14 @@ namespace Steverzag.ProviderTests.Infrastructure
 				: new[] { TimeSpan.FromHours(5), TimeSpan.Zero, TimeSpan.FromHours(-3.5), TimeSpan.FromHours(14) };
 
 			var durations = provider == Provider.SqlServer
-				? new[] { new TimeSpan(0, 23, 59, 59, 999), TimeSpan.Zero, new TimeSpan(0, 13, 45, 30, 123, 456), new TimeSpan(0, 6, 7, 8, 500) }
-				: new[] { new TimeSpan(3, 23, 59, 59, 999), TimeSpan.Zero, new TimeSpan(0, 13, 45, 30, 123, 456), new TimeSpan(-2, -6, -7, -8, -500) };
+				? new[] { new TimeSpan(0, 23, 59, 59, 999), TimeSpan.Zero, new TimeSpan(0, 13, 45, 30, 123, 456).Add(TimeSpan.FromTicks(7)), new TimeSpan(0, 6, 7, 8, 500) }
+				: new[] { new TimeSpan(3, 23, 59, 59, 999), TimeSpan.Zero, new TimeSpan(0, 13, 45, 30, 123, 456).Add(TimeSpan.FromTicks(7)), new TimeSpan(-2, -6, -7, -8, -500) };
 
 			var instants = new[]
 			{
 				new DateTime(2024, 2, 29, 23, 59, 59, 999, DateTimeKind.Utc),
 				new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc),
-				new DateTime(2026, 11, 27, 13, 45, 30, 123, 456, DateTimeKind.Utc),
+				new DateTime(2026, 11, 27, 13, 45, 30, 123, 456, DateTimeKind.Utc).AddTicks(7),
 				new DateTime(1999, 12, 31, 6, 7, 8, 500, DateTimeKind.Utc),
 			};
 

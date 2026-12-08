@@ -153,11 +153,12 @@ namespace Steverzag.QueryShaper.Tests.Ordering
 		}
 
 		[Fact]
-		public void Decimal_CannotBeOrdered_OnSqlite()
+		public void Decimal_IsOrdered_OnSqlite()
 		{
-			// EF Core's SQLite provider stores decimal as TEXT and refuses to ORDER BY it.
-			// Works on SQL Server; listed so that the limitation is visible.
-			Assert.Throws<NotSupportedException>(() => OrderIds(new OrderParameters(nameof(Product.Price), Asc)));
+			// EF Core 9's SQLite provider refused to ORDER BY a decimal; EF Core 10 sorts it.
+			var expected = SeedData.Products().OrderBy(p => p.Price).ThenBy(p => p.Id).Select(p => p.Id).ToArray();
+
+			Assert.Equal(expected, OrderIds(new OrderParameters(nameof(Product.Price), Asc), new OrderParameters(nameof(Product.Id), Asc)));
 		}
 
 		// ---- no-op and invalid input

@@ -1,7 +1,7 @@
 <Project>
   <!-- Shared settings for every project in the lab. Projects override locally only when needed. -->
   <PropertyGroup>
-    <TargetFramework>net9.0</TargetFramework>
+    <TargetFramework>net10.0</TargetFramework>
     <LangVersion>latest</LangVersion>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>

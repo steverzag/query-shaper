@@ -4465,3 +4465,26 @@ five options (`MaxRowSetColumns`, `MaxRowSetRows`, `MaxBlendSides`, `MaxBlendSid
 under 032. PropertySelectors gains the casts in a minor of its own, after their probe. Names
 (owner, 2026-12-06): the working names are kept (`TextRow`, `rowSet`, `blend`, `AddRowSets`, `RowSet`, the five
 options), as are the function names. The side type's C# name is settled in the build.
+
+### 094: QueryShaper and the EF add-on move to `net10.0` and EF Core 10 (2026-12-07)
+**Status:** accepted (owner, 2026-12-07). Amends 037.1 for QueryShaper and the EF add-on. From Shapely Lens finding R2.
+**Context:** both packages target `net9.0` with EF Core 9.0.10. .NET 9 went out of support on 2026-11-10, and the
+Shapely Lens demo runs on EF Core 10.0.15 with nothing documented about it. 037 kept the preview on `net9.0` until 1.0.
+**Decision:**
+1. `Steverzag.QueryShaper` and `Steverzag.QueryShaper.EntityFrameworkCore` target `net10.0` only, on EF Core and
+   `Microsoft.Extensions.*` 10.0.15. `0.13.0-preview` is the last release for `net9.0`; it stays on NuGet and its tags
+   mark the source. No `net9` branch: one is cut from the tag if a fix is ever needed.
+2. `Steverzag.PropertySelectors` stays on `net9.0`: it has no dependencies, runs unchanged on .NET 10 and needs no
+   release for this.
+3. The provider presets and the docs' tables are re-measured on EF Core 10. `MemberFilter.Portable` (PropertySelectors)
+   isn't widened: it doesn't depend on EF and stays as measured on EF Core 9, so it is a subset of every EF 10 preset
+   (`DateOnly.DayNumber` now works on all three providers but stays out of it).
+**Considered:**
+- **Multi-target `net9.0;net10.0`:** two EF majors to test for a runtime nobody should start on.
+- **A README line only:** leaves the presets measured on an EF version consumers no longer use.
+- **Widening `Portable`:** a PropertySelectors release, and a `Portable` that's wrong on EF 9.
+**Consequence:** breaking for consumers on .NET 9 (package validation's PKV006, suppressed). The EF 10 re-measure
+widens the presets (SQL Server: `Microsecond`, `Nanosecond`, `DayNumber`; SQLite: `DayNumber`), drops `decimal`
+from SQLite's unsortable types and `ulong` `In` / `NotIn` from its unsupported conditions; `DateOnly` differences
+translate on every provider without `UseDateDifferenceTranslation`, and `IsEmpty` on a complex property translates.
+EF Core 10 also sends a value list as one parameter per value instead of one JSON parameter.

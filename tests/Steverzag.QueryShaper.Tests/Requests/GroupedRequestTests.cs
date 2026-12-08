@@ -211,7 +211,7 @@ namespace Steverzag.QueryShaper.Tests.Requests
 		[Fact]
 		public void AnUnsortableColumn_IsReported_AndLeftOutOfTheTieBreakers()
 		{
-			var shaper = Shaper(o => o.UnsortableTypes.UnionWith(ProviderUnsortableTypes.Sqlite));
+			var shaper = Shaper(o => o.UnsortableTypes.Add(typeof(decimal)));
 
 			var ex = Rejected("""{ "groupBy": ["Category.Name"], "aggregates": ["Price|Sum()"], "order": [{ "column": 1 }] }""", shaper);
 			Assert.Equal("order[0].column", ex.Path);

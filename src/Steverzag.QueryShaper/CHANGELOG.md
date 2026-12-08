@@ -9,6 +9,12 @@ range it depends on. Releases are tagged `queryshaper-v<version>`.
 
 ## [Unreleased]
 
+### Breaking
+- Targets `net10.0` only, with `Microsoft.Extensions.DependencyInjection.Abstractions` and `Microsoft.Extensions.Options`
+  10.0.15 (decision 094, Shapely Lens finding R2). `0.13.0-preview` is the last release for `net9.0`. Upgrade notes:
+  move the app to .NET 10 first; nothing else changes. Steverzag.PropertySelectors stays on `net9.0`, which .NET 10
+  apps use as it is.
+
 ## [0.13.0-preview] - 2026-12-07
 
 Depends on Steverzag.PropertySelectors `[0.10.0-preview, 0.11.0-a)`, unchanged. The Shapely Shop finding N21 against

@@ -973,6 +973,68 @@ union inside a side at `dataSource.blend[0].dataSource.union[0].having`. With tw
 field names ignore case (`Filters`, `DataSource`, `Columns` bind). Branch filters and side search, filters and having
 still apply. No regressions, no new findings; tests 124/124, `.http` 148/148. Nothing open from the demo.
 
+### Feedback from the Shapely Lens demo (2026-12-07)
+
+A second demo app (Shapely Lens: a mini BI report builder, .NET 10, EF Core 10.0.15, SQL Server 2022 under Aspire,
+React + TypeScript) built against the published `0.13.0-preview` packages. Kickoff brief: `docs/demos/report-builder-kickoff.md`.
+Its findings are numbered R1, R2, … (the shop's are N); the full write-up is in `ShapelyLens/docs/FINDINGS.md`.
+
+**Against `0.13.0-preview`, batch 1 (M0):**
+- [x] **R1. `MappedOnly` with two `DbContext`s** (docs). The demo chains `ProviderMemberFilters.For(sales)
+  .MappedOnly(sales.Model).MappedOnly(events.Model)`. Checked in the code: that's correct, since each call hides only
+  unmapped members of types *its* model knows and leaves other types to the filter, so the chain hides each model's
+  unmapped members (a CLR type mapped in both is narrowed by both). Not documented. Lean: a doc example plus a line
+  that the provider presets assume every context uses the same provider; no `params IModel[]` overload (a chain is
+  the one-liner).
+  **Done 2026-12-07 (docs only, user's choice):** "Several `DbContext`s" in `query-shaper.md` (after the `MappedOnly`
+  table), a line in the EF README, the `MappedMemberFilters` remarks, and the EF changelog `[Unreleased]`.
+- [x] **R2. EF Core 10 support isn't stated** (docs / packaging). The packages target `net9.0` and depend on EF Core
+  `9.0.10`; the demo runs EF Core 10.0.15 and everything from M0 works (named sources, `WithContext`, tables,
+  `Previous`, accent search, presets). Decide: multi-target `net9.0;net10.0` with the provider tests run on EF 10,
+  or a README line stating what's tested. EF 10's optional complex types may also need a counterpart to the
+  "complex types are never null" note (the demo checks `IsEmpty` on `Customer.Contact` in M1).
+  **Done 2026-12-07 (decision 094, user's choice: `net10.0` only, no `net9` branch, `Portable` unchanged):** QueryShaper
+  and the EF add-on on `net10.0` with EF Core / `Microsoft.Extensions.*` 10.0.15 (Npgsql 10.0.4 in the tests), CI on
+  .NET 10, PKV006 suppressed in both `CompatibilitySuppressions.xml`; PropertySelectors stays on `net9.0`. The EF 10
+  re-measure widened the presets (SQL Server: `Microsecond`/`Nanosecond`/`DayNumber`; SQLite: `DayNumber`), dropped
+  `decimal` from SQLite's unsortable types and `ulong` `In`/`NotIn` from its unsupported conditions; `DateOnly`
+  differences translate everywhere without the fallback; `IsEmpty` on a complex property runs (the batch 2
+  follow-up). Tests: the probe's data gained 700 ns on one row so `Nanosecond` is really checked; unit tests follow
+  EF 10's parameter names (`@Value`) and per-value list parameters; the `Portable` consistency test became "a subset
+  of every preset" with `DayNumber` named as the one newer member. Docs: provider tables in `query-shaper.md`,
+  READMEs, both changelogs `[Unreleased]` (Breaking). Next release is a minor (`0.14.0-preview`).
+  Follow-up to consider: the `TimeOnly` / `DateTimeOffset` list inlining (decision 072) was for EF 9's JSON list
+  parameter; with EF 10's per-value parameters it may no longer be needed.
+- [ ] **R3. Column types only as .NET names** (API, TypeScript). `TableColumn.TypeName` gives `int`, `decimal?`,
+  `OrderStatus`: a client hard-codes .NET numeric names to right-align numbers, strips the `?`, and can't tell an enum
+  from another type. Suggested: a closed `valueKind` (text, integer, decimal, float, boolean, date, datetime,
+  datetimeoffset, time, guid, enum) plus `nullable`, shared with `DescribeSource`'s field types. Needs a decision.
+
+**Against `0.13.0-preview`, batch 2 (M1):**
+- **R2 follow-up.** On EF Core 10, `IsEmpty` on the optional complex `Customer.Contact` translates and returns exactly
+  the null contacts. The "complex types are never null" note in `query-shaper.md` (after the `MappedOnly` table) is
+  EF 9 only; update it with whatever R2 decides.
+- [ ] **R4. No cursor paging for tables** (missing feature). `TableAsync` rejects `page.after` (400); `CursorPageAsync`
+  needs a `QueryRequest`, a typed `IQueryable` and a DTO. So a generic grid keeps a second hand-written catalog per
+  source (an endpoint, a row class, an `AddMap`, the source's restriction moved into a shared static), can't show the
+  user's columns or column types, and the client builds two request shapes for one grid. `CursorPageAsync` itself
+  holds: its pages match the numbered table's ids in the same order, 0.5–0.9 s a page over 2M unindexed rows.
+  Suggested: per-row tables on a named source accept `page.after` and return `{ columns, rows, nextCursor, hasMore,
+  pageSize }` (unions, joins, row sets and blends keep the 400). Until then, a docs line. Needs a decision.
+- [ ] **R5. `depth` on the describe calls** (API friction; confirmed in code). `DescribeSource` / `DescribeSources`
+  (and the other describe overloads) throw `ArgumentOutOfRangeException` for `depth < 1`, a 500 when a client sends
+  it, where a bad `from` is a `QueryRequestException` at `from`; there's no upper bound and none documented. Smaller:
+  `QueryDescription.ChainType` is `null` and `From` is `""` at the root. Suggested: `depth: 0` = "this field only"
+  (what a filter builder needs for one selector), a `QueryRequestException` at `depth` outside
+  `0..MaxDescribeDepth`, that max in `QueryLimits`. Needs a decision.
+
+Worked well: describing any selector, computed ones included (`from: "Lines|Sum(Quantity * UnitPrice)"` gives
+`decimal` and its conditions), drives a generic filter builder; nested error paths (`filters[1].filters[0].value`)
+let the UI outline the exact row.
+
+Worked well (from the demo): error paths, the one-line `TableAsync` endpoint, accent search from the docs alone,
+`Previous()` over 2M events in about 0.3 s.
+
 ### Release `0.2.0-preview` ✅ (2026-12-01)
 
 The Shapely Shop fixes, released as one minor bump for all three packages. PropertySelectors and QueryShaper both had

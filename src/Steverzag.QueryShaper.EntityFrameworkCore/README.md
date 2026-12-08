@@ -19,6 +19,8 @@ works on any `IQueryable`; this package adds what needs EF Core.
   SQL Server and PostgreSQL, for `QueryShaperOptions`.
 - **Only mapped members:** `ProviderMemberFilters.For(db).MappedOnly(db.Model)` also hides every CLR property the EF
   model doesn't map (domain events, computed getters, `[NotMapped]`), so a request naming one is a 400, not a 500.
+  With several contexts, chain one call per model: `.MappedOnly(sales.Model).MappedOnly(events.Model)`. The presets
+  assume every context uses the same provider.
 - **Decimal math on SQLite:** `options.UseSqlite(connection).UseDecimalMathAsDouble()` lets `ROUND`, `CEILING`,
   `FLOOR` and `TRUNCATE` over a `decimal` translate on SQLite, in `double` precision. Register it on SQLite only.
 - **Rounding doubles on PostgreSQL:** `options.UseNpgsql(cs).UseDoubleRoundingAsDecimal()` lets `ROUND` with digits
@@ -34,5 +36,6 @@ works on any `IQueryable`; this package adds what needs EF Core.
 
 ## Status
 
-`0.1.0-preview`, built against EF Core 9. The API may still change before 1.0, when the add-on's major starts
+`0.1.0-preview`. From `0.14.0-preview` it is built against EF Core 10 on `net10.0` (decision 094); `0.13.0-preview` is the
+last release for EF Core 9. The API may still change before 1.0, when the add-on's major starts
 following EF Core's.

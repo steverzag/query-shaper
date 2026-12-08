@@ -353,7 +353,7 @@ namespace Steverzag.QueryShaper.Tests.Pagination
 			var query = shaper.Pipeline().ForCursor(context.Products, WithPage(Ordered(new OrderParameters(nameof(Product.Name))), 1, first.NextCursor));
 			var sql = query.Rows.ToQueryString();
 			var statement = sql[sql.IndexOf("SELECT", StringComparison.Ordinal)..];
-			Assert.Contains(".param set @__Value_0 'Hammer'", sql);
+			Assert.Contains(".param set @Value 'Hammer'", sql);
 			Assert.DoesNotContain("'Hammer'", statement);
 		}
 

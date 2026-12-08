@@ -27,7 +27,7 @@ namespace Steverzag.QueryShaper.Tests.Filtering
 
 		private static void AssertParameterized(string sql, string literal)
 		{
-			Assert.Contains("@__Value_", sql);
+			Assert.Contains("@Value", sql);
 			Assert.DoesNotContain(literal, sql, StringComparison.OrdinalIgnoreCase);
 		}
 
@@ -70,19 +70,20 @@ namespace Steverzag.QueryShaper.Tests.Filtering
 			=> AssertParameterized(SqlBody(Node(nameof(Product.Batch), FilterCondition.Equals, nameof(ProductBatch.Current))), "5000000000");
 
 		[Fact]
-		public void InList_IsOneJsonParameter()
+		public void InList_ValuesAreParameters()
 		{
 			var sql = SqlBody(Node(nameof(Product.Quantity), FilterCondition.In, new List<object> { 987654, 876543 }));
 
-			Assert.Contains("json_each(@__Value_", sql);
+			// EF Core 10 sends a list as one parameter per value (EF Core 9 sent one JSON parameter).
+			Assert.Contains("IN (@Value1, @Value2)", sql);
 			Assert.DoesNotContain("987654", sql);
 		}
 
 		[Fact]
 		public void CollectionConditions_AreParameters()
 		{
-			Assert.Contains("json_each(@__Value_", SqlBody(Node(nameof(Product.Tags), FilterCondition.ContainsAny, new List<object> { Needle })));
-			Assert.Contains("json_each(@__Value_", SqlBody(Node(nameof(Product.Tags), FilterCondition.ContainsAll, new List<object> { Needle })));
+			Assert.Contains("@Value", SqlBody(Node(nameof(Product.Tags), FilterCondition.ContainsAny, new List<object> { Needle })));
+			Assert.Contains("@Value", SqlBody(Node(nameof(Product.Tags), FilterCondition.ContainsAll, new List<object> { Needle })));
 			AssertParameterized(SqlBody(Node(nameof(Product.Tags), FilterCondition.ContainsAny, new List<object> { Needle })), Needle);
 			AssertParameterized(SqlBody(Node(nameof(Product.Tags), FilterCondition.ContainsAll, new List<object> { Needle })), Needle);
 			AssertParameterized(SqlBody(Node(nameof(Product.Tags), FilterCondition.Contains, Needle)), Needle);
@@ -117,7 +118,7 @@ namespace Steverzag.QueryShaper.Tests.Filtering
 		{
 			var sql = SqlBody(Node(nameof(Product.NullableQuantity), FilterCondition.IsEmpty));
 
-			Assert.DoesNotContain("@__", sql);
+			Assert.DoesNotContain("@Value", sql);
 		}
 
 		[Fact]

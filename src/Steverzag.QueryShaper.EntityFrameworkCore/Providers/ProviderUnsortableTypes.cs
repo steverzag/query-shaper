@@ -10,9 +10,9 @@ namespace Steverzag.QueryShaper.EntityFrameworkCore
 	/// <example><code>services.AddQueryShaper&lt;AppConfig&gt;(o => o.UnsortableTypes.UnionWith(ProviderUnsortableTypes.Sqlite));</code></example>
 	public static class ProviderUnsortableTypes
 	{
-		/// <summary>The types SQLite can't sort: <see cref="decimal"/>, <see cref="ulong"/>, <see cref="DateTimeOffset"/> and <see cref="TimeSpan"/>.</summary>
+		/// <summary>The types SQLite can't sort: <see cref="ulong"/>, <see cref="DateTimeOffset"/> and <see cref="TimeSpan"/>.</summary>
 		public static IReadOnlySet<Type> Sqlite { get; } =
-			new[] { typeof(decimal), typeof(ulong), typeof(DateTimeOffset), typeof(TimeSpan) }.ToFrozenSet();
+			new[] { typeof(ulong), typeof(DateTimeOffset), typeof(TimeSpan) }.ToFrozenSet();
 
 		/// <summary>The types SQL Server can't sort: none.</summary>
 		public static IReadOnlySet<Type> SqlServer { get; } = FrozenSet<Type>.Empty;

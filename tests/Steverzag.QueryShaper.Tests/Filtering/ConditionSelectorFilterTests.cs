@@ -66,7 +66,7 @@ namespace Steverzag.QueryShaper.Tests.Filtering
 		{
 			var sql = Sql(condition);
 
-			Assert.Contains("@__Value_", sql);
+			Assert.Contains("@Value", sql);
 			Assert.DoesNotContain(literal, sql.Split('\n').Where(line => !line.StartsWith(".param set")).Aggregate(string.Empty, string.Concat));
 		}
 

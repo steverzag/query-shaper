@@ -230,7 +230,7 @@ namespace Steverzag.QueryShaper.Tests.Requests
 		[Fact]
 		public void AnUnsortableColumn_IsReported()
 		{
-			var shaper = Shaper(o => o.UnsortableTypes.UnionWith(ProviderUnsortableTypes.Sqlite));
+			var shaper = Shaper(o => o.UnsortableTypes.Add(typeof(decimal)));
 
 			var ex = Rejected("""{ "columns": ["Name", "Price"], "order": [{ "column": 1 }] }""", shaper);
 

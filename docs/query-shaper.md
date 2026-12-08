@@ -179,20 +179,35 @@ builder.Services.AddOptions<QueryShaperOptions>().Configure<IServiceScopeFactory
 
 The model is read once, when the filter is created. Per-role filters from `IQueryShaperFactory` add on top of it.
 
-One limit: a complex property itself (`Customer.Contact`, configured with `ComplexProperty`) stays allowed, since its
-members are reached through it, and `IsEmpty` / `IsNotEmpty` on it build. But EF Core 9's complex types are never
-null and comparing one to `null` doesn't translate, so that filter fails when the query runs. Filter on its members
-(`Customer.Contact.Email`) instead.
+**Several `DbContext`s** (sources registered on a composite context, as for [blends](#blends) across databases):
+chain one `MappedOnly` per model. Each call hides only the unmapped members of the types its own model knows and
+leaves the rest to the filter it narrows, so the chain hides every model's unmapped members, and a type both models
+map is narrowed by both:
+
+```csharp
+o.MemberFilter = ProviderMemberFilters.For(sales).MappedOnly(sales.Model).MappedOnly(events.Model);
+```
+
+The provider presets (`ProviderMemberFilters`, `ProviderUnsortableTypes`, `ProviderUnsupportedConditions`) are one
+provider's each, and an app has one set of options, so this assumes every context uses the same provider. With mixed
+providers, use the narrowest: `MemberFilter.Portable` and the union of each provider's sets.
+
+A complex property itself (`Customer.Contact`, configured with `ComplexProperty`) stays allowed, since its members are
+reached through it, and `IsEmpty` / `IsNotEmpty` on it run: EF Core 10 translates comparing a complex property to
+`null`, and an optional one (`Contact?`) matches exactly the rows without it.
+
+The member filter presets per provider (`MemberFilter.Portable` doesn't depend on EF and stays as measured on EF Core
+9, so it leaves out `DateOnly.DayNumber`, which all three allow since EF Core 10):
 
 | Type | `Sqlite` | `SqlServer` | `PostgreSql` |
 |---|---|---|---|
-| `DateTime` | Year, Month, Day, Hour, Minute, Second, Millisecond, Date, DayOfWeek, DayOfYear | Year, Month, Day, Hour, Minute, Second, Millisecond, Date, DayOfYear, TimeOfDay | Year, Month, Day, Hour, Minute, Date, DayOfWeek, DayOfYear, TimeOfDay |
-| `DateTimeOffset` | none | Year, Month, Day, Hour, Minute, Second, Millisecond, Date, DayOfYear, TimeOfDay | Year, Month, Day, Hour, Minute, Date, DayOfWeek, DayOfYear, TimeOfDay, DateTime, UtcDateTime |
-| `DateOnly` | Year, Month, Day, DayOfWeek, DayOfYear | Year, Month, Day, DayOfYear | Year, Month, Day, DayOfWeek, DayOfYear, DayNumber |
-| `TimeOnly` | none | Hour, Minute, Second, Millisecond | Hour, Minute |
-| `TimeSpan` | none | Hours, Minutes, Seconds, Milliseconds | Days, Hours, Minutes, Milliseconds, TotalDays, TotalHours, TotalSeconds, TotalMilliseconds |
+| `DateTime` | Year, Month, Day, Hour, Minute, Second, Millisecond, Date, DayOfWeek, DayOfYear | Year, Month, Day, Hour, Minute, Second, Millisecond, Microsecond, Nanosecond, Date, DayOfYear, TimeOfDay | Year, Month, Day, Hour, Minute, Date, DayOfWeek, DayOfYear, TimeOfDay |
+| `DateTimeOffset` | none | Year, Month, Day, Hour, Minute, Second, Millisecond, Microsecond, Nanosecond, Date, DayOfYear, TimeOfDay | Year, Month, Day, Hour, Minute, Date, DayOfWeek, DayOfYear, TimeOfDay, DateTime, UtcDateTime |
+| `DateOnly` | Year, Month, Day, DayOfWeek, DayOfYear, DayNumber | Year, Month, Day, DayOfYear, DayNumber | Year, Month, Day, DayOfWeek, DayOfYear, DayNumber |
+| `TimeOnly` | none | Hour, Minute, Second, Millisecond, Microsecond, Nanosecond | Hour, Minute |
+| `TimeSpan` | none | Hours, Minutes, Seconds, Milliseconds, Microseconds, Nanoseconds | Days, Hours, Minutes, Milliseconds, TotalDays, TotalHours, TotalSeconds, TotalMilliseconds |
 
-Measured on EF Core 9 with SQLite, SQL Server 2022 and PostgreSQL 17. The provider tests fail if an update changes
+Measured on EF Core 10 with SQLite, SQL Server 2022 and PostgreSQL 17 (decision 094). The provider tests fail if an update changes
 what translates, in either direction. Things to know:
 - On PostgreSQL, `Second` (and `TimeSpan.Seconds`) is out because it rounds the fractional second instead of
   truncating it.
@@ -207,7 +222,7 @@ what translates, in either direction. Things to know:
 
 | `Sqlite` | `SqlServer` | `PostgreSql` |
 |---|---|---|
-| `decimal`, `ulong`, `DateTimeOffset`, `TimeSpan` (`NotSupportedException` from EF, with or without `UseDecimalMathAsDouble`) | none | none |
+| `ulong`, `DateTimeOffset`, `TimeSpan` (`NotSupportedException` from EF). `decimal` sorts since EF Core 10 | none | none |
 
 The probed types: `bool`, `byte`, `short`, `int`, `long`, `ulong`, `float`, `double`, `decimal`, `char`, `string`, `Guid`, an enum, `byte[]` and the five date and time types.
 
@@ -222,9 +237,9 @@ through the filter builder and comparing the rows with the same filter in memory
 
 | `Sqlite` | `SqlServer` | `PostgreSql` |
 |---|---|---|
-| `DateTimeOffset`: the four comparisons (don't translate) and `Equals` / `NotEquals` (compare the stored text, so they miss the same instant stored at another offset). `ulong`: `In` / `NotIn` (miss values above `long.MaxValue`) | none | none |
+| `DateTimeOffset`: the four comparisons (don't translate) and `Equals` / `NotEquals` (compare the stored text, so they miss the same instant stored at another offset) | none | none |
 
-`In` / `NotIn` on a `DateTimeOffset` and `IsEmpty` / `IsNotEmpty` run correctly on SQLite and aren't in the set.
+`In` / `NotIn` on a `DateTimeOffset` and `IsEmpty` / `IsNotEmpty` run correctly on SQLite and aren't in the set, nor, since EF Core 10, `In` / `NotIn` on a `ulong`.
 
 A typical setup:
 ```csharp
@@ -374,7 +389,7 @@ a column is rejected with a hint: name it in `let` and use `:total`, which is co
 | a key in `having` | `having[0].field` | "'Key.GroupKey0' reads the group's key. Filter the keys in 'filters', before grouping." |
 | `"order": [{ "column": 3 }]` with 3 columns | `order[0].column` | "The column must be one of the keys or columns, from 0 to 2, not 3." (without `groupBy`: "one of the columns") |
 | the same column twice | `order[1].column` | "Column 0 is already ordered by order[0]." |
-| an unsortable column (`decimal` on SQLite) | `order[0].column` | "'Price\|Sum()' can't be ordered: the database can't sort decimal values." |
+| an unsortable column (a type in `UnsortableTypes`) | `order[0].column` | "'Price\|Sum()' can't be ordered: the database can't sort decimal values." |
 | a filtered variable in `filters` | `filters[0].field` | "':total' is computed over the filtered rows, so a filter can't use it. …" |
 
 A hidden member is "not found" in every part, as in a grid request, and a factory-created shaper checks against its
@@ -1226,8 +1241,9 @@ is null as "not in" the list. A `null` in the list for a non-nullable property t
 - An empty list throws `ArgumentException`.
 
 **Values are SQL parameters** (decision 028). A filter value, a value list and the base search text reach the
-database as parameters (`@__Value_0`), not as literals. So the same filter with another value reuses the query EF
-Core already compiled, and a list is one JSON parameter whatever its length. Two exceptions: lists of `TimeOnly` and `DateTimeOffset` are
+database as parameters (`@Value`), not as literals. So the same filter with another value reuses the query EF
+Core already compiled. EF Core 10 sends a list as one parameter per value (`IN (@Value1, @Value2)`). Two
+exceptions: lists of `TimeOnly` and `DateTimeOffset` are
 inlined, because EF Core's SQLite provider compares those JSON elements in the wrong text format; a list of `TimeSpan`
 is one scalar parameter per value (`x = @p0 OR x = @p1 …`), since it has the same JSON problem and Npgsql writes a
 negative inlined interval wrongly (decision 072).
@@ -1276,7 +1292,7 @@ lowercases the column, so what folds depends on the provider:
 | Other letters (`ángel` finds "Ángel") | **not folded**: SQLite's `lower()` is ASCII-only. The text as written still matches. | folded | folded |
 | `caseSensitive: true` | compares case | **still ignores case** under the default `_CI_` collation | compares case |
 
-Measured on EF Core 9 with SQLite, SQL Server 2022 and PostgreSQL 17 (`SearchCaseProviderTests`).
+Measured on EF Core 10 with SQLite, SQL Server 2022 and PostgreSQL 17 (`SearchCaseProviderTests`).
 
 **Accents are compared by default; ignoring them is opt-in** (decision 067). Pass `ignoreAccents: true` to the
 three-argument overloads, so `jose` finds "José", `muller` "Müller" and `lodz` "Łódź":
@@ -1301,7 +1317,7 @@ options.UseNpgsql(connectionString).UseAccentInsensitiveSearch();
 | `ł`, `ø`, `ß` (`lodz` finds "Łódź", `strasse` "Straße") | | folded | folded |
 | `caseSensitive: true` | | **compares case**, unlike the table above, since the collation is `_CS_` | compares case |
 
-Measured on EF Core 9 (`AccentSearchProviderTests`). EF evaluates `FoldAccents` on the search text in .NET before the
+Measured on EF Core 10 (`AccentSearchProviderTests`). EF evaluates `FoldAccents` on the search text in .NET before the
 query is sent, so only the column is folded in SQL; the .NET replacements match `unaccent`'s so both sides agree. A
 search written as an expression can call `SearchText.FoldAccents` too, and the interceptor rewrites it the same way.
 An index on the column isn't used, as for any `LIKE '%x%'`. Register the interceptor for every context of a type, as
@@ -1610,7 +1626,7 @@ exist yet.
 
 ## Math functions per provider
 
-Measured on EF Core 9 with SQLite, SQL Server 2022 and PostgreSQL 17, for every math function on `double`, `float`,
+Measured on EF Core 10 with SQLite, SQL Server 2022 and PostgreSQL 17, for every math function on `double`, `float`,
 `decimal` and `int` (`MathTranslationProviderTests`, which fails if a provider update changes this):
 
 | | SQLite | SQL Server | PostgreSQL |
@@ -1659,14 +1675,14 @@ SQLite, and the fallback doesn't change it.
 `DiffDays`, `DiffHours`, `DiffMinutes`, `DiffSeconds` and `DiffWeeks` build `(end - start).TotalDays` and
 friends, and `(end.DayNumber - start.DayNumber)` on a `DateOnly` (decision 065). `DiffMonths` and `DiffYears` are built
 from `Year`, `Month`, `Day` and `TimeOfDay`, with a `DateTimeOffset` read through `UtcDateTime` (decision 066).
-Measured on EF Core 9 with SQLite, SQL Server 2022 and PostgreSQL 17, with each function filtered and ordered against
+Measured on EF Core 10 with SQLite, SQL Server 2022 and PostgreSQL 17, with each function filtered and ordered against
 the same values computed in memory (`DateDifferenceProviderTests`):
 
 | | SQLite | SQL Server | PostgreSQL |
 |---|---|---|---|
 | Weeks to seconds, two `DateTime` | **no**; with `UseDateDifferenceTranslation()`, yes, to about a millisecond | **no**; with the fallback, yes, exact | yes, exact |
 | Weeks to seconds, two `DateTimeOffset` | **no**, with or without the fallback | **no**; with the fallback, yes, exact | yes, exact |
-| Weeks to seconds, two `DateOnly` | **no**, with or without the fallback | **no**; with the fallback, yes | yes |
+| Weeks to seconds, two `DateOnly` | yes (since EF Core 10) | yes (since EF Core 10) | yes |
 | Months and years, two `DateTime` | **no**; with the fallback, yes | yes | yes |
 | Months and years, two `DateTimeOffset` | **no**, with or without the fallback | **no**; with the fallback, yes (`AT TIME ZONE 'UTC'`) | yes |
 | Months and years, two `DateOnly` | yes | yes | yes |
@@ -1686,9 +1702,9 @@ years, SQL Server has no `UtcDateTime`, so it reads a `DateTimeOffset`'s parts `
 
 On SQLite it rewrites a `DateTime` difference through `Ticks`, which EF reads with `julianday()`, so it's accurate to
 about a millisecond, and compares two times of day (for months and years) as ticks since midnight. SQLite stores a
-`DateTimeOffset` and a `DateOnly` as text that EF can't do this arithmetic on, so those still fail there, as
-`DateTimeOffset` comparisons do (see "Filter values"); months and years on a `DateOnly` need only its parts, which
-SQLite translates.
+`DateTimeOffset` as text that EF can't do this arithmetic on, so it still fails there, as `DateTimeOffset`
+comparisons do (see "Filter values"). A `DateOnly` difference needs no fallback since EF Core 10, which translates
+`DayNumber` on every provider.
 
 The rewrites apply to every matching expression in a query, written by a selector or not. EF caches a query by its
 original expression, so register the fallback for every context of a type.

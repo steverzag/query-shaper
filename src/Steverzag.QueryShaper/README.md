@@ -56,5 +56,5 @@ security notes.
 
 ## Status
 
-`0.1.0-preview`: the API may still change before 1.0. The preview targets `net9.0`, which is out of support; the
-targets move at 1.0.
+`0.1.0-preview`: the API may still change before 1.0. From `0.14.0-preview` it targets `net10.0` (decision 094);
+`0.13.0-preview` is the last release for `net9.0`.

@@ -11,6 +11,26 @@ against and the Steverzag.QueryShaper range it depends on. Releases are tagged
 
 ## [Unreleased]
 
+Built against EF Core 10 (`Microsoft.EntityFrameworkCore` 10.0.15) on `net10.0` (decision 094, Shapely Lens finding R2).
+
+### Breaking
+- Targets `net10.0` only, on EF Core 10. `0.13.0-preview` is the last release for `net9.0` and EF Core 9. Upgrade
+  notes: move the app to .NET 10 and EF Core 10 first.
+
+### Changed
+- The provider presets are re-measured on EF Core 10. They allow more (nothing that ran before is refused):
+  - `ProviderMemberFilters.SqlServer` allows `Microsecond` and `Nanosecond` on `DateTime`, `DateTimeOffset` and
+    `TimeOnly`, `Microseconds` and `Nanoseconds` on `TimeSpan`, and `DateOnly.DayNumber`.
+  - `ProviderMemberFilters.Sqlite` allows `DateOnly.DayNumber`.
+  - `ProviderUnsortableTypes.Sqlite` no longer lists `decimal`: EF Core 10 sorts it.
+  - `ProviderUnsupportedConditions.Sqlite` no longer lists `In` / `NotIn` on `ulong`: EF Core 10 runs them correctly.
+- `UseDateDifferenceTranslation()` is no longer needed for a difference between two `DateOnly` values: EF Core 10
+  translates `DayNumber` on every provider.
+- `IsEmpty` / `IsNotEmpty` on a complex property now run (EF Core 10 translates the comparison to `null`); the docs'
+  "complex types are never null" limit is gone.
+- Docs only: `MappedOnly` with several `DbContext`s. Chain one call per model; the provider presets assume every
+  context uses the same provider (Shapely Lens finding R1). No code change.
+
 ## [0.13.0-preview] - 2026-12-07
 
 Built against EF Core 9 (`Microsoft.EntityFrameworkCore` 9.0.10) on `net9.0`.

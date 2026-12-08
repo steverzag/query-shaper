@@ -187,16 +187,23 @@ namespace Steverzag.ProviderTests
 	public class PresetConsistencyTests
 	{
 		[Fact]
-		public void Portable_IsExactlyWhatEveryProviderPresetAllows()
+		public void Portable_AllowsOnlyWhatEveryProviderPresetAllows()
 		{
 			var presets = new[] { ProviderMemberFilters.Sqlite, ProviderMemberFilters.SqlServer, ProviderMemberFilters.PostgreSql };
-			var mismatches = MemberProbe.FrameworkTypes
+			var members = MemberProbe.FrameworkTypes
 				.SelectMany(type => MemberProbe.Members(type).Select(member => (type, member)))
-				.Where(m => MemberFilter.Portable.Allows(m.type, m.member) != presets.All(p => p.Allows(m.type, m.member)))
-				.Select(m => $"{m.type.Name}.{m.member.Name}")
 				.ToList();
 
-			Assert.Empty(mismatches);
+			var tooWide = members
+				.Where(m => MemberFilter.Portable.Allows(m.type, m.member) && !presets.All(p => p.Allows(m.type, m.member)))
+				.Select(m => $"{m.type.Name}.{m.member.Name}");
+			// Portable doesn't depend on EF and stays as measured on EF Core 9; these work on every provider since EF Core 10.
+			var newerThanPortable = members
+				.Where(m => !MemberFilter.Portable.Allows(m.type, m.member) && presets.All(p => p.Allows(m.type, m.member)))
+				.Select(m => $"{m.type.Name}.{m.member.Name}");
+
+			Assert.Empty(tooWide);
+			Assert.Equal(["DateOnly.DayNumber"], newerThanPortable);
 		}
 
 		[Fact]

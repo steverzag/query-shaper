@@ -13,8 +13,7 @@ namespace Steverzag.QueryShaper.EntityFrameworkCore
 		/// <summary>
 		/// The conditions SQLite can't run: on <see cref="DateTimeOffset"/>, stored as text, the four comparisons don't
 		/// translate and <see cref="FilterCondition.Equals"/> / <see cref="FilterCondition.NotEquals"/> compare the text, so
-		/// they miss the same instant stored at another offset; on <see cref="ulong"/>, <see cref="FilterCondition.In"/> and
-		/// <see cref="FilterCondition.NotIn"/> miss values above <see cref="long.MaxValue"/>.
+		/// they miss the same instant stored at another offset.
 		/// </summary>
 		public static IReadOnlySet<UnsupportedCondition> Sqlite { get; } = new UnsupportedCondition[]
 		{
@@ -24,8 +23,6 @@ namespace Steverzag.QueryShaper.EntityFrameworkCore
 			new(typeof(DateTimeOffset), FilterCondition.GreaterThanOrEqual),
 			new(typeof(DateTimeOffset), FilterCondition.LessThan),
 			new(typeof(DateTimeOffset), FilterCondition.LessThanOrEqual),
-			new(typeof(ulong), FilterCondition.In),
-			new(typeof(ulong), FilterCondition.NotIn),
 		}.ToFrozenSet();
 
 		/// <summary>The conditions SQL Server can't run: none.</summary>

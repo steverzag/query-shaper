@@ -268,10 +268,8 @@ namespace Steverzag.QueryShaper.Tests.EntityFrameworkCore
 			var unfiltered = Paths(ProviderMemberFilters.Sqlite);
 
 			Assert.True(allowed.Count > 15, $"The tree should list columns, navigations and members, not {allowed.Count} paths.");
-			// The one known exception: a complex property itself. It's mapped, so its members can be reached through it, and
-			// FilterConditions offers IsEmpty/IsNotEmpty for a reference type, but EF Core 9's complex types are never null
-			// and comparing one to null doesn't translate. Its members (Customer.Contact.Email) run.
-			Assert.Equal(["Customer.Contact"], allowed.Where(p => !Runs(p.Path, p.Type)).Select(p => p.Path));
+			// Since EF Core 10 this includes a complex property itself (Customer.Contact): comparing it to null translates.
+			Assert.Empty(allowed.Where(p => !Runs(p.Path, p.Type)).Select(p => p.Path));
 			// The control: without the filter, the tree offers the unmapped members, and they fail.
 			var hidden = unfiltered.Select(p => p.Path).Except(allowed.Select(p => p.Path)).ToList();
 			Assert.Contains("DomainEvents", hidden);
