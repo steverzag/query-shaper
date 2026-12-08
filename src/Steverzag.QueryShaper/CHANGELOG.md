@@ -20,6 +20,12 @@ range it depends on. Releases are tagged `queryshaper-v<version>`.
   returns a `TableCursorQuery`, and `CursorTable` reads a `TableCursorPage` (`columns`, `rows`, `nextCursor`, `hasMore`,
   `pageSize`). Per-row tables only; `groupBy`, unions, row sets, blends, joins and `Previous` / `Next` columns are a
   400, paged by number as before. Additive: both interface members have default bodies.
+- Describing and completing a union (Shapely Lens finding R12): `DescribeSource(dataSource, from, depth)` and
+  `Complete(dataSource, prefix, grouped)` (and their in-memory and async forms) take a `union`, where they were a 400
+  at `dataSource.union`. The union's columns are its fields, in the first branch's order, with the types the branches
+  settle; `from` is any selector on them; completion offers the columns and what follows them. A branch that wouldn't
+  run is the 400 a read gives. No new API. The Unions section now states a union column's type: the settled one made
+  nullable, integers as `long?`, `float` / `double` as `double?`, an enum as `string` (docs only; values unchanged).
 
 ### Fixed
 - Relations, joins and unions across contexts (Shapely Lens finding R11). A request that reads sources from two

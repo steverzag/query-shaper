@@ -82,6 +82,9 @@ namespace Steverzag.QueryShaper
 
 		/// <summary>The caps a request is checked against.</summary>
 		public QueryLimits Limits { get; }
+
+		internal QueryDescription With(string from, IReadOnlyList<FieldDescription> fields) =>
+			new(Root, from, ChainType, Sortable, Groupable, Conditions, Functions, Operators, fields, Searchable, Limits);
 	}
 
 	/// <summary>One field a client may send as a <c>field</c>, as <see cref="QueryDescription.Fields"/> lists it.</summary>
@@ -184,6 +187,10 @@ namespace Steverzag.QueryShaper
 		/// <see cref="Selector"/> as <c>from</c> to list them.
 		/// </summary>
 		public bool HasMore { get; }
+
+		internal FieldDescription Renamed(string name, Func<string, string> selector) =>
+			new(name, selector(Selector), MemberType, ChainType, Sortable, Groupable, Conditions, Functions, Operators,
+				[.. Fields.Select(f => f.Renamed(f.Name, selector))], HasMore, Relation, Join);
 
 		internal FieldDescription WithPrefix(string prefix) =>
 			new(Name, prefix + Selector, MemberType, ChainType, Sortable, Groupable, Conditions, Functions, Operators,

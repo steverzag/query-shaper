@@ -281,11 +281,12 @@ namespace Steverzag.QueryShaper
 		/// side's type, and the side's fields after it (<c>v.</c>).
 		/// </summary>
 		/// <remarks>
-		/// Only <see cref="TableDataSource.Source"/> and <see cref="TableDataSource.Join"/> are read. Every type, member and
+		/// Only <see cref="TableDataSource.Source"/> and <see cref="TableDataSource.Join"/>, or <see cref="TableDataSource.Union"/>, are read. Every type, member and
 		/// prefix is in the client's terms: the source's fields unprefixed, a side's after its alias. A grouped table's
 		/// columns and <c>having</c> are read on a group of rows, so complete them with <paramref name="grouped"/>: the text
 		/// then starts on the group, and an aggregate's arguments on its rows (<c>Average(v.</c> offers the side's fields).
-		/// Complete a union's branch with its own data source. A data source with joins needs a shaper bound with
+		/// A union is completed as its columns (the branches' <c>columns</c>, with their settled types) and what follows them.
+		/// A data source with joins or a union needs a shaper bound with
 		/// <see cref="WithContext{TContext}(TContext)"/>.
 		/// </remarks>
 		/// <param name="dataSource">The data source, as the request sends it.</param>
@@ -587,9 +588,10 @@ namespace Steverzag.QueryShaper
 		/// side's, written after it (<c>v.Page</c>).
 		/// </summary>
 		/// <remarks>
-		/// Only <see cref="TableDataSource.Source"/> and <see cref="TableDataSource.Join"/> are read, and
+		/// Only <see cref="TableDataSource.Source"/> and <see cref="TableDataSource.Join"/>, or <see cref="TableDataSource.Union"/>, are read, and
 		/// <see cref="QueryDescription.Root"/> stays the source's type. <paramref name="from"/> may start with an alias, such as
-		/// <c>v</c> or <c>v.Campaign</c>, to describe a side. Describe a union's branch with its own data source. The shaper
+		/// <c>v</c> or <c>v.Campaign</c>, to describe a side. A union is described as its columns, with the types its branches
+		/// settle; <paramref name="from"/> may be any selector on them (<c>At.Year</c>). The shaper
 		/// must be bound with <see cref="WithContext{TContext}(TContext)"/>.
 		/// </remarks>
 		/// <param name="dataSource">The data source, as the request sends it.</param>

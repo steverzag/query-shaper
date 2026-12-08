@@ -88,14 +88,7 @@ namespace Steverzag.QueryShaper
 			}
 			if (dataSource.Union is not null)
 			{
-				if (dataSource.Source is not null)
-				{
-					throw new QueryRequestException(DataSourcePath + ".union", "Send a 'source' or a 'union', not both.");
-				}
-				if (dataSource.Join.Count > 0)
-				{
-					throw new QueryRequestException(DataSourcePath + ".join", "A union's rows can't be joined. Join inside each branch, with its own 'join', and fill a column from it.");
-				}
+				CheckUnionKind(dataSource);
 				return QueryUnion(request, dataSource.Union, fallbackOrder, stableOrder);
 			}
 			var source = FindSource(dataSource, DataSourcePath, "The data source needs a 'source', a 'union', a 'rowSet' or a 'blend'.");

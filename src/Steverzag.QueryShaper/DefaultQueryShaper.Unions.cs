@@ -10,48 +10,8 @@ namespace Steverzag.QueryShaper
 	{
 		private TableQuery QueryUnion(TableRequest request, IReadOnlyList<UnionBranch> branches, Func<IQueryable, IReadOnlyList<OrderParameters>?>? fallbackOrder, bool stableOrder)
 		{
-			const string unionPath = DataSourcePath + ".union";
-			if (branches.Count == 0)
-			{
-				throw new QueryRequestException(unionPath, "A union needs at least one branch.");
-			}
-			if (branches.Count > _options.MaxUnionBranches)
-			{
-				throw new QueryRequestException(unionPath, $"A union can have at most {_options.MaxUnionBranches} branches, not {branches.Count}.");
-			}
-
-			for (var i = 0; i < branches.Count; i++)
-			{
-				RejectOtherFields(branches[i]?.OtherFields, $"{unionPath}[{i}]", BranchAdvice,
-					"A branch has no '{0}'. Its fields are 'dataSource', 'columns' and 'filters'.");
-			}
-
-			var aliases = UnionColumns.Aliases(branches, _options.MaxUnionColumns);
 			var perRow = request.GroupBy.Count == 0;
-			var plans = new List<UnionBranchPlan>(branches.Count);
-			var first = new FirstBranch();
-			for (var i = 0; i < branches.Count; i++)
-			{
-				var branch = branches[i];
-				var path = $"{unionPath}[{i}].dataSource";
-				var dataSource = branch.DataSource ?? throw new QueryRequestException(path, "A branch needs a 'dataSource' with a 'source'.");
-				if (dataSource.Union is not null)
-				{
-					throw new QueryRequestException(path + ".union", "A branch can't be a union. List its sources as branches of this union.");
-				}
-				if (dataSource.RowSet is not null)
-				{
-					throw new QueryRequestException(path + ".rowSet", "A branch can't be a row set. Read the row set on its own.");
-				}
-				if (dataSource.Blend is not null)
-				{
-					throw new QueryRequestException(path + ".blend", "A branch can't be a blend.");
-				}
-				var source = FindSource(dataSource, path, "A branch's data source needs a 'source'.");
-				plans.Add(source.Use(_context!, new UnionBranchPlanner(this, source.Name, request.Search, branch, dataSource.Join, i, aliases, perRow, fallbackOrder, first)));
-			}
-
-			var slots = UnionColumns.Settle(plans, aliases);
+			var (plans, slots) = PlanUnion(branches, request.Search, perRow, fallbackOrder);
 			var keySlots = plans.Select(p => UnionColumns.KeySlots(p)).ToList();
 			var usedKeySlots = keySlots.SelectMany(k => k).Distinct().ToList();
 
@@ -80,6 +40,149 @@ namespace Steverzag.QueryShaper
 			return names.Length == table.Columns.Count
 				? table.WithColumns([.. table.Columns.Select((c, i) => c with { Selector = names[i] })])
 				: table;
+		}
+
+		private (List<UnionBranchPlan> Plans, IReadOnlyDictionary<string, UnionSlot> Slots) PlanUnion(IReadOnlyList<UnionBranch> branches, string? search, bool perRow,
+			Func<IQueryable, IReadOnlyList<OrderParameters>?>? fallbackOrder)
+		{
+			const string unionPath = DataSourcePath + ".union";
+			if (branches.Count == 0)
+			{
+				throw new QueryRequestException(unionPath, "A union needs at least one branch.");
+			}
+			if (branches.Count > _options.MaxUnionBranches)
+			{
+				throw new QueryRequestException(unionPath, $"A union can have at most {_options.MaxUnionBranches} branches, not {branches.Count}.");
+			}
+
+			for (var i = 0; i < branches.Count; i++)
+			{
+				RejectOtherFields(branches[i]?.OtherFields, $"{unionPath}[{i}]", BranchAdvice,
+					"A branch has no '{0}'. Its fields are 'dataSource', 'columns' and 'filters'.");
+			}
+
+			var aliases = UnionColumns.Aliases(branches, _options.MaxUnionColumns);
+			var plans = new List<UnionBranchPlan>(branches.Count);
+			var first = new FirstBranch();
+			for (var i = 0; i < branches.Count; i++)
+			{
+				var branch = branches[i];
+				var path = $"{unionPath}[{i}].dataSource";
+				var dataSource = branch.DataSource ?? throw new QueryRequestException(path, "A branch needs a 'dataSource' with a 'source'.");
+				if (dataSource.Union is not null)
+				{
+					throw new QueryRequestException(path + ".union", "A branch can't be a union. List its sources as branches of this union.");
+				}
+				if (dataSource.RowSet is not null)
+				{
+					throw new QueryRequestException(path + ".rowSet", "A branch can't be a row set. Read the row set on its own.");
+				}
+				if (dataSource.Blend is not null)
+				{
+					throw new QueryRequestException(path + ".blend", "A branch can't be a blend.");
+				}
+				var source = FindSource(dataSource, path, "A branch's data source needs a 'source'.");
+				plans.Add(source.Use(_context!, new UnionBranchPlanner(this, source.Name, search, branch, dataSource.Join, i, aliases, perRow, fallbackOrder, first)));
+			}
+
+			return (plans, UnionColumns.Settle(plans, aliases));
+		}
+
+		private static void CheckUnionKind(TableDataSource dataSource)
+		{
+			if (dataSource.Source is not null)
+			{
+				throw new QueryRequestException(DataSourcePath + ".union", "Send a 'source' or a 'union', not both.");
+			}
+			if (dataSource.Join.Count > 0)
+			{
+				throw new QueryRequestException(DataSourcePath + ".join", "A union's rows can't be joined. Join inside each branch, with its own 'join', and fill a column from it.");
+			}
+		}
+
+		private sealed record UnionShape(IReadOnlyDictionary<string, UnionSlot> Slots, Dictionary<string, string> ToSlot, Dictionary<string, string> ToAlias,
+			List<string> Aliases, MemberFilter Filter, bool Searchable)
+		{
+			public string Back(string text) => UnionAliases.Rewrite(text, ToAlias, "prefix", keepUnknown: true);
+
+			public int Order(string name) => Aliases.IndexOf(name) is >= 0 and var i ? i : int.MaxValue;
+		}
+
+		private UnionShape ShapeOfUnion(TableDataSource dataSource)
+		{
+			if (_context is null)
+			{
+				throw new InvalidOperationException("A union is described and completed on a shaper bound with WithContext, as its table requests are read.");
+			}
+			CheckUnionKind(dataSource);
+			var (plans, slots) = PlanUnion(dataSource.Union!, search: null, perRow: false, fallbackOrder: null);
+			var toSlot = slots.ToDictionary(s => s.Key, s => s.Value.Name, StringComparer.Ordinal);
+			var toAlias = slots.ToDictionary(s => s.Value.Name, s => s.Key, StringComparer.Ordinal);
+			var filter = _unboundFilter.Only((type, property) => type != typeof(UnionRow) || toAlias.ContainsKey(property.Name));
+			var searchable = plans.All(p => _sources.Find(p.SourceName)!.Use(new SourceSearchable(this)));
+			return new UnionShape(slots, toSlot, toAlias, [.. slots.Keys], filter, searchable);
+		}
+
+		private QueryDescription DescribeUnion(TableDataSource dataSource, string from, int depth)
+		{
+			var shape = ShapeOfUnion(dataSource);
+			QueryDescription described;
+			try
+			{
+				var rewritten = from.Length == 0 ? from : UnionAliases.Rewrite(from, shape.ToSlot, "from");
+				described = QueryDescriber.DescribeFields<UnionRow>(shape.Filter, _options, shape.Searchable, rewritten, depth);
+			}
+			catch (QueryRequestException ex)
+			{
+				throw UnionAliases.Unslot(ex, shape.Slots);
+			}
+			var fields = described.Fields
+				.Select(f => f.Renamed(from.Length == 0 ? shape.ToAlias.GetValueOrDefault(f.Name, f.Name) : f.Name, shape.Back))
+				.OrderBy(f => from.Length == 0 ? shape.Order(f.Name) : 0)
+				.ToList();
+			return described.With(from, fields);
+		}
+
+		private SelectorContinuations CompleteUnion(TableDataSource dataSource, string prefix, bool grouped, bool inMemory)
+		{
+			var shape = ShapeOfUnion(dataSource);
+			var root = grouped ? GroupOf(typeof(UnionRow)) : typeof(UnionRow);
+			SelectorContinuations Run(string text)
+			{
+				try
+				{
+					var rewritten = UnionAliases.Rewrite(text, shape.ToSlot, "prefix");
+					return AtPrefix(() => inMemory ? shape.Filter.CompleteWith(root, rewritten, InMemoryFunctions.Set) : shape.Filter.Complete(root, rewritten));
+				}
+				catch (QueryRequestException ex)
+				{
+					throw UnionAliases.Unslot(ex, shape.Slots);
+				}
+			}
+
+			var partial = TrailingName().Match(prefix) is { Success: true } name && UnionAliases.IsHead(prefix, name.Index) ? name.Value : null;
+			var next = Run(partial is null ? prefix : prefix[..^partial.Length]);
+			if (partial is not null)
+			{
+				IReadOnlyList<OperatorMatch> operators;
+				try
+				{
+					operators = Run(prefix).Operators;
+				}
+				catch (QueryRequestException)
+				{
+					operators = [];
+				}
+				next = next with { Partial = partial, Operators = operators };
+			}
+
+			return next with
+			{
+				Prefix = shape.Back(next.Prefix),
+				Members = [.. next.Members
+					.Select(m => shape.ToAlias.TryGetValue(m.Name, out var alias) ? m with { Name = alias, Text = alias } : m)
+					.OrderBy(m => shape.Order(m.Name))],
+			};
 		}
 
 		private sealed class FirstBranch

@@ -592,6 +592,10 @@ runs on, unchanged:
   with a `decimal` to `decimal`; a nullable and a non-nullable value of the same type are fine. An enum goes in by
   name, as text (it orders alphabetically). Anything else, a `decimal` with a `double` included, is a 400 at
   `dataSource.union[i].columns.Name`. A column is text, a number, a Boolean, a date or time, or a `Guid`.
+- **A column's type** is the settled one, made nullable, whatever the branches give: integers of any width come out as
+  `long?`, `float` and `double` as `double?`, an enum as `string`, and the rest as their own type made nullable. So
+  two branches filling `At` with a non-nullable `DateTimeOffset` give `DateTimeOffset?`, and `N` with `int` gives
+  `long?`. The values don't change. Describing the union and the result's columns report these types.
 - **Each branch is checked as its source:** its columns and `filters` use the source's own fields, under the member
   filter, with the usual caps. A branch's `filters` apply before its rows are appended ("won leads and all tours");
   the request's `filters` apply to the union.
@@ -733,7 +737,7 @@ alias the rest of the request uses as a prefix:
 #### Completing and describing a data source
 
 A report builder offers the fields of the rows it's building, aliases included. A bound shaper takes the request's
-`dataSource` (only its `source` and `join` are read) and answers in the client's terms, never the joined row's:
+`dataSource` (only its `source` and `join`, or its `union`, are read) and answers in the client's terms, never the joined row's:
 
 ```csharp
 app.MapPost("/reports/complete", (CompleteBody body, AppDb db, IQueryShaper shaper)
@@ -754,9 +758,15 @@ record CompleteBody(TableDataSource DataSource, string Prefix);
 - **`DescribeSource(dataSource, from, depth)`** describes the source as `DescribeSource(name)` does, plus one field per
   alias, marked with `FieldDescription.Join` (`Inner` or `Left`; `null` on any other field), whose fields are the
   side's (`v.Page`). `from: "v"` or `"v.Campaign"` describes a side; `Root` stays the source's type.
-- **Without joins** both answer as for the source's type. A `union` is a 400 at `dataSource.union`: complete and
-  describe each branch with its own `dataSource`, since a union's columns are the request's own. A data source with
-  joins needs a shaper bound with `WithContext`.
+- **Without joins** both answer as for the source's type. A data source with joins needs a shaper bound with
+  `WithContext`.
+- **A union** (its `union` is read, with each branch's `dataSource`, `columns` and `filters`) is described as its
+  columns, in the order of the first branch, with the types its branches settle (see [Unions](#unions)): `Kind`
+  `string`, `At` `DateTime?`, `N` `long?`. `from` takes any selector on them (`At.Year`, `N + P`), and `Complete`
+  offers the columns, then what follows them (`At.` gives `Year`, `Month`, …), `grouped: true` included. A branch
+  that wouldn't run is the same 400 a read gives (`dataSource.union[1].columns.At` for a type clash), and a name that
+  isn't a column is a 400 at `from` or `prefix`. `Root` is QueryShaper's own row type. Needs a shaper bound with
+  `WithContext`; `CompleteAsync` and `DescribeSourceAsync` answer the same.
 
 #### Row sets
 

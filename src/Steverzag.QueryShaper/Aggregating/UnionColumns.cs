@@ -329,7 +329,7 @@ namespace Steverzag.QueryShaper
 			return condition with { Field = selector };
 		}
 
-		internal static string Rewrite(string text, IReadOnlyDictionary<string, string> names, string path, Func<string, string>? unknown = null)
+		internal static string Rewrite(string text, IReadOnlyDictionary<string, string> names, string path, Func<string, string>? unknown = null, bool keepUnknown = false)
 		{
 			var result = new StringBuilder(text.Length);
 			var i = 0;
@@ -378,9 +378,9 @@ namespace Steverzag.QueryShaper
 					{
 						result.Append(text, i, end - i);
 					}
-					else if (names.TryGetValue(name, out var slot))
+					else if (names.TryGetValue(name, out var slot) || keepUnknown)
 					{
-						result.Append(slot);
+						result.Append(slot ?? text[i..end]);
 					}
 					else
 					{

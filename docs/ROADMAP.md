@@ -1064,12 +1064,21 @@ Its findings are numbered R1, R2, … (the shop's are N); the full write-up is i
   members bullet in `property-selectors.md`; both changelogs `[Unreleased]`. Release: needs a PropertySelectors patch
   (`0.10.1-preview`) before QueryShaper, with `PinnedMinVersion` raised.
   Open: whether a description marks a crossing relation (today it reads as an ordinary relation until used).
-- [ ] **R12. A union can't be described or completed; its column types are always nullable** (missing feature, docs).
+- [x] **R12. A union can't be described or completed; its column types are always nullable** (missing feature, docs).
   `Complete` / `DescribeSource` with a union are a 400 at `dataSource.union`, so a designer can't know a union
   column's type or conditions before running it. Two branches of non-nullable `DateTimeOffset` and `int` report
   `DateTimeOffset?` and `long?`, undocumented. Suggested: describe/complete overloads for a union (the settled types
   exist internally), and a docs line on nullability and `long`. The demo copies the settling rules in an endpoint.
   Needs a decision.
+  **Describing and completing done 2026-12-07 (user's choice: the existing methods, no new overloads):**
+  `DescribeSource(dataSource, from, depth)` and `Complete(dataSource, prefix, grouped)` take a `union`. The union is
+  planned as a run plans it (`PlanUnion`, split out of `QueryUnion`; no keys needed), its columns are described and
+  completed on `UnionRow` under a filter that shows only the union's slots, and names are mapped back
+  (`UnionAliases.Rewrite` with `keepUnknown`). Fields in the first branch's order; `from` any selector; branch errors
+  as a read's; unknown names a 400 at `from` / `prefix`. Tests: 7 in `UnionDescribeTests`. Docs: the describing
+  section of `query-shaper.md`, `IQueryShaper` remarks, changelog `[Unreleased]`.
+  **Types: docs only (user's choice):** "A column's type" under Unions in `query-shaper.md`, as Blends says it: nullable,
+  integers as `long?`, floats as `double?`, enums as `string`; values unchanged. No narrower reported type.
 - [ ] **R13. Nothing says which fields can be joined; joining a complex property says it "has no key"** (API
   friction). `FieldDescription` marks relations but not navigations, so a join picker guesses; joining
   `Customer.Contact` is a 400 at `dataSource.join[0].relation` with "'Contact' has no key to order the joined rows by…
@@ -1095,6 +1104,29 @@ Its findings are numbered R1, R2, … (the shop's are N); the full write-up is i
   `ParseDecimal`/`ParseInt`/`ParseDate`/`Format` have `category: "Other"` where the `ToInt()`/`ToDecimal()` casts are
   `Conversion`. Suggested: describe any selector on a row set and a blend's top layer, as on a source; a neutral
   display (the row set's key, the side's alias) or a `Kind` (RowSet, BlendSide). Needs a decision.
+
+**Against `0.13.0-preview`, batch 5 (M5: roles and saved reports):**
+- [ ] **R16. A per-request member filter is threaded into every endpoint by hand** (API friction). The recipe is
+  `IQueryShaperFactory.Create(filter)` per endpoint; the demo has eight selector endpoints, and the singleton
+  `IQueryShaper` stays injectable, so an endpoint that injects it (new or missed) runs with only the global filter and
+  nothing fails (an analyst's `Salary` works there). Workaround: a scoped `ReportShaper(IQueryShaperFactory,
+  CurrentUser, ReportContext)` with `Unbound` / `Bound`. Suggested: choose it at registration
+  (`.WithRequestMemberFilter(sp => …)`) with a scoped shaper that has it; until then a docs line under "A member
+  filter per request": with several endpoints, register a scoped shaper of your own and inject only that. Needs a
+  decision.
+- [ ] **R17. A source factory is synchronous** (missing feature). Scoping WebEvents (EventsDb) by region needs the
+  region's customer ids from SalesDb first (R11: one query can't reach both), so the factory blocks on `ToList()`
+  (cached per request) and filters with `EF.Parameter(ids).Contains(…)` (one JSON parameter past SQL Server's 2,100);
+  0.3 s for 112,443 of 2M visits. Suggested: `AddSource` taking `Func<TContext, CancellationToken,
+  ValueTask<IQueryable<T>>>`, used by the async paths, the sync forms throwing for it as for row sets. Needs a
+  decision.
+
+Worked well (batch 5): one `Create(filter)` per request hid `Employee.Salary` and the complex `Customer.Contact`
+everywhere a selector goes (columns, filters, condition fields, keys, having, let, navigations, aggregates, relations,
+join aliases, union branches, blend sides, describe, completion, cursor-grid filters); in 15 places the hidden
+member's 400 matches a misspelled one's, validation included; the configured search skips a hidden lookup (decision
+060); filtering sources by region scoped the relations, blend sides and cursor grids on them; 22 saved reports re-run
+with identical counts and checksums, now the demo's regression suite for `0.14.0-preview`.
 
 Worked well (batch 4): row sets from the docs alone (a `null` from the resolver is exactly the missing-key 400); the
 Parse functions on a deliberately messy CSV ("1,234.50", " 19,385.02 ", "n/a", blanks) with no errors; grouping by

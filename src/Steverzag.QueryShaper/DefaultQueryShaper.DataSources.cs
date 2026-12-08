@@ -18,8 +18,12 @@ namespace Steverzag.QueryShaper
 		{
 			ArgumentNullException.ThrowIfNull(dataSource);
 			ArgumentOutOfRangeException.ThrowIfLessThan(depth, 1);
-			var (source, joined) = RowsOf(dataSource);
 			from ??= string.Empty;
+			if (dataSource is { Blend: null, RowSet: null, Union: not null })
+			{
+				return DescribeUnion(dataSource, from, depth);
+			}
+			var (source, joined) = RowsOf(dataSource);
 			if (joined is null)
 			{
 				return source.Use(new SourceDescriber(this, from, depth));
@@ -74,11 +78,6 @@ namespace Steverzag.QueryShaper
 				CheckRowSet(dataSource);
 				throw ReadAsync();
 			}
-			if (dataSource.Union is not null)
-			{
-				throw new QueryRequestException(DataSourcePath + ".union",
-					"A union's columns are the request's own. Describe or complete each branch with its own 'dataSource'.");
-			}
 			var source = FindSource(dataSource, DataSourcePath, "The data source needs a 'source', a 'rowSet' or a 'blend'.");
 			if (dataSource.Join.Count == 0)
 			{
@@ -111,6 +110,10 @@ namespace Steverzag.QueryShaper
 		{
 			ArgumentNullException.ThrowIfNull(dataSource);
 			ArgumentNullException.ThrowIfNull(prefix);
+			if (dataSource is { Blend: null, RowSet: null, Union: not null })
+			{
+				return CompleteUnion(dataSource, prefix, grouped, inMemory);
+			}
 			var (source, joined) = RowsOf(dataSource);
 			var sourceType = source.Use(new SourceType());
 			if (joined is null)
