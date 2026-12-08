@@ -226,7 +226,7 @@ namespace Steverzag.QueryShaper
 		{
 			ArgumentNullException.ThrowIfNull(shaper);
 			ArgumentNullException.ThrowIfNull(request);
-			var query = shaper.QueryCursorTable(request, PrimaryKeyOrder.For);
+			var query = await shaper.QueryCursorTableAsync(request, PrimaryKeyOrder.For, cancellationToken);
 			if (query.Rows.Provider is not IAsyncQueryProvider)
 			{
 				return query.ToPage([.. query.Rows]);

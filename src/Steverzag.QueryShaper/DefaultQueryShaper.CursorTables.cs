@@ -18,6 +18,13 @@ namespace Steverzag.QueryShaper
 			return CursorTable(source, request, uniqueKey);
 		}
 
+		public async ValueTask<TableCursorQuery> QueryCursorTableAsync(TableRequest request, Func<IQueryable, IReadOnlyList<OrderParameters>?>? uniqueKey = null, CancellationToken cancellationToken = default)
+		{
+			ArgumentNullException.ThrowIfNull(request);
+			var resolved = request.DataSource is { Union: null, Blend: null } ? await ResolveAsync(request.DataSource, cancellationToken) : this;
+			return resolved.QueryCursorTable(request, uniqueKey);
+		}
+
 		public TableCursorQuery QueryCursorTable(TableRequest request, Func<IQueryable, IReadOnlyList<OrderParameters>?>? uniqueKey = null)
 		{
 			ArgumentNullException.ThrowIfNull(request);
@@ -37,7 +44,7 @@ namespace Steverzag.QueryShaper
 				throw new QueryRequestException(DataSourcePath + ".join", $"Only a table read from one source can be paged by cursor, not one with joins. {ByNumber}");
 			}
 			var source = FindSource(dataSource, DataSourcePath, "The data source needs a 'source'.");
-			return source.Use(_context, new NamedCursorTable(this, request, uniqueKey));
+			return UseSource(source, new NamedCursorTable(this, request, uniqueKey));
 		}
 
 		private sealed class NamedCursorTable(DefaultQueryShaper shaper, TableRequest request, Func<IQueryable, IReadOnlyList<OrderParameters>?>? uniqueKey)

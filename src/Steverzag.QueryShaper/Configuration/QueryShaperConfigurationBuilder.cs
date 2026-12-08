@@ -135,6 +135,40 @@ namespace Steverzag.QueryShaper.Configuration
 		}
 
 		/// <summary>
+		/// Registers a named source as <see cref="AddSource{TContext, T}(string, Func{TContext, IQueryable{T}})"/> does, with a
+		/// factory that can await before it builds the query, such as to read the ids that scope it from another database.
+		/// </summary>
+		/// <remarks>
+		/// The factory runs once per read, before the request is planned, so it's read only through the async entry points
+		/// (<c>TableAsync</c>, <see cref="IQueryShaper.QueryTableAsync"/>, <c>CursorTableAsync</c>,
+		/// <see cref="IQueryShaper.QueryCursorTableAsync"/>, <c>ValidateAsync</c>); the sync ones throw for it, as for a row
+		/// set. A request may name it as its source, a union branch's or a blend side's. A relation can't target it: a
+		/// relation reads its target inside the query. Describing and completing need only its type, so they work as for
+		/// any source; with joins, use <see cref="IQueryShaper.DescribeSourceAsync"/> and <see cref="IQueryShaper.CompleteAsync"/>.
+		/// </remarks>
+		/// <typeparam name="TContext">The type the shaper is bound to, such as the app's <c>DbContext</c>.</typeparam>
+		/// <typeparam name="T">The source type.</typeparam>
+		/// <param name="name">The name a request uses, unique ignoring case.</param>
+		/// <param name="factory">Builds the source from the bound context, once per read that names it.</param>
+		/// <returns>This builder, to chain more calls.</returns>
+		/// <exception cref="ArgumentException">The name is blank, or starts or ends with white space.</exception>
+		/// <exception cref="InvalidOperationException">A source with the same name, ignoring case, is already registered.</exception>
+		/// <example>
+		/// <code>
+		/// b.AddSource("WebEvents", async (ReportContext ctx, CancellationToken ct) =>
+		/// {
+		///     var ids = await ctx.Sales.Customers.Where(c => c.Region == ctx.Region).Select(c => c.Id).ToListAsync(ct);
+		///     return ctx.Events.WebEvents.Where(e => ids.Contains(e.CustomerId));
+		/// });
+		/// </code>
+		/// </example>
+		public QueryShaperConfigurationBuilder AddSource<TContext, T>(string name, Func<TContext, CancellationToken, ValueTask<IQueryable<T>>> factory)
+		{
+			Sources.Add(name, factory);
+			return this;
+		}
+
+		/// <summary>
 		/// Registers the resolver of row sets: rows the app hands over as text, such as a sheet a user uploaded, that a table
 		/// request reads with <c>"dataSource": { "rowSet": "&lt;key&gt;" }</c>.
 		/// </summary>

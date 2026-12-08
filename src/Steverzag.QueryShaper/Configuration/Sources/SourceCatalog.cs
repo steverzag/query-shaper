@@ -11,16 +11,29 @@ namespace Steverzag.QueryShaper.Configuration
 
 		public IReadOnlyList<NamedSource> All => _ordered;
 
+		public bool HasAsync { get; private set; }
+
 		public void Add<TContext, T>(string name, Func<TContext, IQueryable<T>> factory)
 		{
-			ArgumentException.ThrowIfNullOrWhiteSpace(name);
 			ArgumentNullException.ThrowIfNull(factory);
+			Register(name, new NamedSource<TContext, T>(name, factory));
+		}
+
+		public void Add<TContext, T>(string name, Func<TContext, CancellationToken, ValueTask<IQueryable<T>>> factory)
+		{
+			ArgumentNullException.ThrowIfNull(factory);
+			Register(name, new AsyncNamedSource<TContext, T>(name, factory));
+			HasAsync = true;
+		}
+
+		private void Register(string name, NamedSource source)
+		{
+			ArgumentException.ThrowIfNullOrWhiteSpace(name);
 			if (name.Trim() != name)
 			{
 				throw new ArgumentException($"A source name can't start or end with white space: '{name}'.", nameof(name));
 			}
 
-			var source = new NamedSource<TContext, T>(name, factory);
 			if (!_sources.TryAdd(name, source))
 			{
 				throw new InvalidOperationException($"A source named '{_sources[name].Name}' is already registered; names are compared ignoring case.");
@@ -82,20 +95,26 @@ namespace Steverzag.QueryShaper.Configuration
 					throw new InvalidOperationException(
 						$"The relation '{relation.Name}' on {TypeDisplay.Name(relation.FromType)} targets the source '{target.Name}', whose rows are {TypeDisplay.Name(target.ElementType)}, not {TypeDisplay.Name(relation.ToType)}.");
 				}
+				if (target.IsAsync)
+				{
+					throw new InvalidOperationException(
+						$"The relation '{relation.Name}' on {TypeDisplay.Name(relation.FromType)} targets the source '{target.Name}', whose factory is asynchronous. "
+						+ "A relation reads its target inside the query, so the target needs a synchronous factory.");
+				}
 			}
 		}
 
-		public SelectorMembers Members(object context, int maxDepth)
+		public SelectorMembers Members(object context, int maxDepth, IReadOnlyDictionary<NamedSource, IQueryable>? resolved)
 		{
 			var members = SelectorMembers.Empty.WithMaxDepth(maxDepth);
-			Dictionary<NamedSource, IQueryProvider>? providers = null;
+			Dictionary<NamedSource, IQueryProvider?>? providers = null;
 			foreach (var relation in _relations)
 			{
 				var target = Find(relation.Target)!;
 				if (!target.Accepts(context))
 					continue;
 				providers ??= [];
-				members = CrossingFrom(relation, target, context, providers) is { } from
+				members = CrossingFrom(relation, target, context, providers, resolved) is { } from
 					? relation.AddUnavailableTo(members, CrossingReason(relation.Name, target.Name, from.Name))
 					: relation.AddTo(members, () => target.Create(context));
 			}
@@ -108,25 +127,30 @@ namespace Steverzag.QueryShaper.Configuration
 
 		public static bool SameQuery(IQueryProvider a, IQueryProvider b) => ReferenceEquals(a, b) || (a is EnumerableQuery && b is EnumerableQuery);
 
-		private NamedSource? CrossingFrom(Relation relation, NamedSource target, object context, Dictionary<NamedSource, IQueryProvider> providers)
+		private NamedSource? CrossingFrom(Relation relation, NamedSource target, object context, Dictionary<NamedSource, IQueryProvider?> providers, IReadOnlyDictionary<NamedSource, IQueryable>? resolved)
 		{
-			var targetProvider = ProviderOf(target, context, providers);
+			var targetProvider = ProviderOf(target, context, providers, resolved)!;
 			NamedSource? crossing = null;
 			foreach (var source in _ordered)
 			{
 				if (!source.Accepts(context) || !relation.FromType.IsAssignableFrom(source.ElementType))
 					continue;
-				if (SameQuery(ProviderOf(source, context, providers), targetProvider))
+				if (ProviderOf(source, context, providers, resolved) is not { } provider)
+					continue;
+				if (SameQuery(provider, targetProvider))
 					return null;
 				crossing ??= source;
 			}
 			return crossing;
 		}
 
-		private static IQueryProvider ProviderOf(NamedSource source, object context, Dictionary<NamedSource, IQueryProvider> providers)
+		private static IQueryProvider? ProviderOf(NamedSource source, object context, Dictionary<NamedSource, IQueryProvider?> providers, IReadOnlyDictionary<NamedSource, IQueryable>? resolved)
 		{
 			if (!providers.TryGetValue(source, out var provider))
-				providers[source] = provider = source.Create(context).Provider;
+			{
+				providers[source] = provider = resolved?.GetValueOrDefault(source)?.Provider
+					?? (source.IsAsync ? null : source.Create(context).Provider);
+			}
 			return provider;
 		}
 
@@ -169,6 +193,18 @@ namespace Steverzag.QueryShaper.Configuration
 		public abstract bool Accepts(object context);
 
 		public abstract IQueryable Create(object context);
+
+		public virtual bool IsAsync => false;
+
+		public virtual ValueTask<IQueryable> CreateAsync(object context, CancellationToken cancellationToken) => new(Create(context));
+
+		public abstract TResult UseResolved<TResult>(IQueryable query, ISourceUser<TResult> user);
+
+		protected InvalidOperationException WrongContext(object context, Type registered) => new(
+			$"The source '{Name}' is registered for {TypeDisplay.Name(registered)}, but the shaper is bound to "
+			+ $"{TypeDisplay.Name(context.GetType())}. Bind it with WithContext to the type the source was registered for.");
+
+		protected InvalidOperationException ReturnedNull() => new($"The factory of the source '{Name}' returned null.");
 	}
 
 	internal sealed class NamedSource<TContext, T>(string name, Func<TContext, IQueryable<T>> factory) : NamedSource(name)
@@ -181,21 +217,50 @@ namespace Steverzag.QueryShaper.Configuration
 		{
 			if (context is not TContext typed)
 			{
-				throw new InvalidOperationException(
-					$"The source '{Name}' is registered for {TypeDisplay.Name(typeof(TContext))}, but the shaper is bound to "
-					+ $"{TypeDisplay.Name(context.GetType())}. Bind it with WithContext to the type the source was registered for.");
+				throw WrongContext(context, typeof(TContext));
 			}
-			var source = factory(typed)
-				?? throw new InvalidOperationException($"The factory of the source '{Name}' returned null.");
-			return user.Use(source);
+			return user.Use(factory(typed) ?? throw ReturnedNull());
 		}
 
 		public override TResult Use<TResult>(ISourceTypeUser<TResult> user) => user.Use<T>();
 
+		public override TResult UseResolved<TResult>(IQueryable query, ISourceUser<TResult> user) => user.Use((IQueryable<T>)query);
+
 		public override bool Accepts(object context) => context is TContext;
 
-		public override IQueryable Create(object context)
-			=> factory((TContext)context) ?? throw new InvalidOperationException($"The factory of the source '{Name}' returned null.");
+		public override IQueryable Create(object context) => factory((TContext)context) ?? throw ReturnedNull();
+	}
+
+	internal sealed class AsyncNamedSource<TContext, T>(string name, Func<TContext, CancellationToken, ValueTask<IQueryable<T>>> factory) : NamedSource(name)
+	{
+		public override Type ContextType => typeof(TContext);
+
+		public override Type ElementType => typeof(T);
+
+		public override bool IsAsync => true;
+
+		public override TResult Use<TResult>(object context, ISourceUser<TResult> user) => throw ReadAsync();
+
+		public override TResult Use<TResult>(ISourceTypeUser<TResult> user) => user.Use<T>();
+
+		public override TResult UseResolved<TResult>(IQueryable query, ISourceUser<TResult> user) => user.Use((IQueryable<T>)query);
+
+		public override bool Accepts(object context) => context is TContext;
+
+		public override IQueryable Create(object context) => throw ReadAsync();
+
+		public override async ValueTask<IQueryable> CreateAsync(object context, CancellationToken cancellationToken)
+		{
+			if (context is not TContext typed)
+			{
+				throw WrongContext(context, typeof(TContext));
+			}
+			return await factory(typed, cancellationToken) ?? throw ReturnedNull();
+		}
+
+		private InvalidOperationException ReadAsync() => new(
+			$"The source '{Name}' has an asynchronous factory, so it's read asynchronously: read the table with TableAsync, "
+			+ "QueryTableAsync or CursorTableAsync, check it with ValidateAsync, and describe or complete it with DescribeSourceAsync or CompleteAsync.");
 	}
 
 	internal abstract class RowSetResolver

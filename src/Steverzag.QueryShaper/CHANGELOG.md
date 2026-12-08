@@ -37,6 +37,12 @@ range it depends on. Releases are tagged `queryshaper-v<version>`.
   from the request's services, and with `<TContext>` also bound to the request's `TContext`. An endpoint that injects
   `IQueryShaper` can no longer miss the caller's filter. Opt-in: without them `IQueryShaper` stays the singleton.
   Names are working names.
+- Sources with an async factory (Shapely Lens finding R17): `AddSource(name, Func<TContext, CancellationToken,
+  ValueTask<IQueryable<T>>>)`, for a source whose rows depend on something read first. The async entry points await
+  it before planning (`TableAsync`, `QueryTableAsync`, `ValidateAsync`, `DescribeSourceAsync`, `CompleteAsync`, and the
+  new `IQueryShaper.QueryCursorTableAsync`, which the EF add-on's `CursorTableAsync` now uses); the sync ones throw for
+  it, as for a row set. It can be a request's source, a union branch's or a blend side's; a relation can't target it
+  (startup throws). Additive: the new interface member has a default body.
 - Tables by cursor (Shapely Lens finding R4): `IQueryShaper.QueryCursorTable` (with a source, or on a named source)
   returns a `TableCursorQuery`, and `CursorTable` reads a `TableCursorPage` (`columns`, `rows`, `nextCursor`, `hasMore`,
   `pageSize`). Per-row tables only; `groupBy`, unions, row sets, blends, joins and `Previous` / `Next` columns are a

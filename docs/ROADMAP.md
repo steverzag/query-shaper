@@ -1156,12 +1156,21 @@ Its findings are numbered R1, R2, … (the shop's are N); the full write-up is i
   `SourceDatabases.CheckUnion`, now covered by R11) can move to it. Working names. Tests: 6 in
   `ScopedQueryShaperTests` (one per scope, the filter, the context, unbound, singleton fails at startup, order).
   Docs: "A member filter per request", changelog `[Unreleased]`.
-- [ ] **R17. A source factory is synchronous** (missing feature). Scoping WebEvents (EventsDb) by region needs the
+- [x] **R17. A source factory is synchronous** (missing feature). Scoping WebEvents (EventsDb) by region needs the
   region's customer ids from SalesDb first (R11: one query can't reach both), so the factory blocks on `ToList()`
   (cached per request) and filters with `EF.Parameter(ids).Contains(…)` (one JSON parameter past SQL Server's 2,100);
   0.3 s for 112,443 of 2M visits. Suggested: `AddSource` taking `Func<TContext, CancellationToken,
-  ValueTask<IQueryable<T>>>`, used by the async paths, the sync forms throwing for it as for row sets. Needs a
-  decision.
+  ValueTask<IQueryable<T>>>`, used by the async paths, the sync forms throwing for it as for row sets.
+  **Done 2026-12-08 (user's choice (b): an async `AddSource` overload, read as a data source only):**
+  `AsyncNamedSource` (sync `Use` / `Create` throw "read asynchronously"); the async entry points (`QueryTableAsync`
+  and so `TableAsync` / `ValidateAsync`, `DescribeSourceAsync`, `CompleteAsync`, new `QueryCursorTableAsync` used by
+  the EF `CursorTableAsync`) collect the async sources a data source names (source, union branches, blend sides),
+  await them in order on the context, and run on a shaper copy holding the built queries (`UseSource`), whose
+  relation members are recomputed with them, so R11's check stays exact for relations from an async source
+  (skipped at `WithContext`, where they can't be built). A relation targeting one throws at startup. Tests: 9 in
+  `AsyncSourceTests` (read with a relation, validate, union branch, blend side, cursor, describe/complete with joins,
+  sync throws, cross-context 400, relation target refused). Docs: "A factory that awaits" under Named sources, both
+  changelogs. Release: the EF add-on uses the new core member, so its core minimum is raised with it.
 
 Worked well (batch 5): one `Create(filter)` per request hid `Employee.Salary` and the complex `Customer.Contact`
 everywhere a selector goes (columns, filters, condition fields, keys, having, let, navigations, aggregates, relations,

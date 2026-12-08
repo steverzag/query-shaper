@@ -24,6 +24,8 @@ Built against EF Core 10 (`Microsoft.EntityFrameworkCore` 10.0.15) on `net10.0` 
   from an EF Core model, so joins follow only navigations, skip navigations and owned collections, a complex or owned
   reference is a 400 that says to read its members, and `FieldDescription.Joinable` is exact (Shapely Lens finding
   R13). Chains one call per model. Names are working names.
+- `CursorTableAsync(request)` on a named source reads a source registered with an async factory, through the core's
+  new `QueryCursorTableAsync` (Shapely Lens finding R17). Needs the core release that adds it.
 
 ### Changed
 - The provider presets are re-measured on EF Core 10. They allow more (nothing that ran before is refused):

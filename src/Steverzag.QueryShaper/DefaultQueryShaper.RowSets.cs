@@ -18,6 +18,11 @@ namespace Steverzag.QueryShaper
 
 		private async ValueTask<TableQuery> QueryDataSourceAsync(TableRequest request, Func<IQueryable, IReadOnlyList<OrderParameters>?>? fallbackOrder, bool readRows, CancellationToken cancellationToken)
 		{
+			var resolved = await ResolveAsync(request.DataSource, cancellationToken);
+			if (!ReferenceEquals(resolved, this))
+			{
+				return await resolved.QueryDataSourceAsync(request, fallbackOrder, readRows, cancellationToken);
+			}
 			if (request.DataSource is not { } dataSource || _context is null)
 			{
 				return QueryNamedTable(request, fallbackOrder, stableOrder: readRows);
@@ -52,6 +57,11 @@ namespace Steverzag.QueryShaper
 			ArgumentNullException.ThrowIfNull(dataSource);
 			from ??= string.Empty;
 			QueryDescriber.CheckDepth(depth, from, _options);
+			var resolved = await ResolveAsync(dataSource, cancellationToken);
+			if (!ReferenceEquals(resolved, this))
+			{
+				return await resolved.DescribeSourceAsync(dataSource, from, depth, cancellationToken);
+			}
 			if (dataSource.Blend is null && dataSource.RowSet is null)
 			{
 				return DescribeSource(dataSource, from, depth);
@@ -99,6 +109,11 @@ namespace Steverzag.QueryShaper
 		{
 			ArgumentNullException.ThrowIfNull(dataSource);
 			ArgumentNullException.ThrowIfNull(prefix);
+			var resolved = await ResolveAsync(dataSource, cancellationToken);
+			if (!ReferenceEquals(resolved, this))
+			{
+				return await resolved.CompleteOnAsync(dataSource, prefix, grouped, inMemory, cancellationToken);
+			}
 			if (dataSource.Blend is not null)
 			{
 				RequireRowSetContext();

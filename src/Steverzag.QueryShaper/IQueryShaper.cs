@@ -489,6 +489,20 @@ namespace Steverzag.QueryShaper
 			throw new NotSupportedException($"{GetType().Name} doesn't implement {nameof(QueryCursorTable)} from named sources.");
 
 		/// <summary>
+		/// Applies a table request for cursor paging as <see cref="QueryCursorTable(TableRequest, Func{IQueryable, IReadOnlyList{OrderParameters}?}?)"/>
+		/// does, and also on a source registered with an asynchronous factory, which it awaits first.
+		/// </summary>
+		/// <param name="request">The request, naming its <c>source</c>.</param>
+		/// <param name="uniqueKey">Returns the fields that end the order for the source's query, such as its primary key.</param>
+		/// <param name="cancellationToken">Passed to the source's factory.</param>
+		/// <returns>The columns and the query for one page.</returns>
+		/// <exception cref="QueryRequestException">As for <see cref="QueryCursorTable(TableRequest, Func{IQueryable, IReadOnlyList{OrderParameters}?}?)"/>.</exception>
+		/// <exception cref="InvalidOperationException">As for <see cref="QueryCursorTable(TableRequest, Func{IQueryable, IReadOnlyList{OrderParameters}?}?)"/>.</exception>
+		/// <exception cref="NotSupportedException">The implementation doesn't support named sources.</exception>
+		ValueTask<TableCursorQuery> QueryCursorTableAsync(TableRequest request, Func<IQueryable, IReadOnlyList<OrderParameters>?>? uniqueKey = null, CancellationToken cancellationToken = default) =>
+			new(QueryCursorTable(request, uniqueKey));
+
+		/// <summary>
 		/// What can be written next in a selector being typed, for the rows of a data source, as
 		/// <see cref="Complete(TableDataSource, string, bool)"/> does, and also for a row set, whose columns it reads from
 		/// the app's resolver.

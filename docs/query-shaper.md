@@ -560,6 +560,23 @@ app.MapPost("/reports", (TableRequest request, AppDb db, IQueryShaper shaper, Ca
   as `DescribeFields` does, and `shaper.DescribeSource(name, from)` goes one level deeper. Neither needs a context.
   For a data source with joins, see "Completing and describing a data source" below.
 - **Checking.** `shaper.WithContext(db).Validate(request)` checks a request that names its source.
+- **A factory that awaits.** When a source's rows depend on something read first, such as the ids that scope it from
+  another database, register it with an async factory, so the read doesn't block a thread:
+
+  ```csharp
+  .AddSource("WebEvents", async (ReportContext ctx, CancellationToken ct) =>
+  {
+      var ids = await ctx.Sales.Customers.Where(c => c.Region == ctx.Region).Select(c => c.Id).ToListAsync(ct);
+      return ctx.Events.WebEvents.Where(e => ids.Contains(e.CustomerId));
+  })
+  ```
+
+  The factory runs once per read, before the request is planned. Such a source is read only through the async entry
+  points (`TableAsync`, `QueryTableAsync`, `CursorTableAsync`, `QueryCursorTableAsync`, `ValidateAsync`, and
+  `DescribeSourceAsync` / `CompleteAsync` with joins); the sync ones throw for it, as for a row set. A request may name
+  it as its source, a union branch's or a blend side's, and join from it. A relation can't target it (startup throws):
+  a relation reads its target inside the query. Relations from its rows are checked across contexts when it's read
+  (see "One context" under Relations). `DescribeSources` and `DescribeSource(name)` need only its type.
 
 Only table requests name sources; a `QueryRequest` maps to a DTO, which a source chosen by the client wouldn't have.
 

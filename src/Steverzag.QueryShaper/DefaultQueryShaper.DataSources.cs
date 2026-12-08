@@ -93,7 +93,7 @@ namespace Steverzag.QueryShaper
 			{
 				throw new InvalidOperationException("A data source with joins is described and completed on a shaper bound with WithContext, as its table requests are read.");
 			}
-			return (source, source.Use(_context, new JoinUser(this, source.Name, dataSource.Join)));
+			return (source, UseSource(source, new JoinUser(this, source.Name, dataSource.Join)));
 		}
 
 		private sealed class JoinUser(DefaultQueryShaper shaper, string sourceName, IReadOnlyList<TableJoin> joins) : ISourceUser<JoinedRows>

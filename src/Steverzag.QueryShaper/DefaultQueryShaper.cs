@@ -18,19 +18,62 @@ namespace Steverzag.QueryShaper
 		private readonly MemberFilter _unboundFilter;
 		private readonly SourceCatalog _sources;
 		private readonly object? _context;
+		private readonly IReadOnlyDictionary<NamedSource, IQueryable>? _resolved;
 
-		private DefaultQueryShaper(DefaultQueryShaper basis, MemberFilter unboundFilter, object? context, QueryShaperOptions? options = null)
+		private DefaultQueryShaper(DefaultQueryShaper basis, MemberFilter unboundFilter, object? context, QueryShaperOptions? options = null, IReadOnlyDictionary<NamedSource, IQueryable>? resolved = null)
 		{
 			_mapper = basis._mapper;
 			_search = basis._search;
 			_defaultOrders = basis._defaultOrders;
 			_options = options ?? basis._options;
 			_sources = basis._sources;
+			_resolved = resolved ?? (ReferenceEquals(context, basis._context) ? basis._resolved : null);
 			_unboundFilter = unboundFilter;
 			_memberFilter = context is null || _sources.Relations.Count == 0
 				? unboundFilter
-				: unboundFilter.WithMembers(_sources.Members(context, _options.MaxRelationDepth));
+				: unboundFilter.WithMembers(_sources.Members(context, _options.MaxRelationDepth, _resolved));
 			_context = context;
+		}
+
+		private TResult UseSource<TResult>(NamedSource source, ISourceUser<TResult> user)
+			=> _resolved?.GetValueOrDefault(source) is { } query ? source.UseResolved(query, user) : source.Use(_context!, user);
+
+		private async ValueTask<DefaultQueryShaper> ResolveAsync(TableDataSource? dataSource, CancellationToken cancellationToken)
+		{
+			if (_context is null || dataSource is null || !_sources.HasAsync)
+			{
+				return this;
+			}
+			var named = new List<NamedSource>();
+			AsyncSourcesOf(dataSource, named);
+			if (named.All(s => _resolved?.ContainsKey(s) == true))
+			{
+				return this;
+			}
+			var resolved = _resolved is null ? new Dictionary<NamedSource, IQueryable>() : new Dictionary<NamedSource, IQueryable>(_resolved);
+			foreach (var source in named.Where(s => !resolved.ContainsKey(s)))
+			{
+				resolved[source] = await source.CreateAsync(_context, cancellationToken);
+			}
+			return new DefaultQueryShaper(this, _unboundFilter, _context, resolved: resolved);
+		}
+
+		private void AsyncSourcesOf(TableDataSource dataSource, List<NamedSource> into)
+		{
+			if (dataSource.Source is { } name && _sources.Find(name) is { IsAsync: true } source && !into.Contains(source))
+			{
+				into.Add(source);
+			}
+			foreach (var branch in dataSource.Union ?? [])
+			{
+				if (branch?.DataSource is { } inner)
+					AsyncSourcesOf(inner, into);
+			}
+			foreach (var side in dataSource.Blend ?? [])
+			{
+				if (side?.DataSource is { } inner)
+					AsyncSourcesOf(inner, into);
+			}
 		}
 
 		public IQueryShaper WithContext<TContext>(TContext context)
@@ -92,7 +135,7 @@ namespace Steverzag.QueryShaper
 				return QueryUnion(request, dataSource.Union, fallbackOrder, stableOrder);
 			}
 			var source = FindSource(dataSource, DataSourcePath, "The data source needs a 'source', a 'union', a 'rowSet' or a 'blend'.");
-			return source.Use(_context, new NamedTable(this, source.Name, request, dataSource.Join, fallbackOrder, stableOrder));
+			return UseSource(source, new NamedTable(this, source.Name, request, dataSource.Join, fallbackOrder, stableOrder));
 		}
 
 		private const string DataSourcePath = "dataSource";
