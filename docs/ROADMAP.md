@@ -1558,13 +1558,15 @@ its new `QueryCursorTableAsync` (R17).
   becomes `[0.10.1-preview, 0.11.0-a)`; the EF add-on pins QueryShaper `[0.14.0-preview, 0.15.0-a)`.
 - [x] Changelogs dated 2026-12-08: PropertySelectors `[0.10.1-preview]`, QueryShaper `[0.14.0-preview]` (Breaking,
   upgrade notes from 0.13) and the EF add-on `[0.14.0-preview]`. `query-shaper.md`'s status names `0.14.0-preview`.
-- [x] Packed (Release) into `artifacts/` against the `0.10.0-preview` / `0.13.0-preview` baselines with no suppressions
-  needed, nuspec ranges checked (QueryShaper and the EF add-on `lib/net10.0`, PropertySelectors `lib/net9.0`); tests
+- [x] Packed (Release) into `artifacts/` against the `0.10.0-preview` / `0.13.0-preview` baselines, with R2's
+  `CompatibilitySuppressions.xml` (PKV006, the dropped `net9.0`) in QueryShaper and the EF add-on, nuspec ranges checked (QueryShaper and the EF add-on `lib/net10.0`, PropertySelectors `lib/net9.0`); tests
   passing in Release (2847 PropertySelectors, 1841 QueryShaper, 1362 provider).
-- [ ] Publish PropertySelectors, then QueryShaper, then the EF add-on, and tag `propertyselectors-v0.10.1-preview`,
-  `queryshaper-v0.14.0-preview` and `queryshaper-entityframeworkcore-v0.14.0-preview`.
-- [ ] Once nuget.org serves them, raise the baselines: PropertySelectors to `0.10.1-preview`, the shared one to
-  `0.14.0-preview`.
+- [x] Publish PropertySelectors, then QueryShaper, then the EF add-on, and tag `propertyselectors-v0.10.1-preview`,
+  `queryshaper-v0.14.0-preview` and `queryshaper-entityframeworkcore-v0.14.0-preview`. **Done 2026-12-08**, tags at
+  `66f07e6`.
+- [x] Once nuget.org serves them, raise the baselines: PropertySelectors to `0.10.1-preview`, the shared one to
+  `0.14.0-preview`. **Done 2026-12-08**: the PKV006 suppressions are removed (both baselines are `net10.0` now, and
+  validation flags them as unnecessary); all three pack clean against the new baselines.
 - [ ] Brief the demo's session (`shapely-lens`) to move to QueryShaper + EF `0.14.0-preview` (.NET 10), rerun its 22
   saved reports, and adopt `AddScopedQueryShaper` (dropping `ReportShaper` and `CheckUnion`), the async WebEvents
   source, row set descriptions and `depth: 0`.
