@@ -810,7 +810,8 @@ builder.AddRowSets(async (ReportContext ctx, string key, CancellationToken ct) =
   descriptions through `CompleteAsync`, `CompleteWithInMemoryAsync` and `DescribeSourceAsync`. The sync forms throw for
   a row set. The async forms serve every other data source too, so an endpoint can use them throughout.
 - **Size.** A read takes up to `MaxRowSetRows` (50,000) rows and stops at the next one, a 400 at `dataSource.rowSet`.
-  Completion and descriptions read only the columns.
+  Completion and descriptions read only the columns. Both caps are also in `QueryLimits`, so an upload form can refuse
+  a file before sending it.
 - **Order, search, paging.** With no order the rows keep the app's order, which also breaks ties. `search` looks for
   the text in every column, ignoring case. Paging is by number; a cursor is a 400, as on unions and joins.
 - **Not combined.** `rowSet` takes no `source`, `union` or `join` (400s at `dataSource` and `dataSource.join`), and a
@@ -861,8 +862,8 @@ with an uploaded sheet, or with a report from another database.
 - **Errors** point into the side: a side's column is `dataSource.blend[0].columns.Sales`, its source
   `dataSource.blend[0].dataSource.source`.
 - **Limits:** `MaxBlendSides` (4; 0 turns blends off), `MaxBlendSideRows` (50,000 per side: a 400 at the side, "group
-  or filter it"), `MaxBlendRows` (100,000 joined rows: a 400 at the side's `on`, usually keys that aren't unique). Each
-  side holds at most `MaxUnionColumns` columns of one type.
+  or filter it"), `MaxBlendRows` (100,000 joined rows: a 400 at the side's `on`, usually keys that aren't unique), all
+  three also in `QueryLimits`. Each side holds at most `MaxUnionColumns` columns of one type.
 - **Text is compared ordinally** in the top layer, as in a row set (order, `Min`/`Max`, `Compare`, `StartsWith`,
   `EndsWith`, `IndexOf`): by character code, so uppercase before lowercase ("Tools" before "apple"), the same on every
   server. A side read from a database compares text as the database does.

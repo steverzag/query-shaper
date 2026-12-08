@@ -127,6 +127,11 @@ namespace Steverzag.QueryShaper
 				MaxUnionBranches = options.MaxUnionBranches,
 				MaxRelationDepth = options.MaxRelationDepth,
 				MaxJoins = options.MaxJoins,
+				MaxRowSetColumns = options.MaxRowSetColumns,
+				MaxRowSetRows = options.MaxRowSetRows,
+				MaxBlendSides = options.MaxBlendSides,
+				MaxBlendSideRows = options.MaxBlendSideRows,
+				MaxBlendRows = options.MaxBlendRows,
 			};
 
 		private static List<FieldDescription> Fields<T>(MemberFilter filter, QueryShaperOptions options, SelectorContinuations next, int depth, HashSet<Type> visited, Func<Type, string, RelationKind?>? relationOf, Func<Type, string, Type, bool>? joinable)

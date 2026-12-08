@@ -244,5 +244,20 @@ namespace Steverzag.QueryShaper
 
 		/// <summary>See <see cref="QueryShaperOptions.MaxJoins"/>.</summary>
 		public int MaxJoins { get; init; } = 3;
+
+		/// <summary>See <see cref="QueryShaperOptions.MaxRowSetColumns"/>.</summary>
+		public int MaxRowSetColumns { get; init; } = Linq.TextRow.SlotsPerType;
+
+		/// <summary>See <see cref="QueryShaperOptions.MaxRowSetRows"/>.</summary>
+		public int MaxRowSetRows { get; init; } = 50_000;
+
+		/// <summary>See <see cref="QueryShaperOptions.MaxBlendSides"/>.</summary>
+		public int MaxBlendSides { get; init; } = 4;
+
+		/// <summary>See <see cref="QueryShaperOptions.MaxBlendSideRows"/>.</summary>
+		public int MaxBlendSideRows { get; init; } = 50_000;
+
+		/// <summary>See <see cref="QueryShaperOptions.MaxBlendRows"/>.</summary>
+		public int MaxBlendRows { get; init; } = 100_000;
 	}
 }

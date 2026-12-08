@@ -31,6 +31,9 @@ range it depends on. Releases are tagged `queryshaper-v<version>`.
   settle; `from` is any selector on them; completion offers the columns and what follows them. A branch that wouldn't
   run is the 400 a read gives. No new API. The Unions section now states a union column's type: the settled one made
   nullable, integers as `long?`, `float` / `double` as `double?`, an enum as `string` (docs only; values unchanged).
+- The row set and blend limits in `QueryLimits` (Shapely Lens finding R14): `MaxRowSetColumns`, `MaxRowSetRows`,
+  `MaxBlendSides`, `MaxBlendSideRows` and `MaxBlendRows`, as in `QueryShaperOptions`, so a description can drive an
+  upload form or a blend editor. Additive: `init` properties.
 
 ### Fixed
 - Relations, joins and unions across contexts (Shapely Lens finding R11). A request that reads sources from two

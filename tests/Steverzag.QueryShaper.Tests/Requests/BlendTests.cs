@@ -324,6 +324,25 @@ namespace Steverzag.QueryShaper.Tests.Requests
 		}
 
 		[Fact]
+		public void TheRowSetAndBlendLimits_AreInTheDescription()
+		{
+			var defaults = Shaper().DescribeFields<Product>().Limits;
+			Assert.Equal((64, 50_000, 4, 50_000, 100_000),
+				(defaults.MaxRowSetColumns, defaults.MaxRowSetRows, defaults.MaxBlendSides, defaults.MaxBlendSideRows, defaults.MaxBlendRows));
+
+			var limits = Shaper(o =>
+			{
+				o.MaxRowSetColumns = 10;
+				o.MaxRowSetRows = 20;
+				o.MaxBlendSides = 0;
+				o.MaxBlendSideRows = 30;
+				o.MaxBlendRows = 40;
+			}).WithContext(new BlendContext(Database.CreateContext(), [])).DescribeSource("Products").Limits;
+			Assert.Equal((10, 20, 0, 30, 40),
+				(limits.MaxRowSetColumns, limits.MaxRowSetRows, limits.MaxBlendSides, limits.MaxBlendSideRows, limits.MaxBlendRows));
+		}
+
+		[Fact]
 		public void TheSyncEntryPoints_ThrowForABlend()
 		{
 			var shaper = Bound();

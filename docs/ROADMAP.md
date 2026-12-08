@@ -1099,11 +1099,15 @@ Its findings are numbered R1, R2, … (the shop's are N); the full write-up is i
   contexts"), but Relations, Joins and Unions don't, so R11's docs part stands. A blend side can hold a union, so the
   demo's own check walks each side (a 400 at `dataSource.blend[0].dataSource.union[1].dataSource.source`); R11's fix
   should cover blend sides too.
-- [ ] **R14. `QueryLimits` has none of the row set and blend limits** (API friction; confirmed in code).
+- [x] **R14. `QueryLimits` has none of the row set and blend limits** (API friction; confirmed in code).
   `MaxRowSetColumns`, `MaxRowSetRows`, `MaxBlendSides`, `MaxBlendSideRows` and `MaxBlendRows` are only on
   `QueryShaperOptions`, so a description's `limits` can't drive an upload form (refuse a 65-column file) or a blend
   editor (disable "+ side" at 4). The demo reads `IOptions<QueryShaperOptions>` and sends them itself. Suggested: the
-  five on `QueryLimits`, next to `MaxUnionBranches` and `MaxJoins`. Needs a decision.
+  five on `QueryLimits`, next to `MaxUnionBranches` and `MaxJoins`.
+  **Done 2026-12-07 (as suggested, following the union / relation / join caps):** the five as `init` properties on
+  `QueryLimits`, copied from the options in every description. Test: `BlendTests.TheRowSetAndBlendLimits_AreInTheDescription`
+  (defaults and configured values). Docs: the Size bullet under Row sets and the Limits bullet under Blends in
+  `query-shaper.md`; changelog `[Unreleased]`.
 - [ ] **R15. On a row set or a blend only a column can be described; the row types are QueryShaper's own** (missing
   feature, TypeScript). `DescribeSource` with `from: "Spend_EUR|ParseDecimal()"` on a row set, or `"s.Spend /
   o.Orders"` on a blend, is a 400 at `from` ("isn't a column of the row set", "The side 's' has no column…"), though
