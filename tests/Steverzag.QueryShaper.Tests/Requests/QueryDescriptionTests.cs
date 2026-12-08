@@ -281,6 +281,17 @@ namespace Steverzag.QueryShaper.Tests.Requests
 		}
 
 		[Fact]
+		public void TheLimits_AreReadable_WithoutDescribing()
+		{
+			var shaper = Shaper(o => { o.MaxRowSetColumns = 12; o.MaxRowSetRows = 500; });
+
+			Assert.Equal(shaper.DescribeFields<Product>().Limits, shaper.Limits);
+			Assert.Equal(12, shaper.Limits.MaxRowSetColumns);
+			Assert.Equal(500, shaper.Limits.MaxRowSetRows);
+			Assert.Throws<NotSupportedException>(() => ((IQueryShaper)new HandWrittenShaper()).Limits);
+		}
+
+		[Fact]
 		public void AHandWrittenShaper_DoesntDescribe()
 		{
 			Assert.Throws<NotSupportedException>(() => ((IQueryShaper)new HandWrittenShaper()).DescribeFields<Product>());

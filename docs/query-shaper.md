@@ -832,7 +832,7 @@ builder.AddRowSets(async (ReportContext ctx, string key, CancellationToken ct) =
   follow, the Parse family included. A bad `from` is the 400 a read gives.
 - **Size.** A read takes up to `MaxRowSetRows` (50,000) rows and stops at the next one, a 400 at `dataSource.rowSet`.
   Completion and descriptions read only the columns. Both caps are also in `QueryLimits`, so an upload form can refuse
-  a file before sending it.
+  a file before sending it; `shaper.Limits` gives them with no description to read first.
 - **Order, search, paging.** With no order the rows keep the app's order, which also breaks ties. `search` looks for
   the text in every column, ignoring case. Paging is by number; a cursor is a 400, as on unions and joins.
 - **Not combined.** `rowSet` takes no `source`, `union` or `join` (400s at `dataSource` and `dataSource.join`), and a
@@ -1029,6 +1029,8 @@ app.MapGet("/products/fields", (string? from, IQueryShaperFactory shapers, Claim
   accepts in `groupBy`. A `decimal` on SQLite is a key but not `Sortable`.
 - **`Limits`** has the caps a request is checked against, a table's `MaxGroupKeys`, `MaxAggregates`,
   `MaxGroupPageSize` and `DefaultGroupPageSize` included (the grid values when those aren't set), and `MaxVariables`.
+  The same limits are on the shaper as `shaper.Limits`, for a client that needs them before describing anything
+  (`app.MapGet("/reports/limits", (IQueryShaper shaper) => shaper.Limits)`).
 - **What it doesn't promise:** like `FilterConditions` (decision 054), a listed condition or order builds; whether the
   provider translates it is the provider presets' job.
 - **For a grid over a DTO**, `shaper.DescribeColumns<TIn, TOut>()` lists every column the map fills (a property of

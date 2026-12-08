@@ -7,6 +7,13 @@ minor and an additive or fix-only release bumps the patch. Pre-releases (`0.1.0-
 Every break is listed under **Breaking**, whatever the version. Each release names the Steverzag.PropertySelectors
 range it depends on. Releases are tagged `queryshaper-v<version>`.
 
+## [Unreleased]
+
+### Added
+- `IQueryShaper.Limits` (Shapely Lens finding R18): the `QueryLimits` every description carries, read without
+  describing anything, such as for an upload form that checks a row set's size first. Additive: the member has a
+  default body. Name is a working name.
+
 ## [0.14.0-preview] - 2026-12-08
 
 Depends on Steverzag.PropertySelectors `[0.10.1-preview, 0.11.0-a)`. Targets `net10.0` only. The Shapely Lens

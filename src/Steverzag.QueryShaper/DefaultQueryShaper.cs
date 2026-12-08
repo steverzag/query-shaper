@@ -86,6 +86,8 @@ namespace Steverzag.QueryShaper
 
 		private bool HasRelations => !ReferenceEquals(_memberFilter, _unboundFilter);
 
+		public QueryLimits Limits => QueryDescriber.Limits(_options);
+
 		public IReadOnlyList<SourceDescription> DescribeSources(int depth = 2)
 		{
 			QueryDescriber.CheckDepth(depth, from: null, _options);

@@ -973,6 +973,11 @@ union inside a side at `dataSource.blend[0].dataSource.union[0].having`. With tw
 field names ignore case (`Filters`, `DataSource`, `Columns` bind). Branch filters and side search, filters and having
 still apply. No regressions, no new findings; tests 124/124, `.http` 148/148. Nothing open from the demo.
 
+**Against `0.14.0-preview` (2026-12-08).** A regression check: the demo moved to QueryShaper + EF `0.14.0-preview`
+and PropertySelectors `0.10.1-preview`, with EF Core raised from 10.0.14 to 10.0.15 (Npgsql 10.0.3 unchanged). The
+C# compiled unchanged; tests 124/124, `.http` 148/148. Neither break applies. No new API adopted, none replacing
+hand-written code. No regressions, no new findings. Nothing open from the demo.
+
 ### Feedback from the Shapely Lens demo (2026-12-07)
 
 A second demo app (Shapely Lens: a mini BI report builder, .NET 10, EF Core 10.0.15, SQL Server 2022 under Aspire,
@@ -1161,6 +1166,8 @@ Its findings are numbered R1, R2, … (the shop's are N); the full write-up is i
   (cached per request) and filters with `EF.Parameter(ids).Contains(…)` (one JSON parameter past SQL Server's 2,100);
   0.3 s for 112,443 of 2M visits. Suggested: `AddSource` taking `Func<TContext, CancellationToken,
   ValueTask<IQueryable<T>>>`, used by the async paths, the sync forms throwing for it as for row sets.
+  *Corrected by the demo 2026-12-08: a plain `ids.Contains(…)` with 3,000 ids also goes out as one JSON parameter on
+  EF Core 10 / SQL Server and runs; there's no 2,100 limit to work around, and the docs recipe stands as written.*
   **Done 2026-12-08 (user's choice (b): an async `AddSource` overload, read as a data source only):**
   `AsyncNamedSource` (sync `Use` / `Create` throw "read asynchronously"); the async entry points (`QueryTableAsync`
   and so `TableAsync` / `ValidateAsync`, `DescribeSourceAsync`, `CompleteAsync`, new `QueryCursorTableAsync` used by
@@ -1171,6 +1178,25 @@ Its findings are numbered R1, R2, … (the shop's are N); the full write-up is i
   `AsyncSourceTests` (read with a relation, validate, union branch, blend side, cursor, describe/complete with joins,
   sync throws, cross-context 400, relation target refused). Docs: "A factory that awaits" under Named sources, both
   changelogs. Release: the EF add-on uses the new core member, so its core minimum is raised with it.
+
+**Against `0.14.0-preview` (2026-12-08).** The demo moved to QueryShaper + EF `0.14.0-preview` and PropertySelectors
+`0.10.1-preview`. Bump only: a clean build, the 22 saved reports identical (counts and checksums), tests 231/234 (the 3
+failures pinned the old limits on describing row set / blend selectors and completing unions, lifted as the changelog
+says), `.http` 23/23. After adopting everything: tests 241/241, 22/22 identical, `.http` 25/25, the UI type-checks,
+builds and lints (not clicked through in a browser), about 300 lines fewer. Adopted: R16 (`ReportShaper` deleted,
+hidden-member checks pass on every endpoint), R11 (`CheckUnion` dropped: same path, a better message, now from describe
+too), R17 (WebEvents async), R4 (a cursor endpoint replaces its cursor-grid code), R5 (depth passed through, its clamp
+gone), R12 (its union-columns endpoint deleted), R13 (`NavigationsOf` on both models, `Joinable` drives the join
+picker), R14 (`QueryLimits` for the upload and blend limits), R15 (one describe call on any data source, `Kind` in the
+JSON). Known and accepted: `From` is `""` at the root (R5); `Root` is still `TextRow` / `UnionRow`, which `Kind` labels.
+- [x] **R18. `QueryLimits` only comes with a description** (API friction). The upload form needs `MaxRowSetColumns` /
+  `MaxRowSetRows` before anything is described, so the demo reads `DescribeSources(depth: 1)[0].Fields.Limits`.
+  Suggested: `IQueryShaper.Limits`.
+  **Done 2026-12-08 (as suggested):** `IQueryShaper.Limits`, a property with a default body that throws
+  `NotSupportedException` as the other describe members do; `DefaultQueryShaper` builds it from its options with the
+  describer's `Limits` (now internal), so it equals every description's. Needs no context. Test:
+  `QueryDescriptionTests.TheLimits_AreReadable_WithoutDescribing`. Docs: the Row sets Size bullet and the `Limits`
+  bullet in `query-shaper.md`; changelog `[Unreleased]`. Name is a working name.
 
 Worked well (batch 5): one `Create(filter)` per request hid `Employee.Salary` and the complex `Customer.Contact`
 everywhere a selector goes (columns, filters, condition fields, keys, having, let, navigations, aggregates, relations,
@@ -1567,9 +1593,16 @@ its new `QueryCursorTableAsync` (R17).
 - [x] Once nuget.org serves them, raise the baselines: PropertySelectors to `0.10.1-preview`, the shared one to
   `0.14.0-preview`. **Done 2026-12-08**: the PKV006 suppressions are removed (both baselines are `net10.0` now, and
   validation flags them as unnecessary); all three pack clean against the new baselines.
-- [ ] Brief the demo's session (`shapely-lens`) to move to QueryShaper + EF `0.14.0-preview` (.NET 10), rerun its 22
+- [x] Brief the demo's session (`shapely-lens`) to move to QueryShaper + EF `0.14.0-preview` (.NET 10), rerun its 22
   saved reports, and adopt `AddScopedQueryShaper` (dropping `ReportShaper` and `CheckUnion`), the async WebEvents
   source, row set descriptions and `depth: 0`.
+  **Sent 2026-12-08** (`docs/demos/shapely-lens-0.14-brief.md`). **Reported 2026-12-08:** no regressions, every item
+  adopted, one new finding (R18); see "Against `0.14.0-preview`" in the Shapely Lens section.
+- [x] Notify the shop's session (`shapley-shop`) as a regression check, with the EF Core `10.0.14` → `10.0.15` bump.
+  **Sent 2026-12-08** (`docs/demos/shapely-shop-0.14-note.md`). **Clean, 2026-12-08:** EF Core (+Relational, Design)
+  raised to 10.0.15, Npgsql 10.0.3 still resolves; the C# compiled unchanged; tests 124/124, `.http` 148/148 on
+  PostgreSQL. No breaking change applies (describe depth fixed at 1–3 server-side; one context). No new API adopted:
+  none replaces hand-written code. No regressions, no new findings (see "Against `0.14.0-preview`" in its FINDINGS.md).
 
 ### Before 1.0 (wanted for the production release)
 

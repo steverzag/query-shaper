@@ -130,7 +130,7 @@ namespace Steverzag.QueryShaper
 			return new ColumnsDescription(map, columns, searchable, Limits(options));
 		}
 
-		private static QueryLimits Limits(QueryShaperOptions options) =>
+		internal static QueryLimits Limits(QueryShaperOptions options) =>
 			new(options.MaxFilters, options.MaxOrders, options.MaxListValues, options.MaxSearchLength, options.MaxPageSize, options.DefaultPageSize, options.MaxGroupKeys, options.MaxAggregates)
 			{
 				MaxGroupPageSize = options.EffectiveMaxGroupPageSize,

@@ -571,6 +571,15 @@ namespace Steverzag.QueryShaper
 			throw new NotSupportedException($"{GetType().Name} doesn't implement {nameof(WithContext)}.");
 
 		/// <summary>
+		/// The request limits this shaper enforces, as every description carries them in <see cref="QueryDescription.Limits"/>,
+		/// for a client that needs them before it describes anything, such as an upload form checking a row set's size.
+		/// </summary>
+		/// <remarks>It needs no context. Each read builds a new instance.</remarks>
+		/// <exception cref="NotSupportedException">The implementation doesn't expose its limits.</exception>
+		QueryLimits Limits =>
+			throw new NotSupportedException($"{GetType().Name} doesn't implement {nameof(Limits)}.");
+
+		/// <summary>
 		/// Describes the named sources a table request may name, in the order they were registered: each one's name and
 		/// fields, as <see cref="DescribeFields{T}(string?, int)"/> describes them under this shaper's member filter.
 		/// </summary>
