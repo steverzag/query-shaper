@@ -7,7 +7,11 @@ minor and an additive or fix-only release bumps the patch. Pre-releases (`0.1.0-
 Every break is listed under **Breaking**, whatever the version. Each release names the Steverzag.PropertySelectors
 range it depends on. Releases are tagged `queryshaper-v<version>`.
 
-## [Unreleased]
+## [0.14.0-preview] - 2026-12-08
+
+Depends on Steverzag.PropertySelectors `[0.10.1-preview, 0.11.0-a)`. Targets `net10.0` only. The Shapely Lens
+findings against `0.13.0-preview` (R2–R5, R11–R17). A minor release: it drops `net9.0`, and a bad describe `depth` is
+a 400 where it threw (both under Breaking); the rest is additive. Package validation passes against `0.13.0-preview`.
 
 ### Breaking
 - Targets `net10.0` only, with `Microsoft.Extensions.DependencyInjection.Abstractions` and `Microsoft.Extensions.Options`
@@ -73,7 +77,7 @@ range it depends on. Releases are tagged `queryshaper-v<version>`.
   share a provider (in-memory queries always do). A crossing relation is still described and completed. To decide
   it, a bound shaper with relations creates the queries of their targets and of the sources of their row types when
   it's bound; the factories only build queries, so nothing is read. Needs Steverzag.PropertySelectors'
-  `SelectorMembers.AddUnavailable` (its next patch).
+  `SelectorMembers.AddUnavailable` (`0.10.1-preview`).
 
 ### Changed
 - Docs only: "Serving the description to a UI" says the app maps a column's `Type` to its client's value kinds;
@@ -81,6 +85,14 @@ range it depends on. Releases are tagged `queryshaper-v<version>`.
 - The Parse family (`ParseInt`, `ParseLong`, `ParseDecimal`, `ParseDouble`, `ParseDate`) and `Format` are in
   `FunctionCategory.Conversion`, as the casts are, where completion and descriptions said `Other` (Shapely Lens
   finding R15).
+
+### Upgrade notes
+
+From 0.13, move the app to .NET 10 first (EF Core 10 with the EF add-on). Code that caught `ArgumentOutOfRangeException`
+from a describe call catches `QueryRequestException` (path `depth`), and a client that asks for a `depth` above 5 gets
+a 400 unless `MaxDescribeDepth` is raised. A request that relied on a relation across two `DbContext`s was already a
+500; it's now a 400 that says to blend them. Nothing else changes for existing code. From 0.12 or earlier, apply the
+0.13.0 notes below first.
 
 ## [0.13.0-preview] - 2026-12-07
 

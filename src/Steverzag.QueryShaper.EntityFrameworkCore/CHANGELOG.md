@@ -9,9 +9,12 @@ Every break is listed under **Breaking**, whatever the version. Each release nam
 against and the Steverzag.QueryShaper range it depends on. Releases are tagged
 `queryshaper-entityframeworkcore-v<version>`.
 
-## [Unreleased]
+## [0.14.0-preview] - 2026-12-08
 
 Built against EF Core 10 (`Microsoft.EntityFrameworkCore` 10.0.15) on `net10.0` (decision 094, Shapely Lens finding R2).
+Depends on Steverzag.QueryShaper `[0.14.0-preview, 0.15.0-a)` and moves with its minor. Package validation passes
+against `0.13.0-preview`. QueryShaper's breaking changes (`net10.0`, a bad describe `depth` is a 400) reach the app
+through it; see QueryShaper's `[0.14.0-preview]` notes.
 
 ### Breaking
 - Targets `net10.0` only, on EF Core 10. `0.13.0-preview` is the last release for `net9.0` and EF Core 9. Upgrade
