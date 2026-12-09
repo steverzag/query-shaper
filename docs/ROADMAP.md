@@ -12,7 +12,7 @@
 | **Audience** | Library authors and anyone who builds dynamic expressions. | Application developers writing data-access APIs (mainly EF Core). |
 | **Dependencies** | **None** (BCL only). This must stay true. | Core: PropertySelectors + `Microsoft.Extensions.DependencyInjection.Abstractions` + `Microsoft.Extensions.Options`. `.EntityFrameworkCore` add-on: EF Core (async pagination). |
 | **Project** | `src/Steverzag.PropertySelectors/` | `src/Steverzag.QueryShaper/` + `src/Steverzag.QueryShaper.EntityFrameworkCore/` |
-| **Tests** | `tests/Steverzag.PropertySelectors.Tests/` (2718 tests, all passing) | `tests/Steverzag.QueryShaper.Tests/` on SQLite (1512 tests covering every feature, all passing); `tests/Steverzag.ProviderTests/` on SQLite, SQL Server and PostgreSQL in containers (879 tests) |
+| **Tests** | `tests/Steverzag.PropertySelectors.Tests/` (2978 tests, all passing) | `tests/Steverzag.QueryShaper.Tests/` on SQLite (1868 tests covering every feature, all passing); `tests/Steverzag.ProviderTests/` on SQLite, SQL Server and PostgreSQL in containers (1500 tests) |
 
 **The dependency rule:** QueryShaper depends on PropertySelectors, never the other way round.
 PropertySelectors knows nothing about filtering, EF Core or DI.
@@ -21,11 +21,13 @@ More detail is in [property-selectors.md](property-selectors.md) and [query-shap
 
 ## 2. Where we are (snapshot)
 
-Released: PropertySelectors `0.10.0-preview` (2026-12-06), QueryShaper and the EF add-on `0.13.0-preview`
-(2026-12-07; the Shapely Shop fixes in `0.12.0`, `0.12.1` and `0.13.0`), with joins (decision 091), the table request's `dataSource` (092), row sets, blends and conversions (093, the casts in
+Released: PropertySelectors `0.11.0-preview` (2026-12-09, Grammar 0.8), QueryShaper and the EF add-on
+`0.15.0-preview` (2026-12-09; date literal columns and keys; the Shapely Lens fixes in `0.14.0`, the Shapely Shop
+fixes in `0.12.0`, `0.12.1` and `0.13.0`), with joins (decision 091), the table request's `dataSource` (092), row sets, blends and conversions (093, the casts in
 PropertySelectors), on top of relations between named sources (090, on PropertySelectors' `SelectorMembers`),
 function sets and in-memory functions (088: `Previous(n)` / `Next(n)`), named sources and unions (089) and `Validate`
-(087), on Grammar 0.7 (the casts; caller-supplied names came with 0.6, decision 083).
+(087), on Grammar 0.8 (`DateTimeOffset("…")` and `ToDateOnly()`; the casts came with 0.7, caller-supplied names
+with 0.6, decision 083).
 
 ### PropertySelectors: in preview
 - ✅ Property paths, nested navigation, and collection projection (`Phones.Number`), with null propagation through
@@ -1700,13 +1702,16 @@ Breaking), `IQueryShaper.Limits` (R18). The EF add-on moves with QueryShaper's m
   passing in Release (2978 PropertySelectors, 1868 QueryShaper).
 - [x] Provider tests in Release (SQLite, SQL Server, PostgreSQL in containers): 1500 passing, none skipped
   (2026-12-09).
-- [ ] Commit, then publish PropertySelectors, then QueryShaper, then the EF add-on, and tag
+- [x] Commit, then publish PropertySelectors, then QueryShaper, then the EF add-on, and tag
   `propertyselectors-v0.11.0-preview`, `queryshaper-v0.15.0-preview` and
-  `queryshaper-entityframeworkcore-v0.15.0-preview`.
-- [ ] Once nuget.org serves them, raise the baselines (PropertySelectors to `0.11.0-preview`, the shared one to
-  `0.15.0-preview`), repack clean, and update section 2's snapshot.
+  `queryshaper-entityframeworkcore-v0.15.0-preview`. **Done 2026-12-09** (release commit `37fbf0b`).
+- [x] Once nuget.org serves them, raise the baselines (PropertySelectors to `0.11.0-preview`, the shared one to
+  `0.15.0-preview`), repack clean, and update section 2's snapshot. **Done 2026-12-09:** all three pack clean against
+  the new baselines, no suppressions needed.
 - [ ] Brief the demos' sessions (`shapely-lens`, `shapley-shop`) as a regression check: Lens reruns its 22 saved
   reports and can replace its `DescribeSources(depth: 1)[0].Fields.Limits` read with `IQueryShaper.Limits` (R18).
+  **Drafted 2026-12-09:** `docs/demos/shapely-lens-0.15-brief.md` and `docs/demos/shapely-shop-0.15-note.md`, to
+  send.
 
 ### Prerelease sprint (opened 2026-12-09)
 
