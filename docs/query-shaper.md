@@ -1839,15 +1839,16 @@ a 500.
 
 ## Status
 
-QueryShaper and the EF Core add-on are in preview: the latest release is `0.14.0-preview` (2026-12-08), on `net10.0`
-and EF Core 10, with the Shapely Lens fixes (tables by cursor, relations across contexts as a 400, describing unions,
+QueryShaper and the EF Core add-on are in preview: the latest release is `0.15.0-preview` (2026-12-09), with date literal columns and group
+keys on every provider and `DateTimeOffset` literals in unions, on `net10.0` and EF Core 10, on top of
+`0.14.0-preview`, with the Shapely Lens fixes (tables by cursor, relations across contexts as a 400, describing unions,
 row sets and blends, `depth: 0`, the joinable fields, `AddScopedQueryShaper`, async source factories), on top of
 `0.13.0-preview`, which makes a field a union branch or blend side doesn't have a 400, with the Shapely Shop fixes against `0.12.0-preview` (a blend
 side's `page` message, the casts listed with an overflow) and against `0.11.0-preview` (column types through joins, overflows and all-constant tables), on top
 of joins (decision 091), the table request's `dataSource` (decision 092, which breaks the request's JSON) and row sets, blends
 and conversions (decision 093), on top of relations between named sources (decision 090), named sources and unions
 (decision 089), `Previous(n)` / `Next(n)` and in-memory functions (decision 088) and `Validate` (decision 087), for
-PropertySelectors `0.10.1-preview` (the casts, Grammar 0.7). Every feature (client
+PropertySelectors `0.11.0-preview` (Grammar 0.8: the `DateTimeOffset("…")` literal and `ToDateOnly()`). Every feature (client
 requests, filtering, base search, ordering, paging, grouping, select, mapping and the descriptions) is covered by
 tests on SQLite, and the provider tests run on SQLite, SQL Server and PostgreSQL. The public API was shaped in Phase 4
 and is checked against the last release, but as a `0.x` preview it can still change between minor versions; breaking

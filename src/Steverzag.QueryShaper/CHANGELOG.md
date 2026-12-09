@@ -7,7 +7,12 @@ minor and an additive or fix-only release bumps the patch. Pre-releases (`0.1.0-
 Every break is listed under **Breaking**, whatever the version. Each release names the Steverzag.PropertySelectors
 range it depends on. Releases are tagged `queryshaper-v<version>`.
 
-## [Unreleased]
+## [0.15.0-preview] - 2026-12-09
+
+Depends on Steverzag.PropertySelectors `[0.11.0-preview, 0.12.0-a)` (Grammar 0.8: the `DateTimeOffset("…")` literal
+and `ToDateOnly()`). Targets `net10.0` only. A minor release: `TableQuery.Rows` refuses tables with date literal
+columns, and a `DateTimeOffset` literal in a union branch reads back at UTC (both under Breaking); the rest is fixes
+and one additive member. Package validation passes against `0.14.0-preview`.
 
 ### Breaking
 - `TableQuery.Rows` throws `NotSupportedException` for a table with a literal column of a type other than a number,

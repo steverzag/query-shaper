@@ -9,6 +9,15 @@ Every break is listed under **Breaking**, whatever the version. Each release nam
 against and the Steverzag.QueryShaper range it depends on. Releases are tagged
 `queryshaper-entityframeworkcore-v<version>`.
 
+## [0.15.0-preview] - 2026-12-09
+
+Built against EF Core 10 (`Microsoft.EntityFrameworkCore` 10.0.15) on `net10.0`.
+Depends on Steverzag.QueryShaper `[0.15.0-preview, 0.16.0-a)` and moves with its minor. No change of its own and no
+API change; package validation passes against `0.14.0-preview`. QueryShaper's fixes (date literal columns and keys
+on SQL Server and PostgreSQL, `DateTimeOffset` literals in union branches on PostgreSQL) reach `TableAsync` through
+it, and so does one of its breaking changes (such a union slot reads back at UTC); see QueryShaper's
+`[0.15.0-preview]` notes.
+
 ## [0.14.0-preview] - 2026-12-08
 
 Built against EF Core 10 (`Microsoft.EntityFrameworkCore` 10.0.15) on `net10.0` (decision 094, Shapely Lens finding R2).

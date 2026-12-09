@@ -1,6 +1,6 @@
 # Roadmap
 
-> Last reviewed: 2026-12-07. This repository is the **lab** for two products that will each ship
+> Last reviewed: 2026-12-09. This repository is the **lab** for two products that will each ship
 > as their own library. This file explains where things stand and the order of work to get there.
 
 ## 1. The two products
@@ -1681,6 +1681,181 @@ its new `QueryCursorTableAsync` (R17).
   raised to 10.0.15, Npgsql 10.0.3 still resolves; the C# compiled unchanged; tests 124/124, `.http` 148/148 on
   PostgreSQL. No breaking change applies (describe depth fixed at 1–3 server-side; one context). No new API adopted:
   none replaces hand-written code. No regressions, no new findings (see "Against `0.14.0-preview`" in its FINDINGS.md).
+
+### Release PropertySelectors `0.11.0-preview`, QueryShaper `0.15.0-preview` (2026-12-09)
+
+The `[Unreleased]` work, shipped before the prerelease sprint (owner's call, 2026-12-09). A minor for
+PropertySelectors: Grammar 0.8 (`DateTimeOffset("…")`, `ToDateOnly()`; a built-in name can collide with an app's
+custom function) and error positions in the non-generic form. A minor for QueryShaper: date literal columns and
+`groupBy` keys filled in after reading, `DateTimeOffset` literals in union branches sent at UTC (both partly
+Breaking), `IQueryShaper.Limits` (R18). The EF add-on moves with QueryShaper's minor and has no change of its own.
+- [x] Shared `VersionPrefix` `0.15.0`; PropertySelectors' override `0.11.0`. QueryShaper's range on PropertySelectors
+  becomes `[0.11.0-preview, 0.12.0-a)` (its union fix needs Grammar 0.8's literal); the EF add-on pins QueryShaper
+  `[0.15.0-preview, 0.16.0-a)`.
+- [x] Changelogs dated 2026-12-09: PropertySelectors `[0.11.0-preview]`, QueryShaper `[0.15.0-preview]` (Breaking,
+  upgrade notes inline) and the EF add-on `[0.15.0-preview]`. `query-shaper.md`'s status names `0.15.0-preview`;
+  `property-selectors.md`'s grammar section names the release that ships 0.8.
+- [x] Packed (Release) into `artifacts/` against the `0.10.1-preview` / `0.14.0-preview` baselines, package validation
+  clean, nuspec ranges checked (QueryShaper and the EF add-on `lib/net10.0`, PropertySelectors `lib/net9.0`); tests
+  passing in Release (2978 PropertySelectors, 1868 QueryShaper).
+- [x] Provider tests in Release (SQLite, SQL Server, PostgreSQL in containers): 1500 passing, none skipped
+  (2026-12-09).
+- [ ] Commit, then publish PropertySelectors, then QueryShaper, then the EF add-on, and tag
+  `propertyselectors-v0.11.0-preview`, `queryshaper-v0.15.0-preview` and
+  `queryshaper-entityframeworkcore-v0.15.0-preview`.
+- [ ] Once nuget.org serves them, raise the baselines (PropertySelectors to `0.11.0-preview`, the shared one to
+  `0.15.0-preview`), repack clean, and update section 2's snapshot.
+- [ ] Brief the demos' sessions (`shapely-lens`, `shapley-shop`) as a regression check: Lens reruns its 22 saved
+  reports and can replace its `DescribeSources(depth: 1)[0].Fields.Limits` read with `IQueryShaper.Limits` (R18).
+
+### Prerelease sprint (opened 2026-12-09)
+
+A review of both libraries before the production release, done theme by theme. **Everything here is open for
+discussion:** the themes are the agenda, and the items under each are starting points found in the code and the
+docs, not decisions. Each item that leads to a change gets its own decision in `decisions.md`. A theme is closed when
+each of its items is decided, built or dropped. Themes 1–6 were raised by the owner; 7–11 were added for
+consideration.
+
+Before starting: the `[Unreleased]` work (PropertySelectors Grammar 0.8 with `DateTimeOffset("…")` and `ToDateOnly()`;
+QueryShaper's date literal columns and keys, `DateTimeOffset` union slots at UTC and `IQueryShaper.Limits`) either
+ships as its own preview first or ships with the sprint's breaking changes. **Decided 2026-12-09: it ships first**
+(see "Release PropertySelectors `0.11.0-preview`, QueryShaper `0.15.0-preview`" above).
+
+**1. Leftovers: remove what's obsolete or unused.**
+Since every package is still `0.x`, removing these is allowed (decision 032's grammar contract and the upgrade notes
+still apply: each removal is listed under **Breaking**, with notes back to the release that obsoleted it).
+- [ ] The `$FN_` token syntax: `LegacySyntax` (the old token → name table) and `SelectorDefaults.LegacyFunctionStart`.
+  Decide whether a `$FN_` selector still gets a hint ("write `Average()`") or is just an unknown token.
+- [ ] `FunctionCatalog`'s obsolete token member (Grammar 0.4) and `MemberFilter`'s obsolete completion methods.
+- [ ] QueryShaper's obsolete API: the `Group*` family (`GroupRequest`, `GroupedQuery` and its types, the
+  `Aggregating` forwarders, `IQueryShaper`'s group members, `Paginate…Grouped` and the EF add-on's async one), the
+  old `Apply…` names (decision 086) in filtering, ordering and paging, and the `IQueryShaper` members that moved to
+  `IQueryShaperPipeline`. About 45 `[Obsolete]` members across the three packages.
+- [ ] Code that's no longer reached: a sweep for internal types and members with no callers outside their tests,
+  test helpers kept for removed features, and `CompatibilitySuppressions.xml` entries that the removals make
+  unnecessary.
+- [ ] The docs: upgrade notes and old-name mentions in `property-selectors.md`, `query-shaper.md` and the package
+  READMEs. Decide whether upgrade notes older than the last preview move to the changelogs only.
+
+**2. Library concerns: what belongs where.**
+Clear limits for PropertySelectors, QueryShaper core and the EF add-on, and the changes that follow from them.
+- [ ] PropertySelectors builds expressions and knows nothing about databases (section 1). But today it decides what
+  to offer from provider translation: `ToDateOnly()` refuses `DateTimeOffset` and there's no `ToTimeOnly()` because
+  some providers can't translate them; new functions are added only if SQLite, SQL Server and PostgreSQL run them (the
+  📌 item in Phase 3). Decide: does PropertySelectors offer what .NET can express, with the provider limits enforced
+  by a guard (the pinned `UnsupportedFunctions` proposal), or does it stay limited to what every provider runs?
+- [ ] Provider-specific code in the EF add-on: `ValueOverflow.IsSqlServerOverflow`, the `DateDifferenceInterceptor`
+  that finds SQL Server's functions by reflection, `UseDoubleRoundingAsDecimal`, `UseDateDifferenceTranslation`. Is
+  defensive code that recognizes one provider's exceptions the add-on's job, or the app's? Where's the line between
+  "make EF Core work" and "patch a provider"?
+- [ ] Which providers are supported: `ProviderNames` (SQLite, SQL Server, PostgreSQL by package name) and the
+  `Provider*` presets (member filters, unsortable types, unsupported conditions). Decide what "supported" promises,
+  what an unknown provider gets (no presets? the strictest?), and whether presets belong in per-provider packages.
+- [ ] QueryShaper core vs. the EF add-on: what in core quietly assumes EF Core (translation rules, `UnsortableTypes`
+  defaults, row sets and blends read in memory)?
+- [ ] What's the app's concern and documented only (see the "Config over request fields" and "No API for one-liners"
+  rules in memory).
+
+**3. Revisit type decisions.**
+Implementation choices about types made along the way, to confirm or change while breaking is still cheap.
+- [ ] Why an `int` slot becomes `long` in a union (decision 089: `int` → `long` widening), and the general rule for
+  a union's or blend's column type.
+- [ ] Why tables order by column index, and whether a client should order by column name.
+- [ ] `DateTimeOffset` union slots read back at UTC (the `[Unreleased]` fix): is losing the offset acceptable?
+- [ ] Date differences as `double` (decision 065) and complete months/years as `int` (066), against `TimeSpan`
+  (decision 027).
+- [ ] `decimal` on SQLite stored as text, and `UseDoubleRoundingAsDecimal`: what the libraries promise about
+  numeric precision.
+- [ ] Nullability rules: lifting nullable keys (090), `bool?` in conditions (079), casts that declare no type until
+  built.
+- [ ] Literal types: `42` vs `5L` vs `9.99m`, and which numeric type wins in arithmetic and `Coalesce`/`If`.
+
+**4. API coherence.**
+The same feature should look the same wherever it's reachable.
+- [ ] The trusted layer (`IQueryable` extensions, `Linq`) should do everything the request layer (`IQueryShaper`)
+  does: list each request feature and its trusted equivalent, and fill the gaps (or decide a gap is on purpose).
+- [ ] Generic vs. table methods: the same feature with two contracts (`Query<T>` / `QueryTable`, `Page` /
+  `Table`, `CursorPage` / cursor tables, `DescribeFields` / `DescribeColumns`). Check each has the same options,
+  errors and async forms.
+- [ ] Sync vs. async: every core entry point that reads has an EF add-on async form (and the reverse).
+- [ ] PropertySelectors: generic vs. non-generic forms (decision 016), `Parse` overloads (names, sets), and where they
+  behave differently (errors at build time in the non-generic form, the optional item in Phase 3).
+- [ ] Naming: methods, options, enums and result types read the same way across both libraries (decision 086 for
+  verbs), and the working names still open (`IQueryShaper.Limits`, `Relevance()`, …) get their final names.
+
+**5. API verbosity.**
+Make the common cases short without adding API for one-liners.
+- [ ] The setup path: what an app writes from `AddQueryShaper<T>()` to a first working endpoint, measured against
+  the demos (Shapely Shop, Shapely Lens) and the sample.
+- [ ] The namespaces an endpoint has to import (decision 086's "namespaces by scenario").
+- [ ] Builders and overloads that take many parameters (search, cursor paging, describe calls).
+- [ ] What the demos wrote as helpers around the libraries, as candidates (each checked against "no API for
+  one-liners").
+
+**6. Future scaling.**
+How the projects grow without redesign: more providers, more data sources.
+- [ ] A non-relational source such as Elasticsearch: does it go through `IQueryable` (a LINQ provider), through its
+  own package that reads the same `QueryRequest`, or not at all (decision 006: the core uses only `IQueryable`)? What
+  in the request model would have to be source-neutral (the filter tree, conditions, selectors) and what stays
+  `IQueryable`-only?
+- [ ] More EF Core providers (MySQL, Oracle, Cosmos): what adding one costs today (presets, probes, provider tests)
+  and how to make that a recipe.
+- [ ] Package layout: one EF add-on vs. per-provider packages; the repository split (decision 039) and the versioning
+  model (037).
+- [ ] Extension points for third parties: custom functions, function sets, `IQueryShaperPipeline`. Are they enough
+  to build a provider package outside this repository?
+
+**7. Errors (added for consideration).**
+- [ ] One rule for what's a 400 (the request's fault), what throws (the app's fault) and what can still reach the
+  database as a 500. List the known 500s left (provider gaps such as the SQLite overflow found in the Shapely Shop
+  section) and the exception types each library throws.
+- [ ] Message style and error paths across both libraries: one format, and no hidden member or type name leaked.
+
+**8. Security and limits (added for consideration).**
+- [ ] The guard rails as a whole: selector length and depth, request size, aggregates, joins, row sets, blends. Are
+  the defaults safe for a public endpoint?
+- [ ] A fuzzing or property-based pass over the parser and the request binder (no crash, no unbounded work).
+- [ ] What the member filter promises, written down as the trust model in one place.
+
+**9. Grammar freeze (added for consideration).**
+- [ ] The selector grammar (0.8 at the `[Unreleased]` work) becomes 1.0's contract (decision 032): review it whole,
+  reserved words and names included (a built-in collides with an app's custom function of the same name), before it
+  can't change.
+
+**10. Performance (added for consideration; widened by the owner 2026-12-09).**
+Look for improvements, not only measure: check that the practices already in use are the best available, cut
+reflection where possible, and go through every trick in the book.
+- [ ] A baseline first: benchmarks in `lab/Benchmarks` over the hot paths (parsing, expression building, request
+  binding and validation, describing, completion, in-memory functions, row sets and blends), kept as a baseline to
+  compare releases against (overlaps section 6's "Published benchmarks"). Allocations measured, not only time.
+- [ ] Reflection: inventory every `GetMethod` / `GetProperty` / `MakeGenericMethod` / `Type.GetType` /
+  `Activator` / attribute scan on a per-call path; cache what's left (static `MethodInfo` fields, per-type caches),
+  or replace it (`nameof`-based lookups resolved once, generic static caches `Cache<T>`, source generators where a
+  type is known at compile time).
+- [ ] Caching: what's cached today (compiled factories in `SelectorRegistry`, …) and what isn't (parsed selectors,
+  built expressions per `(type, text)`, member lookups, describe results). Bounds and eviction for caches keyed by
+  client text, so a cache can't be filled by a client.
+- [ ] Expression trees: `Expression.Constant` vs. parameters and EF's query cache (literals are parameters in
+  conditions, decision 079; check the rest), closures that make EF compile a new query per call, and
+  `Compile()` (or `Compile(preferInterpretation)`) on in-memory paths.
+- [ ] Parsing and text: spans instead of substrings, `SearchValues` / `FrozenDictionary` / `FrozenSet` for lookup
+  tables (the function registry, keywords), `StringComparer` choices, `string.Create`, interpolated handlers in
+  error messages built only on the error path.
+- [ ] Allocations on per-row paths: in-memory functions (`Previous` / `Next`), filled-in literal columns, row sets
+  and blends (pooled buffers, `ArrayPool`, avoiding boxing of row values, LINQ-to-objects in loops).
+- [ ] JSON: the request converters (`Utf8JsonReader` paths, no intermediate `JsonDocument` where it can be avoided),
+  and `System.Text.Json` source generation for the request and description types.
+- [ ] Async: `ValueTask` where results are often synchronous, `ConfigureAwait(false)` in library code,
+  no sync-over-async.
+- [ ] Database side: the SQL each feature produces (paging counts, cursor predicates, unions, joins, grouped tables)
+  checked for indexes it can use and round trips it can save (one query for page + count where the provider allows).
+- [ ] AOT and trimming for PropertySelectors (section 3's "AOT/trim-friendly in the long run"): what blocks it
+  (reflection over the root type, `MakeGenericMethod`, `Compile()`), and the annotations
+  (`DynamicallyAccessedMembers`, `RequiresDynamicCode`) that would at least make the limits explicit.
+
+**11. Docs as a product (added for consideration).**
+- [ ] `property-selectors.md` and `query-shaper.md` have grown with each release. Decide the shape for 1.0: a short
+  getting-started, a reference, and recipes; the package READMEs; the comparison and positioning pages from section 6.
 
 ### Before 1.0 (wanted for the production release)
 
