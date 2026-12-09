@@ -33,7 +33,7 @@ namespace Steverzag.QueryShaper.Linq
 		/// <summary>Counts the query and reads the requested page of it, in two async queries.</summary>
 		/// <typeparam name="T">The row type.</typeparam>
 		/// <param name="source">The query. It must come from EF Core.</param>
-		/// <param name="page">The page. Its size must be set; <see cref="IQueryShaper.ResolvePage"/> fills in the default.</param>
+		/// <param name="page">The page. Its size must be set; <see cref="Extensibility.IQueryShaperPipeline.ResolvePage"/> fills in the default.</param>
 		/// <param name="cancellationToken">Cancels the queries.</param>
 		/// <returns>The page.</returns>
 		/// <exception cref="ArgumentNullException"><paramref name="source"/> or <paramref name="page"/> is <see langword="null"/>.</exception>

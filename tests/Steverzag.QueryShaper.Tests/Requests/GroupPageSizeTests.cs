@@ -1,4 +1,3 @@
-#pragma warning disable CS0618 // GroupRequest and ApplyGrouped are obsolete (decision 083) and still tested until removed.
 using System.Text.Json;
 using Microsoft.Extensions.DependencyInjection;
 using Steverzag.QueryShaper;
@@ -9,7 +8,7 @@ namespace Steverzag.QueryShaper.Tests.Requests
 {
 	/// <summary>
 	/// <see cref="QueryShaperOptions.MaxGroupPageSize"/> and <see cref="QueryShaperOptions.DefaultGroupPageSize"/>: a
-	/// grouped request's page has its own caps, so a report can get every group without raising the grids' (Shapely
+	/// grouped table's page has its own caps, so a report can get every group without raising the grids' (Shapely
 	/// Shop finding N3). Seed: 4 products in 2 categories, NullableQuantity gives 4 groups.
 	/// </summary>
 	public class GroupPageSizeTests(SqliteDatabaseFixture database) : DatabaseTestBase(database)
@@ -20,8 +19,8 @@ namespace Steverzag.QueryShaper.Tests.Requests
 			=> new ServiceCollection().AddQueryShaper<ProductSearchAndMapConfiguration>(configure)
 				.BuildServiceProvider().GetRequiredService<IQueryShaper>();
 
-		private static GroupRequest Group(string page = "")
-			=> JsonSerializer.Deserialize<GroupRequest>($$"""{ "groupBy": ["NullableQuantity"] {{page}} }""", Web)!;
+		private static TableRequest Group(string page = "")
+			=> JsonSerializer.Deserialize<TableRequest>($$"""{ "groupBy": ["NullableQuantity"] {{page}} }""", Web)!;
 
 		private static QueryRequest Grid(string page = "")
 			=> JsonSerializer.Deserialize<QueryRequest>($$"""{ {{page}} }""", Web)!;
@@ -30,11 +29,11 @@ namespace Steverzag.QueryShaper.Tests.Requests
 		public void Unset_AGroupedPageUsesTheGridCaps()
 		{
 			using var context = Database.CreateContext();
-			var ex = Assert.Throws<QueryRequestException>(() => Shaper().ApplyGroupedPaged(context.Products, Group(""", "page": { "size": 500 }""")));
+			var ex = Assert.Throws<QueryRequestException>(() => Shaper().Table(context.Products, Group(""", "page": { "size": 500 }""")));
 
 			Assert.Equal("page.size", ex.Path);
 			Assert.Equal("The page size can't be more than 100, not 500.", ex.Detail);
-			Assert.Equal(10, Shaper().ApplyGroupedPaged(context.Products, Group()).PageSize);
+			Assert.Equal(10, Shaper().Table(context.Products, Group()).PageSize);
 		}
 
 		[Fact]
@@ -43,7 +42,7 @@ namespace Steverzag.QueryShaper.Tests.Requests
 			var shaper = Shaper(o => o.MaxGroupPageSize = 500);
 			using var context = Database.CreateContext();
 
-			var page = shaper.ApplyGroupedPaged(context.Products, Group(""", "page": { "size": 500 }"""));
+			var page = shaper.Table(context.Products, Group(""", "page": { "size": 500 }"""));
 			Assert.Equal((500, 4), (page.PageSize, page.Rows.Count()));
 
 			var ex = Assert.Throws<QueryRequestException>(() => shaper.Page(context.Products, Grid(""" "page": { "size": 500 }""")));
@@ -55,7 +54,7 @@ namespace Steverzag.QueryShaper.Tests.Requests
 		{
 			using var context = Database.CreateContext();
 			var ex = Assert.Throws<QueryRequestException>(
-				() => Shaper(o => o.MaxGroupPageSize = 500).ApplyGroupedPaged(context.Products, Group(""", "page": { "size": 501 }""")));
+				() => Shaper(o => o.MaxGroupPageSize = 500).Table(context.Products, Group(""", "page": { "size": 501 }""")));
 			Assert.Equal(("page.size", "The page size can't be more than 500, not 501."), (ex.Path, ex.Detail));
 		}
 
@@ -65,7 +64,7 @@ namespace Steverzag.QueryShaper.Tests.Requests
 			var shaper = Shaper(o => { o.MaxGroupPageSize = 500; o.DefaultGroupPageSize = 300; });
 			using var context = Database.CreateContext();
 
-			Assert.Equal(300, shaper.ApplyGroupedPaged(context.Products, Group()).PageSize);
+			Assert.Equal(300, shaper.Table(context.Products, Group()).PageSize);
 			Assert.Equal(10, shaper.Page(context.Products.OrderBy(p => p.Id), Grid()).PageSize);
 		}
 
@@ -73,7 +72,7 @@ namespace Steverzag.QueryShaper.Tests.Requests
 		public void ASmallerMax_WithoutADefault_CapsTheGridDefault()
 		{
 			using var context = Database.CreateContext();
-			Assert.Equal(3, Shaper(o => o.MaxGroupPageSize = 3).ApplyGroupedPaged(context.Products, Group()).PageSize);
+			Assert.Equal(3, Shaper(o => o.MaxGroupPageSize = 3).Table(context.Products, Group()).PageSize);
 		}
 
 		[Fact]
@@ -82,11 +81,11 @@ namespace Steverzag.QueryShaper.Tests.Requests
 			var shaper = Shaper(o => o.MaxGroupPageSize = 500);
 			using var context = Database.CreateContext();
 
-			var page = await shaper.ApplyGroupedPagedAsync(context.Products, Group(""", "page": { "size": 500 }"""));
+			var page = await shaper.TableAsync(context.Products, Group(""", "page": { "size": 500 }"""));
 			Assert.Equal(500, page.PageSize);
 
 			var ex = await Assert.ThrowsAsync<QueryRequestException>(
-				() => shaper.ApplyGroupedPagedAsync(context.Products, Group(""", "page": { "size": 501 }""")));
+				() => shaper.TableAsync(context.Products, Group(""", "page": { "size": 501 }""")));
 			Assert.Equal("page.size", ex.Path);
 		}
 

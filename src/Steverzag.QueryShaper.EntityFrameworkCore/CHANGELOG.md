@@ -9,6 +9,14 @@ Every break is listed under **Breaking**, whatever the version. Each release nam
 against and the Steverzag.QueryShaper range it depends on. Releases are tagged
 `queryshaper-entityframeworkcore-v<version>`.
 
+## [Unreleased]
+
+### Breaking
+- The obsolete methods are removed (decision 095), each `[Obsolete]` since `[0.8.0-preview]`. Upgrade notes:
+  `ApplyPagedAsync` → `PageAsync`, `ApplyCursorPagedAsync` → `CursorPageAsync`, and `ApplyGroupedPagedAsync` →
+  `TableAsync` with a `TableRequest` (see the core's `[Unreleased]` notes).
+- The async readers need a shaper that implements `IQueryShaperPipeline`, as the core's paging extensions do.
+
 ## [0.15.0-preview] - 2026-12-09
 
 Built against EF Core 10 (`Microsoft.EntityFrameworkCore` 10.0.15) on `net10.0`.

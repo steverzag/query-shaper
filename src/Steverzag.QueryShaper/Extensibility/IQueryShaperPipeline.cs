@@ -85,35 +85,18 @@ namespace Steverzag.QueryShaper.Extensibility
 	public static class QueryShaperPipeline
 	{
 		/// <summary>
-		/// The shaper itself when it implements <see cref="IQueryShaperPipeline"/>; otherwise an adapter over the obsolete
-		/// members of <see cref="IQueryShaper"/> (<c>ApplyForPaging</c>, <c>ApplyForCursor</c>, <c>ResolvePage</c>), so a
-		/// hand-written shaper keeps working with the paging extensions until they're removed.
+		/// The shaper itself, when it implements <see cref="IQueryShaperPipeline"/>, as the one <c>AddQueryShaper</c> registers
+		/// does. A hand-written shaper or a decorator implements it to work with the paging extensions.
 		/// </summary>
 		/// <param name="shaper">The shaper.</param>
 		/// <returns>Its pipeline.</returns>
 		/// <exception cref="ArgumentNullException"><paramref name="shaper"/> is <see langword="null"/>.</exception>
+		/// <exception cref="NotSupportedException"><paramref name="shaper"/> doesn't implement <see cref="IQueryShaperPipeline"/>.</exception>
 		public static IQueryShaperPipeline For(IQueryShaper shaper)
 		{
 			ArgumentNullException.ThrowIfNull(shaper);
-			return shaper as IQueryShaperPipeline ?? new ObsoleteMembers(shaper);
+			return shaper as IQueryShaperPipeline
+				?? throw new NotSupportedException($"{shaper.GetType().Name} doesn't implement {nameof(IQueryShaperPipeline)}, which the paging extensions need.");
 		}
-
-#pragma warning disable CS0618
-		private sealed class ObsoleteMembers(IQueryShaper shaper) : IQueryShaperPipeline
-		{
-			public IQueryable<T> ForPaging<T>(IQueryable<T> source, QueryRequest request, IReadOnlyList<OrderParameters>? fallbackOrder = null)
-				=> shaper.ApplyForPaging(source, request, fallbackOrder);
-
-			public CursorQuery<T> ForCursor<T>(IQueryable<T> source, QueryRequest request, IReadOnlyList<OrderParameters>? uniqueKey = null)
-				=> shaper.ApplyForCursor(source, request, uniqueKey);
-
-			public CursorQuery<TOut> ForCursor<TIn, TOut>(IQueryable<TIn> source, QueryRequest request, IReadOnlyList<OrderParameters>? uniqueKey = null)
-				=> shaper.ApplyForCursor<TIn, TOut>(source, request, uniqueKey);
-
-			public PageRequest ResolvePage(PageRequest? page) => shaper.ResolvePage(page);
-
-			public PageRequest ResolveGroupPage(PageRequest? page) => shaper.ResolveGroupPage(page);
-		}
-#pragma warning restore CS0618
 	}
 }

@@ -138,7 +138,7 @@ its position is in the whole selector. A non-blank `search` on a type with no se
 | `MaxOrders` | 10. One more is a `QueryRequestException` at `order`: "A request can have at most 10 orders, not 11." Checked before any field is parsed. |
 | `MaxSearchLength` | 200 characters. A longer `search`, whitespace included, is a `QueryRequestException` at `search`: "The search can be at most 200 characters long, not 201." |
 | `MaxGroupKeys` | 5, and at most 21 (`GroupByKeys.MaxKeys`). The most `groupBy` keys in a [table](#tables-custom-reports). |
-| `MaxAggregates` | 20. The most `columns` in a [table](#tables-custom-reports), with or without `groupBy` (and the most `aggregates` in the obsolete `GroupRequest`). One more is a `QueryRequestException` at `columns`. |
+| `MaxAggregates` | 20. The most `columns` in a [table](#tables-custom-reports), with or without `groupBy`. One more is a `QueryRequestException` at `columns`. |
 | `MaxVariables` | 10. The most variables in a request's `let` (see [Request variables](#request-variables-let)). One more is a `QueryRequestException` at `let`: "A request can have at most 10 variables, not 11." |
 | `MemberFilter` | `MemberFilter.All`. Every `field` in `filters` and `order` is parsed through it, so a selector that reaches a hidden member is a `QueryRequestException` at that field's path. Use `MemberFilter.Portable` to accept only date and time members that translate on SQLite, SQL Server and PostgreSQL, or the EF add-on's preset for your provider (below), and `Hide<T>`, `For<T>` or per-entity `MemberRules<T>` classes to hide your own members (see PropertySelectors → "Member filters"). A search configured from lookups skips the lookups it hides; a search written as an expression and the mapper are server configuration and aren't filtered (see [Security](#security)). For a filter per role or tenant, see [A member filter per request](#a-member-filter-per-request). |
 | `UnsortableTypes` | Empty. An `order` field whose built type (nullable unwrapped) is in the set is a `QueryRequestException` at `order[i].field`: "'Price' can't be ordered: the database can't sort decimal values." Without it, the database throws when the query runs, which a server reports as a 500. Fill it from the EF add-on: `o.UnsortableTypes.UnionWith(ProviderUnsortableTypes.Sqlite)`. Filters on those types aren't affected. Whatever the set, an order on a collection (`Tags`, `Reviews.Stars`) or an object (`Category`) is rejected the same way, with a hint: "'Tags' can't be ordered: it's a collection of string values. Order by one value per row, such as 'Tags\|Count()'." A `byte[]` counts as one value. |
@@ -506,29 +506,6 @@ part overflowed. The detail lists the request's `ToInt()` and `ToLong()` casts w
 request's casts: 'Subtotal|ToInt()' at columns[0], '(Subtotal * 10000000)|ToInt()' at columns[1]."), and lists none
 when only the arithmetic can have overflowed. A query you run yourself gets the provider's exception. SQLite doesn't always fail: arithmetic past
 a `long` becomes a real, and its cast to a `long` saturates.
-
-#### From `GroupRequest` (obsolete)
-
-`GroupRequest`, `GroupOrder`, `GroupedQuery`, `GroupedPage`, `GroupColumn`, `GroupColumnKind`, `ApplyGrouped`,
-`ApplyGroupedPaged` and `ApplyGroupedPagedAsync` are obsolete and still work; they'll be removed in a later
-release. To move:
-
-- Bind `TableRequest` instead of `GroupRequest`, and call `Table` / `TableAsync` / `QueryTable`.
-- In the JSON, rename `aggregates` to `columns`. Everything else (`groupBy`, `having`, `order` by column, `page`)
-  is unchanged. A client that still sends `aggregates` has it ignored, so a request with `groupBy` returns the keys
-  only.
-- In the response, `GroupColumn` becomes `TableColumn` and `GroupColumnKind` `TableColumnKind`, which adds `Value`.
-  The JSON is the same for a grouped table.
-- Error paths follow the JSON: an error that was at `aggregates[1]` is at `columns[1]`. A server that keeps its own
-  JSON with `aggregates` and translates it to a `TableRequest` should translate the paths back.
-- One difference: a `GroupRequest` with no `groupBy` is an error ("needs between 1 and 5 keys"); a `TableRequest`
-  without it is a per-row table, and without `columns` the error is at `columns`. An endpoint that only serves
-  grouped reports keeps the old rule with one check before the call:
-
-  ```csharp
-  if (request.GroupBy.Count == 0)
-      throw new QueryRequestException("groupBy", "A report needs at least one key in 'groupBy'.");
-  ```
 
 ### Named sources
 

@@ -2,7 +2,7 @@
 
   <PropertyGroup>
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
-    <Description>EF Core add-on for Steverzag.QueryShaper: async pagination (ApplyPagedAsync, PaginateAsync), provider member filters, fallbacks for math and date differences the providers don't translate, and an accent-insensitive search.</Description>
+    <Description>EF Core add-on for Steverzag.QueryShaper: async pagination (PageAsync, CursorPageAsync, TableAsync, PaginateAsync), provider member filters, fallbacks for math and date differences the providers don't translate, and an accent-insensitive search.</Description>
     <PackageTags>linq;iqueryable;filtering;sorting;pagination;entity-framework-core;efcore</PackageTags>
   </PropertyGroup>
 

@@ -1,4 +1,3 @@
-#pragma warning disable CS0618 // GroupRequest and ApplyGrouped are obsolete (decision 083) and still tested until removed.
 using Microsoft.Extensions.DependencyInjection;
 using Steverzag.PropertySelectors;
 using Steverzag.QueryShaper.Configuration;
@@ -324,7 +323,7 @@ namespace Steverzag.QueryShaper.Tests.Requests
 				bool ordered;
 				try
 				{
-					_ = shaper.ApplyOrder(context.Products, [new OrderParameters(field.Selector)]).Take(2).ToList();
+					_ = shaper.Order(context.Products, [new OrderParameters(field.Selector)]).Take(2).ToList();
 					ordered = true;
 				}
 				catch (Exception ex) when (ex is QueryRequestException or InvalidOperationException)
@@ -338,7 +337,7 @@ namespace Steverzag.QueryShaper.Tests.Requests
 				bool grouped;
 				try
 				{
-					_ = shaper.ApplyGrouped(context.Products, new GroupRequest { GroupBy = [field.Selector], Aggregates = ["Count()"] }).Rows.Take(2).ToList();
+					_ = shaper.QueryTable(context.Products, new TableRequest { GroupBy = [field.Selector], Columns = ["Count()"] }).Rows.Take(2).ToList();
 					grouped = true;
 				}
 				catch (Exception ex) when (ex is QueryRequestException or InvalidOperationException)
@@ -449,7 +448,7 @@ namespace Steverzag.QueryShaper.Tests.Requests
 				Exception? failure = null;
 				try
 				{
-					_ = shaper.ApplyOrder(context.Products, [new OrderParameters(column.Selector)]).Take(2).ToList();
+					_ = shaper.Order(context.Products, [new OrderParameters(column.Selector)]).Take(2).ToList();
 				}
 				catch (QueryRequestException ex)
 				{
@@ -464,14 +463,12 @@ namespace Steverzag.QueryShaper.Tests.Requests
 
 		private sealed class HandWrittenShaper : IQueryShaper
 		{
-			public IQueryable<T> ApplySearch<T>(IQueryable<T> source, string? search) => source;
-			public IQueryable<T> ApplyFilters<T>(IQueryable<T> source, IReadOnlyList<FilterNode> filters) => source;
-			public IQueryable<T> ApplyOrder<T>(IQueryable<T> source, IReadOnlyList<OrderParameters> order) => source;
+			public IQueryable<T> Search<T>(IQueryable<T> source, string? search) => source;
+			public IQueryable<T> Filter<T>(IQueryable<T> source, IReadOnlyList<FilterNode> filters) => source;
+			public IQueryable<T> Order<T>(IQueryable<T> source, IReadOnlyList<OrderParameters> order) => source;
 			public IQueryable<TOut> Map<TIn, TOut>(IQueryable<TIn> source) => throw new NotImplementedException();
-			public PageRequest ResolvePage(PageRequest? page) => throw new NotImplementedException();
-			public IQueryable<T> Apply<T>(IQueryable<T> source, QueryRequest request) => source;
-			public IQueryable<T> ApplyForPaging<T>(IQueryable<T> source, QueryRequest request, IReadOnlyList<OrderParameters>? fallbackOrder = null) => source;
-			public IQueryable<TOut> Apply<TIn, TOut>(IQueryable<TIn> source, QueryRequest request) => throw new NotImplementedException();
+			public IQueryable<T> Query<T>(IQueryable<T> source, QueryRequest request) => source;
+			public IQueryable<TOut> Query<TIn, TOut>(IQueryable<TIn> source, QueryRequest request) => throw new NotImplementedException();
 		}
 	}
 

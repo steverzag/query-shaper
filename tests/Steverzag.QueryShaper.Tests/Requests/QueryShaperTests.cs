@@ -387,7 +387,7 @@ namespace Steverzag.QueryShaper.Tests.Requests
 
 			Assert.Equal(2, context.Products.OrderBy(p => p.Id).Paginate(new PageRequest(1, 2)).Count);
 			var ex = Assert.Throws<ArgumentException>(() => context.Products.Paginate(new PageRequest(1)));
-			Assert.Contains(nameof(IQueryShaper.ResolvePage), ex.Message);
+			Assert.Contains(nameof(Extensibility.IQueryShaperPipeline.ResolvePage), ex.Message);
 		}
 	}
 }

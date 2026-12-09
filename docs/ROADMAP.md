@@ -64,10 +64,10 @@ with 0.6, decision 083).
 - ✅ Filtering: a `FilterNode` tree with And/Or logic and 20 `FilterCondition`s, plus a configurable base (global) search.
 - ✅ Ordering with a stable default order and configurable null placement (`OrderNulls`, decision 073); pagination
   (`Paginate` / `Page` in core, `PaginateAsync` / `PageAsync` in the EF Core add-on), and cursor (keyset) paging (`CursorPage` /
-  `CursorPageAsync`, decision 081). Method names per decision 086; the old `Apply…` names are obsolete forwarders.
+  `CursorPageAsync`, decision 081). Method names per decision 086; the old `Apply…` names are removed (095, unreleased).
 - ✅ Request variables (`let`, decision 083): literals as parameters, aggregates as subqueries computed once.
 - ✅ Tables for custom reports (`TableRequest`, `QueryTable` / `Table` / `TableAsync`, decision 083), per row or
-  grouped; the trusted `Linq` layer has `GroupBy` / `Having` / `SelectValues`. The `Group*` API is obsolete.
+  grouped; the trusted `Linq` layer has `GroupBy` / `Having` / `SelectValues`. The `Group*` API is removed (095, unreleased).
 - ✅ Named sources and unions for report builders (decision 089): `AddSource`, `WithContext`, `DescribeSources`;
   relations between them (090).
 - ✅ The table request's `dataSource` (decision 092): `source` with its `join` list (091), `union`, `rowSet` or
@@ -1761,18 +1761,31 @@ ships as its own preview first or ships with the sprint's breaking changes. **De
 **1. Leftovers: remove what's obsolete or unused.**
 Since every package is still `0.x`, removing these is allowed (decision 032's grammar contract and the upgrade notes
 still apply: each removal is listed under **Breaking**, with notes back to the release that obsoleted it).
-- [ ] The `$FN_` token syntax: `LegacySyntax` (the old token → name table) and `SelectorDefaults.LegacyFunctionStart`.
+- [x] The `$FN_` token syntax: `LegacySyntax` (the old token → name table) and `SelectorDefaults.LegacyFunctionStart`.
   Decide whether a `$FN_` selector still gets a hint ("write `Average()`") or is just an unknown token.
-- [ ] `FunctionCatalog`'s obsolete token member (Grammar 0.4) and `MemberFilter`'s obsolete completion methods.
-- [ ] QueryShaper's obsolete API: the `Group*` family (`GroupRequest`, `GroupedQuery` and its types, the
+- [x] `FunctionCatalog`'s obsolete token member (Grammar 0.4) and `MemberFilter`'s obsolete completion methods.
+- [x] QueryShaper's obsolete API: the `Group*` family (`GroupRequest`, `GroupedQuery` and its types, the
   `Aggregating` forwarders, `IQueryShaper`'s group members, `Paginate…Grouped` and the EF add-on's async one), the
   old `Apply…` names (decision 086) in filtering, ordering and paging, and the `IQueryShaper` members that moved to
   `IQueryShaperPipeline`. About 45 `[Obsolete]` members across the three packages.
+  **Done 2026-12-09 (decision 095, owner: "remove them all"):** every `[Obsolete]` member and type in the three
+  packages is gone, and so is the `$FN_` hint (`$` stays reserved, with the generic error at the same position;
+  `LegacySyntax.cs` becomes `ReservedSyntax.cs`). `IQueryShaper`'s `Search` / `Filter` / `Order` / `Query` lose their
+  forwarding default bodies; `Complete`'s default throws `NotSupportedException`; `QueryShaperPipeline.For` throws for
+  a shaper without `IQueryShaperPipeline`. The grouped planner's two wordings became the table's. Tests: the
+  obsolete-only files removed (`GroupedRequestTests`, `GroupedRequestProviderTests`, `ObsoleteNamesTests`,
+  `ObsoleteNextTests`, the `Token` test), `GroupPageSizeTests` and the mixed ones moved to the table API, the old
+  syntax cases folded into `ReservedDollarTests`. 2960 PropertySelectors, 1824 QueryShaper and 1476 provider tests
+  pass. Package validation passes with `CompatibilitySuppressions.xml` in each package (CP0001 / CP0002 for the
+  removals only). Changelogs `[Unreleased]` with old → new tables.
 - [ ] Code that's no longer reached: a sweep for internal types and members with no callers outside their tests,
   test helpers kept for removed features, and `CompatibilitySuppressions.xml` entries that the removals make
   unnecessary.
-- [ ] The docs: upgrade notes and old-name mentions in `property-selectors.md`, `query-shaper.md` and the package
+- [x] The docs: upgrade notes and old-name mentions in `property-selectors.md`, `query-shaper.md` and the package
   READMEs. Decide whether upgrade notes older than the last preview move to the changelogs only.
+  **Done 2026-12-09 (095.5):** the upgrade notes stay in the changelogs; `query-shaper.md` drops "From
+  `GroupRequest`" and the `aggregates` cap mention, `property-selectors.md`'s `$` rule no longer quotes the hint, and
+  the EF package description names `PageAsync`, `CursorPageAsync` and `TableAsync`. The READMEs had no old names.
 
 **2. Library concerns: what belongs where.**
 Clear limits for PropertySelectors, QueryShaper core and the EF add-on, and the changes that follow from them.

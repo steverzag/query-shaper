@@ -255,50 +255,5 @@ namespace Steverzag.QueryShaper.Linq
 			return mapper.Map<TIn, TOut>(query);
 		}
 
-		/// <summary>Obsolete: use <see cref="GroupBy{T}"/>.</summary>
-		/// <typeparam name="T">The source type.</typeparam>
-		/// <param name="query">The query.</param>
-		/// <param name="groupByParameters">The grouping selectors.</param>
-		/// <returns>The grouped query.</returns>
-		[Obsolete("Use GroupBy. See the upgrade notes in the CHANGELOG.")]
-		public static IQueryable<IGrouping<GroupByKeys, T>> ApplyGrouping<T>(this IQueryable<T> query, List<PropertySelector<T>> groupByParameters)
-			=> query.GroupBy(groupByParameters);
-
-		/// <summary>Obsolete: use <see cref="Having{T}"/>.</summary>
-		/// <typeparam name="T">The source type.</typeparam>
-		/// <param name="groupedQuery">The grouped query.</param>
-		/// <param name="having">The filters.</param>
-		/// <returns>The filtered groups.</returns>
-		[Obsolete("Use Having. See the upgrade notes in the CHANGELOG.")]
-		public static IQueryable<IGrouping<GroupByKeys, T>> ApplyHaving<T>(this IQueryable<IGrouping<GroupByKeys, T>> groupedQuery, IEnumerable<FilterNode> having)
-			=> groupedQuery.Having(having);
-
-		/// <summary>Obsolete: use <see cref="SelectValues{T}(IQueryable{IGrouping{GroupByKeys, T}}, List{string})"/>.</summary>
-		/// <typeparam name="T">The source type.</typeparam>
-		/// <param name="groupedQuery">The grouped query.</param>
-		/// <param name="aggregateSelectors">The selectors.</param>
-		/// <returns>The projected query.</returns>
-		[Obsolete("Use SelectValues. See the upgrade notes in the CHANGELOG.")]
-		public static IQueryable<SelectResult> ApplySelect<T>(this IQueryable<IGrouping<GroupByKeys, T>> groupedQuery, List<string> aggregateSelectors)
-			=> groupedQuery.SelectValues(aggregateSelectors);
-
-		/// <summary>Obsolete: use <see cref="SelectValues{T}(IQueryable{T}, List{string})"/>.</summary>
-		/// <typeparam name="T">The source type.</typeparam>
-		/// <param name="query">The query.</param>
-		/// <param name="selectors">The selectors.</param>
-		/// <returns>The projected query.</returns>
-		[Obsolete("Use SelectValues. See the upgrade notes in the CHANGELOG.")]
-		public static IQueryable<SelectResult> ApplySelect<T>(this IQueryable<T> query, List<string> selectors)
-			=> query.SelectValues(selectors);
-
-		/// <summary>Obsolete: use <see cref="Map{TIn, TOut}(IQueryable{TIn}, IMapper)"/>.</summary>
-		/// <typeparam name="TIn">The source type.</typeparam>
-		/// <typeparam name="TOut">The destination type.</typeparam>
-		/// <param name="query">The query.</param>
-		/// <param name="mapper">The registered maps.</param>
-		/// <returns>The projected query.</returns>
-		[Obsolete("Use Map. See the upgrade notes in the CHANGELOG.")]
-		public static IQueryable<TOut> ApplySelect<TIn, TOut>(this IQueryable<TIn> query, IMapper mapper)
-			=> query.Map<TIn, TOut>(mapper);
 	}
 }

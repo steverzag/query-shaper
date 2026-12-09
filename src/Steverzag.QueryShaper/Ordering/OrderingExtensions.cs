@@ -47,25 +47,6 @@ namespace Steverzag.QueryShaper.Linq
 		public static IQueryable<T> OrderBy<T>(this IQueryable<T> query, IEnumerable<OrderParameters> orderParameters)
 			=> query.OrderBy(orderParameters, nulls: null);
 
-		/// <summary>Obsolete: use <see cref="OrderBy{T}(IQueryable{T}, PropertySelector, OrderDirection)"/>.</summary>
-		/// <typeparam name="T">The source type.</typeparam>
-		/// <param name="query">The query.</param>
-		/// <param name="selector">The selector to order by.</param>
-		/// <param name="direction">The direction.</param>
-		/// <returns>The ordered query.</returns>
-		[Obsolete("Use OrderBy. See the upgrade notes in the CHANGELOG.")]
-		public static IQueryable<T> ApplyOrder<T>(this IQueryable<T> query, PropertySelector selector, OrderDirection direction)
-			=> query.OrderBy(selector, direction);
-
-		/// <summary>Obsolete: use <see cref="OrderBy{T}(IQueryable{T}, IEnumerable{OrderParameters})"/>.</summary>
-		/// <typeparam name="T">The source type.</typeparam>
-		/// <param name="query">The query.</param>
-		/// <param name="orderParameters">The orders.</param>
-		/// <returns>The ordered query.</returns>
-		[Obsolete("Use OrderBy. See the upgrade notes in the CHANGELOG.")]
-		public static IQueryable<T> ApplyOrder<T>(this IQueryable<T> query, IEnumerable<OrderParameters> orderParameters)
-			=> query.OrderBy(orderParameters);
-
 		internal static IQueryable<T> OrderBy<T>(this IQueryable<T> query, IEnumerable<OrderParameters> orderParameters, NullsPosition? nulls)
 		{
 			if (orderParameters is null || !orderParameters.Any())

@@ -1,4 +1,3 @@
-#pragma warning disable CS0618 // GroupRequest and ApplyGrouped are obsolete (decision 083) and still tested until removed.
 using System.Text.Json;
 using Microsoft.Extensions.DependencyInjection;
 using Steverzag.QueryShaper.Configuration;
@@ -38,13 +37,13 @@ namespace Steverzag.QueryShaper.Tests.Ordering
 		private int[] Ids(IQueryShaper shaper, QueryRequest request)
 		{
 			using var context = Database.CreateContext();
-			return [.. shaper.Apply(context.Products, request).Select(p => p.Id)];
+			return [.. shaper.Query(context.Products, request).Select(p => p.Id)];
 		}
 
 		private int[] IdsInMemory(IQueryShaper shaper, QueryRequest request)
 		{
 			using var context = Database.CreateContext();
-			return [.. shaper.Apply(context.Products.ToList().AsQueryable(), request).Select(p => p.Id)];
+			return [.. shaper.Query(context.Products.ToList().AsQueryable(), request).Select(p => p.Id)];
 		}
 
 		[Theory]
@@ -95,7 +94,7 @@ namespace Steverzag.QueryShaper.Tests.Ordering
 		public void TheExtensionMethods_HaveNoOptions_AndLeaveItToTheDatabase()
 		{
 			using var context = Database.CreateContext();
-			var ids = context.Products.ApplyOrder([new OrderParameters(nameof(Product.NullableQuantity), OrderDirection.Descending)])
+			var ids = context.Products.OrderBy([new OrderParameters(nameof(Product.NullableQuantity), OrderDirection.Descending)])
 				.Select(p => p.Id).ToArray();
 			Assert.Equal([4, 1, 3, 2], ids);
 		}
@@ -104,23 +103,23 @@ namespace Steverzag.QueryShaper.Tests.Ordering
 		[InlineData("Ascending", NullsPosition.Last, new object?[] { 0, 100, 200, null })]
 		[InlineData("Descending", NullsPosition.First, new object?[] { null, 200, 100, 0 })]
 		[InlineData("Descending", NullsPosition.Last, new object?[] { 200, 100, 0, null })]
-		public void AGroupedRequest_UsesIt(string direction, NullsPosition nulls, object?[] expected)
+		public void AGroupedTable_UsesIt(string direction, NullsPosition nulls, object?[] expected)
 		{
-			var request = JsonSerializer.Deserialize<GroupRequest>(
+			var request = JsonSerializer.Deserialize<TableRequest>(
 				$$"""{ "groupBy": ["NullableQuantity"], "order": [ { "column": 0, "direction": "{{direction}}" } ] }""", Web)!;
 
 			using var context = Database.CreateContext();
-			var keys = Shaper(nulls).ApplyGroupedPaged(context.Products, request).Rows.Select(row => row[0]).ToArray();
+			var keys = Shaper(nulls).Table(context.Products, request).Rows.Select(row => row[0]).ToArray();
 			Assert.Equal(expected, keys);
 		}
 
 		[Fact]
-		public void AGroupedRequestsKeyTieBreaker_UsesIt()
+		public void AGroupedTablesKeyTieBreaker_UsesIt()
 		{
-			var request = JsonSerializer.Deserialize<GroupRequest>("""{ "groupBy": ["NullableQuantity"] }""", Web)!;
+			var request = JsonSerializer.Deserialize<TableRequest>("""{ "groupBy": ["NullableQuantity"] }""", Web)!;
 
 			using var context = Database.CreateContext();
-			var keys = Shaper(NullsPosition.Last).ApplyGroupedPaged(context.Products, request).Rows.Select(row => row[0]).ToArray();
+			var keys = Shaper(NullsPosition.Last).Table(context.Products, request).Rows.Select(row => row[0]).ToArray();
 			Assert.Equal([0, 100, 200, null], keys);
 		}
 	}

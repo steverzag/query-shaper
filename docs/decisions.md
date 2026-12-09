@@ -4488,3 +4488,32 @@ widens the presets (SQL Server: `Microsecond`, `Nanosecond`, `DayNumber`; SQLite
 from SQLite's unsortable types and `ulong` `In` / `NotIn` from its unsupported conditions; `DateOnly` differences
 translate on every provider without `UseDateDifferenceTranslation`, and `IsEmpty` on a complex property translates.
 EF Core 10 also sends a value list as one parameter per value instead of one JSON parameter.
+
+### 095: Remove every obsolete member and the `$FN_` hint before 1.0 (2026-12-09)
+**Status:** accepted (owner, 2026-12-09). Prerelease sprint, theme 1. Ends the obsolete periods of 077 (the `$FN_`
+hint), 083 (the `Group*` API) and 086 (the `Apply…` and `Next` names, the members moved to `IQueryShaperPipeline`).
+**Context:** about 45 `[Obsolete]` members across the three packages, each with a replacement shipped at least five
+previews ago, plus `LegacySyntax`: a table of the grammar 0.3 tokens that turned `$FN_ELM_FIRST` into "Write
+'First()'". Both demos had moved off all of them. Removing them is allowed while the packages are `0.x` (032).
+**Decision:**
+1. Every `[Obsolete]` member and type is removed: PropertySelectors' `MemberFilter.Next` and
+   `FunctionDescriptor.Token`; QueryShaper's `GroupRequest`, `GroupOrder`, `GroupedQuery`, `GroupedPage`,
+   `GroupColumn`, `GroupColumnKind`, `ApplyGrouped(Paged)`, the `Apply…` names on `IQueryShaper` and the trusted
+   extensions, `IQueryShaper.Next`, and the `IQueryShaper` members that moved to `IQueryShaperPipeline`; the EF
+   add-on's `ApplyGroupedPagedAsync`, `ApplyPagedAsync` and `ApplyCursorPagedAsync`.
+2. `IQueryShaper`'s `Search`, `Filter`, `Order` and both `Query` lose the default bodies that forwarded to the old
+   names: a hand-written shaper implements them. `Complete` keeps a default body, which throws
+   `NotSupportedException` as the other describe members do.
+3. `QueryShaperPipeline.For` returns the shaper when it implements `IQueryShaperPipeline` and throws
+   `NotSupportedException` otherwise; the adapter over the old members goes.
+4. `$` stays reserved (077.4). Text in the grammar 0.3 form gets the generic error at its `$`, with no migration
+   hint.
+5. The upgrade notes for these removals stay in the changelogs (the release that obsoleted each one); the guides drop
+   their "From `GroupRequest`" section.
+**Considered:**
+- **Keep the obsolete members until 1.0:** carries code, tests and docs for consumers who already moved.
+- **Keep the `$FN_` hint for selectors saved before grammar 0.4:** only previews up to 0.3 wrote them; such a
+  selector still fails at the right position.
+**Consequence:** breaking for anyone still on the old names (package validation's CP0001 / CP0002, suppressed) and for
+a hand-written `IQueryShaper`, which implements the five members and `IQueryShaperPipeline` to use the paging
+extensions. Internally, the grouped planner's two wordings become the table's.

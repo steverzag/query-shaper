@@ -335,14 +335,12 @@ namespace Steverzag.QueryShaper.Tests.Requests
 
 		private sealed class MinimalShaper : IQueryShaper
 		{
-			public IQueryable<T> ApplySearch<T>(IQueryable<T> source, string? search) => source;
-			public IQueryable<T> ApplyFilters<T>(IQueryable<T> source, IReadOnlyList<FilterNode> filters) => source;
-			public IQueryable<T> ApplyOrder<T>(IQueryable<T> source, IReadOnlyList<OrderParameters> order) => source;
+			public IQueryable<T> Search<T>(IQueryable<T> source, string? search) => source;
+			public IQueryable<T> Filter<T>(IQueryable<T> source, IReadOnlyList<FilterNode> filters) => source;
+			public IQueryable<T> Order<T>(IQueryable<T> source, IReadOnlyList<OrderParameters> order) => source;
 			public IQueryable<TOut> Map<TIn, TOut>(IQueryable<TIn> source) => throw new NotImplementedException();
-			public PageRequest ResolvePage(PageRequest? page) => page ?? new PageRequest(1, 10);
-			public IQueryable<T> Apply<T>(IQueryable<T> source, QueryRequest request) => source;
-			public IQueryable<T> ApplyForPaging<T>(IQueryable<T> source, QueryRequest request, IReadOnlyList<OrderParameters>? fallbackOrder = null) => source;
-			public IQueryable<TOut> Apply<TIn, TOut>(IQueryable<TIn> source, QueryRequest request) => throw new NotImplementedException();
+			public IQueryable<T> Query<T>(IQueryable<T> source, QueryRequest request) => source;
+			public IQueryable<TOut> Query<TIn, TOut>(IQueryable<TIn> source, QueryRequest request) => throw new NotImplementedException();
 		}
 	}
 }

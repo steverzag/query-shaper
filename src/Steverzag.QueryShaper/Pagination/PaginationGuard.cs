@@ -10,7 +10,7 @@ internal static class PaginationGuard
 
 	public static int RequireSize(PageRequest page)
 		=> page.Size ?? throw new ArgumentException(
-			$"The page has no size. Set {nameof(PageRequest.Size)}, or resolve the page with {nameof(IQueryShaper)}.{nameof(IQueryShaper.ResolvePage)}.",
+			$"The page has no size. Set {nameof(PageRequest.Size)}, or resolve the page with {nameof(Extensibility.IQueryShaperPipeline)}.{nameof(Extensibility.IQueryShaperPipeline.ResolvePage)}.",
 			nameof(page));
 
 	public static bool TryGetSkip(int pageIndex, int pageSize, out int skip)

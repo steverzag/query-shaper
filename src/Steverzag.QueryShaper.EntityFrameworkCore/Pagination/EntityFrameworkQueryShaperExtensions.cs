@@ -70,34 +70,6 @@ namespace Steverzag.QueryShaper
 		}
 
 		/// <summary>
-		/// Applies a grouped request as <see cref="IQueryShaper.ApplyGrouped{T}"/> does, then counts the groups and reads
-		/// one page of them, in two async queries. A request with no page gets page 1 at the default size.
-		/// </summary>
-		/// <typeparam name="T">The source type.</typeparam>
-		/// <param name="shaper">The shaper.</param>
-		/// <param name="source">The query. It must come from EF Core.</param>
-		/// <param name="request">The request.</param>
-		/// <param name="cancellationToken">Cancels the queries.</param>
-		/// <returns>The columns and the page of groups.</returns>
-		/// <exception cref="QueryRequestException">The request is invalid. A page error's path starts with <c>page</c>, such as <c>page.size</c>.</exception>
-		/// <example>
-		/// <code>
-		/// app.MapPost("/reports/sales", async (GroupRequest request, AppDb db, IQueryShaper shaper, CancellationToken ct) =>
-		///     await shaper.ApplyGroupedPagedAsync(db.OrderLines, request, ct));
-		/// </code>
-		/// </example>
-		[Obsolete("Use TableAsync with a TableRequest: 'aggregates' becomes 'columns', and the result is a TablePage. See the upgrade notes in the CHANGELOG.")]
-		public static async Task<GroupedPage> ApplyGroupedPagedAsync<T>(this IQueryShaper shaper, IQueryable<T> source, GroupRequest request, CancellationToken cancellationToken = default)
-		{
-			ArgumentNullException.ThrowIfNull(shaper);
-			ArgumentNullException.ThrowIfNull(source);
-			ArgumentNullException.ThrowIfNull(request);
-			var page = ResolvePage(() => QueryShaperPipeline.For(shaper).ResolveGroupPage(request.Page));
-			var grouped = shaper.ApplyGrouped(source, request);
-			return new GroupedPage(grouped.Columns, await ValueOverflow.Guard(static () => string.Empty, () => grouped.Rows.PaginateAsync(page, cancellationToken)));
-		}
-
-		/// <summary>
 		/// Applies a table request as <see cref="IQueryShaper.QueryTable{T}"/> does, with the entity's primary key as the
 		/// fallback order of a table without <c>groupBy</c>, then counts the rows and reads one page of them, in two async
 		/// queries. A request with no page gets page 1 at the default size.
@@ -286,52 +258,6 @@ namespace Steverzag.QueryShaper
 			var query = QueryShaperPipeline.For(shaper).ForCursor<TIn, TOut>(source, request, PrimaryKeyOrder.For(source));
 			return query.ToPage(await ValueOverflow.Guard(() => RequestCasts.Hint(request), () => query.Rows.ToListAsync(cancellationToken)));
 		}
-
-		/// <summary>Obsolete: use <see cref="PageAsync{T}"/>.</summary>
-		/// <typeparam name="T">The source type.</typeparam>
-		/// <param name="shaper">The shaper.</param>
-		/// <param name="source">The query.</param>
-		/// <param name="request">The request.</param>
-		/// <param name="cancellationToken">Cancels the queries.</param>
-		/// <returns>The page.</returns>
-		[Obsolete("Use PageAsync. See the upgrade notes in the CHANGELOG.")]
-		public static Task<PaginatedList<T>> ApplyPagedAsync<T>(this IQueryShaper shaper, IQueryable<T> source, QueryRequest request, CancellationToken cancellationToken = default)
-			=> shaper.PageAsync(source, request, cancellationToken);
-
-		/// <summary>Obsolete: use <see cref="PageAsync{TIn, TOut}"/>.</summary>
-		/// <typeparam name="TIn">The source type.</typeparam>
-		/// <typeparam name="TOut">The destination type.</typeparam>
-		/// <param name="shaper">The shaper.</param>
-		/// <param name="source">The query.</param>
-		/// <param name="request">The request.</param>
-		/// <param name="cancellationToken">Cancels the queries.</param>
-		/// <returns>The page.</returns>
-		[Obsolete("Use PageAsync. See the upgrade notes in the CHANGELOG.")]
-		public static Task<PaginatedList<TOut>> ApplyPagedAsync<TIn, TOut>(this IQueryShaper shaper, IQueryable<TIn> source, QueryRequest request, CancellationToken cancellationToken = default)
-			=> shaper.PageAsync<TIn, TOut>(source, request, cancellationToken);
-
-		/// <summary>Obsolete: use <see cref="CursorPageAsync{T}"/>.</summary>
-		/// <typeparam name="T">The source type.</typeparam>
-		/// <param name="shaper">The shaper.</param>
-		/// <param name="source">The query.</param>
-		/// <param name="request">The request.</param>
-		/// <param name="cancellationToken">Cancels the query.</param>
-		/// <returns>The page, with the cursor of the next one.</returns>
-		[Obsolete("Use CursorPageAsync. See the upgrade notes in the CHANGELOG.")]
-		public static Task<CursorPage<T>> ApplyCursorPagedAsync<T>(this IQueryShaper shaper, IQueryable<T> source, QueryRequest request, CancellationToken cancellationToken = default)
-			=> shaper.CursorPageAsync(source, request, cancellationToken);
-
-		/// <summary>Obsolete: use <see cref="CursorPageAsync{TIn, TOut}"/>.</summary>
-		/// <typeparam name="TIn">The source type.</typeparam>
-		/// <typeparam name="TOut">The destination type.</typeparam>
-		/// <param name="shaper">The shaper.</param>
-		/// <param name="source">The query.</param>
-		/// <param name="request">The request.</param>
-		/// <param name="cancellationToken">Cancels the query.</param>
-		/// <returns>The page, with the cursor of the next one.</returns>
-		[Obsolete("Use CursorPageAsync. See the upgrade notes in the CHANGELOG.")]
-		public static Task<CursorPage<TOut>> ApplyCursorPagedAsync<TIn, TOut>(this IQueryShaper shaper, IQueryable<TIn> source, QueryRequest request, CancellationToken cancellationToken = default)
-			=> shaper.CursorPageAsync<TIn, TOut>(source, request, cancellationToken);
 
 		private static PageRequest ResolvePage(IQueryShaper shaper, QueryRequest request) => ResolvePage(() => QueryShaperPipeline.For(shaper).ResolvePage(request.Page));
 

@@ -22,7 +22,6 @@ namespace Steverzag.QueryShaper
 	/// </example>
 	public interface IQueryShaper
 	{
-#pragma warning disable CS0618
 		/// <summary>Applies the search configured for <typeparamref name="T"/>. A blank search leaves the query unchanged.</summary>
 		/// <remarks>A search configured from lookups looks only in the lookups the member filter allows.</remarks>
 		/// <typeparam name="T">The source type.</typeparam>
@@ -31,7 +30,7 @@ namespace Steverzag.QueryShaper
 		/// <returns>The filtered query.</returns>
 		/// <exception cref="QueryRequestException">The search is longer than <see cref="QueryShaperOptions.MaxSearchLength"/>, or the member filter hides every lookup.</exception>
 		/// <exception cref="InvalidOperationException">The search isn't blank and no search is configured for <typeparamref name="T"/>, which is a server error.</exception>
-		IQueryable<T> Search<T>(IQueryable<T> source, string? search) => ApplySearch(source, search);
+		IQueryable<T> Search<T>(IQueryable<T> source, string? search);
 
 		/// <summary>Applies filters, combined left to right.</summary>
 		/// <typeparam name="T">The source type.</typeparam>
@@ -39,7 +38,7 @@ namespace Steverzag.QueryShaper
 		/// <param name="filters">The filters.</param>
 		/// <returns>The filtered query.</returns>
 		/// <exception cref="QueryRequestException">A filter is invalid or over a cap. Its path is relative to <paramref name="filters"/>, such as <c>[1].filters[0].field</c>.</exception>
-		IQueryable<T> Filter<T>(IQueryable<T> source, IReadOnlyList<FilterNode> filters) => ApplyFilters(source, filters);
+		IQueryable<T> Filter<T>(IQueryable<T> source, IReadOnlyList<FilterNode> filters);
 
 		/// <summary>
 		/// Applies orders, the first as the primary sort, then the default order configured for <typeparamref name="T"/>
@@ -50,7 +49,7 @@ namespace Steverzag.QueryShaper
 		/// <param name="order">The orders.</param>
 		/// <returns>The ordered query, or <paramref name="source"/> if there's nothing to order by.</returns>
 		/// <exception cref="QueryRequestException">An order is invalid, on an unsortable type, or over <see cref="QueryShaperOptions.MaxOrders"/>.</exception>
-		IQueryable<T> Order<T>(IQueryable<T> source, IReadOnlyList<OrderParameters> order) => ApplyOrder(source, order);
+		IQueryable<T> Order<T>(IQueryable<T> source, IReadOnlyList<OrderParameters> order);
 
 		/// <summary>Projects the query with the map registered from <typeparamref name="TIn"/> to <typeparamref name="TOut"/>.</summary>
 		/// <typeparam name="TIn">The source type.</typeparam>
@@ -68,7 +67,7 @@ namespace Steverzag.QueryShaper
 		/// <param name="request">The request.</param>
 		/// <returns>The query, searched, filtered and ordered.</returns>
 		/// <exception cref="QueryRequestException">The request is invalid. The path points at the part, such as <c>filters[1].filters[0].field</c>.</exception>
-		IQueryable<T> Query<T>(IQueryable<T> source, QueryRequest request) => Apply(source, request);
+		IQueryable<T> Query<T>(IQueryable<T> source, QueryRequest request);
 
 		/// <summary>Applies a request as <see cref="Query{T}"/> does, then the registered map. Selectors name the source type's properties.</summary>
 		/// <typeparam name="TIn">The source type.</typeparam>
@@ -77,91 +76,7 @@ namespace Steverzag.QueryShaper
 		/// <param name="request">The request.</param>
 		/// <returns>The projected query.</returns>
 		/// <exception cref="QueryRequestException">The request is invalid.</exception>
-		IQueryable<TOut> Query<TIn, TOut>(IQueryable<TIn> source, QueryRequest request) => Apply<TIn, TOut>(source, request);
-#pragma warning restore CS0618
-
-		/// <summary>Obsolete: use <see cref="Search{T}"/>.</summary>
-		/// <typeparam name="T">The source type.</typeparam>
-		/// <param name="source">The query.</param>
-		/// <param name="search">The text to search for.</param>
-		/// <returns>The filtered query.</returns>
-		[Obsolete("Use Search. See the upgrade notes in the CHANGELOG.")]
-		IQueryable<T> ApplySearch<T>(IQueryable<T> source, string? search);
-
-		/// <summary>Obsolete: use <see cref="Filter{T}"/>.</summary>
-		/// <typeparam name="T">The source type.</typeparam>
-		/// <param name="source">The query.</param>
-		/// <param name="filters">The filters.</param>
-		/// <returns>The filtered query.</returns>
-		[Obsolete("Use Filter. See the upgrade notes in the CHANGELOG.")]
-		IQueryable<T> ApplyFilters<T>(IQueryable<T> source, IReadOnlyList<FilterNode> filters);
-
-		/// <summary>Obsolete: use <see cref="Order{T}"/>.</summary>
-		/// <typeparam name="T">The source type.</typeparam>
-		/// <param name="source">The query.</param>
-		/// <param name="order">The orders.</param>
-		/// <returns>The ordered query.</returns>
-		[Obsolete("Use Order. See the upgrade notes in the CHANGELOG.")]
-		IQueryable<T> ApplyOrder<T>(IQueryable<T> source, IReadOnlyList<OrderParameters> order);
-
-		/// <summary>Obsolete: use <see cref="Extensibility.IQueryShaperPipeline.ResolvePage"/>, which the paging extensions call.</summary>
-		/// <param name="page">The requested page.</param>
-		/// <returns>The page, with its size set.</returns>
-		[Obsolete("Moved to IQueryShaperPipeline (Steverzag.QueryShaper.Extensibility). See the upgrade notes in the CHANGELOG.")]
-		PageRequest ResolvePage(PageRequest? page);
-
-		/// <summary>Obsolete: use <see cref="Extensibility.IQueryShaperPipeline.ResolveGroupPage"/>.</summary>
-		/// <param name="page">The requested page.</param>
-		/// <returns>The page, with its size set.</returns>
-		[Obsolete("Moved to IQueryShaperPipeline (Steverzag.QueryShaper.Extensibility). See the upgrade notes in the CHANGELOG.")]
-		PageRequest ResolveGroupPage(PageRequest? page) => ResolvePage(page);
-
-		/// <summary>Obsolete: use <see cref="Query{T}"/>.</summary>
-		/// <typeparam name="T">The source type.</typeparam>
-		/// <param name="source">The query.</param>
-		/// <param name="request">The request.</param>
-		/// <returns>The query, searched, filtered and ordered.</returns>
-		[Obsolete("Use Query. See the upgrade notes in the CHANGELOG.")]
-		IQueryable<T> Apply<T>(IQueryable<T> source, QueryRequest request);
-
-		/// <summary>Obsolete: use <see cref="Extensibility.IQueryShaperPipeline.ForPaging{T}"/>, which <c>Page</c> and <c>PageAsync</c> call.</summary>
-		/// <typeparam name="T">The source type.</typeparam>
-		/// <param name="source">The query.</param>
-		/// <param name="request">The request.</param>
-		/// <param name="fallbackOrder">An order to use when no default is configured.</param>
-		/// <returns>The query, searched, filtered and ordered.</returns>
-		[Obsolete("Moved to IQueryShaperPipeline.ForPaging (Steverzag.QueryShaper.Extensibility). See the upgrade notes in the CHANGELOG.")]
-		IQueryable<T> ApplyForPaging<T>(IQueryable<T> source, QueryRequest request, IReadOnlyList<OrderParameters>? fallbackOrder = null);
-
-		/// <summary>Obsolete: use <see cref="Extensibility.IQueryShaperPipeline.ForCursor{T}"/>, which <c>CursorPage</c> and <c>CursorPageAsync</c> call.</summary>
-		/// <typeparam name="T">The source type.</typeparam>
-		/// <param name="source">The query.</param>
-		/// <param name="request">The request.</param>
-		/// <param name="uniqueKey">A unique key to end the order with.</param>
-		/// <returns>The query to read, and how to build the page from what it reads.</returns>
-		[Obsolete("Moved to IQueryShaperPipeline.ForCursor (Steverzag.QueryShaper.Extensibility). See the upgrade notes in the CHANGELOG.")]
-		CursorQuery<T> ApplyForCursor<T>(IQueryable<T> source, QueryRequest request, IReadOnlyList<OrderParameters>? uniqueKey = null) =>
-			throw new NotSupportedException($"{GetType().Name} doesn't implement {nameof(ApplyForCursor)}.");
-
-		/// <summary>Obsolete: use <see cref="Extensibility.IQueryShaperPipeline.ForCursor{TIn, TOut}"/>.</summary>
-		/// <typeparam name="TIn">The source type.</typeparam>
-		/// <typeparam name="TOut">The destination type.</typeparam>
-		/// <param name="source">The query.</param>
-		/// <param name="request">The request.</param>
-		/// <param name="uniqueKey">A unique key to end the order with.</param>
-		/// <returns>The query to read, and how to build the page from what it reads.</returns>
-		[Obsolete("Moved to IQueryShaperPipeline.ForCursor (Steverzag.QueryShaper.Extensibility). See the upgrade notes in the CHANGELOG.")]
-		CursorQuery<TOut> ApplyForCursor<TIn, TOut>(IQueryable<TIn> source, QueryRequest request, IReadOnlyList<OrderParameters>? uniqueKey = null) =>
-			throw new NotSupportedException($"{GetType().Name} doesn't implement {nameof(ApplyForCursor)}.");
-
-		/// <summary>Obsolete: use <see cref="Query{TIn, TOut}"/>.</summary>
-		/// <typeparam name="TIn">The source type.</typeparam>
-		/// <typeparam name="TOut">The destination type.</typeparam>
-		/// <param name="source">The query.</param>
-		/// <param name="request">The request.</param>
-		/// <returns>The projected query.</returns>
-		[Obsolete("Use Query. See the upgrade notes in the CHANGELOG.")]
-		IQueryable<TOut> Apply<TIn, TOut>(IQueryable<TIn> source, QueryRequest request);
+		IQueryable<TOut> Query<TIn, TOut>(IQueryable<TIn> source, QueryRequest request);
 
 		/// <summary>
 		/// Describes what a client may send for <typeparamref name="T"/>: the fields below <paramref name="from"/> that this
@@ -236,8 +151,8 @@ namespace Steverzag.QueryShaper
 		/// // the members of Category that a vendor's requests may use
 		/// </code>
 		/// </example>
-#pragma warning disable CS0618
-		PropertySelectors.Metadata.SelectorContinuations Complete<T>(string prefix) => Next<T>(prefix);
+		PropertySelectors.Metadata.SelectorContinuations Complete<T>(string prefix) =>
+			throw new NotSupportedException($"{GetType().Name} doesn't implement {nameof(Complete)}.");
 
 		/// <summary>The non-generic form of <see cref="Complete{T}(string)"/>, for a root type known only at run time.</summary>
 		/// <param name="root">The type the selector starts from.</param>
@@ -245,8 +160,8 @@ namespace Steverzag.QueryShaper
 		/// <returns>What can follow the prefix.</returns>
 		/// <exception cref="QueryRequestException">The text before the part being typed doesn't parse under the filter. The path is <c>prefix</c>.</exception>
 		/// <exception cref="NotSupportedException">The implementation doesn't describe its requests.</exception>
-		PropertySelectors.Metadata.SelectorContinuations Complete(Type root, string prefix) => Next(root, prefix);
-#pragma warning restore CS0618
+		PropertySelectors.Metadata.SelectorContinuations Complete(Type root, string prefix) =>
+			throw new NotSupportedException($"{GetType().Name} doesn't implement {nameof(Complete)}.");
 
 		/// <summary>
 		/// What can be written next in a table column being typed: as <see cref="Complete{T}(string)"/>, with the in-memory
@@ -326,47 +241,6 @@ namespace Steverzag.QueryShaper
 		/// <exception cref="NotSupportedException">The implementation doesn't support named sources.</exception>
 		PropertySelectors.Metadata.SelectorContinuations CompleteWithInMemory(TableDataSource dataSource, string prefix, bool grouped = false) =>
 			throw new NotSupportedException($"{GetType().Name} doesn't implement {nameof(CompleteWithInMemory)} for a data source.");
-
-		/// <summary>Obsolete: use <see cref="Complete{T}(string)"/>.</summary>
-		/// <typeparam name="T">The type the selector starts from.</typeparam>
-		/// <param name="prefix">The text typed so far.</param>
-		/// <returns>What can follow the prefix.</returns>
-		[Obsolete("Use Complete. See the upgrade notes in the CHANGELOG.")]
-		PropertySelectors.Metadata.SelectorContinuations Next<T>(string prefix) =>
-			throw new NotSupportedException($"{GetType().Name} doesn't implement {nameof(Complete)}.");
-
-		/// <summary>Obsolete: use <see cref="Complete(Type, string)"/>.</summary>
-		/// <param name="root">The type the selector starts from.</param>
-		/// <param name="prefix">The text typed so far.</param>
-		/// <returns>What can follow the prefix.</returns>
-		[Obsolete("Use Complete. See the upgrade notes in the CHANGELOG.")]
-		PropertySelectors.Metadata.SelectorContinuations Next(Type root, string prefix) =>
-			throw new NotSupportedException($"{GetType().Name} doesn't implement {nameof(Complete)}.");
-
-		/// <summary>
-		/// Applies a grouped request: its search and filters on the rows, the grouping, its filters on the groups, and its
-		/// order, with the keys as tie-breakers so pages are stable. The page isn't applied; use <c>ApplyGroupedPaged</c>
-		/// or, on EF Core, <c>ApplyGroupedPagedAsync</c> for that.
-		/// </summary>
-		/// <remarks>
-		/// Every selector is checked against the member filter. A key must be one value per row, and an aggregate one value
-		/// per group. The order, the filters on the groups and the page run in the database.
-		/// </remarks>
-		/// <typeparam name="T">The source type.</typeparam>
-		/// <param name="source">The query.</param>
-		/// <param name="request">The request.</param>
-		/// <returns>The columns and the ordered rows, one per group.</returns>
-		/// <exception cref="QueryRequestException">The request is invalid. The path points at the part, such as <c>groupBy[0]</c>, <c>aggregates[1]</c>, <c>having[0].field</c> or <c>order[0].column</c>.</exception>
-		/// <exception cref="NotSupportedException">The implementation doesn't apply grouped requests.</exception>
-		/// <example>
-		/// <code>
-		/// app.MapPost("/reports/sales", async (GroupRequest request, AppDb db, IQueryShaper shaper, CancellationToken ct) =>
-		///     await shaper.ApplyGroupedPagedAsync(db.OrderLines, request, ct));
-		/// </code>
-		/// </example>
-		[Obsolete("Use QueryTable with a TableRequest: 'aggregates' becomes 'columns', and the result is a TableQuery. See the upgrade notes in the CHANGELOG.")]
-		GroupedQuery ApplyGrouped<T>(IQueryable<T> source, GroupRequest request) =>
-			throw new NotSupportedException($"{GetType().Name} doesn't implement {nameof(ApplyGrouped)}.");
 
 		/// <summary>
 		/// Applies a table request, for reports built in a UI: the variables, its search and filters on the rows, then

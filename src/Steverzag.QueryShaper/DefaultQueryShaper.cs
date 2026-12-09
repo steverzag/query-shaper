@@ -393,21 +393,6 @@ namespace Steverzag.QueryShaper
 			return source.Where(FilteringExtensions.CreateFilterLambda<T>(nodes, path: ""));
 		}
 
-		[Obsolete("Use QueryTable with a TableRequest.")]
-		public GroupedQuery ApplyGrouped<T>(IQueryable<T> source, GroupRequest request)
-		{
-			ArgumentNullException.ThrowIfNull(source);
-			ArgumentNullException.ThrowIfNull(request);
-
-			var rows = Within("search", () => Search(source, request.Search));
-			rows = Within("filters", () => Filter(rows, request.Filters));
-			var order = request.Order.Select(o => o is null ? ((int, OrderDirection)?)null : (o.Column, o.Direction)).ToList();
-			var plan = GroupedRequests.Plan<T>(request.GroupBy, request.Aggregates, order, _memberFilter, _options, GroupedRequests.Wording.Grouped);
-			var groups = Having(rows.GroupBy(plan.Keys), request.Having, plan, names: null);
-			var columns = plan.Columns.Select(c => new GroupColumn(c.Selector, c.Kind == TableColumnKind.Key ? GroupColumnKind.Key : GroupColumnKind.Aggregate, c.Type)).ToList();
-			return new GroupedQuery(columns, plan.Project(plan.Order(groups)));
-		}
-
 		public TableQuery QueryTable<T>(IQueryable<T> source, TableRequest request, IReadOnlyList<OrderParameters>? fallbackOrder = null)
 		{
 			ArgumentNullException.ThrowIfNull(request);
@@ -451,7 +436,7 @@ namespace Steverzag.QueryShaper
 			}
 
 			var order = request.Order.Select(o => o is null ? ((int, OrderDirection)?)null : (o.Column, o.Direction)).ToList();
-			var plan = GroupedRequests.Plan<T>(request.GroupBy, request.Columns, order, _memberFilter, _options, GroupedRequests.Wording.Table, names, inMemory: true);
+			var plan = GroupedRequests.Plan<T>(request.GroupBy, request.Columns, order, _memberFilter, _options, names, inMemory: true);
 			var groups = Having(rows.GroupBy(plan.Keys), request.Having, plan, names);
 			return new TableQuery(plan.Columns, plan.Project(plan.Order(groups)), plan.InMemory);
 		}
@@ -793,18 +778,6 @@ namespace Steverzag.QueryShaper
 		public IQueryable<TOut> Query<TIn, TOut>(IQueryable<TIn> source, QueryRequest request)
 			=> Map<TIn, TOut>(Query(source, request));
 
-#pragma warning disable CS0618
-		IQueryable<T> IQueryShaper.ApplySearch<T>(IQueryable<T> source, string? search) => Search(source, search);
-		IQueryable<T> IQueryShaper.ApplyFilters<T>(IQueryable<T> source, IReadOnlyList<FilterNode> filters) => Filter(source, filters);
-		IQueryable<T> IQueryShaper.ApplyOrder<T>(IQueryable<T> source, IReadOnlyList<OrderParameters> order) => Order(source, order);
-		IQueryable<T> IQueryShaper.Apply<T>(IQueryable<T> source, QueryRequest request) => Query(source, request);
-		IQueryable<TOut> IQueryShaper.Apply<TIn, TOut>(IQueryable<TIn> source, QueryRequest request) => Query<TIn, TOut>(source, request);
-		IQueryable<T> IQueryShaper.ApplyForPaging<T>(IQueryable<T> source, QueryRequest request, IReadOnlyList<OrderParameters>? fallbackOrder) => ForPaging(source, request, fallbackOrder);
-		CursorQuery<T> IQueryShaper.ApplyForCursor<T>(IQueryable<T> source, QueryRequest request, IReadOnlyList<OrderParameters>? uniqueKey) => ForCursor(source, request, uniqueKey);
-		CursorQuery<TOut> IQueryShaper.ApplyForCursor<TIn, TOut>(IQueryable<TIn> source, QueryRequest request, IReadOnlyList<OrderParameters>? uniqueKey) => ForCursor<TIn, TOut>(source, request, uniqueKey);
-		SelectorContinuations IQueryShaper.Next<T>(string prefix) => Complete<T>(prefix);
-		SelectorContinuations IQueryShaper.Next(Type root, string prefix) => Complete(root, prefix);
-#pragma warning restore CS0618
 
 		internal static TResult Within<TResult>(string parent, Func<TResult> action)
 		{

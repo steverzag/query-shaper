@@ -58,7 +58,7 @@ namespace Steverzag.QueryShaper
 		/// reads the rows around the page that those columns need, and <see cref="TablePageQuery.ToPage"/> computes the
 		/// columns and keeps the page's rows.
 		/// </remarks>
-		/// <param name="page">The page. Its size must be set; <see cref="IQueryShaper.ResolvePage"/> fills in the default.</param>
+		/// <param name="page">The page. Its size must be set; <see cref="Extensibility.IQueryShaperPipeline.ResolvePage"/> fills in the default.</param>
 		/// <returns>What to read.</returns>
 		/// <exception cref="ArgumentNullException"><paramref name="page"/> is <see langword="null"/>.</exception>
 		/// <exception cref="ArgumentException">The page has no size.</exception>

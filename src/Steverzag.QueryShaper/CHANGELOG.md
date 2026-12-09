@@ -7,6 +7,34 @@ minor and an additive or fix-only release bumps the patch. Pre-releases (`0.1.0-
 Every break is listed under **Breaking**, whatever the version. Each release names the Steverzag.PropertySelectors
 range it depends on. Releases are tagged `queryshaper-v<version>`.
 
+## [Unreleased]
+
+### Breaking
+- The obsolete members and types are removed (decision 095), each `[Obsolete]` since `[0.8.0-preview]`, whose upgrade
+  notes give the details. Upgrade notes:
+
+  | Removed | Use |
+  |---|---|
+  | `GroupRequest`, `GroupOrder` | `TableRequest`, `TableOrder`: `aggregates` becomes `columns` |
+  | `GroupedQuery`, `GroupedPage`, `GroupColumn`, `GroupColumnKind` | `TableQuery`, `TablePage`, `TableColumn`, `TableColumnKind` |
+  | `shaper.ApplyGrouped`, `ApplyGroupedPaged` | `shaper.QueryTable`, `Table` |
+  | `shaper.ApplySearch`, `ApplyFilters`, `ApplyOrder`, `Apply` | `shaper.Search`, `Filter`, `Order`, `Query` |
+  | `shaper.ApplyPaged`, `ApplyCursorPaged` | `shaper.Page`, `CursorPage` |
+  | `shaper.Next` | `shaper.Complete` |
+  | `shaper.ApplyForPaging`, `ApplyForCursor`, `ResolvePage`, `ResolveGroupPage` | `QueryShaperPipeline.For(shaper).ForPaging`, `ForCursor`, `ResolvePage`, `ResolveGroupPage` |
+  | `Linq`: `ApplyFilters`, `ApplyLogicsFilter`, `ApplyBaseFilter` | `WhereSearch(…).Where(…)`, `Where`, `WhereSearch` |
+  | `Linq`: `ApplyOrder` | `OrderBy` |
+  | `Linq`: `ApplyGrouping`, `ApplyHaving`, `ApplySelect` | `GroupBy`, `Having`, `SelectValues` / `Map` |
+
+- A hand-written `IQueryShaper` implements `Search`, `Filter`, `Order`, `Query<T>` and `Query<TIn, TOut>`, which
+  lose the default bodies that forwarded to the old names. `Complete` keeps a default body that throws
+  `NotSupportedException`, as the describe members do.
+- `QueryShaperPipeline.For(shaper)` throws `NotSupportedException` for a shaper that doesn't implement
+  `IQueryShaperPipeline`, where it wrapped the old members; so do the paging extensions that call it (`Page`,
+  `CursorPage`, `Table`, `Validate`). Upgrade notes: implement `IQueryShaperPipeline` on a hand-written shaper or
+  decorator (a decorator forwards to the inner shaper's pipeline). The registered shaper implements it.
+- Error messages from the grammar 0.3 form (`$FN_…`) change with PropertySelectors (see its `[Unreleased]`).
+
 ## [0.15.0-preview] - 2026-12-09
 
 Depends on Steverzag.PropertySelectors `[0.11.0-preview, 0.12.0-a)` (Grammar 0.8: the `DateTimeOffset("…")` literal

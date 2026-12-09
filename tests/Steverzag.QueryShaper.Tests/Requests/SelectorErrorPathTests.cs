@@ -49,9 +49,9 @@ namespace Steverzag.QueryShaper.Tests.Requests
 		}
 
 		[Theory]
-		[InlineData("Price|$FN_MATH_ROUND(2)", "'$FN_MATH_ROUND' is the old syntax. Write 'Round(2)'. Position 6 in 'Price|$FN_MATH_ROUND(2)'.")]
-		[InlineData("Name|$FN_STR_LENGTH", "'$FN_STR_LENGTH' is the old syntax. Write the 'Length' property. Position 5 in 'Name|$FN_STR_LENGTH'.")]
-		public void TheOldFunctionSyntax_IsReportedAtTheField_WithTheNameToWrite(string field, string detail)
+		[InlineData("Price|$FN_MATH_ROUND(2)", "'$' is reserved; write it inside a quoted string to use it as text. Position 6 in 'Price|$FN_MATH_ROUND(2)'.")]
+		[InlineData("Name|$FN_STR_LENGTH", "'$' is reserved; write it inside a quoted string to use it as text. Position 5 in 'Name|$FN_STR_LENGTH'.")]
+		public void TheOldFunctionSyntax_IsAReservedDollar_ReportedAtTheField(string field, string detail)
 		{
 			var filter = Rejected(FilterOn(field));
 			var order = Rejected(OrderBy(field));

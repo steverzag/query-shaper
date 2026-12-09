@@ -9,7 +9,7 @@ using Steverzag.QueryShaper.Linq;
 namespace Steverzag.ProviderTests
 {
 	/// <summary>
-	/// <c>$FN_DT_DIFF*</c> against a real database, with and without <c>UseDateDifferenceTranslation</c> (Shapely Shop
+	/// <c>DiffDays()</c> and the other <c>Diff…</c> functions against a real database, with and without <c>UseDateDifferenceTranslation</c> (Shapely Shop
 	/// finding 6). Each selector is filtered with <c>&gt;</c> at points between the values it has in memory, so the rows a
 	/// database returns are compared without depending on floating-point ties.
 	/// </summary>
