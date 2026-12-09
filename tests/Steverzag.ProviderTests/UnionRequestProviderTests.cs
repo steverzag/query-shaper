@@ -90,6 +90,63 @@ namespace Steverzag.ProviderTests
 			Assert.Equal(Normalize(memory.Rows, unordered), Normalize(database.Rows, unordered));
 		}
 
+		private const string Since = """
+			"dataSource": { "union": [
+			  { "dataSource": { "source": "Leads" }, "columns": { "Kind": "\"Leads\"", "Since": "DateTimeOffset(\"2026-06-01T02:00:00+02:00\")" } },
+			  { "dataSource": { "source": "Tours" }, "columns": { "Kind": "\"Tours\"", "Since": "DateTimeOffset(\"2026-06-01T00:00:00Z\")" } }
+			] }
+			""";
+
+		public static readonly TheoryData<string> OffsetRequests =
+		[
+			$$"""{ {{Since}}, "columns": ["Kind", "Since"], "page": { "size": 20 } }""",
+			$$"""{ {{Since}}, "groupBy": ["Since"], "columns": ["Count()"] }""",
+			$$"""{ {{Since}}, "filters": [{ "field": "Since", "condition": "Equals", "value": "2026-06-01T00:00:00Z" }], "groupBy": ["Kind"], "columns": ["Count()"] }""",
+		];
+
+		[Theory]
+		[MemberData(nameof(OffsetRequests))]
+		public async Task ADateTimeOffsetSlotWithAnOffset_MatchesLinqToObjects(string json) => await AUnionRequest_MatchesLinqToObjects(json);
+
+		[Fact]
+		public async Task ADateTimeOffsetSlot_IsTheSameInstant_AtUtc()
+		{
+			var request = JsonSerializer.Deserialize<TableRequest>($$"""{ {{Since}}, "columns": ["Since"], "page": { "size": 20 } }""", Web)!;
+			await using var context = fixture.CreateContext();
+
+			var page = await Shaper<DatabaseMomentSources>(context).WithContext(context).TableAsync(request);
+
+			Assert.Equal(9, page.Rows.Count);
+			Assert.All(page.Rows, row =>
+			{
+				var value = Assert.IsType<DateTimeOffset>(row[0]);
+				Assert.Equal(TimeSpan.Zero, value.Offset);
+				Assert.Equal(new DateTimeOffset(2026, 6, 1, 0, 0, 0, TimeSpan.Zero), value);
+			});
+		}
+
+		[Fact]
+		public async Task ADateTimeSlotWithoutZ_IsRejectedByNpgsql()
+		{
+			var request = JsonSerializer.Deserialize<TableRequest>("""
+				{ "dataSource": { "union": [
+				    { "dataSource": { "source": "Leads" }, "columns": { "At": "CreatedAt" } },
+				    { "dataSource": { "source": "Tours" }, "columns": { "At": "DateTime(\"2026-06-01T00:00:00\")" } } ] },
+				  "columns": ["At"], "page": { "size": 20 } }
+				""", Web)!;
+			await using var context = fixture.CreateContext();
+			var shaper = Shaper<DatabaseMomentSources>(context).WithContext(context);
+
+			if (fixture.Provider == Provider.PostgreSql)
+			{
+				var exception = await Assert.ThrowsAnyAsync<Exception>(() => shaper.TableAsync(request));
+				Assert.Contains("UTC", exception.Message);
+				return;
+			}
+
+			Assert.Equal(9, (await shaper.TableAsync(request)).Rows.Count);
+		}
+
 		[Fact]
 		public async Task TheKindColumn_IsAParameter_AndUnreadSlotsStayOutOfTheSql()
 		{

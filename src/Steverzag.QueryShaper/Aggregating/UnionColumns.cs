@@ -94,7 +94,12 @@ namespace Steverzag.QueryShaper
 			if (value is null)
 				return Expression.Constant(null, family.SlotType);
 			if (value is ConstantExpression constant)
-				return constant.Value is null ? Expression.Constant(null, family.SlotType) : ParameterHolder.Parameter(family.ConvertValue(constant.Value), family.SlotType);
+				return family.ConvertValue(constant.Value) switch
+				{
+					null => Expression.Constant(null, family.SlotType),
+					DateTimeOffset instant => ParameterHolder.Parameter(instant.ToUniversalTime(), family.SlotType),
+					var converted => ParameterHolder.Parameter(converted, family.SlotType),
+				};
 			return family.Convert(value);
 		}
 	}

@@ -69,6 +69,24 @@ namespace Steverzag.ProviderTests
 			using var context = fixture.CreateContext();
 			AssertSameRows(context.Moments, fixture.Rows, m => m.Id, condition);
 		}
+
+		[Fact]
+		public void ADateTimeLiteralWithoutZ_IsRejectedByNpgsql()
+		{
+			// A date no other test uses: EF's query cache compares DateTime values without their kind, so the same instant
+			// written with Z elsewhere would reuse that plan.
+			const string condition = "At >= DateTime(\"2025-06-01T00:00:00\")";
+			using var context = fixture.CreateContext();
+
+			if (fixture.Provider == Provider.PostgreSql)
+			{
+				var exception = Assert.ThrowsAny<Exception>(() => context.Moments.Where(Predicate<Moment>(condition)).ToList());
+				Assert.Contains("UTC", exception.Message);
+				return;
+			}
+
+			AssertSameRows(context.Moments, fixture.Rows, m => m.Id, condition);
+		}
 	}
 
 	public sealed class SqliteConditionSelectorTests(SqliteFixture fixture) : ConditionSelectorProviderTests<SqliteFixture>(fixture);

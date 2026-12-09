@@ -102,7 +102,7 @@ namespace Steverzag.QueryShaper
 				plan.Columns.Add(new TableColumn(text, TableColumnKind.Value, value.Type));
 			}
 
-			if (plan.Computed.Contains(true))
+			if (plan.Computed.Contains(true) || plan.Values.Any(GroupedRequests.FilledAfterReading))
 			{
 				var split = GroupedRequests.Split(plan.Row, plan.Values, plan.Columns, i => $"columns[{i}]", options);
 				plan.Hidden = split.Hidden;

@@ -9,6 +9,27 @@ range it depends on. Releases are tagged `queryshaper-v<version>`.
 
 ## [Unreleased]
 
+### Breaking
+- `TableQuery.Rows` throws `NotSupportedException` for a table with a literal column of a type other than a number,
+  string or `bool` (a date, time, `TimeSpan`, `Guid` or enum), as it already did for a `Previous` / `Next` column (see
+  Fixed). Upgrade notes: read such a table with `Table`, `TableAsync` or `ForPage`. On SQL Server, `Rows` on those
+  tables already failed when read.
+- A `DateTimeOffset` literal in a union branch's column reads back at UTC (`+00:00`) on SQL Server and SQLite, where
+  it kept the literal's offset (see Fixed). The instant is the same. Upgrade notes: a client that shows the offset
+  converts the value to the zone it wants.
+
+### Fixed
+- A date literal as a table column (`DateOnly("2026-01-01")`, also `DateTime`, `TimeOnly`, `DateTimeOffset`, and a
+  `let` variable holding one), per row or grouped, threw `InvalidCastException` on SQL Server, which writes the literal
+  as text, and `ArgumentException` on PostgreSQL for a `DateTime`. Such a column is now filled in after
+  the rows are read, on every provider; numbers, strings and `bool` stay in the query.
+- The same for a `groupBy` key that is such a literal (`"groupBy": ["DateOnly(\"2026-01-01\")"]`): the database
+  groups by a stand-in and the key column is filled in after reading. Ordering by it is skipped, as it orders nothing.
+- A `DateTimeOffset` literal with a non-zero offset in a union branch's column failed on PostgreSQL
+  (`ArgumentException`: Npgsql takes a `timestamptz` parameter only at offset 0). It's now sent as the same instant
+  at UTC on every provider, so on SQL Server and SQLite that slot reads back at `+00:00` instead of the literal's
+  offset. A `DateTime` literal without `Z` still fails there, as anywhere on PostgreSQL: write it with `Z` (documented).
+
 ### Added
 - `IQueryShaper.Limits` (Shapely Lens finding R18): the `QueryLimits` every description carries, read without
   describing anything, such as for an upload form that checks a row set's size first. Additive: the member has a

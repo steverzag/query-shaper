@@ -302,7 +302,7 @@ Each phase ends in a state where everything compiles, all tests are green, and t
       the same instant at another offset doesn't match (`DateTimeOffsetSelectorProviderTests.Equality_WithALiteral_ComparesInstants`).
       071 guards this for filter conditions, not inside a selector.
     - **SQL Server, any date literal alone as a column** fails with `InvalidCastException` (see the `DateTimeOffset`
-      item above).
+      item below). Fixed for table columns, group keys and union slots 2026-12-08.
   - [x] Differences between two dates (days, hours, …). Check how each provider translates them first, since the core can't use `EF.Functions` (006). The natural result type is `TimeSpan` (see below). **Done 2026-11-29 (decision 065, Shapely Shop finding 6):** `DT_DIFFDAYS`/`HOURS`/`MINUTES`/`SECONDS` return a `double`, not a `TimeSpan`, since SQL Server and SQLite translate no `TimeSpan` arithmetic; SQL Server and SQLite go through the EF add-on's `UseDateDifferenceTranslation()`.
   - [ ] `DateOnly` and `TimeOnly` support for each function where .NET has the member.
   - [x] **`DateTimeOffset` as a full member of the family** (checked 2026-11-24). What works today does so by accident: `DateTimeOffset` is in `SupportedDateTypes`, so `DT_ADD*` finds `AddDays`/`AddHours` by name and keeps the offset, and `AGGR_MIN`/`MAX` and `COALESCE` work through their generic paths. Not a single test covers it. Missing:
@@ -316,10 +316,31 @@ Each phase ends in a state where everything compiles, all tests are green, and t
     PostgreSQL translate all of it; SQLite translates none of it (adds, comparisons, `Min` / `Max`), and reads an add
     in memory only as a final projection. The `Portable` member filter still allows no `DateTimeOffset` part, since
     SQLite translates none. Docs: the grammar table, the catalog, the `Add…` paragraph; changelog `[Unreleased]`.
-    **Found on the way (open):** on SQL Server, a date literal of any type projected alone as a column
+    **Found on the way:** on SQL Server, a date literal of any type projected alone as a column
     (`DateTime("…")`, `DateOnly("…")`, `DateTimeOffset("…")`) fails with `InvalidCastException`: EF sends
     `SELECT '2000-01-01'` and can't read the text back. Inside `Coalesce` or `If` it works. Pinned by
     `DateTimeOffsetSelectorProviderTests.TheLiteralAlone_AsAColumn`.
+    **Probed and fixed in QueryShaper (2026-12-08).** Wider than dates: on SQL Server every literal whose SQL is quoted
+    text (`DateTime`, `DateOnly`, `TimeOnly`, `DateTimeOffset`, `TimeSpan`, `Guid`) fails as a top-level column,
+    including inside a table's `object[]` row (EF sends the constant to SQL there too, even wrapped in a client method);
+    as a parameter it reads back fine. PostgreSQL fails on any `DateTime` literal as a column. Parameters in
+    PropertySelectors were ruled out: on PostgreSQL a `DateTimeOffset` parameter with an offset fails, and today's
+    constants work in filters. Fix (decided 2026-12-08, option A): a table column, per row or grouped, that is a
+    literal of a type other than a number, string or `bool` (dates, times, `TimeSpan`, `Guid`, enums; `let` variables
+    too) is filled in after reading through the in-memory path, so `TableQuery.Rows` throws for such a table (Breaking).
+    Tests: 17 in `ConstantColumnTests`, 5 requests per provider in `TableRequestProviderTests`. A bare
+    `Select(x => <date literal>)` straight on EF is EF's behaviour and stays as pinned.
+    **Constant `groupBy` keys, fixed 2026-12-08.** A date key failed on SQL Server (all date types) and PostgreSQL
+    (`DateTime` without `Z`); number, string and `bool` keys worked everywhere (`"\"All\""` as a grand total). Same rule
+    as the columns: a key of the option-A types is grouped by `0` in SQL and filled in after reading; an order on it is
+    skipped. Tests: 7 more in `ConstantColumnTests`, 4 requests per provider in `TableRequestProviderTests`.
+    **PostgreSQL union slots, settled 2026-12-08.** A slot holding a literal stays a parameter (it's filtered, grouped
+    and ordered in SQL, so it can't be filled in after reading). A `DateTimeOffset` slot is sent at UTC (same instant;
+    on SQL Server and SQLite it reads back at `+00:00`). A `DateTime` without `Z` is documented instead: Npgsql
+    rejects it anywhere a `timestamptz` is written, filters included (pinned by
+    `ConditionSelectorProviderTests.ADateTimeLiteralWithoutZ_IsRejectedByNpgsql`; EF's query cache compares `DateTime`
+    values without their kind, so a plan compiled for the same instant with `Z` hides it). Tests: 3 requests and 2
+    facts per provider in `UnionRequestProviderTests`.
   - [ ] **`TimeSpan` as its own sub-family** (checked 2026-11-24). Nothing supports it today. `DT_ADD*` rejects it ("The first parameter must be a date or time type"), arithmetic rejects it ("Type TimeSpan is not numeric"), and `AGGR_SUM`/`AVG` don't support it. Only `AGGR_MIN`/`MAX` work. To add: a literal (`$FN_DT_TIMESPAN("01:30:00")`, also in `SelectorLiteral.Format`), parts (`Days`, `Hours`, `Minutes`, `TotalHours`, `TotalMinutes`, …), and `TimeSpan` as the result of date differences. `CreateDateComponentAccess` in `DateSelectors/Implementations.cs` is an unused stub that the part functions can build on.
   - [x] **Decided 2026-11-25 (decision 027): function-only for `0.1.0-preview`.** Arithmetic stays numeric; date math comes from `DT_DIFF*` and a `TimeSpan` add. Allowing operators later is additive. Original item: **Decide: arithmetic on dates and durations** (`End - Start` → `TimeSpan`, `Start + Duration`, `Duration * 2`). Today arithmetic accepts only numeric operands (`GetWiderNumericType` throws "Type DateTime is not numeric"). The options are to keep it function-only (`DT_DIFF*`, an add that takes a `TimeSpan`) or to let arithmetic accept date and duration operands with .NET's operator rules. This is a grammar question, so decide it with D7 before the Phase 4 freeze.
   - [ ] **Check provider translation for `DateTimeOffset` and `TimeSpan` before promising support.** EF Core's SQLite provider has known gaps with both, such as comparing and ordering `DateTimeOffset`. Establish what translates before writing tests, and consider SQL Server as the reference provider for these two types. *(Filters on `DateTimeOffset` measured 2026-11-28, Shapely Shop finding 3: comparisons translate on SQL Server and PostgreSQL, SQLite has `==` only and compares the stored text. Functions and `TimeSpan` are still unchecked.) Every value filter condition on both types probed 2026-12-01 on SQLite (decision 071): `TimeSpan` filters all run correctly; the `DateTimeOffset` ones that don't are in `ProviderUnsupportedConditions.Sqlite`. `DateTimeOffset` functions probed 2026-12-08 on all three (see the item above); `TimeSpan` functions are still unchecked.*

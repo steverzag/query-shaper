@@ -40,13 +40,14 @@ namespace Steverzag.QueryShaper
 
 		/// <summary>The rows, ordered, with one value per column.</summary>
 		/// <exception cref="NotSupportedException">
-		/// A column is computed after the rows are read, such as one that uses <c>Previous</c>, so the query can't hold its
-		/// values. Read the table with <c>Table</c>, <c>TableAsync</c> or <see cref="ForPage"/>.
+		/// A column is computed after the rows are read, such as one that uses <c>Previous</c>, or is filled in after reading,
+		/// such as a date literal (<c>DateOnly("2026-01-01")</c>), so the query can't hold its values. Read the table with
+		/// <c>Table</c>, <c>TableAsync</c> or <see cref="ForPage"/>.
 		/// </exception>
 		public IQueryable<object?[]> Rows => _inMemory is null
 			? _rows
 			: throw new NotSupportedException(
-				"A column of this table is computed after the rows are read, so its rows can't be read as a query. Read it with Table, TableAsync or ForPage.");
+				"A column of this table is computed or filled in after the rows are read, so its rows can't be read as a query. Read it with Table, TableAsync or ForPage.");
 
 		/// <summary>
 		/// What to read for one page: the rows to count, the rows to read, and how to build the page from them. The paging

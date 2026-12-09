@@ -36,6 +36,15 @@ namespace Steverzag.ProviderTests
 			"""{ "columns": ["7|ToText()", "2.7m|Round(0)"], "page": { "size": 3 } }""",
 			"""{ "let": { "n": "Count()" }, "columns": [":n", "1"] }""",
 			"""{ "columns": ["1|Previous()", "2"], "page": { "index": 2, "size": 2 } }""",
+			"""{ "columns": ["Id", "DateTime(\"2000-01-01T10:30:00\")", "DateOnly(\"2000-01-01\")", "TimeOnly(\"10:30\")"] }""",
+			"""{ "columns": ["DateTimeOffset(\"2000-01-01T00:00:00+02:00\")"], "page": { "size": 3 } }""",
+			"""{ "columns": ["Id", "DateOnly(\"2000-01-01\")"], "order": [{ "column": 1, "direction": "Descending" }], "page": { "size": 3 } }""",
+			"""{ "let": { "d": "DateTimeOffset(\"2000-01-01T00:00:00+02:00\")" }, "columns": ["Id", ":d"] }""",
+			"""{ "groupBy": ["Flag"], "columns": ["Count()", "DateTime(\"2000-01-01T10:30:00\")", "DateTimeOffset(\"2000-01-01T00:00:00+02:00\")"] }""",
+			"""{ "groupBy": ["DateTime(\"2000-01-01T10:30:00\")"], "columns": ["Count()", "Number|Sum()"] }""",
+			"""{ "groupBy": ["Level", "DateOnly(\"2000-01-01\")", "TimeOnly(\"10:30\")"], "columns": ["Count()"], "order": [{ "column": 1 }, { "column": 0, "direction": "Descending" }] }""",
+			"""{ "groupBy": ["DateTimeOffset(\"2000-01-01T00:00:00+02:00\")", "Flag"], "columns": ["Count()"] }""",
+			"""{ "groupBy": ["\"All\""], "columns": ["Count()"] }""",
 		];
 
 		private IQueryShaper Shaper()

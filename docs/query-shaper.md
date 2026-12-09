@@ -373,6 +373,17 @@ a column is rejected with a hint: name it in `let` and use `:total`, which is co
 [Request variables](#request-variables-let)), or group the rows. An aggregate over a row's own collection, such as
 `Reviews|Count()`, is one value per row and fine.
 
+**A date literal as a column is filled in after reading.** A column (or a `let` variable used as one) that is a literal
+of a type other than a number, string or `bool`, such as `DateOnly("2026-01-01")`, `DateTimeOffset("…")`, a
+`TimeSpan`, a `Guid` or an enum, isn't sent to the database: SQL Server writes such a literal as text and EF can't read
+it back as the type, and Npgsql rejects a `DateTime` literal there. Each row gets the value as it was parsed,
+on every provider. Like a `Previous` column, it makes `TableQuery.Rows` throw `NotSupportedException`; `Table`,
+`TableAsync`, `ForPage` and the cursor tables read it. Numbers, strings and `bool` stay in the query. Inside an
+expression (`Coalesce(ShippedOn, DateOnly("2026-01-01"))`) or a filter, a literal runs in the database as before.
+A `groupBy` key that is such a literal works the same way: it puts every row in the same group, as any constant key
+does (`"groupBy": ["\"All\""]` gives one row over the whole result), the database groups by a stand-in, and the key
+column is filled in after reading. Ordering by it changes nothing, so it's skipped.
+
 **Errors**, each a `QueryRequestException` at its part:
 
 | Request | Path | Detail |
@@ -632,7 +643,10 @@ runs on, unchanged:
   from another `DbContext` is a 400 at `dataSource.union[i].dataSource.source`, inside a blend side too; read such
   sources side by side in a [blend](#blends).
 - **Caps:** `MaxUnionColumns` (20, which is also the most) and `MaxUnionBranches` (10), both in `QueryLimits`.
-- Literals in branch columns are sent as parameters, so a report builder's variations share one query plan.
+- Literals in branch columns are sent as parameters, so a report builder's variations share one query plan. A
+  `DateTimeOffset` literal is sent as the same instant at UTC (`+02:00` comes back as `+00:00`), since PostgreSQL
+  only takes a `timestamptz` parameter at offset 0. A `DateTime` literal needs `Z` on PostgreSQL, as everywhere there
+  (see the date/time literal in the PropertySelectors grammar).
 
 #### Relations
 

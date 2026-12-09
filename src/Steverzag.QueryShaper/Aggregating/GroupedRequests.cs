@@ -45,6 +45,7 @@ namespace Steverzag.QueryShaper
 
 			public required List<PropertySelector<T>> Keys { get; init; }
 			public required List<Type> KeyTypes { get; init; }
+			public Dictionary<int, Expression> FilledKeys { get; } = [];
 			public required MemberFilter GroupFilter { get; init; }
 			public List<TableColumn> Columns { get; } = [];
 			public IReadOnlyList<Expression>? Hidden { get; set; }
@@ -56,12 +57,17 @@ namespace Steverzag.QueryShaper
 				=> Expression.Property(Expression.Property(_group, nameof(IGrouping<GroupByKeys, T>.Key)), "GroupKey" + index);
 
 			internal Expression Column(int index)
-				=> index < Keys.Count ? Expression.Convert(KeyValue(index), KeyTypes[index]) : _aggregates[index - Keys.Count];
+				=> index >= Keys.Count ? _aggregates[index - Keys.Count]
+					: FilledKeys.TryGetValue(index, out var literal) ? literal
+					: Expression.Convert(KeyValue(index), KeyTypes[index]);
 
 			internal void AddAggregate(Expression value) => _aggregates.Add(value);
 
 			internal void AddOrder(int column, OrderDirection direction, NullsPosition? nulls)
-				=> _order.AddRange(OrderKeys.For(Column(column), direction, nulls));
+			{
+				if (!FilledKeys.ContainsKey(column))
+					_order.AddRange(OrderKeys.For(Column(column), direction, nulls));
+			}
 
 			public IQueryable<IGrouping<GroupByKeys, T>> Order(IQueryable<IGrouping<GroupByKeys, T>> groups)
 			{
@@ -102,20 +108,30 @@ namespace Steverzag.QueryShaper
 			var row = Expression.Parameter(typeof(T), "x");
 			var keys = new List<PropertySelector<T>>();
 			var keyTypes = new List<Type>();
+			var filledKeys = new Dictionary<int, Expression>();
 			for (var i = 0; i < groupBy.Count; i++)
 			{
 				var text = groupBy[i] ?? throw new QueryRequestException($"groupBy[{i}]", "A key can't be null.");
 				var key = ParseAt(() => Parse<T>(memberFilter, text, names), $"groupBy[{i}]");
-				var type = SelectorExpressions.CreateMemberAccess(row, key).Type;
-				if (KeyProblem(type) is { } problem)
+				var value = SelectorExpressions.CreateMemberAccess(row, key);
+				if (KeyProblem(value.Type) is { } problem)
 				{
 					throw new QueryRequestException($"groupBy[{i}]", $"'{text}' can't be a key: {problem}");
 				}
+				if (inMemory && FilledAfterReading(value))
+				{
+					filledKeys[i] = value;
+					key = (PropertySelector<T>)"0";
+				}
 				keys.Add(key);
-				keyTypes.Add(type);
+				keyTypes.Add(value.Type);
 			}
 
 			var plan = new GroupPlan<T> { Keys = keys, KeyTypes = keyTypes, GroupFilter = HideKey<T>(memberFilter) };
+			foreach (var (index, value) in filledKeys)
+			{
+				plan.FilledKeys[index] = value;
+			}
 			for (var i = 0; i < keys.Count; i++)
 			{
 				plan.Columns.Add(new TableColumn(groupBy[i], TableColumnKind.Key, keyTypes[i]));
@@ -136,7 +152,7 @@ namespace Steverzag.QueryShaper
 			}
 
 			var computed = Enumerable.Range(0, plan.Columns.Count).Select(i => InMemoryFunctions.HasMarker(plan.Column(i))).ToList();
-			if (computed.Contains(true))
+			if (computed.Contains(true) || (inMemory && Enumerable.Range(0, plan.Columns.Count).Select(plan.Column).Any(FilledAfterReading)))
 			{
 				var values = Enumerable.Range(0, plan.Columns.Count).Select(plan.Column).ToList();
 				var split = Split(plan.Group, values, plan.Columns,
@@ -152,6 +168,20 @@ namespace Steverzag.QueryShaper
 					"A column reads neighbor rows, so the table needs an order: order by a column, or group by a key that can be ordered.");
 			}
 			return plan;
+		}
+
+		internal static bool FilledAfterReading(Expression value)
+		{
+			if (!InMemoryFunctions.IsLiteral(value) || value is ConstantExpression { Value: null })
+				return false;
+
+			var type = Nullable.GetUnderlyingType(value.Type) ?? value.Type;
+			if (type.IsEnum)
+				return true;
+
+			return Type.GetTypeCode(type) is not (TypeCode.Boolean or TypeCode.String or TypeCode.Decimal or TypeCode.Double or TypeCode.Single
+				or TypeCode.Byte or TypeCode.SByte or TypeCode.Int16 or TypeCode.UInt16 or TypeCode.Int32 or TypeCode.UInt32
+				or TypeCode.Int64 or TypeCode.UInt64);
 		}
 
 		internal static Expression BuildColumn<TRoot>(ParameterExpression root, PropertySelector<TRoot> selector, string text, string path)
