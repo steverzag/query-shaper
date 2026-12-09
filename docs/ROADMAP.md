@@ -1778,9 +1778,17 @@ still apply: each removal is listed under **Breaking**, with notes back to the r
   syntax cases folded into `ReservedDollarTests`. 2960 PropertySelectors, 1824 QueryShaper and 1476 provider tests
   pass. Package validation passes with `CompatibilitySuppressions.xml` in each package (CP0001 / CP0002 for the
   removals only). Changelogs `[Unreleased]` with old → new tables.
-- [ ] Code that's no longer reached: a sweep for internal types and members with no callers outside their tests,
+- [x] Code that's no longer reached: a sweep for internal types and members with no callers outside their tests,
   test helpers kept for removed features, and `CompatibilitySuppressions.xml` entries that the removals make
   unnecessary.
+  **Done 2026-12-09:** the unused-code analyzers (IDE0051/52/60, IDE0005, CA1812/1823) on a scratch copy of `src`
+  and `tests`, plus a scan for names declared in `src` and used nowhere else. Removed: the date selectors'
+  `CreateDateComponentAccess` and its helper (date parts go through member access), `InMemorySplit.Step`'s unused
+  `type` parameter, and 24 unnecessary `using`s in 20 files. Kept as test hooks: `MemberFilter.AllowedMembers` and
+  `SelectorRegistry.RegisterAsBuiltIn` (only tests call them). Checked and in use: the JSON converters (attributes),
+  `DefaultQueryShaperFactory` (DI), `ParameterHolder<T>` (reflection), the row and key slots (read by name in
+  expressions). No unused private members, no leftover test helpers, no older suppression entries. All tests pass
+  (2960, 1824, 1476). `SelectResult` / `SelectValue` stay (the trusted `SelectValues` returns them): for theme 4.
 - [x] The docs: upgrade notes and old-name mentions in `property-selectors.md`, `query-shaper.md` and the package
   READMEs. Decide whether upgrade notes older than the last preview move to the changelogs only.
   **Done 2026-12-09 (095.5):** the upgrade notes stay in the changelogs; `query-shaper.md` drops "From

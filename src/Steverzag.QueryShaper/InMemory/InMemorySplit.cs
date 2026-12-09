@@ -126,7 +126,7 @@ namespace Steverzag.QueryShaper
 				}
 				if (InMemoryFunctions.TryGetMarker(node, out var step, out var parts))
 				{
-					return Step(node.Type, step, parts);
+					return Step(step, parts);
 				}
 				if (!InMemoryFunctions.HasMarker(node))
 				{
@@ -135,7 +135,7 @@ namespace Steverzag.QueryShaper
 				return base.Visit(node);
 			}
 
-			private Expression Step(Type type, InMemoryStep step, IReadOnlyList<Expression> parts)
+			private Expression Step(InMemoryStep step, IReadOnlyList<Expression> parts)
 			{
 				switch (step)
 				{

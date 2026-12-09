@@ -1,7 +1,6 @@
 using Steverzag.PropertySelectors.Metadata;
 using System.Text.Json.Serialization;
 using Steverzag.QueryShaper.Serialization;
-using System.Runtime.CompilerServices;
 
 namespace Steverzag.QueryShaper
 {

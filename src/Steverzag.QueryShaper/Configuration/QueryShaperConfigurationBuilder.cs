@@ -2,7 +2,6 @@ using System.Linq.Expressions;
 using System.Reflection;
 using Steverzag.PropertySelectors;
 using Steverzag.PropertySelectors.Registration;
-using Steverzag.QueryShaper;
 using Steverzag.QueryShaper.Extensibility;
 
 namespace Steverzag.QueryShaper.Configuration

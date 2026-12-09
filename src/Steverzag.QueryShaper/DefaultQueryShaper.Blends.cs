@@ -5,7 +5,6 @@ using System.Reflection;
 using MemberFilter = Steverzag.PropertySelectors.MemberFilter;
 using System.Text;
 using System.Text.RegularExpressions;
-using Steverzag.PropertySelectors;
 using Steverzag.PropertySelectors.Metadata;
 using Steverzag.QueryShaper.Configuration;
 using Steverzag.QueryShaper.Linq;

@@ -1,7 +1,6 @@
 using System.Linq.Expressions;
 using Steverzag.PropertySelectors;
 using Steverzag.PropertySelectors.Metadata;
-using Steverzag.QueryShaper.Linq;
 
 namespace Steverzag.QueryShaper
 {
