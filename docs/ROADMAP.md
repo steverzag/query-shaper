@@ -39,7 +39,7 @@ function sets and in-memory functions (088: `Previous(n)` / `Next(n)`), named so
   - string (16; a string's length is its `Length` property)
   - date (literals, `Add…`, `Diff…`, `Now` / `UtcNow` / `NowOffset` / `UtcNowOffset` / `Today`)
   - null handling (`Coalesce`)
-  - conversion (`ToInt`, `ToLong`, `ToDouble`, `ToDecimal`, `ToText`; decision 093.13, grammar 0.7)
+  - conversion (`ToInt`, `ToLong`, `ToDouble`, `ToDecimal`, `ToText`; decision 093.13, grammar 0.7; `ToDateOnly`, grammar 0.8)
 - ✅ Literal values (`42`, `5L`, `9.99m`, `1.5`, `true`, `"text"`, and `DateTime("…")`-style date literals, decision 017) and an arithmetic grammar (`(Amount + 2) * 3`).
 - ✅ Conditions (decision 079): `Price > Cost && Status == "Active"`, `ShippedAt == null`, with literals sent as query parameters.
 - ✅ Conditional values (decision 080): `If(Price < 10, "Cheap", "Other")` and
@@ -53,7 +53,7 @@ function sets and in-memory functions (088: `Previous(n)` / `Next(n)`), named so
   (`MemberFilter.Complete`).
 - ✅ Public API curated in Phase 4; package validation against the last release.
 - ⚠️ Known gaps (details in Phase 3):
-  - The date/time catalog is incomplete: `DateOnly`/`TimeOnly` converters, `TimeSpan`.
+  - The date/time catalog is incomplete: `TimeSpan`.
   - Function arguments are typed only in the generic form (decision 018).
 
 ### QueryShaper: in preview
@@ -264,7 +264,38 @@ Each phase ends in a state where everything compiles, all tests are green, and t
     - **Also fixed:** a selector wrapped entirely in parentheses (`((Amount + 2) * 2)`) used to fall through to the property path and fail with "was not found"; a test pinned that gap, and it now asserts the value. And the tokenizer read a `$`-selector past an outer `)` (its paren depth went negative), so `($FN_MATH_MAX(Quantity, 1)) * 2` failed with "Unbalanced parentheses".
     - Tests: 66 in `GroupPipeTests`. Both forms, with declared = built type and values for 15 selectors: functions after a group, arguments resolved against the root, precedence against `+` and unary `-`, nesting, a group inside arithmetic and as a function argument, `COALESCE` after a nullable group, members after a group, whitespace around `|`. Also: the piped group builds the same tree as the static form; `ToString()` keeps the group and round-trips; errors for a group after `|`, nothing after `|`, an unknown member (with its position), and a non-numeric group.
   - [ ] **`TimeOnly` parts don't translate on SQLite** (found 2026-11-25). `OpensAt.Hour` and `OpensAt.Minute` work in memory, but EF's SQLite provider can't translate them ("could not be translated"). `DateTime` and `DateOnly` parts do translate. This is a provider gap, not a selector bug; document it, and check SQL Server before promising `TimeOnly` parts. Pinned by `DatePartFilterTests.TimeOnlyPart_DoesNotTranslateOnSqlite`.
-  - [ ] Convert: `DT_TODATEONLY`, `DT_TOTIMEONLY` (`DateOnly.FromDateTime`, `TimeOnly.FromDateTime`). These are static methods, so member access can't reach them and they stay functions.
+  - [x] Convert: `DT_TODATEONLY`, `DT_TOTIMEONLY` (`DateOnly.FromDateTime`, `TimeOnly.FromDateTime`). These are static methods, so member access can't reach them and they stay functions.
+    **Done 2026-12-08 (grammar 0.8), `ToDateOnly()` only:** a working name after the casts' `To…`, piped only and in
+    the Conversion category, on a `DateTime` only. A probe on the three providers first: `DateOnly.FromDateTime`
+    translates everywhere (filters, order, group keys, parts, nullable); `TimeOnly.FromDateTime` everywhere but SQLite;
+    from a `DateTimeOffset` (its `DateTime` or `UtcDateTime`) only PostgreSQL translates. So only `ToDateOnly` from a
+    `DateTime` is offered (decided 2026-12-08); `ToTimeOnly` was built and taken out, and `ToDateOnly` on a
+    `DateTimeOffset` is rejected when parsed. Both wait on the review pinned below. Tests: 33 in `ToDateOnlyTests`
+    (`ToTimeOnly_IsNotOffered` pins the absence), 8 per provider in `DateConversionProviderTests`.
+    **Found on the way, fixed:** in the non-generic form, a cast of a nullable value couldn't be compared with null
+    (`MaybeQuantity|ToLong() == null` was "is long, which is never null"): the casts declared their non-nullable result
+    without knowing the piped type. They now declare none until built. 3 tests in `CastTests`.
+  - [ ] 📌 **Pinned for review (2026-12-08): functions that some providers can't run.** Members, orders and filter
+    conditions have a per-provider guard that turns what a database can't run into a 400 (`MemberFilter` /
+    `ProviderMemberFilters`, `UnsortableTypes` / `ProviderUnsortableTypes` (045), `UnsupportedConditions` /
+    `ProviderUnsupportedConditions` (071)). Functions have none: 071 left them documented. Until then, only functions
+    that run on SQLite, SQL Server and PostgreSQL are added. To review:
+    - **The guard.** Proposed: `QueryShaperOptions.UnsupportedFunctions`, (function, piped type) pairs, filled from
+      `ProviderUnsupportedFunctions.Sqlite` and the like in the EF add-on, built from a function probe as 071's are; a
+      match is a 400 at the field's path when parsed, and `Complete`, `FunctionCatalog.After` and the descriptions
+      leave it out. Open: the name, pairs vs whole signatures, whether the condition selector's operators belong in it
+      (below). Considered: turning EF's translation error into a 400 in the add-on (only after the query runs, no help
+      for `Validate` or descriptions, and wrong-rows cases never throw).
+    - **Waiting on it:** `ToTimeOnly()` from a `DateTime` (built and taken out: not on SQLite); `ToDateOnly()` /
+      `ToTimeOnly()` from a `DateTimeOffset` (only PostgreSQL; also decide the local or the UTC date).
+    - **Already shipped, unguarded:** on a `DateTimeOffset` (grammar 0.8 above), SQLite runs no `Add…`, comparison or
+      `Min` / `Max` (a 500 when the query runs); `TimeOnly` parts (`OpensAt.Hour`, the item above) and the
+      `Diff…` functions on some providers (065) are in the same family.
+    - **Wrong rows, no error:** a condition selector's `==` on a `DateTimeOffset` on SQLite compares the stored text, so
+      the same instant at another offset doesn't match (`DateTimeOffsetSelectorProviderTests.Equality_WithALiteral_ComparesInstants`).
+      071 guards this for filter conditions, not inside a selector.
+    - **SQL Server, any date literal alone as a column** fails with `InvalidCastException` (see the `DateTimeOffset`
+      item above).
   - [x] Differences between two dates (days, hours, …). Check how each provider translates them first, since the core can't use `EF.Functions` (006). The natural result type is `TimeSpan` (see below). **Done 2026-11-29 (decision 065, Shapely Shop finding 6):** `DT_DIFFDAYS`/`HOURS`/`MINUTES`/`SECONDS` return a `double`, not a `TimeSpan`, since SQL Server and SQLite translate no `TimeSpan` arithmetic; SQL Server and SQLite go through the EF add-on's `UseDateDifferenceTranslation()`.
   - [ ] `DateOnly` and `TimeOnly` support for each function where .NET has the member.
   - [x] **`DateTimeOffset` as a full member of the family** (checked 2026-11-24). What works today does so by accident: `DateTimeOffset` is in `SupportedDateTypes`, so `DT_ADD*` finds `AddDays`/`AddHours` by name and keeps the offset, and `AGGR_MIN`/`MAX` and `COALESCE` work through their generic paths. Not a single test covers it. Missing:
