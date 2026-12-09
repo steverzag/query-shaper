@@ -34,6 +34,8 @@ namespace Steverzag.QueryShaper.Tests.Requests
 		[InlineData("Name|", "Empty part: '|' must sit between two parts. Position 5 in 'Name|'.")]
 		[InlineData("Nmae", "Property 'Nmae' was not found on type 'Product'. Position 0 in 'Nmae'.")]
 		[InlineData("Name|Nope()", "Position 5 in 'Name|Nope()'.")]
+		[InlineData("Name|Trim()|Nmae", "Property 'Nmae' was not found on type 'string'. Position 12 in 'Name|Trim()|Nmae'.")]
+		[InlineData("Coalesce(Name, Nmae)", "Property 'Nmae' was not found on type 'Product'. Position 15 in 'Coalesce(Name, Nmae)'.")]
 		public void AFilterField_AndAnOrderField_FailTheSameWay(string field, string detailEnd)
 		{
 			var filter = Rejected(FilterOn(field));
