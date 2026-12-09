@@ -1603,7 +1603,9 @@ Checked on every provider in `NullOrderProviderTests`, `DateTimeOffset` included
 
 For one order that needs the other end, a client can still coalesce its field to a value past that end
 (`Reviews.Stars|Average()|Coalesce(0)` puts unrated products after every rating). It needs a value no real row
-can have, a date literal needs a trailing `Z` on PostgreSQL `timestamptz`, and a `DateTimeOffset` has no literal at all.
+can have, and a date literal needs a trailing `Z` on PostgreSQL `timestamptz`. A `DateTimeOffset` has its own literal
+(Grammar 0.8): `ShippedAt|Coalesce(DateTimeOffset("9999-12-31T00:00:00Z"))` puts the unshipped orders last in an
+ascending order. Write it at `Z` there too.
 
 ## Grouping and aggregates
 

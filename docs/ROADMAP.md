@@ -1058,6 +1058,14 @@ and PropertySelectors `0.10.1-preview`, with EF Core raised from 10.0.14 to 10.0
 C# compiled unchanged; tests 124/124, `.http` 148/148. Neither break applies. No new API adopted, none replacing
 hand-written code. No regressions, no new findings. Nothing open from the demo.
 
+**Against `0.15.0-preview` (2026-12-09).** A regression check: the demo moved to PropertySelectors `0.11.0-preview`
+and QueryShaper + EF `0.15.0-preview`, packages only (EF Core 10.0.15, Npgsql 10.0.3, no NU warnings). The C#
+compiled unchanged; tests 124/124, `.http` 148/148 on PostgreSQL. No break applies (every read goes through
+`TableAsync`, no custom functions, nothing reads the non-generic error's position). The union fix confirmed: a
+`DateTimeOffset("…+02:00")` column in each branch, as a `groupBy` key, is a 200 and reads back at `+00:00`. No new
+API adopted. Noted: every shop timestamp is a `DateTimeOffset`, so `ToDateOnly()` (a `DateTime` only) is a clear 400
+there and gives the shop nothing; see the sprint's theme 2. No regressions, no new findings.
+
 ### Feedback from the Shapely Lens demo (2026-12-07)
 
 A second demo app (Shapely Lens: a mini BI report builder, .NET 10, EF Core 10.0.15, SQL Server 2022 under Aspire,
@@ -1276,7 +1284,29 @@ JSON). Known and accepted: `From` is `""` at the root (R5); `Root` is still `Tex
   `NotSupportedException` as the other describe members do; `DefaultQueryShaper` builds it from its options with the
   describer's `Limits` (now internal), so it equals every description's. Needs no context. Test:
   `QueryDescriptionTests.TheLimits_AreReadable_WithoutDescribing`. Docs: the Row sets Size bullet and the `Limits`
-  bullet in `query-shaper.md`; changelog `[Unreleased]`. Name is a working name.
+  bullet in `query-shaper.md`; changelog `[Unreleased]`. Name is a working name. Released in `0.15.0-preview`.
+
+**Against `0.15.0-preview` (2026-12-09).** The demo moved to PropertySelectors `0.11.0-preview` and QueryShaper + EF
+`0.15.0-preview`. Bump only: build clean, no break applies (no `TableQuery.Rows`, no `DateTimeOffset` literal in a
+union, its one custom function is `IsoWeek`, errors outlined by request path), and the new `Position` is right
+("Position 9 in 'Customer.Nmae'"); 22 of 22 saved reports identical, tests 241/241, `.http` 25/25. Adopted: R18
+(`/reports/uploads` answers `shaper.Limits`, JSON byte-identical), date literal columns and keys (200 on SQL Server per
+row, grouped, as `let`, as a `groupBy` key and in a cursor table; a column keeps its offset, a union slot reads back at
+UTC), `DateTimeOffset("…")` (no offset is a 400 at its path), and `ToDateOnly()` as `OccurredAt.Date|ToDateOnly()`
+(533 days, same counts as `OccurredAt.Date`). After adopting: tests 248/248, 22/22 reports, `.http` 26/26. The daily
+saved reports weren't switched to `ToDateOnly()`, since that would reset the suite's baseline (owner's call).
+- [ ] **R19. `ToDateOnly()` refuses a `DateTimeOffset` with no way forward** (docs / API friction). Every date in the
+  demo is a `DateTimeOffset`; the error and the Casts docs don't mention `.Date|ToDateOnly()` (the date at the stored
+  offset), which works on SQL Server. Suggested: a hint in the error and the docs, after checking that it translates
+  on SQLite and PostgreSQL (the demo checked SQL Server only). The Shapely Shop hit the same wall on PostgreSQL. Ties
+  into the sprint's theme 2 (what PropertySelectors offers vs. what each provider runs).
+- [x] **R20. The null-ordering recipe says a `DateTimeOffset` has no literal** (docs). `query-shaper.md` still says
+  "a `DateTimeOffset` has no literal at all"; `Coalesce(DateTimeOffset("9999-12-31T00:00:00Z"))` works since Grammar
+  0.8.
+  **Done 2026-12-09 (docs only):** the recipe in "Empty values in an order" shows
+  `ShippedAt|Coalesce(DateTimeOffset("9999-12-31T00:00:00Z"))`, written at `Z`.
+- Minor, not filed by the demo: a constant column in a grouped table reports kind `Aggregate` (predates 0.15; for the
+  sprint's theme 4); the PropertySelectors changelog's "Targets `net9.0`" is correct and runs on `net10.0`.
 
 Worked well (batch 5): one `Create(filter)` per request hid `Employee.Salary` and the complex `Customer.Contact`
 everywhere a selector goes (columns, filters, condition fields, keys, having, let, navigations, aggregates, relations,
@@ -1708,10 +1738,12 @@ Breaking), `IQueryShaper.Limits` (R18). The EF add-on moves with QueryShaper's m
 - [x] Once nuget.org serves them, raise the baselines (PropertySelectors to `0.11.0-preview`, the shared one to
   `0.15.0-preview`), repack clean, and update section 2's snapshot. **Done 2026-12-09:** all three pack clean against
   the new baselines, no suppressions needed.
-- [ ] Brief the demos' sessions (`shapely-lens`, `shapley-shop`) as a regression check: Lens reruns its 22 saved
+- [x] Brief the demos' sessions (`shapely-lens`, `shapely-shop`) as a regression check: Lens reruns its 22 saved
   reports and can replace its `DescribeSources(depth: 1)[0].Fields.Limits` read with `IQueryShaper.Limits` (R18).
-  **Drafted 2026-12-09:** `docs/demos/shapely-lens-0.15-brief.md` and `docs/demos/shapely-shop-0.15-note.md`, to
-  send.
+  **Sent 2026-12-09** (`docs/demos/shapely-lens-0.15-brief.md`, `docs/demos/shapely-shop-0.15-note.md`).
+  **Shop clean, 2026-12-09:** no regressions, no new findings (see "Against `0.15.0-preview`" in the Shapely Shop
+  section). **Lens reported 2026-12-09:** no regressions, R18 and every item adopted, two new findings (R19, R20);
+  see "Against `0.15.0-preview`" in the Shapely Lens section.
 
 ### Prerelease sprint (opened 2026-12-09)
 
@@ -1747,7 +1779,8 @@ Clear limits for PropertySelectors, QueryShaper core and the EF add-on, and the 
 - [ ] PropertySelectors builds expressions and knows nothing about databases (section 1). But today it decides what
   to offer from provider translation: `ToDateOnly()` refuses `DateTimeOffset` and there's no `ToTimeOnly()` because
   some providers can't translate them; new functions are added only if SQLite, SQL Server and PostgreSQL run them (the
-  📌 item in Phase 3). Decide: does PropertySelectors offer what .NET can express, with the provider limits enforced
+  📌 item in Phase 3). The Shapely Shop's check of `0.15.0-preview` shows the cost: all its timestamps are
+  `DateTimeOffset`, so `ToDateOnly()` is of no use to it. Decide: does PropertySelectors offer what .NET can express, with the provider limits enforced
   by a guard (the pinned `UnsupportedFunctions` proposal), or does it stay limited to what every provider runs?
 - [ ] Provider-specific code in the EF add-on: `ValueOverflow.IsSqlServerOverflow`, the `DateDifferenceInterceptor`
   that finds SQL Server's functions by reflection, `UseDoubleRoundingAsDecimal`, `UseDateDifferenceTranslation`. Is
