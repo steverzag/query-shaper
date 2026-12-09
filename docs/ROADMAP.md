@@ -263,7 +263,11 @@ Each phase ends in a state where everything compiles, all tests are green, and t
     - Fixed: the analyzer sends a selector that starts with `(` to the arithmetic parser, and rejects a group after a `|` ("A group can only start a selector, not follow '|'."). The tokenizer emits a pipe token only right after `)`, so `|` after a plain operand inside arithmetic is still "Unexpected character '|'". After a group, the parser appends the tail through the same chain loop as a plain selector (`PropertySelector.Chain` / `PropertySelector<T>.Chain`, factored out of the implicit operators), so the tail resolves against the group's type (022). An arithmetic segment with a child prints in parentheses, so `ToString()` round-trips.
     - **Also fixed:** a selector wrapped entirely in parentheses (`((Amount + 2) * 2)`) used to fall through to the property path and fail with "was not found"; a test pinned that gap, and it now asserts the value. And the tokenizer read a `$`-selector past an outer `)` (its paren depth went negative), so `($FN_MATH_MAX(Quantity, 1)) * 2` failed with "Unbalanced parentheses".
     - Tests: 66 in `GroupPipeTests`. Both forms, with declared = built type and values for 15 selectors: functions after a group, arguments resolved against the root, precedence against `+` and unary `-`, nesting, a group inside arithmetic and as a function argument, `COALESCE` after a nullable group, members after a group, whitespace around `|`. Also: the piped group builds the same tree as the static form; `ToString()` keeps the group and round-trips; errors for a group after `|`, nothing after `|`, an unknown member (with its position), and a non-numeric group.
-  - [ ] **`TimeOnly` parts don't translate on SQLite** (found 2026-11-25). `OpensAt.Hour` and `OpensAt.Minute` work in memory, but EF's SQLite provider can't translate them ("could not be translated"). `DateTime` and `DateOnly` parts do translate. This is a provider gap, not a selector bug; document it, and check SQL Server before promising `TimeOnly` parts. Pinned by `DatePartFilterTests.TimeOnlyPart_DoesNotTranslateOnSqlite`.
+  - [x] **`TimeOnly` parts don't translate on SQLite** (found 2026-11-25). `OpensAt.Hour` and `OpensAt.Minute` work in memory, but EF's SQLite provider can't translate them ("could not be translated"). `DateTime` and `DateOnly` parts do translate. This is a provider gap, not a selector bug; document it, and check SQL Server before promising `TimeOnly` parts. Pinned by `DatePartFilterTests.TimeOnlyPart_DoesNotTranslateOnSqlite`.
+    **Folded into the pinned review below (2026-12-08).** Already handled by decision 044's member presets, found
+    when folding: `ProviderMemberFilters` allows no `TimeOnly` member on SQLite, `Hour` to `Nanosecond` on SQL Server
+    and `Hour` / `Minute` on PostgreSQL, and `MemberFilter.Portable` none; `query-shaper.md` documents them in the
+    presets table. What's left is the same as for functions: the guard holds only when the app configures a preset.
   - [x] Convert: `DT_TODATEONLY`, `DT_TOTIMEONLY` (`DateOnly.FromDateTime`, `TimeOnly.FromDateTime`). These are static methods, so member access can't reach them and they stay functions.
     **Done 2026-12-08 (grammar 0.8), `ToDateOnly()` only:** a working name after the casts' `To…`, piped only and in
     the Conversion category, on a `DateTime` only. A probe on the three providers first: `DateOnly.FromDateTime`
@@ -289,8 +293,11 @@ Each phase ends in a state where everything compiles, all tests are green, and t
     - **Waiting on it:** `ToTimeOnly()` from a `DateTime` (built and taken out: not on SQLite); `ToDateOnly()` /
       `ToTimeOnly()` from a `DateTimeOffset` (only PostgreSQL; also decide the local or the UTC date).
     - **Already shipped, unguarded:** on a `DateTimeOffset` (grammar 0.8 above), SQLite runs no `Add…`, comparison or
-      `Min` / `Max` (a 500 when the query runs); `TimeOnly` parts (`OpensAt.Hour`, the item above) and the
-      `Diff…` functions on some providers (065) are in the same family.
+      `Min` / `Max` (a 500 when the query runs); the `Diff…` functions on some providers (065) are in the same family.
+    - **Already guarded, as a model:** `TimeOnly` parts (`OpensAt.Hour`, the Phase 3 item above, folded here) are
+      members, so decision 044's `ProviderMemberFilters` covers them: none on SQLite, `Hour` to `Nanosecond` on
+      SQL Server, `Hour` / `Minute` on PostgreSQL. A function guard would work the same way, and would share its limit:
+      with no preset configured (`MemberFilter.All`, the default), the database still throws.
     - **Wrong rows, no error:** a condition selector's `==` on a `DateTimeOffset` on SQLite compares the stored text, so
       the same instant at another offset doesn't match (`DateTimeOffsetSelectorProviderTests.Equality_WithALiteral_ComparesInstants`).
       071 guards this for filter conditions, not inside a selector.
