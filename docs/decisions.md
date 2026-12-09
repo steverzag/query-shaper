@@ -4517,3 +4517,204 @@ previews ago, plus `LegacySyntax`: a table of the grammar 0.3 tokens that turned
 **Consequence:** breaking for anyone still on the old names (package validation's CP0001 / CP0002, suppressed) and for
 a hand-written `IQueryShaper`, which implements the five members and `IQueryShaperPipeline` to use the paging
 extensions. Internally, the grouped planner's two wordings become the table's.
+
+### 096: PropertySelectors offers what .NET can express; apps hide functions and operators per piped type (2026-12-09)
+**Status:** accepted (owner, 2026-12-09). Prerelease sprint, theme 2, item 1. Answers the 📌 item "functions that
+some providers can't run" in Phase 3, and extends 044 (member filters) and 071's guard model to functions.
+**Context:** PropertySelectors knows nothing about databases (section 1), yet a function was added only if SQLite,
+SQL Server and PostgreSQL all ran it: `ToDateOnly()` refuses `DateTimeOffset` and `ToTimeOnly()` was taken out. The
+rule wasn't held either: grammar 0.8's `Add…`, comparisons and `Min` / `Max` on a `DateTimeOffset` fail on SQLite
+with a 500, and a selector's `==` on one compares the stored text (wrong rows, no error). Members, orders and filter
+conditions have a per-provider guard; functions and operators had none, and `MemberFilter` could only hide
+properties. `Replace` took over a built-in's name for every piped type, and the built-ins are internal, so a
+replacement for one type had to reimplement the others.
+**Decision:**
+1. PropertySelectors offers what .NET can express. Which functions an app exposes is the app's decision (QueryShaper,
+   and through its presets the EF add-on), not the library's.
+2. The mechanism is in PropertySelectors, on `MemberFilter` (its name is for theme 4): rules that hide functions,
+   next to `Except` / `Only` for members, composing the same way (the strictest wins). Every path that takes the filter
+   (parse, `Complete`, describe, groups, joins, blends) applies them. The presets stay in the EF add-on, built from a
+   probe as 071's are.
+3. A rule sees `FunctionContext(Name, PipedType, IsBuiltIn)`: the function's grammar name, the type of the piped
+   value (`null` for a function with none, such as `Now()`), and whether the overload that accepts that type is a
+   built-in. Not the full overload: no known provider gap depends on argument types; a field can be added later.
+4. A hidden function is reported plainly, as a `SelectorParseException` at its position ("'AddDays' isn't available
+   for a DateTimeOffset value.", wording to settle), a 400 at the field's path in QueryShaper. Unlike a member it
+   isn't masked as missing: functions are the documented grammar, not the app's model. `Complete`,
+   `FunctionCatalog.After` and the descriptions leave it out for that piped type.
+5. Provider presets hide built-ins only (`IsBuiltIn`). A function the app registers is the app's responsibility; it
+   can hide it with its own rule.
+6. `Replace` becomes an override per name and piped type, the unit exclusion uses: an app's overloads under a
+   built-in's name win for the piped types they accept, and the built-in keeps the rest. An app that declares every
+   type takes the whole name. When both accept a piped type, the app's wins; no ambiguity error. The option's name is
+   for theme 4.
+7. Operators inside a selector (`==`, `!=`, `<`, `<=`, `>`, `>=`, arithmetic) go through the same rules: the symbol
+   is the name, the left operand's type the piped type, and `IsBuiltIn` is always true (no registration takes a
+   symbol).
+**Considered:**
+- **Keep offering only what every provider runs:** blocks `ToDateOnly()` for apps whose timestamps are all
+  `DateTimeOffset` (the Shapely Shop), and doesn't hold for what already shipped.
+- **The guard in QueryShaper only (`QueryShaperOptions.UnsupportedFunctions`):** `Complete` and the catalog would be
+  filtered after the fact, and an app using PropertySelectors alone gets nothing.
+- **A separate `FunctionFilter` type:** a second object through the ~60 places that take the member filter, more
+  overloads on `Parse` / `CompleteWith`, and two presets per provider.
+- **Name only, or whole signatures:** a name is too coarse (`ToDateOnly()` on `DateTime` vs `DateTimeOffset`);
+  signatures are finer than any known gap and harder to fill while completing.
+- **Mask a hidden function as unknown:** protects nothing, and confuses a client reading the docs.
+- **Make the built-in selectors public so a replacement can delegate:** a large API to freeze for one use.
+- **A separate operator rule, or operators left out:** a second API for the same idea, or the wrong-rows case stays
+  silent.
+- **Turn EF's translation error into a 400 in the add-on:** only after the query runs, no help for `Validate` or the
+  descriptions, and wrong-rows cases never throw.
+**Consequence:** with no preset configured (`MemberFilter.All`), the database still throws, as it does for members.
+Functions waiting on the guard can be built: `ToTimeOnly()` from a `DateTime`, `ToDateOnly()` / `ToTimeOnly()` from a
+`DateTimeOffset`; the shipped `DateTimeOffset` gaps and the `Diff…` gaps (065) get preset rules. `FunctionCatalog`
+lists an overridden name's overloads from both sources. Breaking for an app relying on `Replace` taking every type:
+it now keeps the built-in for the types it doesn't declare.
+
+### 097: The EF add-on makes what the libraries build run; provider fallbacks move into per-source presets (2026-12-09)
+**Status:** accepted (owner, 2026-12-09). Prerelease sprint, theme 2, item 2. Builds on 096 (function rules and
+overrides on `MemberFilter`); replaces the fallbacks of 065 (`UseDateDifferenceTranslation`) and the decimal and
+double rounding fallbacks.
+**Context:** the EF add-on holds provider-specific code of two kinds. `ValueOverflow` turns a database overflow from a
+request's casts or arithmetic into a 400, recognizing SQLSTATE `22003` and SQL Server's errors 8115 / 232 (by type
+name and reflection). Three interceptors (`UseDateDifferenceTranslation`, `UseDecimalMathAsDouble`,
+`UseDoubleRoundingAsDecimal`) rewrite EF's query tree so `Diff…` and the rounding functions run on SQL Server, SQLite
+or PostgreSQL; they rewrite every matching expression in the context, the app's own LINQ included, and must be
+registered for every context of a type because EF caches by the original expression. A fourth,
+`UseAccentInsensitiveSearch`, rewrites only the libraries' own `SearchText.FoldAccents` marker (`unaccent()` on
+PostgreSQL, `COLLATE` on SQL Server, an error on SQLite), but shares the setup on the context and the reflection
+lookups (added to this decision the same day, from theme 2 item 3). The member filter is one per
+shaper, so a report builder reading databases on different providers (Shapely Lens' blends) can't give each its
+preset.
+**Decision:**
+1. The line: the EF add-on makes what the libraries build run on the providers it supports, and reports what the
+   libraries build going wrong as a request error. Patching a provider for the app's own queries is the app's job.
+2. `ValueOverflow` stays: recognizing a provider's overflow codes for the casts and arithmetic the libraries built is
+   the add-on's job; reflection keeps it free of provider packages.
+3. Each fallback becomes a provider version of the conflicting built-in, an ordinary LINQ expression built when the
+   selector is parsed, carried by the provider preset next to its hide rules (096): `Diff…` on SQL Server
+   (`EF.Functions.DateDiffMinute` plus microseconds) and SQLite (ticks), `DiffMonths` / `DiffYears` where they need
+   it, `Round` / `Ceiling` / `Floor` / `Truncate` on a `decimal` on SQLite (in `double`), and `Round(n)` on a `double`
+   on PostgreSQL (in `numeric`). Which build wins: the app's own override (096.6), then the preset's, then the
+   built-in. The built-in definition is unchanged and is the one that runs in memory. Accent-insensitive search
+   (`ignoreAccents`) the same way: the preset carries the provider's way to fold accents (`unaccent()`, `COLLATE`),
+   built with the search expression; with none (SQLite), an `ignoreAccents` search is refused.
+4. The four interceptors and their `Use…` methods are removed.
+5. A source can carry a preset: `AddSource(name, factory, preset)`. It combines with the shaper's filter: hiding takes
+   the strictest of both (the shaper's holds the app's rules, the source's the provider's), and the provider versions
+   come from the source's preset. A source with none uses the shaper's filter alone; an app on one database can keep
+   setting the preset on the shaper. `Complete` and the descriptions read the preset from the registration, so they
+   need no context. Each blend side parses with its own source's preset; the top layer stays in memory with the
+   built-ins. **Amended by 099 (same day):** the preset goes on a store (a group of sources one query engine reads),
+   not on each source; the top layer in memory applies the shaper's filter (the app's rules), not `All`.
+**Considered:**
+- **Keep the interceptors, document that they reach the app's queries:** crosses the line of 1, and keeps the
+  "register it for every context of a type" caveat.
+- **Detect the provider from the `DbContext` at read time:** describing and completing have no context, and the
+  choice would be invisible in code.
+- **One preset per shaper only:** a report over databases on different providers gets the wrong rules on all but one.
+**Consequence:** breaking for apps calling the four `Use…` methods: they set the preset instead (on the shaper or the
+source). SQL Server's `EF.Functions` is still found by reflection (per-provider packages: theme 2, item 3). Where
+QueryShaper evaluates in memory, and unions across contexts: theme 2, item 4. `MemberFilter` now also carries provider
+versions of functions, which weighs on its name (theme 4).
+
+### 098: One preset per provider, a promise for supported providers, and a package per EF provider (2026-12-09)
+**Status:** accepted (owner, 2026-12-09). Prerelease sprint, theme 2, item 3. Builds on 096 and 097; answers theme 6's
+"package layout" item (versioning and the repository split stay there).
+**Context:** a provider's facts were spread over three settings, each with its own class and `For(providerName)`:
+`ProviderMemberFilters` (`MemberFilter`), `ProviderUnsortableTypes` (`UnsortableTypes`) and
+`ProviderUnsupportedConditions` (`UnsupportedConditions`), with 096/097 adding function rules, provider versions and
+accent folding. The last two were one per shaper, which a blend over databases on different providers can't use.
+"Supported" was nowhere written down: in practice SQLite, SQL Server and PostgreSQL, measured by a probe and run by
+the provider tests. An unknown provider got nothing unless the app chose `MemberFilter.Portable`. The single EF
+add-on reached provider APIs by reflection (`EF.Functions.DateDiff*`, `Unaccent`, `SqlException.Number`). Some
+databases have several EF providers that translate independently (MySQL: Pomelo, Oracle's, Devart's, Microting's),
+and the server matters too (MySQL vs MariaDB).
+**Decision:**
+1. One preset object per provider (`ProviderPreset`, working name) holds what the provider can't run or runs
+   differently: the member filter with its function rules and provider versions (096, 097), unsortable types,
+   unsupported conditions, accent folding, and a hook to recognize the provider's overflow errors. It's set on the
+   shaper (`o.Provider`, working name) or on a store (099, which amends 097.5's per-source preset). The three
+   `Provider…` classes stop being separate settings; the app's own additions on top of a preset stay possible.
+2. A provider is supported when it has a preset built from the probe and the provider tests run against it. The
+   promise: with its preset configured, everything the libraries build runs and returns the right rows, or is a 400 at
+   the request's path, for the provider versions listed in the docs. A gap is a bug, fixed by a rule or a provider
+   version in the preset. The probe and the provider tests are the release gate; a new major version of EF Core or of
+   a provider is probed before it's claimed. The app's own queries and performance are outside the promise.
+3. An unknown provider gets no preset and no promise. `ProviderPresets.For(name)` throws for it; anyone can build a
+   preset from the public building blocks.
+4. `MemberFilter.Portable` is removed: an app that picks its database at deploy time uses
+   `ProviderPresets.For(name)` at startup.
+5. A package per EF provider. The base EF add-on is provider-neutral (async entry points, `ValueOverflow` with
+   SQLSTATE `22003`, the preset type and its building blocks). Each provider package depends on its EF provider, calls
+   its API directly, and holds its presets; server variants are presets inside it. Now: SQLite, SQL Server and
+   PostgreSQL. The unit of support is the EF provider, not the database: a package can't depend on two providers, and
+   a preset describes one translator.
+6. Where a database has several EF providers, the most used one is supported; the others are served by publishing the
+   probe and the provider test kit (theme 6), so their users or vendors build and verify a preset in their own
+   package. Providers that measure the same share a preset.
+**Considered:**
+- **Keep the three settings separate:** a source would need three per-source settings, and an app three lines per
+  provider.
+- **A promise of no 500s only, wrong rows documented:** leaves the silent cases, which are the worst.
+- **A "Portable" preset for unknown providers:** the common ground of three providers isn't safe on a fourth; it
+  would promise what isn't measured.
+- **Refuse to run without a preset:** breaks in-memory and non-EF uses, and unmeasured providers that work.
+- **One add-on with reflection:** provider renames break consumers' queries instead of our build, and the reflection
+  grows with 097.
+- **A package per database, or every EF provider of a database:** a dependency on two providers, or the probe,
+  tests and releases multiplied for one database.
+**Consequence:** breaking: `ProviderMemberFilters`, `ProviderUnsortableTypes`, `ProviderUnsupportedConditions` and
+`MemberFilter.Portable` give way to the preset; apps reference their provider's package. Four packages to release
+instead of one (versioning: theme 6). Package and type names (`.PostgreSql` or `.Npgsql`, `ProviderPreset`): theme 4.
+No new provider is planned now.
+
+### 099: Stores group sources under one preset; in memory, the app's rules apply (2026-12-09)
+**Status:** accepted (owner, 2026-12-09). Prerelease sprint, theme 2, item 4. Amends 097.5 (a preset per source) and
+098.1 (where the preset is set).
+**Context:** QueryShaper's core has no hidden EF Core dependency: its provider settings start empty, the primary-key
+fallback, `Navigations` and the async entry points come from the add-on, a union is one query on one context (two
+contexts are a 400 that points to blends), and row sets read their own text rows. Its XML docs still point to
+`UseAccentInsensitiveSearch()` and `MemberFilter.Portable`, which 097 and 098 remove. In memory (row sets, a blend's
+top layer), `QueryShaperOptions.InMemory()` resets the filter to `MemberFilter.All`, which after 096 would also drop
+the app's own function rules and overrides. 097.5 put a preset on each source, but a preset describes what runs the
+query, not a source: sources read from one database repeated it and could disagree, and a union or join had to pick
+one (the first branch's, the root's).
+**Decision:**
+1. The core keeps no EF Core assumption; updating its docs is part of building 097 and 098.
+2. In memory, the shaper's filter applies (the app's rules and overrides); the provider preset doesn't (no provider
+   rules, no provider versions; the built-ins run). Provider versions such as `EF.Functions.DateDiffMinute` never
+   reach in-memory evaluation.
+3. A store (`Store`, working name) groups the sources one query engine reads together, a `DbContext`, an in-memory
+   list or another `IQueryable` provider, under at most one preset:
+   ```csharp
+   b.Store("Sales", ProviderPresets.Sqlite, s => s
+           .AddSource("Leads", (ReportContext c) => c.Sales.Leads)
+           .AddSource("Tours", (ReportContext c) => c.Sales.Tours))
+    .Store("Marketing", ProviderPresets.SqlServer, s => s
+           .AddSource("Campaigns", (ReportContext c) => c.Marketing.Campaigns));
+   ```
+   A store without a preset is valid: an in-memory list (the app's rules, built-ins), or an unmeasured provider (no
+   preset, no promise, 098.3). Sources registered outside a store use the shaper's preset (`o.Provider`), so an app on
+   one database writes nothing new.
+4. A union's branches and a request's joined sources must be in one store, checked when the request is planned (a
+   400, as the context check gives today, which stays as a safety net); that store's preset checks the whole query,
+   branches, top layer and joined sources. Each blend side uses its store's preset; the top layer follows 2.
+5. Describing and completing read the store's preset from the registration, so they need no context.
+6. `MappedOnly(model)` moves to the preset (`ProviderPresets.Sqlite.MappedOnly(salesModel)`), so each store is
+   narrowed by its own model; it doesn't apply in memory. Today it's chained on the shaper's filter once per model
+   (Shapely Lens R1), which narrows a CLR type mapped in two models by both. How a store gets its model at startup
+   with less code (today a context from `IServiceScopeFactory` in `Configure`) is for theme 5's setup path. Added
+   the same day, from theme 2 item 5.
+**Considered:**
+- **A preset per source (097.5):** repeats one fact per source and lets sources of one database disagree; a union or
+  join must pick one.
+- **A preset per `DbContext` type:** a source's factory may take a context that holds several (`ReportContext`), and
+  only the factory knows which one a source reads; describing runs without one.
+- **Detect the provider from the query at read time:** describing and completing have no query; core can't see EF.
+  A read-time check that a store's sources really use its preset's provider (in the add-on) is left out until it's
+  known whether EF exposes the context from an `IQueryable` cleanly.
+- **`Database` as the name:** a store can be a static list or a provider that isn't a database.
+**Consequence:** `AddSource(name, factory, preset)` from 097.5 isn't built; stores are. A misregistered store (a
+SQLite context under the SQL Server preset) isn't detected. The name `Store`: theme 4.

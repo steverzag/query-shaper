@@ -1179,6 +1179,21 @@ These guards apply only through `IQueryShaper`. The extension methods have none 
   `InvalidOperationException` (for example, a search on a type with none configured) is a server bug: let it be a
   500.
 
+## What the libraries leave to you
+
+QueryShaper turns a request into a query and guards what the request can reach; it isn't a host, a store or an
+authorization system. What it leaves to the app, beyond the security list above:
+
+| Yours | Why it isn't the library's |
+|---|---|
+| **HTTP.** Turn `QueryRequestException` and `SelectorParseException` into a 400 (`ProblemDetails`, say), with the exception's `Path` and `Detail` (see "Map the error types" above). | Hosting. The exception already carries the path into the request. |
+| **Who's asking.** Scope each source to the caller (tenant, owner) in its query or `AddSource` factory, and pick a member filter per role with `IQueryShaperFactory`. | QueryShaper has no notion of a user (see [Security](#security)). |
+| **Saved reports.** Store them, and check one again with `Validate` when it's loaded: the model or the options may have changed since it was saved. | Persistence. |
+| **Uploads.** Store and parse files, and hand their rows over through your `AddRowSets` resolver. | Storage and file formats. |
+| **Export and caching.** CSV or Excel output, caching descriptions or results. | Output and hosting. |
+| **Endpoint contracts.** "This endpoint needs a `groupBy`", "this one never pages past 10": one `if` before calling the shaper. | A one-line check isn't worth an option (decision 087). |
+| **Client types.** TypeScript (or other) types for the request and the result. | The libraries are plain C#; the JSON shape is documented here. |
+
 ## Building blocks
 
 | Feature | Entry point | Input model |

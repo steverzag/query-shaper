@@ -281,7 +281,10 @@ Each phase ends in a state where everything compiles, all tests are green, and t
     **Found on the way, fixed:** in the non-generic form, a cast of a nullable value couldn't be compared with null
     (`MaybeQuantity|ToLong() == null` was "is long, which is never null"): the casts declared their non-nullable result
     without knowing the piped type. They now declare none until built. 3 tests in `CastTests`.
-  - [ ] 📌 **Pinned for review (2026-12-08): functions that some providers can't run.** Members, orders and filter
+  - [ ] 📌 **Pinned for review (2026-12-08): functions that some providers can't run.** **Design decided 2026-12-09
+    (decision 096, prerelease sprint theme 2): function and operator rules on `MemberFilter`, presets in the EF
+    add-on; the "only what every provider runs" rule is dropped. The proposal below is superseded where 096 differs;
+    the lists of gaps stay as the presets' input.** Members, orders and filter
     conditions have a per-provider guard that turns what a database can't run into a 400 (`MemberFilter` /
     `ProviderMemberFilters`, `UnsortableTypes` / `ProviderUnsortableTypes` (045), `UnsupportedConditions` /
     `ProviderUnsupportedConditions` (071)). Functions have none: 071 left them documented. Until then, only functions
@@ -1797,23 +1800,54 @@ still apply: each removal is listed under **Breaking**, with notes back to the r
 
 **2. Library concerns: what belongs where.**
 Clear limits for PropertySelectors, QueryShaper core and the EF add-on, and the changes that follow from them.
-- [ ] PropertySelectors builds expressions and knows nothing about databases (section 1). But today it decides what
+- [x] PropertySelectors builds expressions and knows nothing about databases (section 1). But today it decides what
   to offer from provider translation: `ToDateOnly()` refuses `DateTimeOffset` and there's no `ToTimeOnly()` because
   some providers can't translate them; new functions are added only if SQLite, SQL Server and PostgreSQL run them (the
   📌 item in Phase 3). The Shapely Shop's check of `0.15.0-preview` shows the cost: all its timestamps are
   `DateTimeOffset`, so `ToDateOnly()` is of no use to it. Decide: does PropertySelectors offer what .NET can express, with the provider limits enforced
   by a guard (the pinned `UnsupportedFunctions` proposal), or does it stay limited to what every provider runs?
-- [ ] Provider-specific code in the EF add-on: `ValueOverflow.IsSqlServerOverflow`, the `DateDifferenceInterceptor`
+  **Decided 2026-12-09 (decision 096), to build:** PropertySelectors offers what .NET can express; the app decides
+  what it exposes. `MemberFilter` gets function rules over `FunctionContext(Name, PipedType, IsBuiltIn)`, operators
+  included (symbol as name, left operand's type as piped type); a hidden one is a plain parse error, left out of
+  `Complete`, `FunctionCatalog.After` and the descriptions. The EF add-on's presets hide built-ins only, built from a
+  probe. `Replace` becomes an override per name and piped type (the built-in keeps the other types). Names for
+  theme 4.
+- [x] Provider-specific code in the EF add-on: `ValueOverflow.IsSqlServerOverflow`, the `DateDifferenceInterceptor`
   that finds SQL Server's functions by reflection, `UseDoubleRoundingAsDecimal`, `UseDateDifferenceTranslation`. Is
   defensive code that recognizes one provider's exceptions the add-on's job, or the app's? Where's the line between
   "make EF Core work" and "patch a provider"?
-- [ ] Which providers are supported: `ProviderNames` (SQLite, SQL Server, PostgreSQL by package name) and the
+  **Decided 2026-12-09 (decision 097), to build:** the add-on makes what the libraries build run, and reports what
+  they build failing; `ValueOverflow` stays. The four interceptors (accent search included) and their `Use…` methods go: their fallbacks
+  become provider versions of the conflicting built-ins, built at parse time and carried by the preset (only our
+  expressions are touched). A preset combines with the shaper's filter, so a blend over databases on different
+  providers parses each side with its own (per store since 099, not per source).
+- [x] Which providers are supported: `ProviderNames` (SQLite, SQL Server, PostgreSQL by package name) and the
   `Provider*` presets (member filters, unsortable types, unsupported conditions). Decide what "supported" promises,
   what an unknown provider gets (no presets? the strictest?), and whether presets belong in per-provider packages.
-- [ ] QueryShaper core vs. the EF add-on: what in core quietly assumes EF Core (translation rules, `UnsortableTypes`
+  **Decided 2026-12-09 (decision 098), to build:** one preset object per provider (filter, function rules and
+  versions, unsortable types, unsupported conditions, accent folding, overflow hook), on the shaper or a source.
+  Supported = preset from the probe + provider tests; with it, everything runs right or is a 400. Unknown provider: no
+  preset, no promise. `MemberFilter.Portable` goes. A package per EF provider (SQLite, SQL Server, PostgreSQL now),
+  provider-neutral base add-on; for databases with several EF providers, the most used one, others through a
+  published probe and test kit (theme 6).
+- [x] QueryShaper core vs. the EF add-on: what in core quietly assumes EF Core (translation rules, `UnsortableTypes`
   defaults, row sets and blends read in memory)?
-- [ ] What's the app's concern and documented only (see the "Config over request fields" and "No API for one-liners"
+  **Decided 2026-12-09 (decision 099), to build:** core has no hidden EF assumption (its docs follow 097/098). In
+  memory the app's rules apply, not the provider preset. Presets go on a store (`Store`, working name: sources one
+  query engine reads together, a `DbContext`, a list or another provider), not on each source (amends 097.5); unions
+  and joins need one store, and its preset checks the whole query; blend sides use their store's.
+- [x] What's the app's concern and documented only (see the "Config over request fields" and "No API for one-liners"
   rules in memory).
+  **Checked 2026-12-09:** request fields are only query content (app-wide behavior is in `QueryShaperOptions`), no
+  package touches hosting (HTTP, logging, caching), and every option is a guard rail or app-wide behavior. **Docs
+  added (owner's choice):** "What the libraries leave to you" in `query-shaper.md` (HTTP, who's asking, saved reports
+  with `Validate`, uploads, export and caching, endpoint contracts, client types) and "What's left to you" under
+  Limits in `property-selectors.md`. When 097 and 099 are built, add two rows: your own LINQ's translation on a
+  provider (097's line), and the right preset per store (099: a misregistered store isn't detected). Shapely Lens'
+  R1 (`MappedOnly(model)` chained per `DbContext` on the shaper's filter): **decided (099.6)**, it moves to the
+  store's preset, each store narrowed by its own model.
+
+**Theme 2 closed 2026-12-09:** decisions 096–099, all to build.
 
 **3. Revisit type decisions.**
 Implementation choices about types made along the way, to confirm or change while breaking is still cheap.
@@ -1845,7 +1879,8 @@ The same feature should look the same wherever it's reachable.
 **5. API verbosity.**
 Make the common cases short without adding API for one-liners.
 - [ ] The setup path: what an app writes from `AddQueryShaper<T>()` to a first working endpoint, measured against
-  the demos (Shapely Shop, Shapely Lens) and the sample.
+  the demos (Shapely Shop, Shapely Lens) and the sample. Includes, from 099: how a store gets its preset and its model
+  (`MappedOnly`) at startup with less code than a context from `IServiceScopeFactory` in `Configure`.
 - [ ] The namespaces an endpoint has to import (decision 086's "namespaces by scenario").
 - [ ] Builders and overloads that take many parameters (search, cursor paging, describe calls).
 - [ ] What the demos wrote as helpers around the libraries, as candidates (each checked against "no API for
@@ -1860,7 +1895,9 @@ How the projects grow without redesign: more providers, more data sources.
 - [ ] More EF Core providers (MySQL, Oracle, Cosmos): what adding one costs today (presets, probes, provider tests)
   and how to make that a recipe.
 - [ ] Package layout: one EF add-on vs. per-provider packages; the repository split (decision 039) and the versioning
-  model (037).
+  model (037). **The layout is decided by 098 (theme 2):** a provider-neutral EF add-on plus a package per EF
+  provider. Open here: versioning those packages and the repository split. Also from 098: publish the probe and the
+  provider test kit, so a third party can build and verify a preset.
 - [ ] Extension points for third parties: custom functions, function sets, `IQueryShaperPipeline`. Are they enough
   to build a provider package outside this repository?
 
