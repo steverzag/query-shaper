@@ -129,7 +129,7 @@ namespace Steverzag.QueryShaper.Tests.Requests
 		[Fact]
 		public async Task OrderingByAParsedColumn_IgnoresTheProvidersUnsortableTypes()
 		{
-			var shaper = Shaper(o => o.UnsortableTypes.Add(typeof(decimal)));
+			var shaper = Shaper(o => o.QueryPreset = new() { UnsortableTypes = new HashSet<Type> { typeof(decimal) } });
 			var page = await Table("""{ "dataSource": { "rowSet": "spends" }, "columns": ["Spend|ParseDecimal()"], "order": [{ "column": 0 }] }""", shaper: shaper);
 
 			Assert.Equal([null, 980m, 1200.50m, 2000m], Rows(page).Select(r => r[0]));

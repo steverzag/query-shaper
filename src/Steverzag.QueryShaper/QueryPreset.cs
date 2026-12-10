@@ -1,0 +1,46 @@
+using System.Collections.Frozen;
+using Steverzag.PropertySelectors;
+
+namespace Steverzag.QueryShaper
+{
+	/// <summary>
+	/// What the engine that runs the queries can't run, or runs differently: the members it can't translate, the types it
+	/// can't sort and the filter conditions it gets wrong. Set it on <see cref="QueryShaperOptions.QueryPreset"/>, and a
+	/// request that needs any of them is a request error instead of a failure when the query runs, or the wrong rows.
+	/// </summary>
+	/// <remarks>
+	/// The EF Core provider packages hold one per database, such as <c>SqlitePresets.Default</c>. Adjust one with
+	/// <see langword="with"/>: <c>SqlitePresets.Default with { UnsortableTypes = … }</c>. The app's own rules go on
+	/// <see cref="QueryShaperOptions.SelectorPolicy"/>; a member is allowed only if both allow it.
+	/// </remarks>
+	public sealed record QueryPreset
+	{
+		private readonly SelectorPolicy _policy = SelectorPolicy.All;
+		private readonly IReadOnlySet<Type> _unsortableTypes = FrozenSet<Type>.Empty;
+		private readonly IReadOnlySet<UnsupportedCondition> _unsupportedConditions = FrozenSet<UnsupportedCondition>.Empty;
+
+		/// <summary>The members, functions and operators the engine runs. <see cref="SelectorPolicy.All"/> by default.</summary>
+		/// <exception cref="ArgumentNullException">The value is <see langword="null"/>.</exception>
+		public SelectorPolicy Policy
+		{
+			get => _policy;
+			init => _policy = value ?? throw new ArgumentNullException(nameof(Policy));
+		}
+
+		/// <summary>The types the engine can't sort. An order on one is a request error. Empty by default.</summary>
+		/// <exception cref="ArgumentNullException">The value is <see langword="null"/>.</exception>
+		public IReadOnlySet<Type> UnsortableTypes
+		{
+			get => _unsortableTypes;
+			init => _unsortableTypes = value?.ToFrozenSet() ?? throw new ArgumentNullException(nameof(UnsortableTypes));
+		}
+
+		/// <summary>The filter conditions the engine can't run correctly on a type. A filter that uses one is a request error. Empty by default.</summary>
+		/// <exception cref="ArgumentNullException">The value is <see langword="null"/>.</exception>
+		public IReadOnlySet<UnsupportedCondition> UnsupportedConditions
+		{
+			get => _unsupportedConditions;
+			init => _unsupportedConditions = value?.ToFrozenSet() ?? throw new ArgumentNullException(nameof(UnsupportedConditions));
+		}
+	}
+}

@@ -6,7 +6,7 @@ using Steverzag.QueryShaper.EntityFrameworkCore;
 namespace Steverzag.ProviderTests
 {
 	/// <summary>
-	/// <see cref="ProviderUnsupportedConditions"/> against a real database: each provider's set is exactly the value conditions
+	/// The presets' <see cref="QueryPreset.UnsupportedConditions"/> against a real database: each provider's set is exactly the value conditions
 	/// that fail or return other rows than in memory, and with it every filter through <see cref="IQueryShaper"/> is either
 	/// rejected as a request error or returns the right rows.
 	/// </summary>
@@ -16,7 +16,7 @@ namespace Steverzag.ProviderTests
 		private IReadOnlySet<UnsupportedCondition> Unsupported()
 		{
 			using var context = fixture.CreateContext();
-			return ProviderUnsupportedConditions.For(context);
+			return TestPresets.For(context).UnsupportedConditions;
 		}
 
 		private static IEnumerable<(ConditionProbe.Column Column, FilterCondition Condition)> Cases()
@@ -39,7 +39,7 @@ namespace Steverzag.ProviderTests
 		public void WithTheSet_EveryFilterIsRejectedUpFront_OrReturnsTheRightRows()
 		{
 			var shaper = new ServiceCollection()
-				.AddQueryShaper<NoConfiguration>(o => o.UnsupportedConditions.UnionWith(Unsupported()))
+				.AddQueryShaper<NoConfiguration>(o => o.QueryPreset = new() { UnsupportedConditions = Unsupported() })
 				.BuildServiceProvider()
 				.GetRequiredService<IQueryShaper>();
 			var failures = new List<string>();

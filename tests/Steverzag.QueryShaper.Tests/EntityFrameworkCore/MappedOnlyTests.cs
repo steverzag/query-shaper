@@ -200,7 +200,7 @@ namespace Steverzag.QueryShaper.Tests.EntityFrameworkCore
 			Assert.NotNull(navigation);
 			Assert.Equal("_orders", navigation.FieldInfo?.Name);
 
-			var filter = MappedOnly(ProviderMemberFilters.Sqlite);
+			var filter = MappedOnly(SqlitePresets.Default.Policy);
 			Assert.True(Accepts(filter, "Customer.Orders|Count()"));
 			Assert.True(Accepts(filter, "Customer.Orders.Id|Max()"));
 			Assert.False(Accepts(filter, "Customer.Orders.DomainEvents|Count()"));
@@ -218,7 +218,7 @@ namespace Steverzag.QueryShaper.Tests.EntityFrameworkCore
 			Assert.NotNull(context.Model.FindEntityType(typeof(ShopOrder))!.FindSkipNavigation(nameof(ShopOrder.Tags)));
 			Assert.NotNull(context.Model.FindEntityType(typeof(ShopTag))!.FindSkipNavigation(nameof(ShopTag.Orders)));
 
-			var filter = MappedOnly(ProviderMemberFilters.Sqlite);
+			var filter = MappedOnly(SqlitePresets.Default.Policy);
 			Assert.True(Accepts(filter, "Tags|Count()"));
 			Assert.True(Accepts(filter, "Tags.Name"));
 			Assert.True(Accepts(filter, "Tags.Orders|Count()"));
@@ -237,7 +237,7 @@ namespace Steverzag.QueryShaper.Tests.EntityFrameworkCore
 			using var context = database.CreateContext();
 			Assert.NotNull(context.Model.FindEntityType(typeof(ShopCustomer))!.FindComplexProperty(nameof(ShopCustomer.Contact)));
 
-			var filter = MappedOnly(ProviderMemberFilters.Sqlite);
+			var filter = MappedOnly(SqlitePresets.Default.Policy);
 			Assert.True(Accepts(filter, "Customer.Contact.Email"));
 			Assert.True(Accepts(filter, "Customer.Contact.Phone|Length"));
 			Assert.False(Accepts(filter, "Customer.Contact.Masked"));
@@ -252,7 +252,7 @@ namespace Steverzag.QueryShaper.Tests.EntityFrameworkCore
 		[Fact]
 		public void ItNarrowsTheFilterItIsGiven()
 		{
-			var filter = MappedOnly(ProviderMemberFilters.Sqlite.Hide<ShopCustomer>(c => c.Name));
+			var filter = MappedOnly(SqlitePresets.Default.Policy.Hide<ShopCustomer>(c => c.Name));
 
 			Assert.False(Accepts(filter, "Customer.Name"));
 			Assert.False(Accepts(filter, "CreatedAt.Ticks"));
@@ -264,8 +264,8 @@ namespace Steverzag.QueryShaper.Tests.EntityFrameworkCore
 		public void EveryPathInTheFilteredTree_RunsOnTheDatabase()
 		{
 			// On top of the SQLite preset, as an app would use it, so date members SQLite can't translate stay out.
-			var allowed = Paths(MappedOnly(ProviderMemberFilters.Sqlite));
-			var unfiltered = Paths(ProviderMemberFilters.Sqlite);
+			var allowed = Paths(MappedOnly(SqlitePresets.Default.Policy));
+			var unfiltered = Paths(SqlitePresets.Default.Policy);
 
 			Assert.True(allowed.Count > 15, $"The tree should list columns, navigations and members, not {allowed.Count} paths.");
 			// Since EF Core 10 this includes a complex property itself (Customer.Contact): comparing it to null translates.
@@ -317,7 +317,7 @@ namespace Steverzag.QueryShaper.Tests.EntityFrameworkCore
 		public async Task ARelation_StaysAllowed_ThroughTheShaper()
 		{
 			// Shapely Shop finding N14: MappedOnly hid every relation, since the model never maps one.
-			var filter = MappedOnly(ProviderMemberFilters.Sqlite);
+			var filter = MappedOnly(SqlitePresets.Default.Policy);
 			var shaper = new ServiceCollection()
 				.AddQueryShaper<ShopRelationsConfiguration>(o => o.SelectorPolicy = filter)
 				.BuildServiceProvider()

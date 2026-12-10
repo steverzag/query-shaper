@@ -17,7 +17,10 @@ release-by-release record; this page collects the old → new names in one place
 | `IQueryShaperFactory.Create(MemberFilter memberFilter)` | `IQueryShaperFactory.Create(SelectorPolicy policy)` | |
 | `AddScopedQueryShaper(sp => filter)` | `AddScopedQueryShaper(sp => policy)` | The factory returns a `SelectorPolicy`. |
 | `filter.MappedOnly(model)`, `filter.MappedOnly(context)` | `policy.MappedOnly(model)`, `policy.MappedOnly(context)` | EF add-on; the receiver is a `SelectorPolicy`. |
-| `ProviderMemberFilters.Sqlite`, `.SqlServer`, `.PostgreSql`, `.For(…)` | Unchanged for now | They return a `SelectorPolicy`. |
+| `o.SelectorPolicy = ProviderMemberFilters.Sqlite` | `o.QueryPreset = SqlitePresets.Default` | Reference the provider package `Steverzag.QueryShaper.EntityFrameworkCore.Sqlite` (`.SqlServer`: `SqlServerPresets`, `.PostgreSql`: `PostgreSqlPresets`). Namespace unchanged (`Steverzag.QueryShaper.EntityFrameworkCore`). Keep your own rules on `o.SelectorPolicy`: `o.SelectorPolicy = SelectorPolicy.All.Hide<User>(u => u.PasswordHash);`. |
+| `o.UnsortableTypes.UnionWith(ProviderUnsortableTypes.Sqlite)`, `o.UnsupportedConditions.UnionWith(ProviderUnsupportedConditions.Sqlite)` | Part of `o.QueryPreset = SqlitePresets.Default` | One preset holds the members, the unsortable types and the unsupported conditions. |
+| `o.UnsortableTypes.Add(type)`, `o.UnsupportedConditions.Add(condition)` | `o.QueryPreset = preset with { UnsortableTypes = … }` | On top of a provider's preset: `SqlitePresets.Default with { UnsortableTypes = new HashSet<Type>(SqlitePresets.Default.UnsortableTypes) { typeof(MyType) } }`. With no provider: `new QueryPreset { UnsortableTypes = … }`. |
+| `ProviderMemberFilters.For(context)`, `ProviderUnsortableTypes.For(…)`, `ProviderUnsupportedConditions.For(…)`, `ProviderNames` | A `switch` over the provider packages you reference | `o.QueryPreset = provider switch { "sqlite" => SqlitePresets.Default, "sqlserver" => SqlServerPresets.Default, … };` |
 
 ## Requests
 

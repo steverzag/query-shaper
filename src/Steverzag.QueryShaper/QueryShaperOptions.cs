@@ -1,3 +1,4 @@
+using System.Collections.Frozen;
 using Steverzag.PropertySelectors;
 
 namespace Steverzag.QueryShaper
@@ -112,24 +113,22 @@ namespace Steverzag.QueryShaper
 		public int MaxDescribeDepth { get; set; } = 5;
 
 		/// <summary>
-		/// The members a request's filters and orders may reach. A field that reaches a hidden member is rejected as if
-		/// the member didn't exist. <see cref="SelectorPolicy.All"/> by default; consider <see cref="SelectorPolicy.Portable"/>
-		/// or a provider preset from the EF Core add-on.
+		/// The app's rules for the members a request's filters and orders may reach. A field that reaches a hidden member is
+		/// rejected as if the member didn't exist. <see cref="SelectorPolicy.All"/> by default. What the database can't run
+		/// goes in <see cref="QueryPreset"/>; a member is allowed only if both allow it.
 		/// </summary>
 		public SelectorPolicy SelectorPolicy { get; set; } = SelectorPolicy.All;
 
 		/// <summary>
-		/// Types the database can't sort, such as <see cref="decimal"/> on SQLite. An order on one is rejected as a request
-		/// error instead of failing when the query runs. Empty by default; the EF Core add-on has a list per provider.
+		/// What the database can't run: members, unsortable types and unsupported filter conditions, such as
+		/// <c>SqlitePresets.Default</c> from the EF Core provider packages. <see langword="null"/> (the default) restricts
+		/// nothing, and what the database can't run fails when the query runs.
 		/// </summary>
-		public ISet<Type> UnsortableTypes { get; set; } = new HashSet<Type>();
+		public QueryPreset? QueryPreset { get; set; }
 
-		/// <summary>
-		/// Filter conditions the database can't run correctly on a type, such as comparing <see cref="DateTimeOffset"/> values
-		/// on SQLite. A filter that uses one is rejected as a request error instead of failing when the query runs or
-		/// returning the wrong rows. Empty by default; the EF Core add-on has a list per provider.
-		/// </summary>
-		public ISet<UnsupportedCondition> UnsupportedConditions { get; set; } = new HashSet<UnsupportedCondition>();
+		internal IReadOnlySet<Type> UnsortableTypes => QueryPreset?.UnsortableTypes ?? FrozenSet<Type>.Empty;
+
+		internal IReadOnlySet<UnsupportedCondition> UnsupportedConditions => QueryPreset?.UnsupportedConditions ?? FrozenSet<UnsupportedCondition>.Empty;
 
 		/// <summary>
 		/// Where every order puts the rows whose value is null, whatever the direction: a request's order, a default order
@@ -153,8 +152,7 @@ namespace Steverzag.QueryShaper
 		{
 			var copy = (QueryShaperOptions)MemberwiseClone();
 			copy.SelectorPolicy = SelectorPolicy.All;
-			copy.UnsortableTypes = new HashSet<Type>();
-			copy.UnsupportedConditions = new HashSet<UnsupportedCondition>();
+			copy.QueryPreset = null;
 			return copy;
 		}
 	}

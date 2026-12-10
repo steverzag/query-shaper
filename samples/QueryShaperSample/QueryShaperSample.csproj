@@ -12,6 +12,7 @@
        <PackageReference Include="Steverzag.QueryShaper.EntityFrameworkCore" Version="0.1.0-preview" /> -->
   <ItemGroup>
     <ProjectReference Include="..\..\src\Steverzag.QueryShaper.EntityFrameworkCore\Steverzag.QueryShaper.EntityFrameworkCore.csproj" />
+    <ProjectReference Include="..\..\src\Steverzag.QueryShaper.EntityFrameworkCore.Sqlite\Steverzag.QueryShaper.EntityFrameworkCore.Sqlite.csproj" />
   </ItemGroup>
 
 </Project>

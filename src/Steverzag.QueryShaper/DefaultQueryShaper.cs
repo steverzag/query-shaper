@@ -322,21 +322,15 @@ namespace Steverzag.QueryShaper
 			{
 				throw new InvalidOperationException($"{nameof(QueryShaperOptions)}: {nameof(QueryShaperOptions.SelectorPolicy)} can't be null.");
 			}
-			if (_options.UnsortableTypes is null)
-			{
-				throw new InvalidOperationException($"{nameof(QueryShaperOptions)}: {nameof(QueryShaperOptions.UnsortableTypes)} can't be null.");
-			}
-			if (_options.UnsupportedConditions is null)
-			{
-				throw new InvalidOperationException($"{nameof(QueryShaperOptions)}: {nameof(QueryShaperOptions.UnsupportedConditions)} can't be null.");
-			}
 			RequireAtLeastOne(_options.MaxRelationDepth, nameof(QueryShaperOptions.MaxRelationDepth));
 			if (_options.MaxJoins < 0)
 			{
 				throw new InvalidOperationException($"{nameof(QueryShaperOptions)}: {nameof(QueryShaperOptions.MaxJoins)} can't be negative; 0 turns joins off.");
 			}
 			_sources.CheckRelations();
-			_policy = _options.SelectorPolicy;
+			_policy = _options.QueryPreset?.Policy is { IsAll: false } preset
+				? _options.SelectorPolicy.Only(context => preset.Allows(context))
+				: _options.SelectorPolicy;
 			_unboundPolicy = _policy;
 		}
 

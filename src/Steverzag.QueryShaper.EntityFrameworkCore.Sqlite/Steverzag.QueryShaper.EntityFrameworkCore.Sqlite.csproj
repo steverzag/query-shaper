@@ -1,0 +1,20 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <Description>SQLite presets for Steverzag.QueryShaper.EntityFrameworkCore: the members, sort types and filter conditions SQLite can't run, so a request that needs one is a 400 instead of a failure when the query runs.</Description>
+    <PackageTags>linq;iqueryable;filtering;sorting;pagination;entity-framework-core;efcore;sqlite</PackageTags>
+    <!-- Not released yet: no baseline to validate against. -->
+    <PackageValidationBaselineVersion></PackageValidationBaselineVersion>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.EntityFrameworkCore.Sqlite" Version="10.0.15" />
+  </ItemGroup>
+
+  <!-- The EF family versions in lockstep (decision 117), so the base is referenced at this repository's version. -->
+  <ItemGroup>
+    <ProjectReference Include="..\Steverzag.QueryShaper.EntityFrameworkCore\Steverzag.QueryShaper.EntityFrameworkCore.csproj" />
+  </ItemGroup>
+
+</Project>

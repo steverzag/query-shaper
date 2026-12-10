@@ -14,7 +14,7 @@ namespace Steverzag.ProviderTests
 	}
 
 	/// <summary>
-	/// <see cref="ProviderUnsortableTypes"/> against a real database: each provider's set is exactly the probed types it
+	/// The presets' <see cref="QueryPreset.UnsortableTypes"/> against a real database: each provider's set is exactly the probed types it
 	/// can't order, and with it every order through <see cref="IQueryShaper"/> is either rejected as a request error or runs.
 	/// </summary>
 	public abstract class OrderGuardProviderTests<TFixture>(TFixture fixture) : IClassFixture<TFixture>
@@ -23,7 +23,7 @@ namespace Steverzag.ProviderTests
 		private IReadOnlySet<Type> Unsortable()
 		{
 			using var context = fixture.CreateContext();
-			return ProviderUnsortableTypes.For(context);
+			return TestPresets.For(context).UnsortableTypes;
 		}
 
 		private static IEnumerable<string> MomentColumns()
@@ -48,7 +48,7 @@ namespace Steverzag.ProviderTests
 		public void WithTheSet_EveryOrderIsRejectedUpFront_OrRuns()
 		{
 			var shaper = new ServiceCollection()
-				.AddQueryShaper<NoConfiguration>(o => o.UnsortableTypes.UnionWith(Unsortable()))
+				.AddQueryShaper<NoConfiguration>(o => o.QueryPreset = new() { UnsortableTypes = Unsortable() })
 				.BuildServiceProvider()
 				.GetRequiredService<IQueryShaper>();
 			var failures = new List<string>();

@@ -142,9 +142,9 @@ namespace Steverzag.ProviderTests
 		private static IQueryShaper Shaper<TConfiguration>(MomentContext context)
 			where TConfiguration : QueryShaperConfiguration, new()
 		{
-			var unsortable = ProviderUnsortableTypes.For(context);
+			var unsortable = TestPresets.For(context).UnsortableTypes;
 			return new ServiceCollection()
-				.AddQueryShaper<TConfiguration>(o => o.UnsortableTypes.UnionWith(unsortable))
+				.AddQueryShaper<TConfiguration>(o => o.QueryPreset = new() { UnsortableTypes = unsortable })
 				.BuildServiceProvider()
 				.GetRequiredService<IQueryShaper>();
 		}

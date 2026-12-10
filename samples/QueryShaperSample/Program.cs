@@ -4,6 +4,7 @@ using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using QueryShaperSample;
 using QueryShaperSample.Catalog;
+using Steverzag.PropertySelectors;
 using Steverzag.QueryShaper;
 using Steverzag.QueryShaper.EntityFrameworkCore;
 
@@ -20,10 +21,10 @@ builder.Services.AddDbContext<CatalogDb>(options => options
 builder.Services.AddQueryShaper<SampleQueryShaperConfig>(o =>
 {
     o.MaxPageSize = 50;
-    // Date and time members that translate on SQLite, plus the rules in this assembly (ProductMemberRules).
-    o.SelectorPolicy = ProviderMemberFilters.Sqlite.WithRulesFromAssembly(typeof(Program).Assembly);
-    // SQLite can't ORDER BY a decimal, so an order on Price is a 400 instead of a 500.
-    o.UnsortableTypes.UnionWith(ProviderUnsortableTypes.Sqlite);
+    // The rules in this assembly (ProductMemberRules).
+    o.SelectorPolicy = SelectorPolicy.All.WithRulesFromAssembly(typeof(Program).Assembly);
+    // What SQLite can't run (members, sorts, conditions) is a 400 instead of a 500.
+    o.QueryPreset = SqlitePresets.Default;
 });
 
 builder.Services.ConfigureHttpJsonOptions(o => o.SerializerOptions.Converters.Add(new JsonStringEnumConverter()));

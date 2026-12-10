@@ -23,7 +23,7 @@ namespace Steverzag.QueryShaper.Tests.Requests
 
 		private static IQueryShaper Shaper(IEnumerable<UnsupportedCondition>? unsupported = null)
 			=> new ServiceCollection()
-				.AddQueryShaper<ProductSearchAndMapConfiguration>(o => { if (unsupported is not null) o.UnsupportedConditions.UnionWith(unsupported); })
+				.AddQueryShaper<ProductSearchAndMapConfiguration>(o => { if (unsupported is not null) o.QueryPreset = new() { UnsupportedConditions = unsupported.ToHashSet() }; })
 				.BuildServiceProvider()
 				.GetRequiredService<IQueryShaper>();
 
@@ -32,7 +32,7 @@ namespace Steverzag.QueryShaper.Tests.Requests
 		[Fact]
 		public void TheDefault_IsEmpty_SoEveryConditionIsBuilt()
 		{
-			Assert.Empty(new QueryShaperOptions().UnsupportedConditions);
+			Assert.Null(new QueryShaperOptions().QueryPreset);
 			using var context = Database.CreateContext();
 
 			var rows = Shaper().Query(context.Products, Bind("""{ "filters": [ { "field": "Price", "condition": "GreaterThan", "value": 0 } ] }""")).ToList();
@@ -94,14 +94,10 @@ namespace Steverzag.QueryShaper.Tests.Requests
 		}
 
 		[Fact]
-		public void ANullSet_FailsWhenTheShaperIsResolved()
+		public void ANullSet_IsRejectedByThePreset()
 		{
-			var provider = new ServiceCollection()
-				.AddQueryShaper<ProductSearchAndMapConfiguration>(o => o.UnsupportedConditions = null!)
-				.BuildServiceProvider();
-
-			var ex = Assert.Throws<InvalidOperationException>(() => provider.GetRequiredService<IQueryShaper>());
-			Assert.Contains(nameof(QueryShaperOptions.UnsupportedConditions), ex.Message);
+			var ex = Assert.Throws<ArgumentNullException>(() => new QueryPreset { UnsupportedConditions = null! });
+			Assert.Equal(nameof(QueryPreset.UnsupportedConditions), ex.ParamName);
 		}
 	}
 }

@@ -15,7 +15,7 @@ namespace Steverzag.QueryShaper.Tests.Requests
 
 		private static IQueryShaper Shaper(IEnumerable<Type>? unsortable = null)
 			=> new ServiceCollection()
-				.AddQueryShaper<ProductSearchAndMapConfiguration>(o => { if (unsortable is not null) o.UnsortableTypes.UnionWith(unsortable); })
+				.AddQueryShaper<ProductSearchAndMapConfiguration>(o => { if (unsortable is not null) o.QueryPreset = new() { UnsortableTypes = unsortable.ToHashSet() }; })
 				.BuildServiceProvider()
 				.GetRequiredService<IQueryShaper>();
 
@@ -27,7 +27,7 @@ namespace Steverzag.QueryShaper.Tests.Requests
 		[Fact]
 		public void TheDefault_IsEmpty_SoTheDatabaseFailsWhenTheQueryRuns()
 		{
-			Assert.Empty(new QueryShaperOptions().UnsortableTypes);
+			Assert.Null(new QueryShaperOptions().QueryPreset);
 			using var context = Database.CreateContext();
 
 			var query = Shaper().Query(context.Products, Bind("""{ "order": [ { "field": "Warranty" } ] }"""));
@@ -138,14 +138,10 @@ namespace Steverzag.QueryShaper.Tests.Requests
 		}
 
 		[Fact]
-		public void ANullSet_FailsWhenTheShaperIsResolved()
+		public void ANullSet_IsRejectedByThePreset()
 		{
-			var provider = new ServiceCollection()
-				.AddQueryShaper<ProductSearchAndMapConfiguration>(o => o.UnsortableTypes = null!)
-				.BuildServiceProvider();
-
-			var ex = Assert.Throws<InvalidOperationException>(() => provider.GetRequiredService<IQueryShaper>());
-			Assert.Contains(nameof(QueryShaperOptions.UnsortableTypes), ex.Message);
+			var ex = Assert.Throws<ArgumentNullException>(() => new QueryPreset { UnsortableTypes = null! });
+			Assert.Equal(nameof(QueryPreset.UnsortableTypes), ex.ParamName);
 		}
 	}
 }

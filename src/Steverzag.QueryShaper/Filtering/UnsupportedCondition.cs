@@ -10,7 +10,7 @@ namespace Steverzag.QueryShaper
 	/// <param name="Condition">The condition.</param>
 	public readonly record struct UnsupportedCondition(Type Type, FilterCondition Condition)
 	{
-		internal static IReadOnlyList<FilterCondition> Filter(Type type, IReadOnlyList<FilterCondition> conditions, ISet<UnsupportedCondition> unsupported)
+		internal static IReadOnlyList<FilterCondition> Filter(Type type, IReadOnlyList<FilterCondition> conditions, IReadOnlySet<UnsupportedCondition> unsupported)
 		{
 			if (unsupported.Count == 0)
 				return conditions;
@@ -18,7 +18,7 @@ namespace Steverzag.QueryShaper
 			return [.. conditions.Where(c => !unsupported.Contains(new(underlying, c)))];
 		}
 
-		internal static string? Problem(Type type, FilterCondition condition, ISet<UnsupportedCondition> unsupported, string field)
+		internal static string? Problem(Type type, FilterCondition condition, IReadOnlySet<UnsupportedCondition> unsupported, string field)
 		{
 			var underlying = Nullable.GetUnderlyingType(type) ?? type;
 			return unsupported.Contains(new(underlying, condition))

@@ -12,9 +12,13 @@ against and the Steverzag.QueryShaper range it depends on. Releases are tagged
 ## [Unreleased]
 
 ### Breaking
-- `MappedOnly` extends `SelectorPolicy` (the core's `MemberFilter`, renamed by decision 109.1), and the
-  `ProviderMemberFilters` members return one. `CursorTableAsync` returns a `CursorTablePage` (was `TableCursorPage`).
-  Upgrade notes: `docs/upgrading-to-1.0.md`.
+- The provider presets move to a package per database (decisions 098, 109.5, 109.6):
+  `Steverzag.QueryShaper.EntityFrameworkCore.Sqlite`, `.SqlServer` and `.PostgreSql`, each with a presets class
+  (`SqlitePresets.Default`) for the core's `QueryShaperOptions.QueryPreset`. `ProviderMemberFilters`,
+  `ProviderUnsortableTypes`, `ProviderUnsupportedConditions` and `ProviderNames` are removed, `For(…)` included: an app
+  that picks its database at deploy time switches over the packages it references.
+- `MappedOnly` extends `SelectorPolicy` (the core's `MemberFilter`, renamed by decision 109.1). `CursorTableAsync`
+  returns a `CursorTablePage` (was `TableCursorPage`). Upgrade notes: `docs/upgrading-to-1.0.md`.
 - The obsolete methods are removed (decision 095), each `[Obsolete]` since `[0.8.0-preview]`. Upgrade notes:
   `ApplyPagedAsync` → `PageAsync`, `ApplyCursorPagedAsync` → `CursorPageAsync`, and `ApplyGroupedPagedAsync` →
   `TableAsync` with a `TableRequest` (see the core's `[Unreleased]` notes).

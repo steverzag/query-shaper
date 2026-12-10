@@ -19,7 +19,7 @@ namespace Steverzag.ProviderTests
 		private SelectorPolicy Preset()
 		{
 			using var context = fixture.CreateContext();
-			return ProviderMemberFilters.For(context);
+			return TestPresets.For(context).Policy;
 		}
 
 		private void AssertEveryPathFiltersCorrectly(SelectorPolicy filter)
@@ -94,21 +94,6 @@ namespace Steverzag.ProviderTests
 				.ToList();
 
 			Assert.True(mismatches.Count == 0, string.Join(Environment.NewLine, mismatches));
-		}
-
-		[Fact]
-		public void For_PicksThePresetFromTheContext()
-		{
-			var expected = fixture.Provider switch
-			{
-				Provider.Sqlite => ProviderMemberFilters.Sqlite,
-				Provider.SqlServer => ProviderMemberFilters.SqlServer,
-				_ => ProviderMemberFilters.PostgreSql,
-			};
-
-			using var context = fixture.CreateContext();
-			Assert.Same(expected, ProviderMemberFilters.For(context));
-			Assert.Same(expected, ProviderMemberFilters.For(context.Database.ProviderName!));
 		}
 
 		[Fact]
@@ -189,7 +174,7 @@ namespace Steverzag.ProviderTests
 		[Fact]
 		public void Portable_AllowsOnlyWhatEveryProviderPresetAllows()
 		{
-			var presets = new[] { ProviderMemberFilters.Sqlite, ProviderMemberFilters.SqlServer, ProviderMemberFilters.PostgreSql };
+			var presets = new[] { SqlitePresets.Default.Policy, SqlServerPresets.Default.Policy, PostgreSqlPresets.Default.Policy };
 			var members = MemberProbe.FrameworkTypes
 				.SelectMany(type => MemberProbe.Members(type).Select(member => (type, member)))
 				.ToList();
@@ -209,22 +194,11 @@ namespace Steverzag.ProviderTests
 		[Fact]
 		public void ThePresets_LeaveOtherTypesAlone()
 		{
-			foreach (var preset in new[] { ProviderMemberFilters.Sqlite, ProviderMemberFilters.SqlServer, ProviderMemberFilters.PostgreSql })
+			foreach (var preset in new[] { SqlitePresets.Default.Policy, SqlServerPresets.Default.Policy, PostgreSqlPresets.Default.Policy })
 			{
 				Assert.True(preset.Allows(typeof(Moment), typeof(Moment).GetProperty(nameof(Moment.At))!));
 				Assert.True(preset.Allows(typeof(string), typeof(string).GetProperty(nameof(string.Length))!));
 			}
-		}
-
-		[Fact]
-		public void For_RejectsAnUnknownProvider()
-		{
-			var ex = Assert.Throws<NotSupportedException>(() => ProviderMemberFilters.For("Pomelo.EntityFrameworkCore.MySql"));
-
-			Assert.Contains("Pomelo.EntityFrameworkCore.MySql", ex.Message);
-			Assert.Contains(nameof(SelectorPolicy.Portable), ex.Message);
-			Assert.Throws<ArgumentNullException>(() => ProviderMemberFilters.For((string)null!));
-			Assert.Throws<ArgumentNullException>(() => ProviderMemberFilters.For((DbContext)null!));
 		}
 	}
 }

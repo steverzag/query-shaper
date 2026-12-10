@@ -43,9 +43,9 @@ namespace Steverzag.ProviderTests
 		private IQueryShaper Shaper()
 		{
 			using var context = fixture.CreateContext();
-			var unsortable = ProviderUnsortableTypes.For(context);
+			var unsortable = TestPresets.For(context).UnsortableTypes;
 			return new ServiceCollection()
-				.AddQueryShaper<NoConfiguration>(o => o.UnsortableTypes.UnionWith(unsortable))
+				.AddQueryShaper<NoConfiguration>(o => o.QueryPreset = new() { UnsortableTypes = unsortable })
 				.BuildServiceProvider()
 				.GetRequiredService<IQueryShaper>();
 		}

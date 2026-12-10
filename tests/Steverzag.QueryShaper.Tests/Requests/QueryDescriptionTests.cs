@@ -201,7 +201,7 @@ namespace Steverzag.QueryShaper.Tests.Requests
 		[Fact]
 		public void Sortable_FollowsUnsortableTypes()
 		{
-			var fields = Shaper(o => o.UnsortableTypes.Add(typeof(decimal))).DescribeFields<Product>(depth: 1).Fields;
+			var fields = Shaper(o => o.QueryPreset = new() { UnsortableTypes = new HashSet<Type> { typeof(decimal) } }).DescribeFields<Product>(depth: 1).Fields;
 
 			Assert.False(Field(fields, "Price").Sortable);
 			Assert.True(Field(fields, "Score").Sortable);
@@ -210,7 +210,7 @@ namespace Steverzag.QueryShaper.Tests.Requests
 		[Fact]
 		public void Groupable_IsOneValuePerRow_WhateverUnsortableTypes()
 		{
-			var shaper = Shaper(o => o.UnsortableTypes.Add(typeof(decimal)));
+			var shaper = Shaper(o => o.QueryPreset = new() { UnsortableTypes = new HashSet<Type> { typeof(decimal) } });
 			var fields = shaper.DescribeFields<Product>().Fields;
 
 			var price = Field(fields, "Price");
@@ -230,7 +230,7 @@ namespace Steverzag.QueryShaper.Tests.Requests
 		[Fact]
 		public void Conditions_LeaveOutUnsupportedConditions()
 		{
-			var shaper = Shaper(o => o.UnsupportedConditions.Add(new(typeof(decimal), FilterCondition.GreaterThan)));
+			var shaper = Shaper(o => o.QueryPreset = new() { UnsupportedConditions = new HashSet<UnsupportedCondition> { new(typeof(decimal), FilterCondition.GreaterThan) } });
 
 			var price = Field(shaper.DescribeFields<Product>(depth: 1).Fields, "Price");
 			Assert.DoesNotContain(FilterCondition.GreaterThan, price.Conditions);
@@ -301,11 +301,11 @@ namespace Steverzag.QueryShaper.Tests.Requests
 		public void EveryListedField_AgreesWithTheShaper_OnSqlite()
 		{
 			using var context = Database.CreateContext();
-			var global = ProviderMemberFilters.Sqlite.MappedOnly(context);
+			var global = SqlitePresets.Default.Policy.MappedOnly(context);
 			var shaper = Provider(o =>
 			{
 				o.SelectorPolicy = global;
-				o.UnsortableTypes.UnionWith(ProviderUnsortableTypes.Sqlite);
+				o.QueryPreset = SqlitePresets.Default;
 			}).GetRequiredService<IQueryShaperFactory>().Create(Vendor);
 			var effective = global.Only(c => Vendor.Allows(c));
 
@@ -399,7 +399,7 @@ namespace Steverzag.QueryShaper.Tests.Requests
 		[Fact]
 		public void Map_Sortable_FollowsUnsortableTypes()
 		{
-			var description = MapProvider(o => o.UnsortableTypes.Add(typeof(double))).GetRequiredService<IQueryShaper>().DescribeColumns<Product, ProductSummary>();
+			var description = MapProvider(o => o.QueryPreset = new() { UnsortableTypes = new HashSet<Type> { typeof(double) } }).GetRequiredService<IQueryShaper>().DescribeColumns<Product, ProductSummary>();
 
 			var average = Column(description, "AverageStars");
 			Assert.True(average.Queryable);
@@ -409,7 +409,7 @@ namespace Steverzag.QueryShaper.Tests.Requests
 		[Fact]
 		public void Map_Conditions_LeaveOutUnsupportedConditions()
 		{
-			var description = MapProvider(o => o.UnsupportedConditions.Add(new(typeof(double), FilterCondition.GreaterThan)))
+			var description = MapProvider(o => o.QueryPreset = new() { UnsupportedConditions = new HashSet<UnsupportedCondition> { new(typeof(double), FilterCondition.GreaterThan) } })
 				.GetRequiredService<IQueryShaper>().DescribeColumns<Product, ProductSummary>();
 
 			var average = Column(description, "AverageStars");
@@ -436,8 +436,8 @@ namespace Steverzag.QueryShaper.Tests.Requests
 			using var context = Database.CreateContext();
 			var shaper = MapProvider(o =>
 			{
-				o.SelectorPolicy = ProviderMemberFilters.Sqlite.MappedOnly(context);
-				o.UnsortableTypes.UnionWith(ProviderUnsortableTypes.Sqlite);
+				o.SelectorPolicy = SqlitePresets.Default.Policy.MappedOnly(context);
+				o.QueryPreset = SqlitePresets.Default;
 			}).GetRequiredService<IQueryShaperFactory>().Create(Vendor);
 
 			var description = shaper.DescribeColumns<Product, ProductSummary>();

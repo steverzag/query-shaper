@@ -39,7 +39,7 @@ namespace Steverzag.ProviderTests
 		{
 			if (field.StartsWith(nameof(Moment.MaybeAtOffset)) && fixture.Provider == Provider.Sqlite)
 			{
-				return; // SQLite can't order a DateTimeOffset at all (ProviderUnsortableTypes.Sqlite).
+				return; // SQLite can't order a DateTimeOffset at all (SqlitePresets.Default.UnsortableTypes).
 			}
 			Assert.Equal(expected, await Ids(field, direction, nulls));
 		}

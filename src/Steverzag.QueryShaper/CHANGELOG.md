@@ -25,6 +25,10 @@ range it depends on. Releases are tagged `queryshaper-v<version>`.
 - The request, result and description types carry no engine type (decision 115): `ConditionNode.Field` is a `string`
   (the selector text, parsed when the filter is built), and `PaginatedList<T>.Create(IQueryable<T>, …)` is removed
   (use `Paginate`).
+- What the database can't run is one setting (decision 098): `QueryShaperOptions.QueryPreset`, a `QueryPreset`
+  holding a `Policy`, `UnsortableTypes` and `UnsupportedConditions`. `QueryShaperOptions.UnsortableTypes` and
+  `UnsupportedConditions` are removed; the EF Core provider packages hold a preset per database
+  (`SqlitePresets.Default`). A member is allowed only if both `SelectorPolicy` (the app's rules) and the preset allow it.
 - Upgrade notes for all of these: `docs/upgrading-to-1.0.md`.
 - The obsolete members and types are removed (decision 095), each `[Obsolete]` since `[0.8.0-preview]`, whose upgrade
   notes give the details. Upgrade notes:

@@ -5132,6 +5132,17 @@ package also builds a preset, defines provider versions of built-ins, and verifi
    a function, for an app or a provider.
 3. The preset's building blocks are public (098.3); the published kit (117) verifies the result.
 **Consequence:** additive; it fixes what "public building blocks" has to cover when 098 is built.
+**Settled in the build (owner, 2026-12-10, step 3b), amending 098.1, 109.5 and 111:**
+4. The preset type is in the core, in the root namespace: the shaper's options, stores (099), describing and
+   completing read it without EF, and nothing in it is EF-specific (a policy, sets of types and conditions; later
+   function rules, provider versions, accent folding, an overflow hook). Only the provider packages' presets classes
+   stay in `Steverzag.QueryShaper.EntityFrameworkCore`.
+5. The core doesn't say "provider": the type is `QueryPreset` and the option `QueryShaperOptions.QueryPreset` (working
+   names). It holds `Policy`, `UnsortableTypes` and `UnsupportedConditions`; an app adjusts one with `with`.
+6. `QueryShaperOptions.UnsortableTypes` and `UnsupportedConditions` are removed: what the database can't run is one
+   setting (098.1). The app's own rules stay on `QueryShaperOptions.SelectorPolicy`; the shaper allows a member only if
+   both allow it.
+7. An architecture test checks that no library grants `InternalsVisibleTo` to a provider package (118.1).
 
 ### 119: Three kinds of error; failures caused by the data are a 400 (2026-12-09)
 **Status:** accepted (owner, 2026-12-09). Prerelease sprint, theme 7, the error rule. To build with 098.

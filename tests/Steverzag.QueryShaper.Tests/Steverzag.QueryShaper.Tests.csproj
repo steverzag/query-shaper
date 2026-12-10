@@ -17,6 +17,7 @@
   <ItemGroup>
     <ProjectReference Include="..\..\src\Steverzag.QueryShaper\Steverzag.QueryShaper.csproj" />
     <ProjectReference Include="..\..\src\Steverzag.QueryShaper.EntityFrameworkCore\Steverzag.QueryShaper.EntityFrameworkCore.csproj" />
+    <ProjectReference Include="..\..\src\Steverzag.QueryShaper.EntityFrameworkCore.Sqlite\Steverzag.QueryShaper.EntityFrameworkCore.Sqlite.csproj" />
   </ItemGroup>
 
   <ItemGroup>

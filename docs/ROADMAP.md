@@ -2091,8 +2091,12 @@ reflection where possible, and go through every trick in the book.
   Built in four parts, each reviewed before the next:
   - [x] 3a. `Contracts/` folder and `Architecture/ContractsTests` (115, with 115.6–8 settled in the build).
     **Done 2026-12-10**: core (1826), PropertySelectors (2960) and provider tests (1476) pass.
-  - [ ] 3b. `ProviderPreset` in the EF base, packages `.Sqlite` / `.SqlServer` / `.PostgreSql` with their presets
-    classes, `o.ProviderPreset` (098, 109.5, 109.6), and the `InternalsVisibleTo` check (118).
+  - [x] 3b. The preset type, packages `.Sqlite` / `.SqlServer` / `.PostgreSql` with their presets classes (098,
+    109.5, 109.6), and the `InternalsVisibleTo` check (118). **Done 2026-12-10**: the type is the core's `QueryPreset`
+    and `o.QueryPreset` (118.4–7, working names); core (1827), PropertySelectors (2960) and provider tests (1472, the
+    removed `For` tests out) pass. The provider tests pick a preset through `Infrastructure/TestPresets` until 3d.
+    Left to step 4: `SelectorPolicy.Portable` (098.4) and the provider code still found by reflection
+    (`ProviderNames`, now internal, serves the interceptors 097 removes).
   - [ ] 3c. `MappedOnly<TDbContext>()`, `NavigationsOf` folded in (110).
   - [ ] 3d. Provider tests against the fixture's preset, no `Provider` enum, the `…Specification.Tests` kit (116, 117).
 - [ ] 4. Behavior: errors and leak test (119–121), safe defaults and limits (122, 124), shadowing (125), division by

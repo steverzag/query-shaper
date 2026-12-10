@@ -61,7 +61,7 @@ namespace Steverzag.ProviderTests
 		public void TheProviderPreset_AllowsExactlyTheMembersThatPass()
 		{
 			using var context = fixture.CreateContext();
-			var preset = ProviderMemberFilters.For(context);
+			var preset = TestPresets.For(context).Policy;
 			var mismatches = Selectors()
 				.GroupBy(s => (s.Type, s.Member))
 				.Select(g => (g.Key.Type, g.Key.Member, Passes: g.All(s => Run(s.Selector) == ProbeOutcome.Ok)))

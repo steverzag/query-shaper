@@ -5,9 +5,9 @@ namespace Steverzag.QueryShaper
 {
 	internal static class Sortability
 	{
-		internal static bool IsSortable(Type type, ISet<Type> unsortable) => Problem(type, unsortable, "") is null;
+		internal static bool IsSortable(Type type, IReadOnlySet<Type> unsortable) => Problem(type, unsortable, "") is null;
 
-		internal static string? Problem(Type type, ISet<Type> unsortable, string field)
+		internal static string? Problem(Type type, IReadOnlySet<Type> unsortable, string field)
 		{
 			if (type != typeof(byte[]) && SelectorExpressions.TryGetEnumerableElementType(type, out var element) && element is not null)
 				return $"it's a collection of {TypeDisplay.Name(element)} values. Order by one value per row, such as '{field}|Count()'.";

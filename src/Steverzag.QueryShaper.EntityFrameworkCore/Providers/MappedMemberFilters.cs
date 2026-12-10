@@ -25,7 +25,7 @@ namespace Steverzag.QueryShaper.EntityFrameworkCore
 	/// {
 	///     using var scope = scopes.CreateScope();
 	///     var db = scope.ServiceProvider.GetRequiredService&lt;AppDb&gt;();
-	///     o.SelectorPolicy = ProviderMemberFilters.For(db).MappedOnly(db.Model);
+	///     o.SelectorPolicy = SelectorPolicy.All.MappedOnly(db.Model);
 	/// });
 	/// </code>
 	/// </example>
@@ -65,7 +65,7 @@ namespace Steverzag.QueryShaper.EntityFrameworkCore
 			=> context.Type.GetProperties(System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Instance).Any(p => p.Name == context.Property.Name);
 
 		/// <summary>Returns a filter that also hides every member the context's model doesn't map.</summary>
-		/// <param name="policy">The filter to narrow, such as <c>ProviderMemberFilters.For(context)</c>.</param>
+		/// <param name="policy">The filter to narrow, such as <c>SelectorPolicy.All</c>.</param>
 		/// <param name="context">The context whose <see cref="DbContext.Model"/> to read.</param>
 		/// <returns>A new filter; <paramref name="policy"/> is unchanged.</returns>
 		/// <exception cref="ArgumentNullException"><paramref name="policy"/> or <paramref name="context"/> is <see langword="null"/>.</exception>
