@@ -17,8 +17,11 @@ against and the Steverzag.QueryShaper range it depends on. Releases are tagged
   (`SqlitePresets.Default`) for the core's `QueryShaperOptions.QueryPreset`. `ProviderMemberFilters`,
   `ProviderUnsortableTypes`, `ProviderUnsupportedConditions` and `ProviderNames` are removed, `For(…)` included: an app
   that picks its database at deploy time switches over the packages it references.
-- `MappedOnly` extends `SelectorPolicy` (the core's `MemberFilter`, renamed by decision 109.1). `CursorTableAsync`
-  returns a `CursorTablePage` (was `TableCursorPage`). Upgrade notes: `docs/upgrading-to-1.0.md`.
+- `MappedOnly` moves to the preset (decisions 099.6, 110): `preset.MappedOnly<TDbContext>()` reads the context's model
+  from the app's services once, at startup, with no scope in `Configure`; `preset.MappedOnly(model)` stays for a model
+  at hand. It also sets the preset's `Navigations`, so `NavigationsOf` is removed. `SelectorPolicy.MappedOnly(…)`, the
+  `DbContext` overloads, `MappedMemberFilters` and `ModelNavigations` are removed (the class is `ModelPresets`).
+- `CursorTableAsync` returns a `CursorTablePage` (was `TableCursorPage`). Upgrade notes: `docs/upgrading-to-1.0.md`.
 - The obsolete methods are removed (decision 095), each `[Obsolete]` since `[0.8.0-preview]`. Upgrade notes:
   `ApplyPagedAsync` → `PageAsync`, `ApplyCursorPagedAsync` → `CursorPageAsync`, and `ApplyGroupedPagedAsync` →
   `TableAsync` with a `TableRequest` (see the core's `[Unreleased]` notes).

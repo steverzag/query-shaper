@@ -5005,6 +5005,17 @@ preset; the model is what's left. Lens also applies the Sales preset to the Even
    call for it.
 **Consequence:** the scope-in-`Configure` pattern disappears from the docs and demos (demo changes go through their
 own sessions). Breaking for `NavigationsOf`.
+**Settled in the build (2026-12-10, step 3c):**
+5. The hook (point 4) is `QueryPreset.AtStartup(Func<IServiceProvider, QueryPreset, QueryPreset> step)` (working
+   name), public so the EF add-on uses it like any third party (118). `AddQueryShaper` registers a post-configure of
+   `QueryShaperOptions` that runs the steps once, when the options are first built; a shaper given a preset whose steps
+   never ran refuses to start.
+6. `MappedOnly<TDbContext>()` reads the model through `IDbContextFactory<TDbContext>` when one is registered, else from
+   a scoped `TDbContext`; neither registered is a startup error that says so.
+7. Navigations live on the preset (`QueryPreset.Navigations`); `QueryShaperOptions.Navigations` and `NavigationsOf`
+   are removed, and `MappedOnly` sets both the policy and the navigations from one model.
+8. `MappedOnly` is on the preset only (099.6): `SelectorPolicy.MappedOnly` and the `DbContext` overloads are removed.
+   The extension class is `ModelPresets`.
 
 ### 111: Namespaces for the sprint's new types (2026-12-09)
 **Status:** accepted (owner, 2026-12-09). Prerelease sprint, theme 5, namespaces. To build with the types.
@@ -5104,6 +5115,19 @@ to it.
    the kit.
 5. How the kit is published goes with versioning (theme 6, package layout).
 **Consequence:** internal to the test project; the 32 branches are rewritten.
+**Settled in the build (owner, 2026-12-10, step 3d):**
+6. The fixture (`ProviderFixture`) declares `Name` (for report lines) and `Preset`; a test that depends on what the
+   database can run reads the preset (`UnsortableTypes`, `UnsupportedConditions`, `Policy`).
+7. Data quirks are virtual properties on the fixture, defaulting to the common behavior: `UtcOnlyTimestamps`,
+   `DurationsWithinOneDay`, `ReadsDateLiteralColumns`, `FailsOnOverflow`, `ComparesComputedDecimals`, `NullsSortHigh`,
+   `ComparesCase`, `FoldsNonAsciiCase`, and `OnCreatedAsync` for setup such as PostgreSQL's `unaccent` extension. The
+   seeds take the quirks they need, not a provider.
+8. What the interceptors cover today (decimal rounding, double rounding to digits, `DateTimeOffset` adds, date
+   differences and their fallback SQL, accent folding SQL) are fixture properties too, until presets carry function
+   rules (097); then they move into the preset. 116.3, the probes' draft preset, is built with those rules (step 4).
+9. Every provider fact sits on the fixture, so a provider's test subclasses are empty: one file per provider holds the
+   fixture and its subclasses (`tests/Steverzag.ProviderTests/SqliteTests.cs`). The checks that compare the three
+   presets (`PresetConsistencyTests`) stay in the repository's test project, which references all three packages.
 
 ### 117: The EF family versions in lockstep; the test kit is a package (2026-12-09)
 **Status:** accepted (owner, 2026-12-09). Prerelease sprint, theme 6, package layout. Applies from 1.0.
@@ -5117,6 +5141,11 @@ to it.
 3. The provider test kit (116) is published as `Steverzag.QueryShaper.EntityFrameworkCore.Specification.Tests`:
    the abstract xUnit test classes, the fixture base and the probes, versioned with the EF family, after EF Core's
    own `…Specification.Tests` packages.
+**Settled in the build (owner, 2026-12-10, step 3d):**
+4. The kit is in `src/` and packs like the family's packages: it references the EF base, `xunit.extensibility.core`
+   and `xunit.assert`, and no provider or Testcontainers. Its namespaces are
+   `Steverzag.QueryShaper.EntityFrameworkCore.Specification.Tests` (test classes) and `….Infrastructure` (fixture
+   base, seed model, probes). Only the fixture base is documented; CS1591 is off for the test classes.
 
 ### 118: Provider packages are built on public API only (2026-12-09)
 **Status:** accepted (owner, 2026-12-09). Prerelease sprint, theme 6, extension points. To build with 098.

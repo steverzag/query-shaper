@@ -14,7 +14,7 @@ namespace Steverzag.QueryShaper.Tests.Architecture
 		[
 			typeof(PropertySelectors.SelectorPolicy).Assembly,
 			typeof(QueryRequest).Assembly,
-			typeof(MappedMemberFilters).Assembly,
+			typeof(ModelPresets).Assembly,
 		];
 
 		[Fact]

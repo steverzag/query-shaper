@@ -29,6 +29,9 @@ range it depends on. Releases are tagged `queryshaper-v<version>`.
   holding a `Policy`, `UnsortableTypes` and `UnsupportedConditions`. `QueryShaperOptions.UnsortableTypes` and
   `UnsupportedConditions` are removed; the EF Core provider packages hold a preset per database
   (`SqlitePresets.Default`). A member is allowed only if both `SelectorPolicy` (the app's rules) and the preset allow it.
+- `QueryShaperOptions.Navigations` moves to `QueryPreset.Navigations` (decision 110): which members a join may follow
+  is a fact about the model, like what it maps. `QueryPreset.AtStartup(step)` is new: a step that reads the app's
+  services once, before the shaper first uses the preset; `AddQueryShaper` runs it.
 - Upgrade notes for all of these: `docs/upgrading-to-1.0.md`.
 - The obsolete members and types are removed (decision 095), each `[Obsolete]` since `[0.8.0-preview]`, whose upgrade
   notes give the details. Upgrade notes:

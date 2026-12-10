@@ -2,6 +2,7 @@ using Steverzag.PropertySelectors;
 using Steverzag.QueryShaper;
 using Steverzag.QueryShaper.Configuration;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Options;
 
 namespace Microsoft.Extensions.DependencyInjection
 {
@@ -41,6 +42,7 @@ namespace Microsoft.Extensions.DependencyInjection
 			{
 				services.Configure(configure);
 			}
+			services.TryAddEnumerable(ServiceDescriptor.Singleton<IPostConfigureOptions<QueryShaperOptions>, PresetStartup>());
 			services.TryAddSingleton<IQueryShaper, DefaultQueryShaper>();
 			services.TryAddSingleton<IQueryShaperFactory, DefaultQueryShaperFactory>();
 

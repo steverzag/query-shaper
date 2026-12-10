@@ -328,6 +328,11 @@ namespace Steverzag.QueryShaper
 				throw new InvalidOperationException($"{nameof(QueryShaperOptions)}: {nameof(QueryShaperOptions.MaxJoins)} can't be negative; 0 turns joins off.");
 			}
 			_sources.CheckRelations();
+			if (_options.QueryPreset is { IsStarted: false })
+			{
+				throw new InvalidOperationException(
+					$"{nameof(QueryShaperOptions)}: the {nameof(QueryShaperOptions.QueryPreset)} has startup steps that haven't run (such as MappedOnly<TDbContext>()); register the shaper with AddQueryShaper.");
+			}
 			_policy = _options.QueryPreset?.Policy is { IsAll: false } preset
 				? _options.SelectorPolicy.Only(context => preset.Allows(context))
 				: _options.SelectorPolicy;

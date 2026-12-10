@@ -1,4 +1,6 @@
 using System.Collections.Frozen;
+using System.Collections.Immutable;
+using System.Reflection;
 using Steverzag.PropertySelectors;
 
 namespace Steverzag.QueryShaper
@@ -41,6 +43,46 @@ namespace Steverzag.QueryShaper
 		{
 			get => _unsupportedConditions;
 			init => _unsupportedConditions = value?.ToFrozenSet() ?? throw new ArgumentNullException(nameof(UnsupportedConditions));
+		}
+
+		/// <summary>
+		/// Which members of a row type are navigations a join may follow: <see langword="true"/> for a navigation,
+		/// <see langword="false"/> for a member that isn't one, such as a complex type, and <see langword="null"/> for a type
+		/// it doesn't know, which is judged by its shape (a class, or a collection of classes). A join of a member it
+		/// rejects is a request error that says to read its members instead, and <see cref="FieldDescription.Joinable"/>
+		/// follows it. <see langword="null"/> (the default) judges every member by its shape. The EF Core add-on's
+		/// <c>MappedOnly</c> sets it from a model.
+		/// </summary>
+		public Func<Type, PropertyInfo, bool?>? Navigations { get; init; }
+
+		private ImmutableArray<Func<IServiceProvider, QueryPreset, QueryPreset>> StartupSteps { get; init; } = [];
+
+		/// <summary>
+		/// Returns a preset that runs <paramref name="step"/> once, with the app's services, before the shaper first uses
+		/// it: for what only the container has, such as an EF Core model. <c>AddQueryShaper</c> runs the steps; the app
+		/// writes no call.
+		/// </summary>
+		/// <param name="step">Receives the app's services and the preset so far, and returns the preset to use.</param>
+		/// <returns>A new preset; this one is unchanged.</returns>
+		/// <exception cref="ArgumentNullException"><paramref name="step"/> is <see langword="null"/>.</exception>
+		public QueryPreset AtStartup(Func<IServiceProvider, QueryPreset, QueryPreset> step)
+		{
+			ArgumentNullException.ThrowIfNull(step);
+			return this with { StartupSteps = StartupSteps.Add(step) };
+		}
+
+		internal bool IsStarted => StartupSteps.IsEmpty;
+
+		internal QueryPreset Start(IServiceProvider services)
+		{
+			var preset = this with { StartupSteps = [] };
+			foreach (var step in StartupSteps)
+			{
+				preset = step(services, preset) ?? throw new InvalidOperationException($"A {nameof(QueryPreset)} startup step returned null.");
+				if (!preset.IsStarted)
+					preset = preset.Start(services);
+			}
+			return preset;
 		}
 	}
 }

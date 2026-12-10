@@ -139,13 +139,13 @@ namespace Steverzag.QueryShaper.Tests.EntityFrameworkCore
 		public void Dispose() => _connection.Dispose();
 	}
 
-	/// <summary><see cref="MappedMemberFilters.MappedOnly(SelectorPolicy, Microsoft.EntityFrameworkCore.Metadata.IModel)"/> (Shapely Shop finding 15).</summary>
+	/// <summary><see cref="ModelPresets.MappedOnly(QueryPreset, Microsoft.EntityFrameworkCore.Metadata.IModel)"/> (Shapely Shop finding 15).</summary>
 	public class MappedOnlyTests(ShopDatabase database) : IClassFixture<ShopDatabase>
 	{
 		private SelectorPolicy MappedOnly(SelectorPolicy? filter = null)
 		{
 			using var context = database.CreateContext();
-			return (filter ?? SelectorPolicy.All).MappedOnly(context.Model);
+			return new QueryPreset { Policy = filter ?? SelectorPolicy.All }.MappedOnly(context.Model).Policy;
 		}
 
 		private static bool Accepts(SelectorPolicy filter, string selector)
@@ -332,14 +332,54 @@ namespace Steverzag.QueryShaper.Tests.EntityFrameworkCore
 			Assert.Equal("columns[1]", ex.Path);
 		}
 
-		[Fact]
-		public void TheContextOverload_ReadsTheContextsModel()
+		// Decision 110: the context type is enough; the model is read from the app's services, once, with no scope in Configure.
+		[Theory]
+		[InlineData(false)]
+		[InlineData(true)]
+		public void TheContextTypeOverload_ReadsTheModelFromTheServices(bool factory)
 		{
-			using var context = database.CreateContext();
-			var filter = SelectorPolicy.All.MappedOnly(context);
+			var services = new ServiceCollection();
+			if (factory)
+				services.AddDbContextFactory<ShopContext>(o => o.UseSqlite("DataSource=:memory:"));
+			else
+				services.AddDbContext<ShopContext>(o => o.UseSqlite("DataSource=:memory:"));
+			var shaper = services
+				.AddQueryShaper<ShopNoConfiguration>(o => o.QueryPreset = SqlitePresets.Default.MappedOnly<ShopContext>())
+				.BuildServiceProvider()
+				.GetRequiredService<IQueryShaper>();
 
-			Assert.False(Accepts(filter, "DomainEvents"));
-			Assert.True(Accepts(filter, "Customer.Address.City"));
+			var fields = shaper.DescribeFields<ShopCustomer>(depth: 1).Fields.ToDictionary(f => f.Name);
+
+			Assert.DoesNotContain(nameof(ShopEntity.DomainEvents), fields.Keys);
+			Assert.Contains(nameof(ShopCustomer.Name), fields.Keys);
+			Assert.True(fields[nameof(ShopCustomer.Orders)].Joinable);
+			Assert.False(fields[nameof(ShopCustomer.Contact)].Joinable);
+		}
+
+		[Fact]
+		public void TheContextTypeOverload_ReadsTheModelOnce()
+		{
+			var created = 0;
+			var provider = new ServiceCollection()
+				.AddDbContext<ShopContext>(o => { created++; o.UseSqlite("DataSource=:memory:"); })
+				.AddQueryShaper<ShopNoConfiguration>(o => o.QueryPreset = SqlitePresets.Default.MappedOnly<ShopContext>())
+				.BuildServiceProvider();
+
+			provider.GetRequiredService<IQueryShaper>();
+			provider.GetRequiredService<IQueryShaperFactory>().Create(SelectorPolicy.All);
+
+			Assert.Equal(1, created);
+		}
+
+		[Fact]
+		public void TheContextTypeOverload_WithoutTheContextRegistered_SaysSo()
+		{
+			var provider = new ServiceCollection()
+				.AddQueryShaper<ShopNoConfiguration>(o => o.QueryPreset = SqlitePresets.Default.MappedOnly<ShopContext>())
+				.BuildServiceProvider();
+
+			var ex = Assert.Throws<InvalidOperationException>(() => provider.GetRequiredService<IQueryShaper>());
+			Assert.Contains("AddDbContext", ex.Message);
 		}
 
 		[Fact]
@@ -347,9 +387,9 @@ namespace Steverzag.QueryShaper.Tests.EntityFrameworkCore
 		{
 			using var context = database.CreateContext();
 
-			Assert.Throws<ArgumentNullException>(() => SelectorPolicy.All.MappedOnly((Microsoft.EntityFrameworkCore.Metadata.IModel)null!));
-			Assert.Throws<ArgumentNullException>(() => SelectorPolicy.All.MappedOnly((DbContext)null!));
-			Assert.Throws<ArgumentNullException>(() => ((SelectorPolicy)null!).MappedOnly(context.Model));
+			Assert.Throws<ArgumentNullException>(() => SqlitePresets.Default.MappedOnly((Microsoft.EntityFrameworkCore.Metadata.IModel)null!));
+			Assert.Throws<ArgumentNullException>(() => ((QueryPreset)null!).MappedOnly(context.Model));
+			Assert.Throws<ArgumentNullException>(() => ((QueryPreset)null!).MappedOnly<ShopContext>());
 		}
 
 		// ---- the probe

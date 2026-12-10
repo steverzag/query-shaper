@@ -1,0 +1,28 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <Description>The provider test kit for Steverzag.QueryShaper.EntityFrameworkCore: abstract xUnit test classes, the fixture base, the seed model and the probes. A provider package subclasses them to check its preset against a real database.</Description>
+    <PackageTags>linq;iqueryable;entity-framework-core;efcore;testing;xunit</PackageTags>
+    <!-- Test classes and their methods are named for what they check; only the fixture base is documented. -->
+    <NoWarn>$(NoWarn);CS1591</NoWarn>
+    <!-- Not released yet: no baseline to validate against. -->
+    <PackageValidationBaselineVersion></PackageValidationBaselineVersion>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Extensions.DependencyInjection" Version="10.0.15" />
+    <PackageReference Include="xunit.assert" Version="2.9.2" />
+    <PackageReference Include="xunit.extensibility.core" Version="2.9.2" />
+  </ItemGroup>
+
+  <!-- Versioned with the EF family (decision 117), so the base is referenced at this repository's version. -->
+  <ItemGroup>
+    <ProjectReference Include="..\Steverzag.QueryShaper.EntityFrameworkCore\Steverzag.QueryShaper.EntityFrameworkCore.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Using Include="Xunit" />
+  </ItemGroup>
+
+</Project>

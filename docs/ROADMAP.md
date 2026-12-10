@@ -2086,7 +2086,7 @@ reflection where possible, and go through every trick in the book.
     (steps 3–4); 109.3 (`Replace` → `Override`) is skipped, as 125 removes the flag; the `ProviderMemberFilters` and
     `MappedMemberFilters` class names go with the presets (step 3); the markdown docs (`property-selectors.md`,
     `query-shaper.md`, the EF README) and 108.1's note on the non-generic form go with step 7.
-- [ ] 3. Structure: `Contracts/` folder and architecture test (115), presets per provider package and
+- [x] 3. Structure: `Contracts/` folder and architecture test (115), presets per provider package and
   `MappedOnly<T>` (109.5, 110), provider tests against the preset and the `…Specification.Tests` kit (116–118).
   Built in four parts, each reviewed before the next:
   - [x] 3a. `Contracts/` folder and `Architecture/ContractsTests` (115, with 115.6–8 settled in the build).
@@ -2094,11 +2094,17 @@ reflection where possible, and go through every trick in the book.
   - [x] 3b. The preset type, packages `.Sqlite` / `.SqlServer` / `.PostgreSql` with their presets classes (098,
     109.5, 109.6), and the `InternalsVisibleTo` check (118). **Done 2026-12-10**: the type is the core's `QueryPreset`
     and `o.QueryPreset` (118.4–7, working names); core (1827), PropertySelectors (2960) and provider tests (1472, the
-    removed `For` tests out) pass. The provider tests pick a preset through `Infrastructure/TestPresets` until 3d.
+    removed `For` tests out) pass. The provider tests picked a preset through a temporary `TestPresets` until 3d.
     Left to step 4: `SelectorPolicy.Portable` (098.4) and the provider code still found by reflection
     (`ProviderNames`, now internal, serves the interceptors 097 removes).
-  - [ ] 3c. `MappedOnly<TDbContext>()`, `NavigationsOf` folded in (110).
-  - [ ] 3d. Provider tests against the fixture's preset, no `Provider` enum, the `…Specification.Tests` kit (116, 117).
+  - [x] 3c. `MappedOnly<TDbContext>()`, `NavigationsOf` folded in (110, with 110.5–8 settled in the build).
+    **Done 2026-12-10**: core (1834), PropertySelectors (2960) and provider tests (1472) pass.
+  - [x] 3d. Provider tests against the fixture's preset, no `Provider` enum, the `…Specification.Tests` kit (116, 117).
+    **Done 2026-12-10**: the fixture declares `Name`, `Preset`, data quirks and, until presets carry function rules,
+    the gaps the interceptors cover (116.6–9); the kit is `src/Steverzag.QueryShaper.EntityFrameworkCore.Specification.Tests`
+    with the recipe in its README (116.4); `tests/Steverzag.ProviderTests` is a fixture and subclasses per provider plus
+    `PresetConsistencyTests`. Core (1834), PropertySelectors (2960) and provider tests (1472) pass. Left to step 4:
+    the probes' draft preset (116.3), and turning the gap properties into preset content (097).
 - [ ] 4. Behavior: errors and leak test (119–121), safe defaults and limits (122, 124), shadowing (125), division by
   zero (120), cursor tables and trusted cursor (104–106), catalog and policy (113–114), the 096–103 items.
 - [ ] 5. Hardening: CsCheck property tests (123), the EF parameter test (127), AOT annotations (128).

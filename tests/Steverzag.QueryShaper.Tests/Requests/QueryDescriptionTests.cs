@@ -301,13 +301,12 @@ namespace Steverzag.QueryShaper.Tests.Requests
 		public void EveryListedField_AgreesWithTheShaper_OnSqlite()
 		{
 			using var context = Database.CreateContext();
-			var global = SqlitePresets.Default.Policy.MappedOnly(context);
+			var preset = SqlitePresets.Default.MappedOnly(context.Model);
 			var shaper = Provider(o =>
 			{
-				o.SelectorPolicy = global;
-				o.QueryPreset = SqlitePresets.Default;
+				o.QueryPreset = preset;
 			}).GetRequiredService<IQueryShaperFactory>().Create(Vendor);
-			var effective = global.Only(c => Vendor.Allows(c));
+			var effective = preset.Policy.Only(c => Vendor.Allows(c));
 
 			var fields = Flatten(shaper.DescribeFields<Product>(depth: 3).Fields).ToList();
 
@@ -436,8 +435,7 @@ namespace Steverzag.QueryShaper.Tests.Requests
 			using var context = Database.CreateContext();
 			var shaper = MapProvider(o =>
 			{
-				o.SelectorPolicy = SqlitePresets.Default.Policy.MappedOnly(context);
-				o.QueryPreset = SqlitePresets.Default;
+				o.QueryPreset = SqlitePresets.Default.MappedOnly(context.Model);
 			}).GetRequiredService<IQueryShaperFactory>().Create(Vendor);
 
 			var description = shaper.DescribeColumns<Product, ProductSummary>();

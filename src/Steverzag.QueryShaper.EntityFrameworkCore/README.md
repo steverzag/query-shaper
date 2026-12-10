@@ -15,14 +15,14 @@ works on any `IQueryable`; this package adds what needs EF Core.
   });
   ```
 - **Provider presets** are in a package per database: `Steverzag.QueryShaper.EntityFrameworkCore.Sqlite`,
-  `.SqlServer` and `.PostgreSql`, with `SqlitePresets.Default` and so on for `QueryShaperOptions.QueryPreset`.
-- **Only mapped members:** `SelectorPolicy.All.MappedOnly(db.Model)` also hides every CLR property the EF
-  model doesn't map (domain events, computed getters, `[NotMapped]`), so a request naming one is a 400, not a 500.
-  With several contexts, chain one call per model: `.MappedOnly(sales.Model).MappedOnly(events.Model)`. The presets
-  assume every context uses the same provider.
-- **Joins follow navigations:** `o.NavigationsOf(db.Model)` sets `QueryShaperOptions.Navigations`, so a join of a
-  complex or owned member (`Customer.Contact`) is a 400 that says to read its members, and descriptions mark exactly
-  the navigations and relations `Joinable`. One call per model: `o.NavigationsOf(sales.Model).NavigationsOf(events.Model)`.
+  `.SqlServer` and `.PostgreSql`, with `SqlitePresets.Default` and so on for `QueryShaperOptions.QueryPreset`. For
+  another database, `Steverzag.QueryShaper.EntityFrameworkCore.Specification.Tests` is the test kit those three are
+  checked with; its README is the recipe.
+- **Only what the model maps, joins along its navigations:** `SqlitePresets.Default.MappedOnly<AppDb>()` reads
+  `AppDb`'s model once at startup. It hides every CLR property the model doesn't map (domain events, computed
+  getters, `[NotMapped]`), so a request naming one is a 400, not a 500, and a join of a complex or owned member
+  (`Customer.Contact`) is a 400 that says to read its members; descriptions mark exactly the navigations and relations
+  `Joinable`. With a model at hand: `preset.MappedOnly(model)`.
 - **Decimal math on SQLite:** `options.UseSqlite(connection).UseDecimalMathAsDouble()` lets `ROUND`, `CEILING`,
   `FLOOR` and `TRUNCATE` over a `decimal` translate on SQLite, in `double` precision. Register it on SQLite only.
 - **Rounding doubles on PostgreSQL:** `options.UseNpgsql(cs).UseDoubleRoundingAsDecimal()` lets `ROUND` with digits

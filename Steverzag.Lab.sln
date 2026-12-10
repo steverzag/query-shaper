@@ -37,6 +37,8 @@ Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Steverzag.QueryShaper.Entit
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Steverzag.QueryShaper.EntityFrameworkCore.PostgreSql", "src\Steverzag.QueryShaper.EntityFrameworkCore.PostgreSql\Steverzag.QueryShaper.EntityFrameworkCore.PostgreSql.csproj", "{B86F2767-57AF-439D-ABCF-5A95F6CC19EE}"
 EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Steverzag.QueryShaper.EntityFrameworkCore.Specification.Tests", "src\Steverzag.QueryShaper.EntityFrameworkCore.Specification.Tests\Steverzag.QueryShaper.EntityFrameworkCore.Specification.Tests.csproj", "{CA9CB612-3DDF-47A1-A28B-2338E0434A96}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|Any CPU = Debug|Any CPU
@@ -203,6 +205,18 @@ Global
 		{B86F2767-57AF-439D-ABCF-5A95F6CC19EE}.Release|x64.Build.0 = Release|Any CPU
 		{B86F2767-57AF-439D-ABCF-5A95F6CC19EE}.Release|x86.ActiveCfg = Release|Any CPU
 		{B86F2767-57AF-439D-ABCF-5A95F6CC19EE}.Release|x86.Build.0 = Release|Any CPU
+		{CA9CB612-3DDF-47A1-A28B-2338E0434A96}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{CA9CB612-3DDF-47A1-A28B-2338E0434A96}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{CA9CB612-3DDF-47A1-A28B-2338E0434A96}.Debug|x64.ActiveCfg = Debug|Any CPU
+		{CA9CB612-3DDF-47A1-A28B-2338E0434A96}.Debug|x64.Build.0 = Debug|Any CPU
+		{CA9CB612-3DDF-47A1-A28B-2338E0434A96}.Debug|x86.ActiveCfg = Debug|Any CPU
+		{CA9CB612-3DDF-47A1-A28B-2338E0434A96}.Debug|x86.Build.0 = Debug|Any CPU
+		{CA9CB612-3DDF-47A1-A28B-2338E0434A96}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{CA9CB612-3DDF-47A1-A28B-2338E0434A96}.Release|Any CPU.Build.0 = Release|Any CPU
+		{CA9CB612-3DDF-47A1-A28B-2338E0434A96}.Release|x64.ActiveCfg = Release|Any CPU
+		{CA9CB612-3DDF-47A1-A28B-2338E0434A96}.Release|x64.Build.0 = Release|Any CPU
+		{CA9CB612-3DDF-47A1-A28B-2338E0434A96}.Release|x86.ActiveCfg = Release|Any CPU
+		{CA9CB612-3DDF-47A1-A28B-2338E0434A96}.Release|x86.Build.0 = Release|Any CPU
 	EndGlobalSection
 	GlobalSection(SolutionProperties) = preSolution
 		HideSolutionNode = FALSE
@@ -221,5 +235,6 @@ Global
 		{FC9BCBFB-9537-452E-99F2-DA90F760CF07} = {827E0CD3-B72D-47B6-A68D-7590B98EB39B}
 		{9877532E-769F-4430-ACA3-735B5B7F9425} = {827E0CD3-B72D-47B6-A68D-7590B98EB39B}
 		{B86F2767-57AF-439D-ABCF-5A95F6CC19EE} = {827E0CD3-B72D-47B6-A68D-7590B98EB39B}
+		{CA9CB612-3DDF-47A1-A28B-2338E0434A96} = {827E0CD3-B72D-47B6-A68D-7590B98EB39B}
 	EndGlobalSection
 EndGlobal

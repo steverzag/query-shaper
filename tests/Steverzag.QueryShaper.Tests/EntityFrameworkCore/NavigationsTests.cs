@@ -7,7 +7,7 @@ using Steverzag.QueryShaper.Tests.Infrastructure;
 namespace Steverzag.QueryShaper.Tests.EntityFrameworkCore
 {
 	/// <summary>
-	/// Finding R13: <see cref="ModelNavigations.NavigationsOf(QueryShaperOptions, Microsoft.EntityFrameworkCore.Metadata.IModel)"/>
+	/// Finding R13: <see cref="ModelPresets.MappedOnly(QueryPreset, Microsoft.EntityFrameworkCore.Metadata.IModel)"/>
 	/// tells joins and descriptions which members the model navigates; a complex or owned member is a 400 that says to
 	/// read its members.
 	/// </summary>
@@ -23,7 +23,7 @@ namespace Steverzag.QueryShaper.Tests.EntityFrameworkCore
 				{
 					o.SelectorPolicy = filter ?? SelectorPolicy.All;
 					if (navigations)
-						o.NavigationsOf(model.Model);
+						o.QueryPreset = new QueryPreset().MappedOnly(model.Model);
 				})
 				.BuildServiceProvider()
 				.GetRequiredService<IQueryShaper>();
@@ -98,16 +98,16 @@ namespace Steverzag.QueryShaper.Tests.EntityFrameworkCore
 		}
 
 		[Fact]
-		public void NavigationsOf_KeepsTheRuleSetBefore_ForTypesTheModelDoesntKnow()
+		public void MappedOnly_KeepsTheNavigationsSetBefore_ForTypesTheModelDoesntKnow()
 		{
 			using var context = database.CreateContext();
-			var options = new QueryShaperOptions { Navigations = (_, _) => false };
+			var preset = new QueryPreset { Navigations = (_, _) => false };
 
-			options.NavigationsOf(context.Model);
+			preset = preset.MappedOnly(context.Model);
 
-			Assert.True(options.Navigations!(typeof(ShopCustomer), typeof(ShopCustomer).GetProperty(nameof(ShopCustomer.Orders))!));
-			Assert.False(options.Navigations!(typeof(ShopCustomer), typeof(ShopCustomer).GetProperty(nameof(ShopCustomer.Contact))!));
-			Assert.False(options.Navigations!(typeof(Product), typeof(Product).GetProperty(nameof(Product.Category))!));
+			Assert.True(preset.Navigations!(typeof(ShopCustomer), typeof(ShopCustomer).GetProperty(nameof(ShopCustomer.Orders))!));
+			Assert.False(preset.Navigations!(typeof(ShopCustomer), typeof(ShopCustomer).GetProperty(nameof(ShopCustomer.Contact))!));
+			Assert.False(preset.Navigations!(typeof(Product), typeof(Product).GetProperty(nameof(Product.Category))!));
 		}
 	}
 }
