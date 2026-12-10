@@ -2016,9 +2016,20 @@ How the projects grow without redesign: more providers, more data sources.
 **10. Performance (added for consideration; widened by the owner 2026-12-09).**
 Look for improvements, not only measure: check that the practices already in use are the best available, cut
 reflection where possible, and go through every trick in the book.
-- [ ] A baseline first: benchmarks in `lab/Benchmarks` over the hot paths (parsing, expression building, request
+- [x] A baseline first: benchmarks in `lab/Benchmarks` over the hot paths (parsing, expression building, request
   binding and validation, describing, completion, in-memory functions, row sets and blends), kept as a baseline to
   compare releases against (overlaps section 6's "Published benchmarks"). Allocations measured, not only time.
+  - **Done 2026-12-10:** `lab/Benchmarks/Baseline` (43 benchmarks, CPU only, no database; see its README), results
+    in `lab/Benchmarks/Results/2026-12-10-baseline`. Findings for the inventories:
+    - **Describing is the outlier:** `DescribeFields` / `DescribeSources` take ~2.6 ms and allocate ~1.5 MB per call,
+      and throw and catch 128 exceptions doing it (completion throws 2–3). Exceptions as control flow on a per-call
+      path; cut them first.
+    - **In-memory reads have a fixed cost of ~7–9 ms per request** (1,000 rows ≈ 8 ms, 10,000 ≈ 11–17 ms): the
+      LINQ-to-objects query is compiled on every read. On EF this is EF's cached work, but row sets, blends and
+      in-memory functions run in memory in production too. Look at `Compile(preferInterpretation)`, or caching the
+      compiled shape by its key (127's rule allows it only for keys the app defines).
+    - **Parsing and building are cheap next to a database round trip:** a selector parses in 0.5–7 µs (20 µs with
+      its expression for arithmetic), a request binds in 2–9 µs and builds in 9–76 µs. 127's "no plan cache" holds.
 - [ ] Reflection: inventory every `GetMethod` / `GetProperty` / `MakeGenericMethod` / `Type.GetType` /
   `Activator` / attribute scan on a per-call path; cache what's left (static `MethodInfo` fields, per-type caches),
   or replace it (`nameof`-based lookups resolved once, generic static caches `Cache<T>`, source generators where a
@@ -2064,7 +2075,8 @@ reflection where possible, and go through every trick in the book.
 - **Theme 11 closed 2026-12-10:** decisions 129–131. **All eleven themes closed: 096–131 decided, none built.**
 
 **Build order (agreed 2026-12-10).** Each step builds on the one before; tick a step when it's built and tested.
-- [ ] 1. Benchmark baseline in `lab/Benchmarks`, taken before anything changes (127, theme 10).
+- [x] 1. Benchmark baseline in `lab/Benchmarks`, taken before anything changes (127, theme 10). **Done 2026-12-10**
+  (results and findings under theme 10's first item).
 - [ ] 2. Removals and renames: sync reads (107), generic selectors only (108), naming pass (109, 111, 112). Old → new
   rows start collecting in `docs/upgrading-to-1.0.md` (131).
 - [ ] 3. Structure: `Contracts/` folder and architecture test (115), presets per provider package and

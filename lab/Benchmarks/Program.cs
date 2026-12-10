@@ -1,7 +1,3 @@
-﻿
-using BenchmarkDotNet.Running;
-using ExpDataWorker.Benchmark;
+﻿using BenchmarkDotNet.Running;
 
-//BenchmarkRunner.Run(typeof(Program).Assembly);
-BenchmarkRunner.Run<CreateMemberAccessBenchmark>();
-BenchmarkRunner.Run<SearchValueBenchmark>();
+BenchmarkSwitcher.FromAssembly(typeof(Program).Assembly).Run(args);

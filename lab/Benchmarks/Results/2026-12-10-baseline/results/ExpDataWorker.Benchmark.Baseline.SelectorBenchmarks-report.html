@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<html lang='en'>
+<head>
+<meta charset='utf-8' />
+<title>ExpDataWorker.Benchmark.Baseline.SelectorBenchmarks-20261210-065942</title>
+
+<style type="text/css">
+	table { border-collapse: collapse; display: block; width: 100%; overflow: auto; }
+	td, th { padding: 6px 13px; border: 1px solid #ddd; text-align: right; }
+	tr { background-color: #fff; border-top: 1px solid #ccc; }
+	tr:nth-child(even) { background: #f8f8f8; }
+</style>
+</head>
+<body>
+<pre><code>
+BenchmarkDotNet v0.14.0, Windows 11 (10.0.26300.10248)
+Unknown processor
+.NET SDK 10.0.401
+  [Host]     : .NET 10.0.16 (10.0.1626.57010), X64 RyuJIT AVX2
+  DefaultJob : .NET 10.0.16 (10.0.1626.57010), X64 RyuJIT AVX2
+</code></pre>
+<pre><code></code></pre>
+
+<table>
+<thead><tr><th>Method </th><th>Selector      </th><th>Mean </th><th>Error</th><th>StdDev</th><th>Gen0</th><th>Gen1</th><th>Allocated</th>
+</tr>
+</thead><tbody><tr><td>Parse</td><td>(Tota(...) 1.21 [37]</td><td>6,632.1 ns</td><td>21.16 ns</td><td>18.76 ns</td><td>0.5951</td><td>-</td><td>7534 B</td>
+</tr><tr><td>ParseAndBuild</td><td>(Tota(...) 1.21 [37]</td><td>20,501.2 ns</td><td>95.35 ns</td><td>79.62 ns</td><td>1.6479</td><td>-</td><td>21214 B</td>
+</tr><tr><td>Parse</td><td>Customer.Country</td><td>663.5 ns</td><td>4.27 ns</td><td>4.00 ns</td><td>0.0801</td><td>-</td><td>1008 B</td>
+</tr><tr><td>ParseAndBuild</td><td>Customer.Country</td><td>1,035.0 ns</td><td>6.78 ns</td><td>6.01 ns</td><td>0.1240</td><td>-</td><td>1560 B</td>
+</tr><tr><td>Parse</td><td>Lines.Quantity|Sum()</td><td>2,324.4 ns</td><td>13.52 ns</td><td>12.65 ns</td><td>0.1984</td><td>-</td><td>2505 B</td>
+</tr><tr><td>ParseAndBuild</td><td>Lines.Quantity|Sum()</td><td>5,918.3 ns</td><td>22.10 ns</td><td>20.67 ns</td><td>0.2975</td><td>-</td><td>3752 B</td>
+</tr><tr><td>Parse</td><td>Lines(...))|Sku [36]</td><td>4,231.7 ns</td><td>20.77 ns</td><td>19.43 ns</td><td>0.4158</td><td>0.0019</td><td>5232 B</td>
+</tr><tr><td>ParseAndBuild</td><td>Lines(...))|Sku [36]</td><td>4,867.9 ns</td><td>29.21 ns</td><td>27.32 ns</td><td>0.4425</td><td>-</td><td>5568 B</td>
+</tr><tr><td>Parse</td><td>Today(...)edAt) [27]</td><td>2,588.2 ns</td><td>73.05 ns</td><td>204.83 ns</td><td>0.3357</td><td>-</td><td>4355 B</td>
+</tr><tr><td>ParseAndBuild</td><td>Today(...)edAt) [27]</td><td>2,871.4 ns</td><td>39.90 ns</td><td>35.37 ns</td><td>0.3357</td><td>-</td><td>4387 B</td>
+</tr><tr><td>Parse</td><td>Total</td><td>464.9 ns</td><td>4.46 ns</td><td>4.17 ns</td><td>0.0629</td><td>-</td><td>793 B</td>
+</tr><tr><td>ParseAndBuild</td><td>Total</td><td>677.5 ns</td><td>5.44 ns</td><td>4.25 ns</td><td>0.0873</td><td>-</td><td>1096 B</td>
+</tr><tr><td>Parse</td><td>Total(...) null [57]</td><td>5,802.3 ns</td><td>51.20 ns</td><td>45.38 ns</td><td>0.7553</td><td>0.0038</td><td>9505 B</td>
+</tr><tr><td>ParseAndBuild</td><td>Total(...) null [57]</td><td>19,169.7 ns</td><td>188.80 ns</td><td>176.60 ns</td><td>1.4038</td><td>-</td><td>17842 B</td>
+</tr><tr><td>Parse</td><td>Total|Round(2)</td><td>2,669.0 ns</td><td>19.32 ns</td><td>18.07 ns</td><td>0.2995</td><td>0.0019</td><td>3779 B</td>
+</tr><tr><td>ParseAndBuild</td><td>Total|Round(2)</td><td>1,568.4 ns</td><td>23.67 ns</td><td>55.79 ns</td><td>0.3242</td><td>-</td><td>4080 B</td>
+</tr></tbody></table>
+</body>
+</html>
