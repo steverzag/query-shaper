@@ -31,6 +31,9 @@ namespace Steverzag.QueryShaper.EntityFrameworkCore.Specification.Tests.Infrastr
 		/// <summary>Integer arithmetic and casts past their type fail (SQLite turns them into a real instead).</summary>
 		public virtual bool FailsOnOverflow => true;
 
+		/// <summary>Date arithmetic past its type's range fails (SQLite gives null instead).</summary>
+		public virtual bool FailsOnDateOutOfRange => true;
+
 		/// <summary>Computed decimal values compare and order (SQLite stores decimals as text and can't).</summary>
 		public virtual bool ComparesComputedDecimals => true;
 

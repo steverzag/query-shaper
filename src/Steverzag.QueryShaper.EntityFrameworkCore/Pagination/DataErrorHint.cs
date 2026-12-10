@@ -3,21 +3,21 @@ using Steverzag.PropertySelectors;
 
 namespace Steverzag.QueryShaper.EntityFrameworkCore
 {
-	internal static partial class RequestCasts
+	internal static partial class DataErrorHint
 	{
 		private const int MaxListed = 5;
 
-		public static string Hint(QueryRequest request)
+		public static string Hint(QueryRequest request, DataError error)
 		{
 			var found = new List<(string Path, string Text)>();
 			Let(request.Let, found);
 			Filters(request.Filters, "filters", found);
 			for (var i = 0; i < request.Order.Count; i++)
 				Add(request.Order[i]?.Field, $"order[{i}].field", found);
-			return Describe(found);
+			return Describe(found, error);
 		}
 
-		public static string Hint(TableRequest request)
+		public static string Hint(TableRequest request, DataError error)
 		{
 			var found = new List<(string Path, string Text)>();
 			Let(request.Let, found);
@@ -50,7 +50,7 @@ namespace Steverzag.QueryShaper.EntityFrameworkCore
 				Filters(side.Filters, $"{path}.filters", found);
 				Filters(side.Having, $"{path}.having", found);
 			}
-			return Describe(found);
+			return Describe(found, error);
 		}
 
 		private static void Let(IReadOnlyDictionary<string, QueryVariable> let, List<(string, string)> found)
@@ -77,21 +77,26 @@ namespace Steverzag.QueryShaper.EntityFrameworkCore
 
 		private static void Add(string? text, string path, List<(string, string)> found)
 		{
-			if (text is not null && Cast().IsMatch(Quoted().Replace(text, "\"\"")))
+			if (text is not null)
 				found.Add((path, text));
 		}
 
-		private static string Describe(List<(string Path, string Text)> found)
+		private static string Describe(List<(string Path, string Text)> all, DataError error)
 		{
+			var (pattern, what) = error == DataError.Overflow ? (Cast(), "casts") : (DateAdd(), "date functions");
+			var found = all.Where(f => pattern.IsMatch(Quoted().Replace(f.Text, "\"\""))).ToList();
 			if (found.Count == 0)
 				return string.Empty;
 			var listed = string.Join(", ", found.Take(MaxListed).Select(f => $"'{f.Text}' at {f.Path}"));
 			var more = found.Count > MaxListed ? $", and {found.Count - MaxListed} more" : string.Empty;
-			return $" The request's casts: {listed}{more}.";
+			return $" The request's {what}: {listed}{more}.";
 		}
 
 		[GeneratedRegex($@"(?<![\w.])(?:{SelectorDefaults.ToInt}|{SelectorDefaults.ToLong})\s*\(", RegexOptions.IgnoreCase)]
 		private static partial Regex Cast();
+
+		[GeneratedRegex($@"(?<![\w.])(?:{SelectorDefaults.DateAddYears}|{SelectorDefaults.DateAddMonths}|{SelectorDefaults.DateAddDays}|{SelectorDefaults.DateAddHours}|{SelectorDefaults.DateAddMinutes}|{SelectorDefaults.DateAddSeconds}|{SelectorDefaults.DateAddMilliseconds})\s*\(", RegexOptions.IgnoreCase)]
+		private static partial Regex DateAdd();
 
 		[GeneratedRegex("\"[^\"]*\"")]
 		private static partial Regex Quoted();

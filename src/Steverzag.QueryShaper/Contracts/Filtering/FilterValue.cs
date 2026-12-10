@@ -251,12 +251,12 @@ namespace Steverzag.QueryShaper
 		/// <exception cref="InvalidCastException">The value is of another kind.</exception>
 		public static explicit operator bool(FilterValue d) => d._kind is FilterValueKind.Bool
 			? d._boolValue ?? default
-			: throw new InvalidCastException(castExceptionMessage(typeof(bool), d._kind));
+			: throw new ValueCastException(castExceptionMessage(typeof(bool), d._kind));
 		/// <summary>Reads the value as <c>bool?</c>.</summary>
 		/// <exception cref="InvalidCastException">The value is of another kind.</exception>
 		public static explicit operator bool?(FilterValue d) => d._kind is FilterValueKind.Bool
 			? d._boolValue
-			: throw new InvalidCastException(castExceptionMessage(typeof(bool), d._kind));
+			: throw new ValueCastException(castExceptionMessage(typeof(bool), d._kind));
 
 		/// <summary>Wraps a <c>byte</c> value.</summary>
 		public static implicit operator FilterValue(byte value) => new(value);
@@ -267,13 +267,13 @@ namespace Steverzag.QueryShaper
 		/// <exception cref="OverflowException">The value is outside the range of <c>byte</c>.</exception>
 		public static explicit operator byte(FilterValue d) => d._kind is FilterValueKind.Integer
 			? d._integerValue == null ? (byte)0 : checked((byte)d._integerValue.Value)
-			: throw new InvalidCastException(castExceptionMessage(typeof(byte), d._kind));
+			: throw new ValueCastException(castExceptionMessage(typeof(byte), d._kind));
 		/// <summary>Reads the value as <c>byte?</c>.</summary>
 		/// <exception cref="InvalidCastException">The value is of another kind.</exception>
 		/// <exception cref="OverflowException">The value is outside the range of <c>byte</c>.</exception>
 		public static explicit operator byte?(FilterValue d) => d._kind is FilterValueKind.Integer
 			? checked((byte?)d._integerValue)
-			: throw new InvalidCastException(castExceptionMessage(typeof(byte), d._kind));
+			: throw new ValueCastException(castExceptionMessage(typeof(byte), d._kind));
 
 		/// <summary>Wraps a <c>short</c> value.</summary>
 		public static implicit operator FilterValue(short value) => new(value);
@@ -284,13 +284,13 @@ namespace Steverzag.QueryShaper
 		/// <exception cref="OverflowException">The value is outside the range of <c>short</c>.</exception>
 		public static explicit operator short(FilterValue d) => d._kind is FilterValueKind.Integer
 			? d._integerValue == null ? default : checked((short)d._integerValue.Value)
-			: throw new InvalidCastException(castExceptionMessage(typeof(short), d._kind));
+			: throw new ValueCastException(castExceptionMessage(typeof(short), d._kind));
 		/// <summary>Reads the value as <c>short?</c>.</summary>
 		/// <exception cref="InvalidCastException">The value is of another kind.</exception>
 		/// <exception cref="OverflowException">The value is outside the range of <c>short</c>.</exception>
 		public static explicit operator short?(FilterValue d) => d._kind is FilterValueKind.Integer
 			? checked((short?)d._integerValue)
-			: throw new InvalidCastException(castExceptionMessage(typeof(short), d._kind));
+			: throw new ValueCastException(castExceptionMessage(typeof(short), d._kind));
 
 		/// <summary>Wraps a <c>int</c> value.</summary>
 		public static implicit operator FilterValue(int value) => new(value);
@@ -301,13 +301,13 @@ namespace Steverzag.QueryShaper
 		/// <exception cref="OverflowException">The value is outside the range of <c>int</c>.</exception>
 		public static explicit operator int(FilterValue d) => d._kind is FilterValueKind.Integer
 			? d._integerValue == null ? default : checked((int)d._integerValue.Value)
-			: throw new InvalidCastException(castExceptionMessage(typeof(int), d._kind));
+			: throw new ValueCastException(castExceptionMessage(typeof(int), d._kind));
 		/// <summary>Reads the value as <c>int?</c>.</summary>
 		/// <exception cref="InvalidCastException">The value is of another kind.</exception>
 		/// <exception cref="OverflowException">The value is outside the range of <c>int</c>.</exception>
 		public static explicit operator int?(FilterValue d) => d._kind is FilterValueKind.Integer
 			? checked((int?)d._integerValue)
-			: throw new InvalidCastException(castExceptionMessage(typeof(int), d._kind));
+			: throw new ValueCastException(castExceptionMessage(typeof(int), d._kind));
 
 		/// <summary>Wraps a <c>long?</c> value.</summary>
 		public static implicit operator FilterValue(long? value) => new(value);
@@ -317,12 +317,12 @@ namespace Steverzag.QueryShaper
 		/// <exception cref="InvalidCastException">The value is of another kind.</exception>
 		public static explicit operator long(FilterValue d) => d._kind is FilterValueKind.Integer
 			? d._integerValue ?? default
-			: throw new InvalidCastException(castExceptionMessage(typeof(long), d._kind));
+			: throw new ValueCastException(castExceptionMessage(typeof(long), d._kind));
 		/// <summary>Reads the value as <c>long?</c>.</summary>
 		/// <exception cref="InvalidCastException">The value is of another kind.</exception>
 		public static explicit operator long?(FilterValue d) => d._kind is FilterValueKind.Integer
 			? d._integerValue
-			: throw new InvalidCastException(castExceptionMessage(typeof(long), d._kind));
+			: throw new ValueCastException(castExceptionMessage(typeof(long), d._kind));
 
 		/// <summary>Wraps a <c>string</c> value.</summary>
 		public static implicit operator FilterValue(string value) => new(value);
@@ -330,7 +330,7 @@ namespace Steverzag.QueryShaper
 		/// <exception cref="InvalidCastException">The value is of another kind.</exception>
 		public static explicit operator string(FilterValue d) => d._kind is FilterValueKind.String
 			? d._stringValue!
-			: throw new InvalidCastException(castExceptionMessage(typeof(string), d._kind));
+			: throw new ValueCastException(castExceptionMessage(typeof(string), d._kind));
 
 		/// <summary>Wraps a <c>float</c> value.</summary>
 		public static implicit operator FilterValue(float value) => new(value);
@@ -341,18 +341,18 @@ namespace Steverzag.QueryShaper
 		/// <exception cref="OverflowException">The value is outside the range of <c>float</c>.</exception>
 		public static explicit operator float(FilterValue d) => d._kind is FilterValueKind.Double or FilterValueKind.Decimal
 			? ToFloatChecked(d._doubleValue) ?? (float?)d._decimalValue ?? default
-			: throw new InvalidCastException(castExceptionMessage(typeof(float), d._kind));
+			: throw new ValueCastException(castExceptionMessage(typeof(float), d._kind));
 		/// <summary>Reads the value as <c>float?</c>.</summary>
 		/// <exception cref="InvalidCastException">The value isn't of kind <see cref="FilterValueKind.Double"/> or <see cref="FilterValueKind.Decimal"/>.</exception>
 		/// <exception cref="OverflowException">The value is outside the range of <c>float</c>.</exception>
 		public static explicit operator float?(FilterValue d) => d._kind is FilterValueKind.Double or FilterValueKind.Decimal
 			? ToFloatChecked(d._doubleValue) ?? (float?)d._decimalValue
-			: throw new InvalidCastException(castExceptionMessage(typeof(float), d._kind));
+			: throw new ValueCastException(castExceptionMessage(typeof(float), d._kind));
 
 		// double → float doesn't throw when the value is too big, it gives infinity, so check by hand.
 		private static float? ToFloatChecked(double? value) =>
 			value is double v && double.IsFinite(v) && float.IsInfinity((float)v)
-				? throw new OverflowException($"The value {v} is outside the range of {typeof(float)}.")
+				? throw new ValueOverflowException($"The value {v} is outside the range of float.")
 				: (float?)value;
 
 		/// <summary>Wraps a <c>double</c> value.</summary>
@@ -363,12 +363,12 @@ namespace Steverzag.QueryShaper
 		/// <exception cref="InvalidCastException">The value isn't of kind <see cref="FilterValueKind.Double"/> or <see cref="FilterValueKind.Decimal"/>.</exception>
 		public static explicit operator double(FilterValue d) => d._kind is FilterValueKind.Double or FilterValueKind.Decimal
 			? d._doubleValue ?? (double?)d._decimalValue ?? default
-			: throw new InvalidCastException(castExceptionMessage(typeof(double), d._kind));
+			: throw new ValueCastException(castExceptionMessage(typeof(double), d._kind));
 		/// <summary>Reads the value as <c>double?</c>.</summary>
 		/// <exception cref="InvalidCastException">The value isn't of kind <see cref="FilterValueKind.Double"/> or <see cref="FilterValueKind.Decimal"/>.</exception>
 		public static explicit operator double?(FilterValue d) => d._kind is FilterValueKind.Double or FilterValueKind.Decimal
 			? d._doubleValue ?? (double?)d._decimalValue
-			: throw new InvalidCastException(castExceptionMessage(typeof(double), d._kind));
+			: throw new ValueCastException(castExceptionMessage(typeof(double), d._kind));
 
 		/// <summary>Wraps a <c>decimal</c> value.</summary>
 		public static implicit operator FilterValue(decimal value) => new(value);
@@ -379,13 +379,13 @@ namespace Steverzag.QueryShaper
 		/// <exception cref="OverflowException">The value is outside the range of <c>decimal</c>.</exception>
 		public static explicit operator decimal(FilterValue d) => d._kind is FilterValueKind.Decimal or FilterValueKind.Double
 			? d._decimalValue ?? (decimal?)d._doubleValue ?? default
-			: throw new InvalidCastException(castExceptionMessage(typeof(decimal), d._kind));
+			: throw new ValueCastException(castExceptionMessage(typeof(decimal), d._kind));
 		/// <summary>Reads the value as <c>decimal?</c>.</summary>
 		/// <exception cref="InvalidCastException">The value isn't of kind <see cref="FilterValueKind.Double"/> or <see cref="FilterValueKind.Decimal"/>.</exception>
 		/// <exception cref="OverflowException">The value is outside the range of <c>decimal</c>.</exception>
 		public static explicit operator decimal?(FilterValue d) => d._kind is FilterValueKind.Decimal or FilterValueKind.Double
 			? d._decimalValue ?? (decimal?)d._doubleValue
-			: throw new InvalidCastException(castExceptionMessage(typeof(decimal), d._kind));
+			: throw new ValueCastException(castExceptionMessage(typeof(decimal), d._kind));
 
 		/// <summary>Wraps a <c>char</c> value.</summary>
 		public static implicit operator FilterValue(char value) => new(value);
@@ -395,12 +395,12 @@ namespace Steverzag.QueryShaper
 		/// <exception cref="InvalidCastException">The value is of another kind.</exception>
 		public static explicit operator char(FilterValue d) => d._kind is FilterValueKind.Char
 			? d._charValue ?? default
-			: throw new InvalidCastException(castExceptionMessage(typeof(char), d._kind));
+			: throw new ValueCastException(castExceptionMessage(typeof(char), d._kind));
 		/// <summary>Reads the value as <c>char?</c>.</summary>
 		/// <exception cref="InvalidCastException">The value is of another kind.</exception>
 		public static explicit operator char?(FilterValue d) => d._kind is FilterValueKind.Char
 			? d._charValue
-			: throw new InvalidCastException(castExceptionMessage(typeof(char), d._kind));
+			: throw new ValueCastException(castExceptionMessage(typeof(char), d._kind));
 
 		/// <summary>Wraps a <c>Guid</c> value.</summary>
 		public static implicit operator FilterValue(Guid value) => new(value);
@@ -413,7 +413,7 @@ namespace Steverzag.QueryShaper
 		{
 			FilterValueKind.Guid => d._guidValue ?? default,
 			FilterValueKind.String => d._stringValue is null ? default : ParseGuid(d._stringValue),
-			_ => throw new InvalidCastException(castExceptionMessage(typeof(Guid), d._kind)),
+			_ => throw new ValueCastException(castExceptionMessage(typeof(Guid), d._kind)),
 		};
 		/// <summary>Reads the value as <c>Guid?</c>.</summary>
 		/// <exception cref="InvalidCastException">The value is neither a <c>Guid</c> nor a string.</exception>
@@ -422,12 +422,12 @@ namespace Steverzag.QueryShaper
 		{
 			FilterValueKind.Guid => d._guidValue,
 			FilterValueKind.String => d._stringValue is null ? null : ParseGuid(d._stringValue),
-			_ => throw new InvalidCastException(castExceptionMessage(typeof(Guid), d._kind)),
+			_ => throw new ValueCastException(castExceptionMessage(typeof(Guid), d._kind)),
 		};
 
 		private static Guid ParseGuid(string value) => Guid.TryParse(value, out var guid)
 			? guid
-			: throw new FormatException($"'{value}' is not a valid Guid.");
+			: throw new ValueFormatException($"'{value}' is not a valid Guid.");
 
 		/// <summary>Wraps a <c>DateTime</c> value.</summary>
 		public static implicit operator FilterValue(DateTime value) => new(value);
@@ -437,12 +437,12 @@ namespace Steverzag.QueryShaper
 		/// <exception cref="InvalidCastException">The value is of another kind.</exception>
 		public static explicit operator DateTime(FilterValue d) => d._kind is FilterValueKind.DateTime
 			? d._dateTimeValue ?? default
-			: throw new InvalidCastException(castExceptionMessage(typeof(DateTime), d._kind));
+			: throw new ValueCastException(castExceptionMessage(typeof(DateTime), d._kind));
 		/// <summary>Reads the value as <c>DateTime?</c>.</summary>
 		/// <exception cref="InvalidCastException">The value is of another kind.</exception>
 		public static explicit operator DateTime?(FilterValue d) => d._kind is FilterValueKind.DateTime
 			? d._dateTimeValue
-			: throw new InvalidCastException(castExceptionMessage(typeof(DateTime), d._kind));
+			: throw new ValueCastException(castExceptionMessage(typeof(DateTime), d._kind));
 
 		/// <summary>Wraps a <c>DateOnly</c> value.</summary>
 		public static implicit operator FilterValue(DateOnly value) => new(value);
@@ -452,12 +452,12 @@ namespace Steverzag.QueryShaper
 		/// <exception cref="InvalidCastException">The value is of another kind.</exception>
 		public static explicit operator DateOnly(FilterValue d) => d._kind is FilterValueKind.DateOnly
 			? d._dateOnlyValue ?? default
-			: throw new InvalidCastException(castExceptionMessage(typeof(DateOnly), d._kind));
+			: throw new ValueCastException(castExceptionMessage(typeof(DateOnly), d._kind));
 		/// <summary>Reads the value as <c>DateOnly?</c>.</summary>
 		/// <exception cref="InvalidCastException">The value is of another kind.</exception>
 		public static explicit operator DateOnly?(FilterValue d) => d._kind is FilterValueKind.DateOnly
 			? d._dateOnlyValue
-			: throw new InvalidCastException(castExceptionMessage(typeof(DateOnly), d._kind));
+			: throw new ValueCastException(castExceptionMessage(typeof(DateOnly), d._kind));
 
 		/// <summary>Wraps a <c>TimeOnly</c> value.</summary>
 		public static implicit operator FilterValue(TimeOnly value) => new(value);
@@ -467,12 +467,12 @@ namespace Steverzag.QueryShaper
 		/// <exception cref="InvalidCastException">The value is of another kind.</exception>
 		public static explicit operator TimeOnly(FilterValue d) => d._kind is FilterValueKind.TimeOnly
 			? d._timeOnlyValue ?? default
-			: throw new InvalidCastException(castExceptionMessage(typeof(TimeOnly), d._kind));
+			: throw new ValueCastException(castExceptionMessage(typeof(TimeOnly), d._kind));
 		/// <summary>Reads the value as <c>TimeOnly?</c>.</summary>
 		/// <exception cref="InvalidCastException">The value is of another kind.</exception>
 		public static explicit operator TimeOnly?(FilterValue d) => d._kind is FilterValueKind.TimeOnly
 			? d._timeOnlyValue
-			: throw new InvalidCastException(castExceptionMessage(typeof(TimeOnly), d._kind));
+			: throw new ValueCastException(castExceptionMessage(typeof(TimeOnly), d._kind));
 
 		/// <summary>Wraps a <c>TimeSpan</c> value.</summary>
 		public static implicit operator FilterValue(TimeSpan value) => new(value);
@@ -482,12 +482,12 @@ namespace Steverzag.QueryShaper
 		/// <exception cref="InvalidCastException">The value is of another kind.</exception>
 		public static explicit operator TimeSpan(FilterValue d) => d._kind is FilterValueKind.TimeSpan
 			? d._timeSpanValue ?? default
-			: throw new InvalidCastException(castExceptionMessage(typeof(TimeSpan), d._kind));
+			: throw new ValueCastException(castExceptionMessage(typeof(TimeSpan), d._kind));
 		/// <summary>Reads the value as <c>TimeSpan?</c>.</summary>
 		/// <exception cref="InvalidCastException">The value is of another kind.</exception>
 		public static explicit operator TimeSpan?(FilterValue d) => d._kind is FilterValueKind.TimeSpan
 			? d._timeSpanValue
-			: throw new InvalidCastException(castExceptionMessage(typeof(TimeSpan), d._kind));
+			: throw new ValueCastException(castExceptionMessage(typeof(TimeSpan), d._kind));
 
 		/// <summary>Wraps a <c>DateTimeOffset</c> value.</summary>
 		public static implicit operator FilterValue(DateTimeOffset value) => new(value);
@@ -497,12 +497,12 @@ namespace Steverzag.QueryShaper
 		/// <exception cref="InvalidCastException">The value is of another kind.</exception>
 		public static explicit operator DateTimeOffset(FilterValue d) => d._kind is FilterValueKind.DateTimeOffset
 			? d._dateTimeOffset ?? default
-			: throw new InvalidCastException(castExceptionMessage(typeof(DateTimeOffset), d._kind));
+			: throw new ValueCastException(castExceptionMessage(typeof(DateTimeOffset), d._kind));
 		/// <summary>Reads the value as <c>DateTimeOffset?</c>.</summary>
 		/// <exception cref="InvalidCastException">The value is of another kind.</exception>
 		public static explicit operator DateTimeOffset?(FilterValue d) => d._kind is FilterValueKind.DateTimeOffset
 			? d._dateTimeOffset
-			: throw new InvalidCastException(castExceptionMessage(typeof(DateTimeOffset), d._kind));
+			: throw new ValueCastException(castExceptionMessage(typeof(DateTimeOffset), d._kind));
 
 		/// <summary>Wraps a list of values, for <c>In</c>, <c>NotIn</c> and the collection conditions.</summary>
 		public static implicit operator FilterValue(List<object> value) => new(value);
@@ -510,7 +510,7 @@ namespace Steverzag.QueryShaper
 		/// <exception cref="InvalidCastException">The value is of another kind.</exception>
 		public static explicit operator List<object>(FilterValue d) => d._kind is FilterValueKind.Enumerable
 			? d._valuesList!
-			: throw new InvalidCastException(castExceptionMessage(typeof(List<>), d._kind));
+			: throw new ValueCastException(castExceptionMessage(typeof(List<>), d._kind));
 	}
 
 }

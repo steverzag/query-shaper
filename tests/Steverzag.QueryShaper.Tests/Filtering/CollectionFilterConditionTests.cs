@@ -41,7 +41,7 @@ namespace Steverzag.QueryShaper.Tests.Filtering
 		[Fact]
 		public void ContainsAny_EmptyList_Throws()
 		{
-			Assert.Throws<ArgumentException>(() => FilterIds(nameof(Product.Tags), FilterCondition.ContainsAny, new List<object>()));
+			Assert.ThrowsAny<ArgumentException>(() => FilterIds(nameof(Product.Tags), FilterCondition.ContainsAny, new List<object>()));
 		}
 
 		[Fact]
@@ -65,7 +65,7 @@ namespace Steverzag.QueryShaper.Tests.Filtering
 		[Fact]
 		public void ContainsAll_EmptyList_Throws()
 		{
-			Assert.Throws<ArgumentException>(() => FilterIds(nameof(Product.Tags), FilterCondition.ContainsAll, new List<object>()));
+			Assert.ThrowsAny<ArgumentException>(() => FilterIds(nameof(Product.Tags), FilterCondition.ContainsAll, new List<object>()));
 		}
 
 		[Fact]

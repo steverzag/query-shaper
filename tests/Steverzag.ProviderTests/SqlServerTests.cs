@@ -47,6 +47,8 @@ namespace Steverzag.ProviderTests
 	public sealed class SqlServerConditionSelectorTests(SqlServerFixture fixture) : ConditionSelectorProviderTests<SqlServerFixture>(fixture);
 
 	public sealed class SqlServerConditionalSelectorTests(SqlServerFixture fixture) : ConditionalSelectorProviderTests<SqlServerFixture>(fixture);
+	public sealed class SqlServerDivisionTests(SqlServerFixture fixture) : DivisionProviderTests<SqlServerFixture>(fixture);
+	public sealed class SqlServerDataErrorTests(SqlServerFixture fixture) : DataErrorProviderTests<SqlServerFixture>(fixture);
 
 	public sealed class SqlServerCursorPaginationTests(SqlServerFixture fixture) : CursorPaginationProviderTests<SqlServerFixture>(fixture);
 

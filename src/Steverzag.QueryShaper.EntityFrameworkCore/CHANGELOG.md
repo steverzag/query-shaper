@@ -35,6 +35,10 @@ against and the Steverzag.QueryShaper range it depends on. Releases are tagged
   its versions of the built-ins and its accent folding, so the `DbContext` needs nothing: `o.QueryPreset =
   SqlitePresets.Default` is enough. They apply to what the shaper parses; a selector parsed outside the shaper gets
   them by parsing under the preset's `Policy`.
+- The readers turn every data error into a 400 (decision 119), not only an overflow: a date past its type's range is
+  "A date is out of range in the database: …", listing the request's date functions (`AddYears()` and the rest) as an
+  overflow lists the casts. SQL Server's error numbers are recognized by its preset (`SqlServerPresets.Default`), so a
+  shaper on SQL Server without that preset gets a 500 where it got a 400 for an overflow; with the preset, as before.
 
 ## [0.15.0-preview] - 2026-12-09
 

@@ -17,6 +17,7 @@ namespace Steverzag.ProviderTests
 		public override QueryPreset Preset => SqlitePresets.Default;
 
 		public override bool FailsOnOverflow => false;
+		public override bool FailsOnDateOutOfRange => false;
 
 		public override bool ComparesComputedDecimals => false;
 
@@ -44,6 +45,8 @@ namespace Steverzag.ProviderTests
 	public sealed class SqliteConditionSelectorTests(SqliteFixture fixture) : ConditionSelectorProviderTests<SqliteFixture>(fixture);
 
 	public sealed class SqliteConditionalSelectorTests(SqliteFixture fixture) : ConditionalSelectorProviderTests<SqliteFixture>(fixture);
+	public sealed class SqliteDivisionTests(SqliteFixture fixture) : DivisionProviderTests<SqliteFixture>(fixture);
+	public sealed class SqliteDataErrorTests(SqliteFixture fixture) : DataErrorProviderTests<SqliteFixture>(fixture);
 
 	public sealed class SqliteCursorPaginationTests(SqliteFixture fixture) : CursorPaginationProviderTests<SqliteFixture>(fixture);
 

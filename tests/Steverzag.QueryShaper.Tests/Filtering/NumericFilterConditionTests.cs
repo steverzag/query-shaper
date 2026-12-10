@@ -227,8 +227,8 @@ namespace Steverzag.QueryShaper.Tests.Filtering
 		public void MismatchedValueKind_Throws()
 		{
 			// Only numbers convert: a numeric string or a bool for a number property is rejected.
-			Assert.Throws<InvalidCastException>(() => FilterIds(nameof(Product.Quantity), FilterCondition.Equals, "50"));
-			Assert.Throws<InvalidCastException>(() => FilterIds(nameof(Product.Score), FilterCondition.Equals, true));
+			Assert.ThrowsAny<InvalidCastException>(() => FilterIds(nameof(Product.Quantity), FilterCondition.Equals, "50"));
+			Assert.ThrowsAny<InvalidCastException>(() => FilterIds(nameof(Product.Score), FilterCondition.Equals, true));
 		}
 	}
 }

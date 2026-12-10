@@ -188,7 +188,7 @@ namespace Steverzag.QueryShaper.Tests.Filtering
 		[Fact]
 		public void EmptyList_Throws()
 		{
-			Assert.Throws<ArgumentException>(() => FilterIds(nameof(Product.Quantity), FilterCondition.In, new List<object>()));
+			Assert.ThrowsAny<ArgumentException>(() => FilterIds(nameof(Product.Quantity), FilterCondition.In, new List<object>()));
 		}
 
 		// Decision 008.3: numeric list values are converted to the property's type when they fit.
@@ -294,32 +294,32 @@ namespace Steverzag.QueryShaper.Tests.Filtering
 		public void In_Int_WithNonNumericValue_Throws()
 		{
 			// Only numbers are converted; a numeric string is not.
-			Assert.Throws<InvalidCastException>(() => FilterIds(nameof(Product.Quantity), FilterCondition.In, new List<object> { "50" }));
+			Assert.ThrowsAny<InvalidCastException>(() => FilterIds(nameof(Product.Quantity), FilterCondition.In, new List<object> { "50" }));
 		}
 
 		[Fact]
 		public void In_Int_WithBoolValue_Throws()
 		{
-			Assert.Throws<InvalidCastException>(() => FilterIds(nameof(Product.Quantity), FilterCondition.In, new List<object> { true }));
+			Assert.ThrowsAny<InvalidCastException>(() => FilterIds(nameof(Product.Quantity), FilterCondition.In, new List<object> { true }));
 		}
 
 		[Fact]
 		public void In_Char_WithIntValue_Throws()
 		{
 			// char is not a number here: 65 is not converted to 'A'.
-			Assert.Throws<InvalidCastException>(() => FilterIds(nameof(Product.Grade), FilterCondition.In, new List<object> { 65 }));
+			Assert.ThrowsAny<InvalidCastException>(() => FilterIds(nameof(Product.Grade), FilterCondition.In, new List<object> { 65 }));
 		}
 
 		[Fact]
 		public void In_String_WithIntValue_Throws()
 		{
-			Assert.Throws<InvalidCastException>(() => FilterIds(nameof(Product.Name), FilterCondition.In, new List<object> { 1 }));
+			Assert.ThrowsAny<InvalidCastException>(() => FilterIds(nameof(Product.Name), FilterCondition.In, new List<object> { 1 }));
 		}
 
 		[Fact]
 		public void ScalarValue_Throws()
 		{
-			Assert.Throws<InvalidCastException>(() => FilterIds(nameof(Product.Quantity), FilterCondition.In, 0));
+			Assert.ThrowsAny<InvalidCastException>(() => FilterIds(nameof(Product.Quantity), FilterCondition.In, 0));
 		}
 	}
 }

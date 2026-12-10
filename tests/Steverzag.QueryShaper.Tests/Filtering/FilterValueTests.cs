@@ -78,8 +78,8 @@ namespace Steverzag.QueryShaper.Tests.Filtering
 		{
 			FilterValue value = text;
 
-			Assert.Throws<FormatException>(() => (Guid)value);
-			Assert.Throws<FormatException>(() => (Guid?)value);
+			Assert.ThrowsAny<FormatException>(() => (Guid)value);
+			Assert.ThrowsAny<FormatException>(() => (Guid?)value);
 		}
 
 		[Fact]

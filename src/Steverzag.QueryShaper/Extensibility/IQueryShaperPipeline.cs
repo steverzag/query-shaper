@@ -79,6 +79,16 @@ namespace Steverzag.QueryShaper.Extensibility
 		/// <returns>The page, with its size set.</returns>
 		/// <exception cref="QueryRequestException">The index is below 1, or the size is below 1 or above the grouped maximum. The path is <c>index</c> or <c>size</c>.</exception>
 		PageRequest ResolveGroupPage(PageRequest? page);
+
+		/// <summary>
+		/// What a read's failure says about the data: an overflow or a date out of range, as the shaper's presets
+		/// (<see cref="QueryPreset.RecognizeDataError"/>) and the SQL standard's codes recognize it, or
+		/// <see langword="null"/> for a failure that isn't the data's. The paging extensions turn a recognized one into a
+		/// request error. By default, only the SQL standard's codes and .NET's exceptions are recognized.
+		/// </summary>
+		/// <param name="exception">The exception the read threw.</param>
+		/// <returns>What the data ran into, or <see langword="null"/>.</returns>
+		DataError? DataErrorOf(Exception exception) => DataErrors.Recognize(exception, []);
 	}
 
 	/// <summary>Gets the <see cref="IQueryShaperPipeline"/> of a shaper.</summary>

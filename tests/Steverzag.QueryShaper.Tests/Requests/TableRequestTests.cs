@@ -135,7 +135,7 @@ namespace Steverzag.QueryShaper.Tests.Requests
 				[
 					new TableColumn("Category.Name", TableColumnKind.Key, typeof(string)),
 					new TableColumn("Count()", TableColumnKind.Aggregate, typeof(int)),
-					new TableColumn("Sum(Quantity) * 100 / :total", TableColumnKind.Aggregate, typeof(int)),
+					new TableColumn("Sum(Quantity) * 100 / :total", TableColumnKind.Aggregate, typeof(int?)),
 				],
 				page.Columns);
 		}

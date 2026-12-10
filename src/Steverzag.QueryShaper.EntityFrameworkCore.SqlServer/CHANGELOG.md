@@ -14,3 +14,6 @@ the EF family's tag, `queryshaper-entityframeworkcore-v<version>`.
   `DATEDIFF`, as `UseDateDifferenceTranslation` gave before, and `Round` without the midpoint argument, which SQL
   Server's `ROUND` already rounds away from zero. Accents fold through the `Latin1_General_100_CS_AI` collation
   (`SqlServerPresets.AccentInsensitiveCollation`), as `UseAccentInsensitiveSearch` did.
+- The preset recognizes SQL Server's data errors (decision 119, `RecognizeDataError`): 8115, 232 and 220 as an
+  overflow, 517 as a date out of range. Before, the base add-on recognized the overflow numbers by the exception's
+  type name.

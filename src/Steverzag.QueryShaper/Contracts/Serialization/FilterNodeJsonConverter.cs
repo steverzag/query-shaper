@@ -50,14 +50,9 @@ namespace Steverzag.QueryShaper.Serialization
 					children.Add(ToNode(child, childPath, options));
 				}
 
-				try
-				{
-					return new GroupNode { Filters = children, Connector = shape.Connector };
-				}
-				catch (ArgumentException ex)
-				{
-					throw At(Join(path, filters), ex.Message, ex);
-				}
+				if (children.Count == 0)
+					throw At(Join(path, filters), "A group must contain at least one filter node.");
+				return new GroupNode { Filters = children, Connector = shape.Connector };
 			}
 
 			if (shape.Field is null)

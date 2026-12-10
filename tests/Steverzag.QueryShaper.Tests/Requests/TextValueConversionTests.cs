@@ -90,7 +90,7 @@ namespace Steverzag.QueryShaper.Tests.Requests
 		[Fact]
 		public void ANonTextValueOfTheWrongKind_StillFailsAsBefore()
 		{
-			Assert.Throws<InvalidCastException>(() => FilterIds(nameof(Product.CreatedAt), FilterCondition.Equals, 20240315));
+			Assert.ThrowsAny<InvalidCastException>(() => FilterIds(nameof(Product.CreatedAt), FilterCondition.Equals, 20240315));
 		}
 
 		[Fact]

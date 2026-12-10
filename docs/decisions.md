@@ -4914,6 +4914,19 @@ needed; literals are unaffected) and for `ulong` mixed with signed types. Small 
 cases that failed or depended on the order. Declared types and descriptions follow. 101.1's "no silent loss" now
 holds in arithmetic too.
 
+**Settled in the build (2026-12-10, step 4d):**
+6. The hint of 3 is `ToDouble()` on the `decimal` value ("Cast the decimal one: 'Price|ToDouble()'"), not
+   `ToDecimal()`: `ToDecimal()` takes integers only (101), so `Ratio|ToDecimal()` is itself an error.
+7. A literal adapts where C# would refuse the pair, and where C# converts an integer constant to an unsigned type
+   (`Unsigned + 1` is `uint`). It's refused only where C# would refuse the pair: `Unsigned * -1` is `long`, as in C#,
+   and `Price * 1e30` is the error at the literal, quoted as written.
+8. Values of one type keep it in `Coalesce`, `If`, `Switch`, `Greatest` and `Least` (`If(c, Tiny, Tiny)` is `byte`), as
+   C#'s `??`, `?:` and `Math.Max` do; only arithmetic promotes `byte + byte` to `int`. `-` gives `int` below `int`,
+   `long` on a `uint`, and is refused on a `ulong`.
+9. Comparisons keep their widening (`Price > Ratio` compares as before): 103 names arithmetic and the value functions.
+10. In conditions, a literal is a parameter and adapts the same way (`Price * 1.1 > 10.5`). The selector's text keeps
+    the literal as written (`Price * 1.1`, not `1.1m`).
+
 ### 104: A cursor is for stable paging; it covers grouped tables and joins (2026-12-09)
 **Status:** accepted (owner, 2026-12-09). Prerelease sprint, theme 4, feature matrix, cursor gap. To build.
 **Context:** a cursor table needs an order that ends in a unique key, and today that key comes only from the source
@@ -5289,6 +5302,23 @@ SQL Server 8115 / 232). Division by zero is a 500 on SQL Server and PostgreSQL, 
 **Consequence:** the known data 500s become 400s; division by zero's own semantics are decided apart (120).
 **Amended by 120 (same day):** division by zero gives `null` everywhere, so it never reaches this guard.
 
+**Settled in the build (2026-12-10, step 4e):**
+5. The kinds are `DataError` (`Overflow`, `DateOutOfRange`) and the preset's hook `QueryPreset.RecognizeDataError`
+   (`Func<Exception, DataError?>`; names confirmed by the owner, with `IQueryShaperPipeline.DataErrorOf`), in the core: stores and in-memory reads use it, and nothing in it is
+   EF's. The SQL standard's codes (`DbException.SqlState` `22003`, `22008`) and .NET's `OverflowException` are
+   recognized without a hook; a hook is asked first, about the exception and each inner one.
+6. .NET's date arithmetic is recognized by `ArgumentOutOfRangeException.ParamName` (`value`, `months`, `years`), the
+   names `DateTime`, `DateTimeOffset` and `DateOnly` give: the BCL hides its throwing frames, so the stack can't tell.
+7. The shaper answers through `IQueryShaperPipeline.DataErrorOf(exception)`, with a default implementation for a
+   hand-written pipeline; the registered shaper asks its preset and its stores' presets. The EF add-on's readers wrap
+   their reads in it (the former `ValueOverflow`). A date error lists the request's `Add…()` date functions, as an
+   overflow lists the casts.
+8. SQL Server's numbers (8115, 232, 220; 517 for a date) move into `SqlServerPresets.Default`'s hook, calling
+   `SqlException` directly (098.5); the base add-on no longer matches type names. PostgreSQL's codes are the SQL
+   standard's, so its preset needs no hook. SQLite gives `null` for a date past its range, and wraps or saturates
+   numbers, so it rarely reaches the guard (`ProviderFixture.FailsOnDateOutOfRange` is `false` there).
+9. A `let` value computed in memory (one that reads no rows) maps the same way, at its path (`let.far`).
+
 ### 120: Division by zero gives `null` everywhere (2026-12-09)
 **Status:** accepted (owner, 2026-12-09). Prerelease sprint, theme 7. To build. Amends 119.3: division by zero is no
 longer a data error.
@@ -5302,6 +5332,13 @@ PostgreSQL and in memory on `int`.
 **Considered:** a 400 everywhere (after 119): types unchanged, but one zero row fails the whole report and every
 author writes `If(Orders == 0, null, Revenue / Orders)`.
 **Consequence:** breaking for declared types of divisions; a `CASE` per division in the SQL.
+
+**Settled in the build (2026-12-10, step 4d):**
+4. A division by a literal other than zero (`Quantity / 2`, `Price / 100`) has no guard and keeps its type: it can't
+   divide by zero. A division by a zero literal (`Price / 0`) is guarded, and gives `null`.
+5. There is no `%` in the grammar, so nothing else divides.
+6. `DivisionProviderTests` in the kit holds each provider to it: `int`, `double` and `decimal` divided by a value
+   that's zero on one row give `null` there and the in-memory values elsewhere, and `x / y == null` filters in SQL.
 
 ### 121: A client reads only messages the libraries wrote (2026-12-09)
 **Status:** accepted (owner, 2026-12-09). Prerelease sprint, theme 7, message style. To build.
@@ -5320,6 +5357,19 @@ paths like `filters[0].value`). Fifteen sites forward a wrapped exception's `Mes
    type's full name or a framework phrase.
 4. The style is written into both libraries' error docs: sentences, quoted names, paths.
 **Consequence:** some 400 messages change wording; no shape change.
+
+**Settled in the build (2026-12-10, step 4e):**
+5. Ours are `SelectorParseException`, `QueryRequestException`, `FilterNotSupportedException`,
+   `FilterConditionAndValueNotSupportedException`, the in-memory column error, and the internal `ValueCastException`,
+   `ValueFormatException`, `ValueOverflowException` and `ValueArgumentException`, which derive from the .NET types
+   they replace: `FilterValue`'s public casts still throw `InvalidCastException` and the rest.
+6. The fixed messages: "This value can't be used with '{field}'." at a filter's `value`; "This value can't be
+   computed." at a `let`, unless it's a data error (119.9).
+7. The sweep found no .NET message reaching a client today; it found our own message printing a list's .NET type
+   (`System.Collections.Generic.List`1[…]`), now "A list cannot be used for type int; use 'In' …". The JSON
+   converter checks an empty group itself instead of forwarding `ArgumentException`'s "(Parameter 'Filters')".
+8. `MessageLeakTests` sends 29 bad requests (filter values of every kind, `let`, casts, cursors) and checks no
+   detail carries a .NET type name or a framework phrase.
 
 ### 122: Safe defaults for a public endpoint; blends are opt-in (2026-12-09)
 **Status:** accepted (owner, 2026-12-09). Prerelease sprint, theme 8, guard rails. To build.

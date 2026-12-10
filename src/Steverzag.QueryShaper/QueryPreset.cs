@@ -72,6 +72,16 @@ namespace Steverzag.QueryShaper
 		/// </summary>
 		public Func<Type, PropertyInfo, bool?>? Navigations { get; init; }
 
+		/// <summary>
+		/// Recognizes the engine's own errors for a failure caused by the data, such as SQL Server's error numbers: returns
+		/// what the data ran into, or <see langword="null"/> for an error that isn't the data's. A read that fails with
+		/// a recognized error is a request error that names it and the parts of the request that can cause it, instead of
+		/// a server error. It's asked about the exception and each inner one. Without it, or when it returns
+		/// <see langword="null"/>, the SQL standard's codes (SQLSTATE <c>22003</c>, <c>22008</c>) and .NET's
+		/// <see cref="OverflowException"/> and date arithmetic errors are recognized. <see langword="null"/> by default.
+		/// </summary>
+		public Func<Exception, DataError?>? RecognizeDataError { get; init; }
+
 		private ImmutableArray<Func<IServiceProvider, QueryPreset, QueryPreset>> StartupSteps { get; init; } = [];
 
 		/// <summary>

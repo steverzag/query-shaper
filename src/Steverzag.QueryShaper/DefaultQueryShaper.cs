@@ -699,6 +699,9 @@ namespace Steverzag.QueryShaper
 			return source.Map<TIn, TOut>(_mapper);
 		}
 
+		public DataError? DataErrorOf(Exception exception)
+			=> DataErrors.Recognize(exception, [_rootOptions.QueryPreset, .. _sources.Stores.Select(s => s.Preset)]);
+
 		public PageRequest ResolvePage(PageRequest? page) => ResolvePage(page, _options.DefaultPageSize, _options.MaxPageSize);
 
 		public PageRequest ResolveGroupPage(PageRequest? page)

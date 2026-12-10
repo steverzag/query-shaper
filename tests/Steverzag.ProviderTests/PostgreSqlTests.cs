@@ -44,6 +44,8 @@ namespace Steverzag.ProviderTests
 	public sealed class PostgreSqlConditionSelectorTests(PostgreSqlFixture fixture) : ConditionSelectorProviderTests<PostgreSqlFixture>(fixture);
 
 	public sealed class PostgreSqlConditionalSelectorTests(PostgreSqlFixture fixture) : ConditionalSelectorProviderTests<PostgreSqlFixture>(fixture);
+	public sealed class PostgreSqlDivisionTests(PostgreSqlFixture fixture) : DivisionProviderTests<PostgreSqlFixture>(fixture);
+	public sealed class PostgreSqlDataErrorTests(PostgreSqlFixture fixture) : DataErrorProviderTests<PostgreSqlFixture>(fixture);
 
 	public sealed class PostgreSqlCursorPaginationTests(PostgreSqlFixture fixture) : CursorPaginationProviderTests<PostgreSqlFixture>(fixture);
 

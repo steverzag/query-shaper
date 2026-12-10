@@ -70,6 +70,15 @@ range it depends on. Releases are tagged `queryshaper-v<version>`.
 - A joined table's `JoinRow` follows the app's member rules like any other type (decision 091, amended): an app
   whose policy allows only its own types (`Only((type, _) => type.Namespace == …)`) adds
   `|| type.Namespace == typeof(JoinRow<,>).Namespace`, or its joins are 400s.
+- A request's value that a .NET exception rejects gets a fixed message for its path ("This value can't be used with
+  'Price'.", "This value can't be computed." for a `let`), not that exception's text (decision 121); the exception
+  stays in `InnerException`. The libraries' own messages are unchanged, apart from these: a list where a number is
+  expected reads "A list cannot be used for type int; use 'In' …" (it printed the list's .NET type name), an enum
+  filter's value kind is lower case ("A bool value …", "A list …"), and an empty group in JSON no longer ends in
+  "(Parameter 'Filters')". `FilterValue`'s casts still throw `InvalidCastException`, `FormatException` and
+  `OverflowException`, now through types of ours that derive from them.
+- A `let` value computed in memory that runs past a number's or a date's range is a 400 that says so (decision 119),
+  where it forwarded .NET's message ("Arithmetic operation resulted in an overflow.").
 
 ### Fixed
 
@@ -79,6 +88,11 @@ range it depends on. Releases are tagged `queryshaper-v<version>`.
 
 ### Added
 
+- Data errors (decision 119): `DataError` (`Overflow`, `DateOutOfRange`), `QueryPreset.RecognizeDataError`, a hook
+  that recognizes the engine's own errors for a failure caused by the data, and `IQueryShaperPipeline.DataErrorOf`
+  (with a default implementation), which the EF add-on's readers ask. The SQL standard's codes (SQLSTATE `22003`,
+  `22008`) and .NET's `OverflowException` and date arithmetic errors are recognized without a hook; the shaper asks
+  its preset's hook and its stores'.
 - Stores (decision 099): `builder.Store(name, preset, s => s.AddSource(…))` registers the sources one engine reads
   under that engine's preset (`StoreBuilder`). A request on a store's source is checked against the store's preset,
   with the app's `SelectorPolicy` on top; sources outside a store keep `QueryShaperOptions.QueryPreset`. A union's

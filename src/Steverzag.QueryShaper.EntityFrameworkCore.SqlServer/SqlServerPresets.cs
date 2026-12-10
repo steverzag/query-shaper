@@ -1,5 +1,6 @@
 using System.Linq.Expressions;
 using System.Reflection;
+using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
 using Steverzag.PropertySelectors;
 
@@ -50,7 +51,17 @@ namespace Steverzag.QueryShaper.EntityFrameworkCore
 					.RewriteBuiltIn(SelectorDefaults.MathRound, _ => true, PlainRound.Instance.Visit),
 				(policy, name) => policy.RewriteBuiltIn(name, _ => true, DateDifference.Instance.Visit)),
 			FoldAccents = text => Expression.Call(Collate, EfFunctions, text, Expression.Constant(AccentInsensitiveCollation)),
+			RecognizeDataError = DataErrorOf,
 		};
+
+		private static DataError? DataErrorOf(Exception exception) => exception is SqlException sql
+			? sql.Number switch
+			{
+				8115 or 232 or 220 => DataError.Overflow,
+				517 => DataError.DateOutOfRange,
+				_ => null,
+			}
+			: null;
 
 		private sealed class PlainRound : ExpressionVisitor
 		{

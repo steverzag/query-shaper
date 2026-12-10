@@ -2128,10 +2128,19 @@ reflection where possible, and go through every trick in the book.
     …)`, the app's rules in memory, `SelectorPolicy.MayBeNull` filled by `MappedOnly` (names `StoreBuilder`,
     `MayBeNull`, confirmed). Fixed on the way: a joined table dropped the function rules and the preset's versions.
     PropertySelectors (3007), QueryShaper (1876) and provider tests (1340) pass.
-  - [ ] 4d. Grammar semantics: C#'s numeric promotion with literals taking the other operand's type, division by zero
+  - [x] 4d. Grammar semantics: C#'s numeric promotion with literals taking the other operand's type, division by zero
     gives `null` (103, 120).
-  - [ ] 4e. Errors: data errors are 400s through the preset's hook and the in-memory .NET exceptions, only the
+    **Done 2026-12-10** (103.6–10, 120.4–6 settled in the build): promotion in arithmetic, `Coalesce`, `If`, `Switch`,
+    `Greatest`, `Least`; literals adapt at parse and when built; the cast hint is `ToDouble()` (`ToDecimal()` takes
+    integers only); a division by a non-zero literal keeps its type. Kit: `DivisionProviderTests`. Fixed on the way:
+    `Tiny + Tiny` failed when built. PropertySelectors (3058), QueryShaper (1876) and provider tests (1352) pass.
+  - [x] 4e. Errors: data errors are 400s through the preset's hook and the in-memory .NET exceptions, only the
     libraries' messages reach a client, with the leak test (119, 121).
+    **Done 2026-12-10** (119.5–9, 121.5–8 settled in the build): `DataError`, `QueryPreset.RecognizeDataError` and
+    `IQueryShaperPipeline.DataErrorOf` (names confirmed); dates out of range are 400s too; SQL Server's numbers in its
+    preset; only the libraries' messages reach a client, with `MessageLeakTests`. Kit: `DataErrorProviderTests`.
+    Fixed on the way: a list value printed its .NET type name. PropertySelectors (3058), QueryShaper (1917) and
+    provider tests (1358) pass.
   - [ ] 4f. Limits: blends opt-in, smaller in-memory caps, `MaxColumns`, `MaxValueLength` (122, 124.2; the trust
     model section goes with step 7).
   - [ ] 4g. Tables and paging: table order by `field`, cursors on grouped tables and joins, trusted `CursorPaginate`,

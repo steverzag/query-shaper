@@ -14,3 +14,7 @@ the EF family's tag, `queryshaper-entityframeworkcore-v<version>`.
   starting point for a new provider's (decision 116.3). `FunctionProbe` probes the built-in functions.
 - `ProviderFixture.Shaper`, a shaper with the fixture's preset. The gap properties (`RoundsDecimals`,
   `DateDifferenceTypes` and the rest) are gone: the tests run through the preset.
+- `DivisionProviderTests`: a division by zero gives `null` on the provider, as in memory (decision 120).
+- `DataErrorProviderTests`: a date past its type's range is a 400 that lists the request's date functions, recognized
+  by the fixture's preset (decision 119); `ProviderFixture.FailsOnDateOutOfRange` (`false` on SQLite, which gives
+  `null`). `CastProviderTests` runs its shapers with the fixture's preset.

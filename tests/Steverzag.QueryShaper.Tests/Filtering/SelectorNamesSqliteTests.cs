@@ -45,7 +45,7 @@ namespace Steverzag.QueryShaper.Tests.Filtering
 			var names = SelectorNames.Empty.AddValue("total", 350.0);
 			using var context = Database.CreateContext();
 
-			var shares = context.Products.OrderBy(p => p.Id).Select(Lambda<double>(names, "(Quantity / :total * 100)|Round(1)")).ToArray();
+			var shares = context.Products.OrderBy(p => p.Id).Select(Lambda<double?>(names, "(Quantity / :total * 100)|Round(1)")).ToArray();
 
 			Assert.Equal([28.6, 0, 14.3, 57.1], shares);
 		}

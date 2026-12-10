@@ -1,0 +1,53 @@
+using System.Text.Json;
+using Microsoft.Extensions.DependencyInjection;
+using Steverzag.QueryShaper.EntityFrameworkCore.Specification.Tests.Infrastructure;
+
+namespace Steverzag.QueryShaper.EntityFrameworkCore.Specification.Tests
+{
+	/// <summary>
+	/// A read that fails on the data is a request error that names what failed and the parts of the request that can
+	/// cause it, recognized by the fixture's preset, and not a server error.
+	/// </summary>
+	public abstract class DataErrorProviderTests<TFixture>(TFixture fixture) : IClassFixture<TFixture>
+		where TFixture : ProviderFixture
+	{
+		private const string DateDetail =
+			"A date is out of range in the database: a date function (AddDays(), AddMonths(), …) in the request gives a date its type can't hold.";
+
+		private static readonly JsonSerializerOptions Web = new(JsonSerializerDefaults.Web);
+
+		private IQueryShaper Shaper()
+			=> new ServiceCollection().AddQueryShaper<NoConfiguration>(o => o.QueryPreset = fixture.Preset)
+				.BuildServiceProvider().GetRequiredService<IQueryShaper>();
+
+		[Fact]
+		public async Task ADatePastItsTypesRange_IsARequestError_ThatListsTheDateFunctions()
+		{
+			if (!fixture.FailsOnDateOutOfRange)
+				return;
+
+			await using var context = fixture.CreateContext();
+			var table = JsonSerializer.Deserialize<TableRequest>("""{ "columns": ["Id", "At|AddYears(300000)"] }""", Web)!;
+
+			var ex = await Assert.ThrowsAsync<QueryRequestException>(() => Shaper().TableAsync(context.Moments, table));
+
+			Assert.Equal("", ex.Path);
+			Assert.Equal(DateDetail + " The request's date functions: 'At|AddYears(300000)' at columns[1].", ex.Detail);
+		}
+
+		[Fact]
+		public async Task ADatePastItsTypesRange_InAFilter_IsARequestError()
+		{
+			if (!fixture.FailsOnDateOutOfRange)
+				return;
+
+			await using var context = fixture.CreateContext();
+			var query = JsonSerializer.Deserialize<QueryRequest>(
+				"""{ "filters": [{ "field": "At|AddYears(300000)|Year", "condition": "GreaterThan", "value": 0 }] }""", Web)!;
+
+			var ex = await Assert.ThrowsAsync<QueryRequestException>(() => Shaper().PageAsync(context.Moments, query));
+
+			Assert.Equal(DateDetail + " The request's date functions: 'At|AddYears(300000)|Year' at filters[0].field.", ex.Detail);
+		}
+	}
+}

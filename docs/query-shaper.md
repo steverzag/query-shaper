@@ -125,6 +125,25 @@ Each selector is first parsed against the source type, so a type mismatch is cau
 its position is in the whole selector. A non-blank `search` on a type with no search configured stays an
 `InvalidOperationException`: that's a server bug, not a bad request.
 
+There are three kinds of error (decision 119):
+- **The request's**, found before anything runs: a `QueryRequestException` at the request's path.
+- **The app's**, such as a configuration mistake: an `InvalidOperationException` or `ArgumentException`, at startup
+  wherever it can be found there.
+- **The data's**, found while the query runs: a number past its type (`DataError.Overflow`) or a date past its type
+  (`DataError.DateOutOfRange`). The EF add-on's readers turn one into a `QueryRequestException` at path `""` that
+  names it and lists the parts of the request that can cause it. The preset's `RecognizeDataError` recognizes its
+  database's errors (SQL Server's error numbers), on top of the SQL standard's codes (SQLSTATE `22003`, `22008`) and
+  .NET's (`OverflowException`, date arithmetic past `DateTime.MaxValue`). A `let` value computed in memory maps the
+  same way, at its path. Division by zero isn't an error: it gives `null` (decision 120).
+
+What's left as a 500 is the server's: a lost connection, a timeout, a database without a preset.
+
+**Messages.** A client reads only text the libraries wrote (decision 121): a .NET exception's own message never
+reaches `Detail`, which then says what the value couldn't be used for ("This value can't be used with 'Price'."),
+and the original stays in `InnerException` for logs. Every message follows one style: one or two sentences, what's
+wrong and then what to do, names and values in single quotes, paths as the request writes them
+(`filters[0].value`).
+
 **Options** (`QueryShaperOptions`, set through `AddQueryShaper(o => …)` or the standard options pattern):
 
 | Option | Default |
@@ -504,8 +523,10 @@ written: `columns[1]`, `groupBy`, `filters`, `having` or `order`, and a side's c
 `CursorPageAsync`) turn the database's overflow error into a 400 at path `""`, since the database doesn't say which
 part overflowed. The detail lists the request's `ToInt()` and `ToLong()` casts with their paths (up to five: "The
 request's casts: 'Subtotal|ToInt()' at columns[0], '(Subtotal * 10000000)|ToInt()' at columns[1]."), and lists none
-when only the arithmetic can have overflowed. A query you run yourself gets the provider's exception. SQLite doesn't always fail: arithmetic past
-a `long` becomes a real, and its cast to a `long` saturates.
+when only the arithmetic can have overflowed. A date past its type's range ("A date is out of range in the
+database: …") lists the request's date functions (`AddYears()` and the rest) the same way. A query you run yourself
+gets the provider's exception. SQLite doesn't always fail: arithmetic past a `long` becomes a real, its cast to a
+`long` saturates, and date arithmetic past its range gives `null`.
 
 ### Named sources
 

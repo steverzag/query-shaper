@@ -96,7 +96,7 @@ namespace Steverzag.QueryShaper.EntityFrameworkCore.Specification.Tests
 		public async Task AnOverflow_ThroughTheEfReaders_IsA400(string text)
 		{
 			var web = new JsonSerializerOptions(JsonSerializerDefaults.Web);
-			var shaper = new ServiceCollection().AddQueryShaper<ScalarTableConfiguration>().BuildServiceProvider().GetRequiredService<IQueryShaper>();
+			var shaper = new ServiceCollection().AddQueryShaper<ScalarTableConfiguration>(o => o.QueryPreset = fixture.Preset).BuildServiceProvider().GetRequiredService<IQueryShaper>();
 			await using var context = fixture.CreateContext();
 
 			var table = JsonSerializer.Deserialize<TableRequest>($$"""{ "columns": ["Number|ToInt()", "{{text}}", "Number"] }""", web)!;
@@ -124,7 +124,7 @@ namespace Steverzag.QueryShaper.EntityFrameworkCore.Specification.Tests
 				return; // SQLite turns integer arithmetic past a long into a real instead of failing.
 
 			var web = new JsonSerializerOptions(JsonSerializerDefaults.Web);
-			var shaper = new ServiceCollection().AddQueryShaper<ScalarTableConfiguration>().BuildServiceProvider().GetRequiredService<IQueryShaper>();
+			var shaper = new ServiceCollection().AddQueryShaper<ScalarTableConfiguration>(o => o.QueryPreset = fixture.Preset).BuildServiceProvider().GetRequiredService<IQueryShaper>();
 			await using var context = fixture.CreateContext();
 
 			var table = JsonSerializer.Deserialize<TableRequest>("""{ "columns": ["Big * 1000000000000", "\"ToInt()\""] }""", web)!;

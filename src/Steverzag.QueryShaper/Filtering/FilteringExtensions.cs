@@ -116,7 +116,7 @@ namespace Steverzag.QueryShaper.Linq
 			}
 			catch (Exception ex) when (ex is FilterConditionAndValueNotSupportedException or InvalidCastException or FormatException or ArgumentException)
 			{
-				throw new QueryRequestException(path + ".value", ex.Message, ex);
+				throw new QueryRequestException(path + ".value", LibraryMessages.Of(ex, $"This value can't be used with '{filter.Field}'."), ex);
 			}
 		}
 
@@ -296,7 +296,7 @@ namespace Steverzag.QueryShaper.Linq
 						FilterValueKind.Integer => (long?)filter.Value!,
 						FilterValueKind.String => (string)filter.Value!,
 						var kind => throw new FilterConditionAndValueNotSupportedException(
-							$"A {kind} value cannot be used for enum type {TypeDisplay.Name(propertyType)}; pass the underlying integer or a member name."),
+							$"{(kind is FilterValueKind.Enumerable ? "A list" : $"A {kind?.ToString().ToLowerInvariant()} value")} cannot be used for enum type {TypeDisplay.Name(propertyType)}; pass the underlying integer or a member name."),
 					};
 
 				object? enumValue = rawEnumValue is null ? null : ParseEnumValue(propertyType, rawEnumValue);
@@ -360,7 +360,7 @@ namespace Steverzag.QueryShaper.Linq
 			ArgumentNullException.ThrowIfNull(valuesList, nameof(valuesList));
 			if (valuesList.Count == 0)
 			{
-				throw new ArgumentException("Values List must contain at least one value", nameof(valuesList));
+				throw new ValueArgumentException("A list condition needs at least one value.");
 			}
 
 			// x.Collection.Any(y => values.Contains(y))
@@ -382,7 +382,7 @@ namespace Steverzag.QueryShaper.Linq
 			ArgumentNullException.ThrowIfNull(valuesList, nameof(valuesList));
 			if (!valuesList.Any())
 			{
-				throw new ArgumentException("Values List must contain at least one value", nameof(valuesList));
+				throw new ValueArgumentException("A list condition needs at least one value.");
 			}
 
 			ParameterExpression parameter = Expression.Parameter(elementType, "y");
@@ -419,7 +419,7 @@ namespace Steverzag.QueryShaper.Linq
 			ArgumentNullException.ThrowIfNull(valuesList, nameof(valuesList));
 			if (valuesList.Count == 0)
 			{
-				throw new ArgumentException("Values List must contain at least one value", nameof(valuesList));
+				throw new ValueArgumentException("A list condition needs at least one value.");
 			}
 
 			// The list's item type must match the property exactly (int? for an int? property),
@@ -472,7 +472,7 @@ namespace Steverzag.QueryShaper.Linq
 				}
 				else
 				{
-					throw new InvalidCastException(
+					throw new ValueCastException(
 						$"The value '{value}' of type {TypeDisplay.Name(value.GetType())} cannot be used for type {TypeDisplay.Name(itemType)}.");
 				}
 			}
@@ -583,10 +583,11 @@ namespace Steverzag.QueryShaper.Linq
 		private static object ReadNumber(ConditionNode filter, Type numberType)
 		{
 			var value = RequireValue(filter, numberType).ToObject()!;
-			return IsNumericType(value.GetType())
-				? ConvertNumber(value, numberType)
-				: throw new InvalidCastException(
-					$"The value '{value}' of type {TypeDisplay.Name(value.GetType())} cannot be used for type {TypeDisplay.Name(numberType)}.");
+			if (IsNumericType(value.GetType()))
+				return ConvertNumber(value, numberType);
+			throw new ValueCastException(value is IEnumerable and not string
+				? $"A list cannot be used for type {TypeDisplay.Name(numberType)}; use '{nameof(FilterCondition.In)}' to match one of several values."
+				: $"The value '{value}' of type {TypeDisplay.Name(value.GetType())} cannot be used for type {TypeDisplay.Name(numberType)}.");
 		}
 
 		internal static bool IsComparableNumberType(Type type) =>
