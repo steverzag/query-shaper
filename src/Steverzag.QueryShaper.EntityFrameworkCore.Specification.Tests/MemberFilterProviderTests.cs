@@ -69,13 +69,7 @@ namespace Steverzag.QueryShaper.EntityFrameworkCore.Specification.Tests
 		}
 
 		[Fact]
-		public void Portable_EveryChainItAccepts_FiltersCorrectly() => AssertEveryAcceptedChainFiltersCorrectly(SelectorPolicy.Portable);
-
-		[Fact]
 		public void TheProviderPreset_EveryChainItAccepts_FiltersCorrectly() => AssertEveryAcceptedChainFiltersCorrectly(Preset());
-
-		[Fact]
-		public void Portable_EveryPathInItsTree_FiltersCorrectly() => AssertEveryPathFiltersCorrectly(SelectorPolicy.Portable);
 
 		[Fact]
 		public void TheProviderPreset_EveryPathInItsTree_FiltersCorrectly() => AssertEveryPathFiltersCorrectly(Preset());
@@ -102,9 +96,8 @@ namespace Steverzag.QueryShaper.EntityFrameworkCore.Specification.Tests
 			foreach (var (type, member, selector) in MemberProbe.Selectors())
 			{
 				var result = MemberProbe.Run(fixture, selector);
-				var portable = SelectorPolicy.Portable.Allows(type, member) ? "portable" : "-";
 				var provider = preset.Allows(type, member) ? "preset" : "-";
-				output.WriteLine($"PROBE|{fixture.Name}|{selector}|{result.Outcome}|{portable}|{provider}|{result.Detail}");
+				output.WriteLine($"PROBE|{fixture.Name}|{selector}|{result.Outcome}|{provider}|{result.Detail}");
 			}
 
 			foreach (var column in MemberProbe.AllColumns())

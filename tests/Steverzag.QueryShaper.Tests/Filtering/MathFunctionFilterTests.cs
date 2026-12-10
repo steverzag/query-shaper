@@ -20,18 +20,18 @@ namespace Steverzag.QueryShaper.Tests.Filtering
 		[InlineData("Price|Truncate()", 19)]
 		public void DecimalMath_Translates(string field, int expected)
 		{
-			Assert.Equal([1], FilterIds(field, FilterCondition.Equals, ToValue(expected)));
+			Assert.Equal([1], PresetFilterIds(field, FilterCondition.Equals, ToValue(expected)));
 		}
 
 		[Theory]
 		[InlineData("Quantity|Greatest(60)", FilterCondition.Equals, 60, new[] { 2, 3 })]
 		[InlineData("Greatest(Quantity, 60)", FilterCondition.Equals, 60, new[] { 2, 3 })]
 		[InlineData("Quantity|Least(60)", FilterCondition.LessThan, 60, new[] { 2, 3 })]
-		// SQLite rounds halves away from zero and .NET to even, so this avoids Score 4.5.
 		[InlineData("Score|Round()", FilterCondition.Equals, 2, new[] { 3 })]
+		[InlineData("Score|Round()", FilterCondition.Equals, 5, new[] { 1, 4 })]
 		public void IntegerAndDoubleMath_Translates(string field, FilterCondition condition, int value, int[] expected)
 		{
-			Assert.Equal(expected, FilterIds(field, condition, ToValue(value)));
+			Assert.Equal(expected, PresetFilterIds(field, condition, ToValue(value)));
 		}
 
 		[Fact]

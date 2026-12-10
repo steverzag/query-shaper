@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Linq.Expressions;
 using System.Text;
 
 namespace Steverzag.QueryShaper
@@ -28,8 +29,8 @@ namespace Steverzag.QueryShaper
 		/// <remarks>
 		/// The text is decomposed (Unicode form D) and its non-spacing marks dropped; Latin letters that don't decompose
 		/// (<c>ß æ œ ø ł đ ð þ ħ ŧ ı</c>) are replaced as PostgreSQL's <c>unaccent</c> replaces them. EF Core evaluates it on
-		/// a parameter, such as the search text, before the query is sent, and can't translate it on a column on its own:
-		/// the EF add-on's <c>UseAccentInsensitiveSearch()</c> rewrites it for PostgreSQL and SQL Server.
+		/// a parameter, such as the search text, before the query is sent, and can't translate it on a column on its own: a
+		/// shaper builds the search with its preset's <see cref="QueryPreset.FoldAccents"/> instead.
 		/// </remarks>
 		/// <param name="text">The text, or <see langword="null"/>.</param>
 		/// <returns>The folded text, or <see langword="null"/> for <see langword="null"/>.</returns>
@@ -49,6 +50,35 @@ namespace Steverzag.QueryShaper
 			}
 
 			return builder.ToString().Normalize(NormalizationForm.FormC);
+		}
+
+		private static readonly System.Reflection.MethodInfo FoldAccentsMethod = typeof(SearchText).GetMethod(nameof(FoldAccents))!;
+
+		internal static Expression<Func<T, bool>> FoldWith<T>(Expression<Func<T, bool>> predicate, Func<Expression, Expression> fold)
+			=> (Expression<Func<T, bool>>)new FoldRewriter(fold).Visit(predicate);
+
+		private sealed class FoldRewriter(Func<Expression, Expression> fold) : ExpressionVisitor
+		{
+			protected override Expression VisitMethodCall(MethodCallExpression node)
+				=> node.Method == FoldAccentsMethod && ReadsARow.Finds(node.Arguments[0]) ? fold(Visit(node.Arguments[0])) : base.VisitMethodCall(node);
+		}
+
+		private sealed class ReadsARow : ExpressionVisitor
+		{
+			private bool _found;
+
+			public static bool Finds(Expression expression)
+			{
+				var finder = new ReadsARow();
+				finder.Visit(expression);
+				return finder._found;
+			}
+
+			protected override Expression VisitParameter(ParameterExpression node)
+			{
+				_found = true;
+				return node;
+			}
 		}
 	}
 }

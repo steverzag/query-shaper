@@ -57,8 +57,8 @@ namespace Steverzag.QueryShaper.Configuration
 		/// </summary>
 		/// <remarks>
 		/// With <paramref name="ignoreAccents"/>, each lookup and the search text are wrapped in
-		/// <see cref="SearchText.FoldAccents"/>, so <c>jose</c> finds <c>José</c>. On EF Core, register the EF add-on's
-		/// <c>UseAccentInsensitiveSearch()</c>, which translates it on PostgreSQL and SQL Server; other providers can't run it.
+		/// <see cref="SearchText.FoldAccents"/>, so <c>jose</c> finds <c>José</c>. A shaper folds them as its preset's
+		/// <see cref="QueryPreset.FoldAccents"/> says, and fails to start with a preset that can't (SQLite's).
 		/// </remarks>
 		/// <typeparam name="T">The type to search.</typeparam>
 		/// <param name="searchLookups">Selectors whose type is <see cref="string"/>.</param>
@@ -94,6 +94,8 @@ namespace Steverzag.QueryShaper.Configuration
 			predicate = GetSearchPredicate<T>(searchValue);
 			return true;
 		}
+
+		internal bool IgnoresAccents => _lookups.Values.Any(lookup => lookup.IgnoreAccents);
 
 		internal bool IsSearchable<T>(SelectorPolicy policy) => HasConfiguration<T>() && SearchExpression<T>(policy) is not null;
 

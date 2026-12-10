@@ -59,8 +59,22 @@ range it depends on. Releases are tagged `queryshaper-v<version>`.
 - Error messages from the grammar 0.3 form (`$FN_…`) change with PropertySelectors (see its `[Unreleased]`).
 - An in-memory function (`AddInMemoryFunction`) under a built-in's name shadows the built-in in table columns instead
   of failing at startup (decision 125.3).
+- `Round` rounds a half away from zero, with PropertySelectors (decision 101).
+- A search with `ignoreAccents: true` folds accents through the preset's `FoldAccents` (decision 097): the database's
+  own folding, from the provider packages. A preset that can't fold (`FoldAccents` is `null`, as `SqlitePresets.Default`'s
+  is) stops a shaper whose configured search ignores accents from starting (`InvalidOperationException`).
+
+### Fixed
+
+- An order the client sent as text is applied as the shaper checked it, with the policy's rewrites; it was parsed
+  again without the policy.
 
 ### Added
+
+- `QueryPreset.FoldAccents`: how the database folds accents for a search with `ignoreAccents: true` (decision 097).
+  The default folds in .NET, for in-memory queries.
+- The preset's `Policy` may give a built-in a provider's version (`SelectorPolicy.RewriteBuiltIn`), which applies to
+  every request field the shaper parses (decision 097).
 
 - The function and operator rules of `QueryShaperOptions.SelectorPolicy` and of the preset's `Policy` apply to every
   request field (decision 096): a hidden one is a 400 at the field's path, and descriptions leave it out of

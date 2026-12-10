@@ -1,3 +1,4 @@
+using Steverzag.QueryShaper.EntityFrameworkCore;
 using System.Text.Json;
 using Microsoft.Extensions.DependencyInjection;
 using Steverzag.PropertySelectors;
@@ -19,7 +20,7 @@ namespace Steverzag.QueryShaper.Tests.Requests
 			.AddQueryShaper<ProductSearchAndMapConfiguration>(o =>
 			{
 				o.SelectorPolicy = SelectorPolicy.All.ExceptFunctions(f => f.Name == "/");
-				o.QueryPreset = new() { Policy = SelectorPolicy.All.ExceptFunctions(f => f.Name == "Round" && f.PipedType == typeof(decimal) && f.IsBuiltIn) };
+				o.QueryPreset = SqlitePresets.Default with { Policy = SqlitePresets.Default.Policy.ExceptFunctions(f => f.Name == "Round" && f.PipedType == typeof(decimal) && f.IsBuiltIn) };
 			})
 			.BuildServiceProvider()
 			.GetRequiredService<IQueryShaper>();

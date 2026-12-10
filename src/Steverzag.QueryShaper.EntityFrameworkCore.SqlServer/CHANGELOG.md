@@ -10,3 +10,7 @@ the EF family's tag, `queryshaper-entityframeworkcore-v<version>`.
 - `SqlServerPresets.Default`, the SQL Server preset for `QueryShaperOptions.QueryPreset` (decisions 098, 109.5, 109.6). It holds
   what `ProviderMemberFilters.SqlServer`, `ProviderUnsortableTypes.SqlServer` and `ProviderUnsupportedConditions.SqlServer` held in
   Steverzag.QueryShaper.EntityFrameworkCore.
+- The preset carries SQL Server's versions of the built-ins (decision 097): the date differences through
+  `DATEDIFF`, as `UseDateDifferenceTranslation` gave before, and `Round` without the midpoint argument, which SQL
+  Server's `ROUND` already rounds away from zero. Accents fold through the `Latin1_General_100_CS_AI` collation
+  (`SqlServerPresets.AccentInsensitiveCollation`), as `UseAccentInsensitiveSearch` did.

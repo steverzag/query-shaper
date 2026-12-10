@@ -10,10 +10,10 @@ release-by-release record; this page collects the old → new names in one place
 
 | Before | 1.0 | Notes |
 |---|---|---|
-| `MemberFilter` | `SelectorPolicy` | Same members: `All`, `Portable`, `Except`, `Only`, `Hide<T>`, `Only<T>`, `For<T>`, `WithMembers`, `Parse<T>`, `Complete`. Namespace unchanged (`Steverzag.PropertySelectors`). |
+| `MemberFilter` | `SelectorPolicy` | Same members: `All`, `Except`, `Only`, `Hide<T>`, `Only<T>`, `For<T>`, `WithMembers`, `Parse<T>`, `Complete`. Namespace unchanged (`Steverzag.PropertySelectors`). |
 | `MemberFilter.Apply(rules)` | `SelectorPolicy.WithRules(rules)` | |
 | `MemberFilter.ApplyFromAssembly(assembly)` | `SelectorPolicy.WithRulesFromAssembly(assembly)` | |
-| `QueryShaperOptions.MemberFilter` | `QueryShaperOptions.SelectorPolicy` | `o.SelectorPolicy = SelectorPolicy.Portable.Hide<User>(u => u.PasswordHash);` |
+| `QueryShaperOptions.MemberFilter` | `QueryShaperOptions.SelectorPolicy` | `o.SelectorPolicy = SelectorPolicy.All.Hide<User>(u => u.PasswordHash);` |
 | `IQueryShaperFactory.Create(MemberFilter memberFilter)` | `IQueryShaperFactory.Create(SelectorPolicy policy)` | |
 | `AddScopedQueryShaper(sp => filter)` | `AddScopedQueryShaper(sp => policy)` | The factory returns a `SelectorPolicy`. |
 | `filter.MappedOnly(model)`, `filter.MappedOnly(context)` | `o.QueryPreset = SqlitePresets.Default.MappedOnly<AppDb>()` | EF add-on. Moves to the preset and reads the model from the app's services at startup: the `IServiceScopeFactory` scope in `Configure` can go. With a model at hand: `preset.MappedOnly(model)`. The `SelectorPolicy` and `DbContext` forms are removed. |
@@ -22,6 +22,10 @@ release-by-release record; this page collects the old → new names in one place
 | `o.UnsortableTypes.UnionWith(ProviderUnsortableTypes.Sqlite)`, `o.UnsupportedConditions.UnionWith(ProviderUnsupportedConditions.Sqlite)` | Part of `o.QueryPreset = SqlitePresets.Default` | One preset holds the members, the unsortable types and the unsupported conditions. |
 | `o.UnsortableTypes.Add(type)`, `o.UnsupportedConditions.Add(condition)` | `o.QueryPreset = preset with { UnsortableTypes = … }` | On top of a provider's preset: `SqlitePresets.Default with { UnsortableTypes = new HashSet<Type>(SqlitePresets.Default.UnsortableTypes) { typeof(MyType) } }`. With no provider: `new QueryPreset { UnsortableTypes = … }`. |
 | `ProviderMemberFilters.For(context)`, `ProviderUnsortableTypes.For(…)`, `ProviderUnsupportedConditions.For(…)`, `ProviderNames` | A `switch` over the provider packages you reference | `o.QueryPreset = provider switch { "sqlite" => SqlitePresets.Default, "sqlserver" => SqlServerPresets.Default, … };` |
+| `SelectorPolicy.Portable` (`MemberFilter.Portable`) | `o.QueryPreset = SqlitePresets.Default` (your database's preset) | The preset knows what your database runs, where `Portable` guessed for all of them. Your own rules start from `SelectorPolicy.All`. Without QueryShaper, parse under the preset's `Policy`. |
+| `options.UseDecimalMathAsDouble()`, `UseDoubleRoundingAsDecimal()`, `UseDateDifferenceTranslation()` | Remove them; set `o.QueryPreset` | EF add-on. The preset gives each built-in its database's version when the shaper parses a field. A selector you parse yourself gets them through `preset.Policy.Parse<T>(text)`. |
+| `options.UseAccentInsensitiveSearch()` | Remove it; set `o.QueryPreset` | The preset's `FoldAccents` folds accents (SQL Server: a `_CS_AI` collation; PostgreSQL: `unaccent()`). On SQLite, a shaper whose search uses `ignoreAccents: true` no longer starts: keep the flag off there, or fold in a column you store. |
+| `Round(2.5)` is `2` | `Round(2.5)` is `3` | Grammar: `Round` rounds a half away from zero, in memory and on every preset. For banker's rounding, register your own function under the name `Round`. |
 
 ## Requests
 

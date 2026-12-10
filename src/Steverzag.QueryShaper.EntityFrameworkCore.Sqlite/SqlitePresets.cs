@@ -1,4 +1,6 @@
 using System.Collections.Frozen;
+using System.Linq.Expressions;
+using System.Reflection;
 using Steverzag.PropertySelectors;
 
 namespace Steverzag.QueryShaper.EntityFrameworkCore
@@ -8,6 +10,24 @@ namespace Steverzag.QueryShaper.EntityFrameworkCore
 	public static class SqlitePresets
 	{
 		private static readonly HashSet<Type> DateTimeTypes = [typeof(DateTime), typeof(DateTimeOffset), typeof(DateOnly), typeof(TimeOnly), typeof(TimeSpan)];
+
+		private static readonly HashSet<string> DateDifferences =
+		[
+			SelectorDefaults.DateDiffDays, SelectorDefaults.DateDiffHours, SelectorDefaults.DateDiffMinutes, SelectorDefaults.DateDiffSeconds,
+			SelectorDefaults.DateDiffWeeks, SelectorDefaults.DateDiffMonths, SelectorDefaults.DateDiffYears,
+		];
+
+		private static readonly HashSet<string> DateAdds =
+		[
+			SelectorDefaults.DateAddYears, SelectorDefaults.DateAddMonths, SelectorDefaults.DateAddDays, SelectorDefaults.DateAddHours,
+			SelectorDefaults.DateAddMinutes, SelectorDefaults.DateAddSeconds, SelectorDefaults.DateAddMilliseconds,
+		];
+
+		private static readonly string[] DecimalMath =
+		[
+			SelectorDefaults.MathRound, SelectorDefaults.MathCeiling, SelectorDefaults.MathFloor, SelectorDefaults.MathTruncate,
+			SelectorDefaults.ToInt, SelectorDefaults.ToLong,
+		];
 
 		// One date or time member deep; the members of Guid and decimal, which no provider translates, hidden.
 		private static SelectorPolicy OneDateTimeMemberDeep { get; } = SelectorPolicy.All
@@ -20,15 +40,20 @@ namespace Steverzag.QueryShaper.EntityFrameworkCore
 		/// <see cref="TimeSpan"/>. It can't sort <see cref="ulong"/>, <see cref="DateTimeOffset"/> or <see cref="TimeSpan"/>.
 		/// On <see cref="DateTimeOffset"/>, stored as text, the four comparisons don't translate and
 		/// <see cref="FilterCondition.Equals"/> / <see cref="FilterCondition.NotEquals"/> compare the text, missing the same
-		/// instant stored at another offset, so all six are refused.
+		/// instant stored at another offset, so all six are refused, as are <c>Diff…</c> and the <c>Add…</c> functions.
+		/// <c>Diff…</c> on a <see cref="DateTime"/> runs on ticks read through <c>julianday()</c>, accurate to about a
+		/// millisecond. <c>Round</c>, <c>Ceiling</c>, <c>Floor</c>, <c>Truncate</c> and the casts to an integer on a
+		/// <see cref="decimal"/>, stored as text, run in <see cref="double"/>. It can't fold accents, so a shaper with a search
+		/// that ignores them fails to start.
 		/// </summary>
 		public static QueryPreset Default { get; } = new()
 		{
-			Policy = OneDateTimeMemberDeep
+			Policy = Rewrite(OneDateTimeMemberDeep
 				.Only<DateTime>(d => d.Year, d => d.Month, d => d.Day, d => d.Hour, d => d.Minute, d => d.Second, d => d.Millisecond,
 					d => d.Date, d => d.DayOfWeek, d => d.DayOfYear)
 				.Only<DateOnly>(d => d.Year, d => d.Month, d => d.Day, d => d.DayOfWeek, d => d.DayOfYear, d => d.DayNumber)
-				.Except((type, _) => type == typeof(DateTimeOffset) || type == typeof(TimeOnly) || type == typeof(TimeSpan)),
+				.Except((type, _) => type == typeof(DateTimeOffset) || type == typeof(TimeOnly) || type == typeof(TimeSpan))
+				.ExceptFunctions(f => f.IsBuiltIn && f.PipedType == typeof(DateTimeOffset) && (DateDifferences.Contains(f.Name) || DateAdds.Contains(f.Name)))),
 			UnsortableTypes = new[] { typeof(ulong), typeof(DateTimeOffset), typeof(TimeSpan) }.ToFrozenSet(),
 			UnsupportedConditions = new UnsupportedCondition[]
 			{
@@ -39,6 +64,90 @@ namespace Steverzag.QueryShaper.EntityFrameworkCore
 				new(typeof(DateTimeOffset), FilterCondition.LessThan),
 				new(typeof(DateTimeOffset), FilterCondition.LessThanOrEqual),
 			}.ToFrozenSet(),
+			FoldAccents = null,
 		};
+
+		private static SelectorPolicy Rewrite(SelectorPolicy policy)
+		{
+			foreach (var name in DecimalMath)
+				policy = policy.RewriteBuiltIn(name, _ => true, DecimalMathAsDouble.Instance.Visit);
+			foreach (var name in DateDifferences)
+				policy = policy.RewriteBuiltIn(name, type => type == typeof(DateTime), DateDifference.Instance.Visit);
+			return policy;
+		}
+
+		private sealed class DecimalMathAsDouble : ExpressionVisitor
+		{
+			public static readonly DecimalMathAsDouble Instance = new();
+
+			private static readonly HashSet<string> Rewritten = [nameof(Math.Round), nameof(Math.Ceiling), nameof(Math.Floor), nameof(Math.Truncate)];
+
+			protected override Expression VisitMethodCall(MethodCallExpression node)
+			{
+				var visited = (MethodCallExpression)base.VisitMethodCall(node);
+				if (visited.Method.DeclaringType != typeof(Math) || !Rewritten.Contains(visited.Method.Name))
+					return visited;
+
+				var arguments = visited.Arguments.Where(a => a.Type != typeof(MidpointRounding)).ToList();
+				var isDecimal = visited.Method.ReturnType == typeof(decimal);
+				if (isDecimal)
+					arguments[0] = Expression.Convert(arguments[0], typeof(double));
+				if (!isDecimal && arguments.Count == visited.Arguments.Count)
+					return visited;
+
+				var call = Expression.Call(typeof(Math).GetMethod(visited.Method.Name, [.. arguments.Select(a => a.Type)])!, arguments);
+				return isDecimal ? Expression.Convert(call, typeof(decimal)) : call;
+			}
+		}
+
+		private sealed class DateDifference : ExpressionVisitor
+		{
+			public static readonly DateDifference Instance = new();
+
+			private static readonly Dictionary<string, double> SecondsPerUnit = new()
+			{
+				[nameof(TimeSpan.TotalDays)] = 86_400,
+				[nameof(TimeSpan.TotalHours)] = 3_600,
+				[nameof(TimeSpan.TotalMinutes)] = 60,
+				[nameof(TimeSpan.TotalSeconds)] = 1,
+			};
+
+			private static readonly PropertyInfo TicksProperty = typeof(DateTime).GetProperty(nameof(DateTime.Ticks))!;
+			private static readonly PropertyInfo DateProperty = typeof(DateTime).GetProperty(nameof(DateTime.Date))!;
+
+			protected override Expression VisitMember(MemberExpression node)
+			{
+				var visited = (MemberExpression)base.VisitMember(node);
+				if (visited.Member.DeclaringType != typeof(TimeSpan) || !SecondsPerUnit.TryGetValue(visited.Member.Name, out var perUnit)
+					|| visited.Expression is not BinaryExpression { NodeType: ExpressionType.Subtract } subtraction
+					|| subtraction.Left.Type != typeof(DateTime) || subtraction.Right.Type != typeof(DateTime))
+					return visited;
+
+				var difference = Expression.Subtract(Ticks(subtraction.Left), Ticks(subtraction.Right));
+				return Expression.Divide(Expression.Convert(difference, typeof(double)), Expression.Constant(perUnit * TimeSpan.TicksPerSecond));
+			}
+
+			protected override Expression VisitBinary(BinaryExpression node)
+			{
+				var visited = base.VisitBinary(node);
+				if (visited is BinaryExpression { NodeType: ExpressionType.LessThan or ExpressionType.LessThanOrEqual or ExpressionType.GreaterThan or ExpressionType.GreaterThanOrEqual or ExpressionType.Equal or ExpressionType.NotEqual } binary
+					&& TimeOfDayOf(binary.Left) is { } left && TimeOfDayOf(binary.Right) is { } right)
+				{
+					return Expression.MakeBinary(binary.NodeType, SinceMidnight(left), SinceMidnight(right));
+				}
+
+				return visited;
+			}
+
+			private static Expression Ticks(Expression date) => Expression.Property(date, TicksProperty);
+
+			private static Expression SinceMidnight(Expression date) => Expression.Subtract(Ticks(date), Ticks(Expression.Property(date, DateProperty)));
+
+			private static Expression? TimeOfDayOf(Expression expression) =>
+				expression is MemberExpression { Member: PropertyInfo { Name: nameof(DateTime.TimeOfDay) } property, Expression: { } date }
+					&& property.DeclaringType == typeof(DateTime)
+					? date
+					: null;
+		}
 	}
 }

@@ -10,3 +10,8 @@ the EF family's tag, `queryshaper-entityframeworkcore-v<version>`.
 - `SqlitePresets.Default`, the SQLite preset for `QueryShaperOptions.QueryPreset` (decisions 098, 109.5, 109.6). It holds
   what `ProviderMemberFilters.Sqlite`, `ProviderUnsortableTypes.Sqlite` and `ProviderUnsupportedConditions.Sqlite` held in
   Steverzag.QueryShaper.EntityFrameworkCore.
+- The preset carries SQLite's versions of the built-ins (decision 097), which `UseDecimalMathAsDouble` and
+  `UseDateDifferenceTranslation` gave before: `Round`, `Ceiling`, `Floor`, `Truncate`, `ToInt` and `ToLong` on a
+  `decimal` compute in `double`, and the date differences on `DateTime` compute from ticks. The date differences and
+  `Add…` functions on `DateTimeOffset` are hidden. `FoldAccents` is `null`: SQLite can't fold accents, so a shaper
+  whose configured search ignores accents doesn't start with this preset.

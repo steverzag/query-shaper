@@ -1,3 +1,4 @@
+using Steverzag.QueryShaper.EntityFrameworkCore;
 using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
@@ -74,8 +75,8 @@ namespace Steverzag.QueryShaper.Tests.Requests
 		[Fact]
 		public void TheFilter_AddsToTheGlobalOne()
 		{
-			// Global: the portable date rules (no CreatedAt.Ticks). Per request: no Quantity. Both apply.
-			var shaper = Factory(o => o.SelectorPolicy = SelectorPolicy.Portable).Create(Vendor);
+			// Global: the SQLite preset's date rules (no CreatedAt.Ticks). Per request: no Quantity. Both apply.
+			var shaper = Factory(o => o.SelectorPolicy = SqlitePresets.Default.Policy).Create(Vendor);
 
 			Assert.Equal("order[0].field", Rejected(shaper, OrderByQuantity).Path);
 			Assert.Equal("filters[0].field", Rejected(shaper, FilterOnTicks).Path);
@@ -84,7 +85,7 @@ namespace Steverzag.QueryShaper.Tests.Requests
 		[Fact]
 		public void All_KeepsTheGlobalFilter()
 		{
-			var factory = Factory(o => o.SelectorPolicy = SelectorPolicy.Portable);
+			var factory = Factory(o => o.SelectorPolicy = SqlitePresets.Default.Policy);
 
 			Assert.Equal("filters[0].field", Rejected(factory.Create(SelectorPolicy.All), FilterOnTicks).Path);
 			Assert.Equal([1, 2, 3, 4], Ids(factory.Create(SelectorPolicy.All), """{ "order": [ { "field": "Id" } ] }"""));

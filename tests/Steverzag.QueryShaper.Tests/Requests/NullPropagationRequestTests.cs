@@ -1,3 +1,4 @@
+using Steverzag.QueryShaper.EntityFrameworkCore;
 using System.Text.Json;
 using Microsoft.Extensions.DependencyInjection;
 using Steverzag.QueryShaper;
@@ -18,7 +19,11 @@ namespace Steverzag.QueryShaper.Tests.Requests
 		private static readonly JsonSerializerOptions Web = new(JsonSerializerDefaults.Web);
 
 		private static IQueryShaper Shaper(NullsPosition? nulls = null) => new ServiceCollection()
-			.AddQueryShaper<ProductSearchAndMapConfiguration>(o => o.OrderNulls = nulls)
+			.AddQueryShaper<ProductSearchAndMapConfiguration>(o =>
+			{
+				o.OrderNulls = nulls;
+				o.QueryPreset = SqlitePresets.Default;
+			})
 			.BuildServiceProvider().GetRequiredService<IQueryShaper>();
 
 		private int[] Ids(IQueryShaper shaper, string json)

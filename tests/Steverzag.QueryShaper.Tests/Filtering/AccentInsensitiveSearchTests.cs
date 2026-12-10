@@ -1,4 +1,5 @@
 using System.Linq.Expressions;
+using System.Reflection;
 using System.Text.Json;
 using Microsoft.Extensions.DependencyInjection;
 using Steverzag.PropertySelectors;
@@ -214,6 +215,49 @@ namespace Steverzag.QueryShaper.Tests.Filtering
 			Assert.Empty(Shaped(noCity, "zurich"));
 			Assert.Equal([1, 4], Shaped(noCity, "jose"));
 			Assert.Equal([2], Shaped(noCity, "MULLER"));
+		}
+
+		private static IQueryShaper WithPreset<TConfiguration>(QueryPreset preset) where TConfiguration : QueryShaperConfiguration, new()
+			=> new ServiceCollection().AddQueryShaper<TConfiguration>(o => o.QueryPreset = preset).BuildServiceProvider().GetRequiredService<IQueryShaper>();
+
+		private static readonly MethodInfo ToUpper = typeof(string).GetMethod(nameof(string.ToUpper), Type.EmptyTypes)!;
+
+		[Fact]
+		public void ThePresetsFold_ReplacesTheFoldOfEachColumn_AndLeavesTheSearchTextToDotNet()
+		{
+			Expression? folded = null;
+			var preset = new QueryPreset { FoldAccents = text => folded = Expression.Call(text, ToUpper) };
+			var query = WithPreset<AccentSearchConfiguration>(preset).Search(Rows.AsQueryable(), "jose");
+
+			Assert.NotNull(folded);
+			Assert.True(new FoldCounter().Count(query.Expression) > 0);
+			Assert.Equal([4], [.. query.Select(c => c.Id)]);
+		}
+
+		[Fact]
+		public void TheDefaultPreset_FoldsInMemory()
+		{
+			Assert.Equal([1, 4], Shaped(WithPreset<AccentSearchConfiguration>(new QueryPreset()), "jose"));
+		}
+
+		[Fact]
+		public void APresetThatCantFold_StopsAShaperWithSuchASearch_FromStarting()
+		{
+			var exception = Assert.Throws<InvalidOperationException>(() => WithPreset<AccentSearchConfiguration>(new QueryPreset { FoldAccents = null }));
+
+			Assert.Contains("ignoreAccents", exception.Message);
+		}
+
+		[Fact]
+		public void APresetThatCantFold_LeavesOtherSearchesAlone()
+		{
+			Assert.Equal([4], Shaped(WithPreset<PlainSearchConfiguration>(new QueryPreset { FoldAccents = null }), "jose"));
+		}
+
+		public class PlainSearchConfiguration : QueryShaperConfiguration
+		{
+			protected override void OnConfiguring(QueryShaperConfigurationBuilder builder) => builder
+				.ConfigureSearch<Customer>([nameof(Customer.Name)], caseSensitive: false);
 		}
 
 		public class AccentSearchConfiguration : QueryShaperConfiguration

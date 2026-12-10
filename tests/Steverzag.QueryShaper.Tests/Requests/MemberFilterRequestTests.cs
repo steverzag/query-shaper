@@ -1,3 +1,4 @@
+using Steverzag.QueryShaper.EntityFrameworkCore;
 using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
@@ -14,7 +15,7 @@ namespace Steverzag.QueryShaper.Tests.Requests
 	{
 		private static readonly JsonSerializerOptions Web = new(JsonSerializerDefaults.Web);
 
-		private static readonly SelectorPolicy NoPrice = SelectorPolicy.Portable.Hide<Product>(p => p.Price);
+		private static readonly SelectorPolicy NoPrice = SqlitePresets.Default.Policy.Hide<Product>(p => p.Price);
 
 		private static IQueryShaper Shaper(SelectorPolicy? filter = null)
 			=> new ServiceCollection()
@@ -45,7 +46,7 @@ namespace Steverzag.QueryShaper.Tests.Requests
 		[InlineData("""{ "filters": [ { "field": "DeletedAt.TimeOfDay", "condition": "IsEmpty" } ] }""", "filters[0].field", 10)]
 		[InlineData("""{ "filters": [ { "field": "Name", "condition": "IsEmpty" }, { "connector": "Or", "filters": [ { "field": "OpensAt.Hour", "condition": "Equals", "value": 8 } ] } ] }""", "filters[1].filters[0].field", 8)]
 		[InlineData("""{ "filters": [ { "field": "Greatest(CreatedAt.Ticks, 1L)", "condition": "GreaterThan", "value": 0 } ] }""", "filters[0].field", 19)]
-		[InlineData("""{ "order": [ { "field": "Name" }, { "field": "CreatedAt.Second" } ] }""", "order[1].field", 10)]
+		[InlineData("""{ "order": [ { "field": "Name" }, { "field": "CreatedAt.Nanosecond" } ] }""", "order[1].field", 10)]
 		[InlineData("""{ "filters": [ { "field": "Price", "condition": "GreaterThan", "value": 1 } ] }""", "filters[0].field", 0)]
 		[InlineData("""{ "filters": [ { "field": "Quantity + Price", "condition": "GreaterThan", "value": 1 } ] }""", "filters[0].field", 11)]
 		[InlineData("""{ "order": [ { "field": "Price" } ] }""", "order[0].field", 0)]
@@ -104,7 +105,7 @@ namespace Steverzag.QueryShaper.Tests.Requests
 				""";
 
 			Assert.Equal(Sql(Shaper(), json), Sql(Shaper(NoPrice), json));
-			Assert.Equal(Sql(Shaper(), json), Sql(Shaper(SelectorPolicy.Portable), json));
+			Assert.Equal(Sql(Shaper(), json), Sql(Shaper(SqlitePresets.Default.Policy), json));
 		}
 
 		[Fact]

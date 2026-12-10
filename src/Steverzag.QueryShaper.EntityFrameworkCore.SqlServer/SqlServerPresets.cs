@@ -1,3 +1,6 @@
+using System.Linq.Expressions;
+using System.Reflection;
+using Microsoft.EntityFrameworkCore;
 using Steverzag.PropertySelectors;
 
 namespace Steverzag.QueryShaper.EntityFrameworkCore
@@ -6,7 +9,21 @@ namespace Steverzag.QueryShaper.EntityFrameworkCore
 	/// <remarks>Measured on EF Core 10 with SQL Server 2022; the table is in <c>docs/query-shaper.md</c>.</remarks>
 	public static class SqlServerPresets
 	{
+		/// <summary>The collation <see cref="Default"/> folds accents with: <c>Latin1_General_100_CS_AI</c>.</summary>
+		public const string AccentInsensitiveCollation = "Latin1_General_100_CS_AI";
+
 		private static readonly HashSet<Type> DateTimeTypes = [typeof(DateTime), typeof(DateTimeOffset), typeof(DateOnly), typeof(TimeOnly), typeof(TimeSpan)];
+
+		private static readonly string[] DateDifferences =
+		[
+			SelectorDefaults.DateDiffDays, SelectorDefaults.DateDiffHours, SelectorDefaults.DateDiffMinutes, SelectorDefaults.DateDiffSeconds,
+			SelectorDefaults.DateDiffWeeks, SelectorDefaults.DateDiffMonths, SelectorDefaults.DateDiffYears,
+		];
+
+		private static readonly Expression EfFunctions = Expression.Property(null, typeof(EF), nameof(EF.Functions));
+
+		private static readonly MethodInfo Collate = typeof(RelationalDbFunctionsExtensions)
+			.GetMethod(nameof(RelationalDbFunctionsExtensions.Collate))!.MakeGenericMethod(typeof(string));
 
 		// One date or time member deep; the members of Guid and decimal, which no provider translates, hidden.
 		private static SelectorPolicy OneDateTimeMemberDeep { get; } = SelectorPolicy.All
@@ -15,18 +32,108 @@ namespace Steverzag.QueryShaper.EntityFrameworkCore
 
 		/// <summary>
 		/// The SQL Server preset. Members: one date or time member deep, members of all five date and time types. It sorts
-		/// every type and runs every condition.
+		/// every type and runs every condition. <c>Diff…</c> runs through <c>DATEDIFF</c> (whole minutes, then the rest in
+		/// microseconds), and on a <see cref="DateTimeOffset"/> <c>DiffMonths</c> / <c>DiffYears</c> read its parts
+		/// <c>AT TIME ZONE 'UTC'</c>. Accents are folded with the <see cref="AccentInsensitiveCollation"/> collation.
 		/// </summary>
 		public static QueryPreset Default { get; } = new()
 		{
-			Policy = OneDateTimeMemberDeep
-				.Only<DateTime>(d => d.Year, d => d.Month, d => d.Day, d => d.Hour, d => d.Minute, d => d.Second, d => d.Millisecond,
-					d => d.Microsecond, d => d.Nanosecond, d => d.Date, d => d.DayOfYear, d => d.TimeOfDay)
-				.Only<DateTimeOffset>(d => d.Year, d => d.Month, d => d.Day, d => d.Hour, d => d.Minute, d => d.Second, d => d.Millisecond,
-					d => d.Microsecond, d => d.Nanosecond, d => d.Date, d => d.DayOfYear, d => d.TimeOfDay)
-				.Only<DateOnly>(d => d.Year, d => d.Month, d => d.Day, d => d.DayOfYear, d => d.DayNumber)
-				.Only<TimeOnly>(t => t.Hour, t => t.Minute, t => t.Second, t => t.Millisecond, t => t.Microsecond, t => t.Nanosecond)
-				.Only<TimeSpan>(t => t.Hours, t => t.Minutes, t => t.Seconds, t => t.Milliseconds, t => t.Microseconds, t => t.Nanoseconds),
+			Policy = DateDifferences.Aggregate(
+				OneDateTimeMemberDeep
+					.Only<DateTime>(d => d.Year, d => d.Month, d => d.Day, d => d.Hour, d => d.Minute, d => d.Second, d => d.Millisecond,
+						d => d.Microsecond, d => d.Nanosecond, d => d.Date, d => d.DayOfYear, d => d.TimeOfDay)
+					.Only<DateTimeOffset>(d => d.Year, d => d.Month, d => d.Day, d => d.Hour, d => d.Minute, d => d.Second, d => d.Millisecond,
+						d => d.Microsecond, d => d.Nanosecond, d => d.Date, d => d.DayOfYear, d => d.TimeOfDay)
+					.Only<DateOnly>(d => d.Year, d => d.Month, d => d.Day, d => d.DayOfYear, d => d.DayNumber)
+					.Only<TimeOnly>(t => t.Hour, t => t.Minute, t => t.Second, t => t.Millisecond, t => t.Microsecond, t => t.Nanosecond)
+					.Only<TimeSpan>(t => t.Hours, t => t.Minutes, t => t.Seconds, t => t.Milliseconds, t => t.Microseconds, t => t.Nanoseconds)
+					.RewriteBuiltIn(SelectorDefaults.MathRound, _ => true, PlainRound.Instance.Visit),
+				(policy, name) => policy.RewriteBuiltIn(name, _ => true, DateDifference.Instance.Visit)),
+			FoldAccents = text => Expression.Call(Collate, EfFunctions, text, Expression.Constant(AccentInsensitiveCollation)),
 		};
+
+		private sealed class PlainRound : ExpressionVisitor
+		{
+			public static readonly PlainRound Instance = new();
+
+			protected override Expression VisitMethodCall(MethodCallExpression node)
+			{
+				var visited = (MethodCallExpression)base.VisitMethodCall(node);
+				if (visited.Method.DeclaringType != typeof(Math) || visited.Method.Name != nameof(Math.Round)
+					|| visited.Arguments[^1].Type != typeof(MidpointRounding))
+					return visited;
+
+				var parameters = visited.Method.GetParameters()[..^1].Select(p => p.ParameterType).ToArray();
+				return Expression.Call(typeof(Math).GetMethod(nameof(Math.Round), parameters)!, visited.Arguments.Take(parameters.Length));
+			}
+		}
+
+		private sealed class DateDifference : ExpressionVisitor
+		{
+			public static readonly DateDifference Instance = new();
+
+			private static readonly Dictionary<string, double> SecondsPerUnit = new()
+			{
+				[nameof(TimeSpan.TotalDays)] = 86_400,
+				[nameof(TimeSpan.TotalHours)] = 3_600,
+				[nameof(TimeSpan.TotalMinutes)] = 60,
+				[nameof(TimeSpan.TotalSeconds)] = 1,
+			};
+
+			private static readonly MethodInfo AtTimeZone = typeof(SqlServerDbFunctionsExtensions)
+				.GetMethod(nameof(SqlServerDbFunctionsExtensions.AtTimeZone), [typeof(DbFunctions), typeof(DateTimeOffset), typeof(string)])!;
+
+			private static Expression DateDiff(string name, Type type, Expression start, Expression end)
+				=> Expression.Call(typeof(SqlServerDbFunctionsExtensions).GetMethod(name, [typeof(DbFunctions), type, type])!, EfFunctions, start, end);
+
+			protected override Expression VisitMember(MemberExpression node)
+			{
+				// DiffMonths and DiffYears read a DateTimeOffset's parts in UTC; SQL Server has no UtcDateTime, but AT TIME ZONE 'UTC'.
+				if (node is { Member: PropertyInfo part, Expression: MemberExpression { Member: PropertyInfo { Name: nameof(DateTimeOffset.UtcDateTime) } utc, Expression: { } offset } }
+					&& utc.DeclaringType == typeof(DateTimeOffset)
+					&& typeof(DateTimeOffset).GetProperty(part.Name) is { } offsetPart)
+				{
+					var inUtc = Expression.Call(AtTimeZone, EfFunctions, Visit(offset), Expression.Constant("UTC"));
+					return Expression.Property(inUtc, offsetPart);
+				}
+
+				var visited = (MemberExpression)base.VisitMember(node);
+				if (visited.Member.DeclaringType != typeof(TimeSpan) || !SecondsPerUnit.TryGetValue(visited.Member.Name, out var perUnit)
+					|| visited.Expression is not BinaryExpression { NodeType: ExpressionType.Subtract } subtraction
+					|| subtraction.Left.Type != subtraction.Right.Type
+					|| (subtraction.Left.Type != typeof(DateTime) && subtraction.Left.Type != typeof(DateTimeOffset)))
+					return visited;
+
+				var type = subtraction.Left.Type;
+				var (end, start) = (subtraction.Left, subtraction.Right);
+
+				// Whole minutes, then the remainder in microseconds: exact, and DATEDIFF's int doesn't overflow for about 4,000 years.
+				var minutes = DateDiff(nameof(SqlServerDbFunctionsExtensions.DateDiffMinute), type, start, end);
+				var shifted = Expression.Call(start, type.GetMethod(nameof(DateTime.AddMinutes), [typeof(double)])!, Expression.Convert(minutes, typeof(double)));
+				var microseconds = DateDiff(nameof(SqlServerDbFunctionsExtensions.DateDiffMicrosecond), type, shifted, end);
+				var seconds = Expression.Add(
+					Expression.Multiply(Expression.Convert(minutes, typeof(double)), Expression.Constant(60.0)),
+					Expression.Divide(Expression.Convert(microseconds, typeof(double)), Expression.Constant(1_000_000.0)));
+
+				return perUnit == 1 ? seconds : Expression.Divide(seconds, Expression.Constant(perUnit));
+			}
+
+			protected override Expression VisitBinary(BinaryExpression node)
+			{
+				var visited = base.VisitBinary(node);
+				if (visited is BinaryExpression
+					{
+						NodeType: ExpressionType.Subtract,
+						Left: MemberExpression { Member.Name: nameof(DateOnly.DayNumber), Expression: { } end } left,
+						Right: MemberExpression { Member.Name: nameof(DateOnly.DayNumber), Expression: { } start } right,
+					}
+					&& left.Member.DeclaringType == typeof(DateOnly) && right.Member.DeclaringType == typeof(DateOnly))
+				{
+					return DateDiff(nameof(SqlServerDbFunctionsExtensions.DateDiffDay), typeof(DateOnly), start, end);
+				}
+
+				return visited;
+			}
+		}
 	}
 }

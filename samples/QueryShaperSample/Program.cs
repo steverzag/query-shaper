@@ -15,15 +15,15 @@ var connection = new SqliteConnection("Data Source=:memory:");
 connection.Open();
 
 builder.Services.AddDbContext<CatalogDb>(options => options
-    .UseSqlite(connection)
-    .UseDecimalMathAsDouble());
+    .UseSqlite(connection));
 
 builder.Services.AddQueryShaper<SampleQueryShaperConfig>(o =>
 {
     o.MaxPageSize = 50;
     // The rules in this assembly (ProductMemberRules).
     o.SelectorPolicy = SelectorPolicy.All.WithRulesFromAssembly(typeof(Program).Assembly);
-    // What SQLite can't run (members, sorts, conditions) is a 400 instead of a 500.
+    // What SQLite can't run (members, functions, sorts, conditions) is a 400 instead of a 500, and it carries SQLite's
+    // versions of the built-ins it runs another way, such as Round on a decimal.
     o.QueryPreset = SqlitePresets.Default;
 });
 

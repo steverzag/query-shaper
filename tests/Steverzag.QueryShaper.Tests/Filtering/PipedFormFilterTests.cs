@@ -36,15 +36,15 @@ namespace Steverzag.QueryShaper.Tests.Filtering
 		[MemberData(nameof(Pairs))]
 		public void PipedForm_FiltersLikeTheStaticForm(string piped, string @static, FilterCondition condition, object value, int[] expected)
 		{
-			Assert.Equal(expected, FilterIds(piped, condition, ToValue(value)));
-			Assert.Equal(expected, FilterIds(@static, condition, ToValue(value)));
+			Assert.Equal(expected, PresetFilterIds(piped, condition, ToValue(value)));
+			Assert.Equal(expected, PresetFilterIds(@static, condition, ToValue(value)));
 		}
 
 		[Theory]
 		[MemberData(nameof(Pairs))]
 		public void PipedForm_TranslatesToTheSameSqlAsTheStaticForm(string piped, string @static, FilterCondition condition, object value, int[] _)
 		{
-			Assert.Equal(Sql(@static, condition, value), Sql(piped, condition, value));
+			Assert.Equal(PresetSql(@static, condition, ToValue(value)), PresetSql(piped, condition, ToValue(value)));
 		}
 
 		[Fact]
@@ -57,12 +57,6 @@ namespace Steverzag.QueryShaper.Tests.Filtering
 				.ToArray();
 
 			Assert.Equal([2, 1, 3, 4], ids);
-		}
-
-		private string Sql(string field, FilterCondition condition, object value)
-		{
-			using var context = Database.CreateContext();
-			return context.Products.Where([Node(field, condition, ToValue(value))]).ToQueryString();
 		}
 	}
 }

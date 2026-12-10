@@ -26,6 +26,11 @@ against and the Steverzag.QueryShaper range it depends on. Releases are tagged
   `ApplyPagedAsync` → `PageAsync`, `ApplyCursorPagedAsync` → `CursorPageAsync`, and `ApplyGroupedPagedAsync` →
   `TableAsync` with a `TableRequest` (see the core's `[Unreleased]` notes).
 - The async readers need a shaper that implements `IQueryShaperPipeline`, as the core's paging extensions do.
+- The interceptors are removed (decision 097): `UseDecimalMathAsDouble`, `UseDoubleRoundingAsDecimal`,
+  `UseDateDifferenceTranslation` and `UseAccentInsensitiveSearch` on `DbContextOptionsBuilder`. Each provider's preset now carries
+  its versions of the built-ins and its accent folding, so the `DbContext` needs nothing: `o.QueryPreset =
+  SqlitePresets.Default` is enough. They apply to what the shaper parses; a selector parsed outside the shaper gets
+  them by parsing under the preset's `Policy`.
 
 ## [0.15.0-preview] - 2026-12-09
 

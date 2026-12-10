@@ -20,10 +20,6 @@ namespace Steverzag.ProviderTests
 
 		public override bool NullsSortHigh => true;
 
-		public override bool RoundsDoublesToDigits => false;
-
-		public override IReadOnlySet<Type> DateDifferenceTypes { get; } = AllDateTypes;
-
 		public override string? AccentFoldingSql => "unaccent(w.\"Text\")";
 
 		protected override Task OnCreatedAsync(MomentContext context) => context.Database.ExecuteSqlRawAsync("CREATE EXTENSION IF NOT EXISTS unaccent");
@@ -80,6 +76,8 @@ namespace Steverzag.ProviderTests
 	public sealed class PostgreSqlRelationTests(PostgreSqlFixture fixture, ITestOutputHelper output) : RelationProviderTests<PostgreSqlFixture>(fixture, output);
 
 	public sealed class PostgreSqlRelationRequestTests(PostgreSqlFixture fixture) : RelationRequestProviderTests<PostgreSqlFixture>(fixture);
+
+	public sealed class PostgreSqlPresetDraftTests(PostgreSqlFixture fixture, ITestOutputHelper output) : PresetDraftProviderTests<PostgreSqlFixture>(fixture, output);
 
 	public sealed class PostgreSqlRequestVariableTests(PostgreSqlFixture fixture) : RequestVariableProviderTests<PostgreSqlFixture>(fixture);
 

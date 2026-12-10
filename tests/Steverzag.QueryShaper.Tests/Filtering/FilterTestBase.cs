@@ -1,3 +1,7 @@
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+using Steverzag.QueryShaper.EntityFrameworkCore;
+using Steverzag.QueryShaper.Tests.Configuration;
 using Steverzag.QueryShaper.Linq;
 using Steverzag.QueryShaper.Tests.Infrastructure;
 
@@ -20,6 +24,28 @@ namespace Steverzag.QueryShaper.Tests.Filtering
 				.OrderBy(p => p.Id)
 				.Select(p => p.Id)
 				.ToArray();
+		}
+
+		private static readonly IQueryShaper SqliteShaper = new ServiceCollection()
+			.AddQueryShaper<ProductSearchAndMapConfiguration>(o => o.QueryPreset = SqlitePresets.Default)
+			.BuildServiceProvider()
+			.GetRequiredService<IQueryShaper>();
+
+		/// <summary>As <see cref="FilterIds(string, FilterCondition, FilterValue?)"/>, through a shaper with the SQLite preset.</summary>
+		protected int[] PresetFilterIds(string field, FilterCondition condition, FilterValue? value = null)
+		{
+			using var context = Database.CreateContext();
+			return SqliteShaper.Filter(context.Products, [Node(field, condition, value)])
+				.OrderBy(p => p.Id)
+				.Select(p => p.Id)
+				.ToArray();
+		}
+
+		/// <summary>The SQL of one filter, through a shaper with the SQLite preset.</summary>
+		protected string PresetSql(string field, FilterCondition condition, FilterValue? value = null)
+		{
+			using var context = Database.CreateContext();
+			return SqliteShaper.Filter(context.Products, [Node(field, condition, value)]).ToQueryString();
 		}
 
 		protected static ConditionNode Node(string field, FilterCondition condition, FilterValue? value = null) => new()

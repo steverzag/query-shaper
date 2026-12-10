@@ -23,9 +23,7 @@ namespace Steverzag.ProviderTests
 		// The default collation, SQL_Latin1_General_CP1_CI_AS, ignores case in every comparison.
 		public override bool ComparesCase => false;
 
-		public override IReadOnlySet<Type> CalendarDifferenceTypes { get; } = new HashSet<Type> { typeof(DateTime), typeof(DateOnly) };
-
-		public override IReadOnlyList<string> DateDifferenceFallbackSql => ["DATEDIFF(minute,", "DATEDIFF(microsecond,", "DATEDIFF(day,"];
+		public override IReadOnlyList<string> DateDifferenceSql => ["DATEDIFF(minute,", "DATEDIFF(microsecond,", "DATEDIFF(day,"];
 
 		public override string? AccentFoldingSql => "COLLATE Latin1_General_100_CS_AI";
 
@@ -81,6 +79,8 @@ namespace Steverzag.ProviderTests
 	public sealed class SqlServerRelationTests(SqlServerFixture fixture, ITestOutputHelper output) : RelationProviderTests<SqlServerFixture>(fixture, output);
 
 	public sealed class SqlServerRelationRequestTests(SqlServerFixture fixture) : RelationRequestProviderTests<SqlServerFixture>(fixture);
+
+	public sealed class SqlServerPresetDraftTests(SqlServerFixture fixture, ITestOutputHelper output) : PresetDraftProviderTests<SqlServerFixture>(fixture, output);
 
 	public sealed class SqlServerRequestVariableTests(SqlServerFixture fixture) : RequestVariableProviderTests<SqlServerFixture>(fixture);
 

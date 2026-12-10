@@ -4635,6 +4635,32 @@ source). SQL Server's `EF.Functions` is still found by reflection (per-provider 
 QueryShaper evaluates in memory, and unions across contexts: theme 2, item 4. `MemberFilter` now also carries provider
 versions of functions, which weighs on its name (theme 4).
 
+**Settled in the build (2026-12-10, step 4b, with 098.4, 101 and 116.3):**
+6. A provider version is `SelectorPolicy.RewriteBuiltIn(name, appliesTo, rewrite)` (working name): when the built-in
+   `name` is chosen at parse time for a piped type `appliesTo` accepts, the expression it builds goes through `rewrite`.
+   The result must have the same type (an `InvalidOperationException` otherwise, naming both types: a bug in the
+   preset, not a request error); an app's function under the name is never rewritten; several rewrites of a name run
+   in the order added. The built-in itself is unchanged, so memory runs it as defined (099.2).
+7. The shaper's policy is `options.SelectorPolicy.And(preset.Policy)` (`And`, working name): members and functions
+   pass where both allow them, and the rewrites of both apply, the app's first. It replaces 096.12's
+   `OnlyFunctions(preset.Allows)`, which couldn't carry rewrites. `IQueryShaperFactory.Create(policy)` composes the
+   same way.
+8. Accent folding is `QueryPreset.FoldAccents` (working name), a `Func<Expression, Expression>?`. The shaper's search
+   replaces each `SearchText.FoldAccents` call on a row's value with it; the search text stays folded in .NET, which
+   EF sends as a parameter. The default folds in .NET (in memory). `null` means the database can't fold, and a shaper
+   whose configured search ignores accents then fails at startup (`InvalidOperationException`), as 3 asks.
+   `WhereSearch(…, ignoreAccents: true)` used directly on an EF query, outside the shaper, isn't translated.
+9. The presets: SQL Server rewrites `Diff…` (`DateDiffMinute` plus microseconds, `DayNumber` through `DateDiffDay`,
+   `UtcDateTime` through `AT TIME ZONE`) and `Round`, and folds with `COLLATE Latin1_General_100_CS_AI`; PostgreSQL
+   rewrites `Round` and folds with `unaccent()`; SQLite rewrites the decimal math (`Round`, `Ceiling`, `Floor`,
+   `Truncate`, `ToInt`, `ToLong`) into `double` and `Diff…` on `DateTime` into ticks, hides `Diff…` and `Add…` on
+   `DateTimeOffset`, and has no fold.
+10. Fixed on the way: an order the client sent as text was parsed a second time without the policy, which dropped
+    the rewrites; the shaper now applies the order it checked.
+11. Left open: an app's own default orders and tiebreakers, configured in code, are still parsed without the
+    policy; and a rule still can't see an aggregate's argument type (096.8), so SQLite's `Min` / `Max` on a
+    `DateTimeOffset` and `Lines|Max(At)` aren't covered by the preset.
+
 ### 098: One preset per provider, a promise for supported providers, and a package per EF provider (2026-12-09)
 **Status:** accepted (owner, 2026-12-09). Prerelease sprint, theme 2, item 3. Builds on 096 and 097; answers theme 6's
 "package layout" item (versioning and the repository split stay there).
@@ -4687,6 +4713,11 @@ and the server matters too (MySQL vs MariaDB).
 `MemberFilter.Portable` give way to the preset; apps reference their provider's package. Four packages to release
 instead of one (versioning: theme 6). Package and type names (`.PostgreSql` or `.Npgsql`, `ProviderPreset`): theme 4.
 No new provider is planned now.
+
+**Settled in the build (2026-12-10, step 4b):**
+7. `SelectorPolicy.Portable` is removed (4), and so is `ProviderNames`, the reflection behind the interceptors: the
+   provider packages call their EF provider's API directly. The PropertySelectors tests that used `Portable`'s date
+   rules use a stand-in policy of their own.
 
 ### 099: Stores group sources under one preset; in memory, the app's rules apply (2026-12-09)
 **Status:** accepted (owner, 2026-12-09). Prerelease sprint, theme 2, item 4. Amends 097.5 (a preset per source) and
@@ -4792,6 +4823,12 @@ top layer now gives `3` for `Round(2.5)`. Databases are unchanged. Without a pre
 doesn't translate the `MidpointRounding` overload fails where the plain call worked (098.3: no preset, no promise).
 The docs that call the difference a provider fact (`property-selectors.md` under `Max` / `Min`, `query-shaper.md`
 under "`ROUND` with digits on PostgreSQL") change when it's built.
+
+**Settled in the build (2026-12-10, step 4b):**
+3. None of the three EF providers translates the `MidpointRounding` overload, `int` included. Their presets rewrite
+   `Round`: SQL Server and SQLite to the plain `Math.Round` (on SQLite, a `decimal` through `double` as well, 097),
+   PostgreSQL through `numeric`, since it rounds a `double precision` half to even. The provider tests compare each
+   preset with memory at midpoints. The markdown docs change with step 7.
 
 ### 102: Nullability rules confirmed; optional navigations come from the EF model (2026-12-09)
 **Status:** accepted (owner, 2026-12-09). Prerelease sprint, theme 3, item 6. Confirms 076, 079.5 and 090b; extends
@@ -5144,6 +5181,17 @@ to it.
 9. Every provider fact sits on the fixture, so a provider's test subclasses are empty: one file per provider holds the
    fixture and its subclasses (`tests/Steverzag.ProviderTests/SqliteTests.cs`). The checks that compare the three
    presets (`PresetConsistencyTests`) stay in the repository's test project, which references all three packages.
+
+**Settled in the build (2026-12-10, step 4b):**
+10. The gap properties of 8 are gone: the tests run through `fixture.Shaper`, a shaper with the fixture's preset, and
+    count a selector as refused only on the function rule's error ("isn't available for"). `DateDifferenceSql` and
+    `AccentFoldingSql` stay, as the SQL each preset's version is expected to write.
+11. The draft (3) is `PresetDraftProviderTests` (working name): it runs the probes without a preset and writes C# lines
+    prefixed `DRAFT|<name>|`: `Only<T>(…)` with the members that pass on every column of each framework type,
+    `ExceptFunctions(…)` per built-in and piped type that fails (a new `FunctionProbe`, which checks translation only),
+    `UnsortableTypes` and `UnsupportedConditions`. It never fails; choosing a provider version (`RewriteBuiltIn`)
+    over a refusal is the preset author's call. On the three supported databases, its output matches what their
+    presets hide or rewrite.
 
 ### 117: The EF family versions in lockstep; the test kit is a package (2026-12-09)
 **Status:** accepted (owner, 2026-12-09). Prerelease sprint, theme 6, package layout. Applies from 1.0.

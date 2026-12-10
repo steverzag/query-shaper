@@ -168,7 +168,7 @@ namespace Steverzag.QueryShaper.Tests.Requests
 		[Fact]
 		public void FactoryShapers_DescribeUnderTheirOwnFilter_InParallel()
 		{
-			var factory = Provider(o => o.SelectorPolicy = SelectorPolicy.Portable).GetRequiredService<IQueryShaperFactory>();
+			var factory = Provider(o => o.SelectorPolicy = SqlitePresets.Default.Policy).GetRequiredService<IQueryShaperFactory>();
 			var admin = factory.Create(SelectorPolicy.All);
 			var vendor = factory.Create(Vendor);
 

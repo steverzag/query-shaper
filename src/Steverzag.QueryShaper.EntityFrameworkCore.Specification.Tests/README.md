@@ -9,9 +9,12 @@ runs and returns the same rows as the same query in memory.
 
 1. **A fixture.** Subclass `ProviderFixture`: start the database in `StartAsync` (a container, a file, a connection)
    and return the `MomentContext` options. Set `Name` and `Preset`. The kit creates the schema and seeds it.
-2. **The preset.** Start from `new QueryPreset()` and narrow it as the tests fail: `Policy` hides members the database
-   can't translate, `UnsortableTypes` the types it can't order, `UnsupportedConditions` the filter conditions it gets
-   wrong. Publish it as `YourProviderPresets.Default`, as `SqlitePresets.Default` is.
+2. **The preset.** Run `PresetDraftProviderTests` first: it probes the database without a preset and writes a draft
+   (lines starting `DRAFT|`) of the members to allow, the functions it can't run, the types it can't order and the
+   conditions it gets wrong. Start from it and narrow it as the tests fail. A function the database can't run is
+   hidden with `ExceptFunctions`, or given the database's version with `RewriteBuiltIn`; `FoldAccents` folds accents
+   for a search, or is `null` where the database can't. Publish it as `YourProviderPresets.Default`, as
+   `SqlitePresets.Default` is.
 3. **Data quirks.** Where the database stores or compares values its own way, override the fixture's property for it,
    such as `UtcOnlyTimestamps`, `NullsSortHigh` or `ComparesCase`. Each says what it means and which database needs it.
 4. **One subclass per test class**, with nothing in it:
@@ -26,11 +29,8 @@ runs and returns the same rows as the same query in memory.
 
    The repository's `tests/Steverzag.ProviderTests/SqliteTests.cs` is a complete example: one fixture and the subclasses.
 
-The probe classes (`MemberProbe`, `OrderProbe`, `ConditionProbe`, `CastProbeProviderTests`) list what fails member by
-member; their failures are what step 2 turns into preset entries.
-
-Some fixture properties (`RoundsDecimals`, `DateDifferenceTypes` and the rest after them) describe gaps the EF add-on's
-interceptors cover today. They move into the preset when presets carry function rules, and leave the fixture then.
+The probe classes (`MemberProbe`, `FunctionProbe`, `OrderProbe`, `ConditionProbe`, `CastProbeProviderTests`) list what
+fails one by one; `PresetDraftProviderTests` turns their failures into the draft of step 2.
 
 ## Documentation
 

@@ -249,7 +249,7 @@ namespace Steverzag.QueryShaper
 			{
 				return this;
 			}
-			var combined = _unboundPolicy.IsAll ? policy : _unboundPolicy.Only(context => policy.Allows(context));
+			var combined = _unboundPolicy.And(policy);
 			return new DefaultQueryShaper(this, combined, _context);
 		}
 
@@ -336,9 +336,14 @@ namespace Steverzag.QueryShaper
 					$"{nameof(QueryShaperOptions)}: the {nameof(QueryShaperOptions.QueryPreset)} has startup steps that haven't run (such as MappedOnly<TDbContext>()); register the shaper with AddQueryShaper.");
 			}
 			_policy = _options.QueryPreset?.Policy is { IsAll: false } preset
-				? _options.SelectorPolicy.Only(context => preset.Allows(context)).OnlyFunctions(context => preset.Allows(context))
+				? _options.SelectorPolicy.And(preset)
 				: _options.SelectorPolicy;
 			_unboundPolicy = _policy;
+			if (_options.QueryPreset is { FoldAccents: null } && _search is BaseSearchConfiguration { IgnoresAccents: true })
+			{
+				throw new InvalidOperationException(
+					$"{nameof(QueryShaperOptions)}: a search is configured with ignoreAccents, but the {nameof(QueryShaperOptions.QueryPreset)} can't fold accents. Configure the search without ignoreAccents for this database.");
+			}
 		}
 
 		public IQueryable<T> Search<T>(IQueryable<T> source, string? search)
@@ -358,7 +363,7 @@ namespace Steverzag.QueryShaper
 			}
 			var predicate = configured.GetSearchPredicate<T>(search, _policy)
 				?? throw new QueryRequestException("", $"Searching {TypeDisplay.Name(typeof(T))} isn't allowed.");
-			return source.Where(predicate);
+			return source.Where(_options.QueryPreset?.FoldAccents is { } fold ? SearchText.FoldWith(predicate, fold) : predicate);
 		}
 
 		public IQueryable<T> Filter<T>(IQueryable<T> source, IReadOnlyList<FilterNode> filters)
@@ -486,7 +491,7 @@ namespace Steverzag.QueryShaper
 
 			var checkedOrder = CheckOrder<T>(order, names);
 			var requested = checkedOrder.Select(o => o.Field.ToString()).ToHashSet(StringComparer.Ordinal);
-			IReadOnlyList<OrderParameters> applied = names is null ? order : checkedOrder;
+			IReadOnlyList<OrderParameters> applied = checkedOrder;
 
 			if (tieBreaker is null)
 			{

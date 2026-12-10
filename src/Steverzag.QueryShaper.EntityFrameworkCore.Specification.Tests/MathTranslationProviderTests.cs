@@ -1,6 +1,7 @@
+using System.Linq.Expressions;
 using Microsoft.EntityFrameworkCore;
+using Steverzag.PropertySelectors;
 using Steverzag.QueryShaper.EntityFrameworkCore.Specification.Tests.Infrastructure;
-using Steverzag.QueryShaper.EntityFrameworkCore;
 using Steverzag.QueryShaper;
 using Steverzag.QueryShaper.Linq;
 using Xunit.Abstractions;
@@ -8,8 +9,9 @@ using Xunit.Abstractions;
 namespace Steverzag.QueryShaper.EntityFrameworkCore.Specification.Tests
 {
 	/// <summary>
-	/// Which math functions translate, per provider and operand type, and what <c>UseDoubleRoundingAsDecimal</c> changes
-	/// (Shapely Shop finding 2). The expected failures are pinned, so a provider update that changes them shows up here.
+	/// The math functions on each provider, through its preset (decision 097): every one runs, or the preset refuses it, and
+	/// <c>Round</c> rounds a half away from zero as it does in memory (101). The report prints what translates without the
+	/// preset, for the probes.
 	/// </summary>
 	public abstract class MathTranslationProviderTests<TFixture>(TFixture fixture, ITestOutputHelper output) : IClassFixture<TFixture>
 		where TFixture : ProviderFixture
@@ -25,29 +27,20 @@ namespace Steverzag.QueryShaper.EntityFrameworkCore.Specification.Tests
 		// double, float, decimal and int columns of Scalar.
 		public static readonly string[] Columns = [nameof(Scalar.Real), nameof(Scalar.Single), nameof(Scalar.Amount), nameof(Scalar.Number)];
 
-		private static readonly string[] DecimalRounding = ["Ceiling()", "Floor()", "Round()", "Round(2)", "Truncate()"];
-
-		// What fails without any fallback: measured on EF Core 9 with SQLite, SQL Server 2022 and PostgreSQL 17.
-		private HashSet<string> ExpectedFailures() => [.. DecimalFailures(), .. DoubleRoundingFailures()];
-
-		// Math.Round(decimal, …) and friends: covered by UseDecimalMathAsDouble.
-		private HashSet<string> DecimalFailures()
-			=> fixture.RoundsDecimals ? [] : [.. DecimalRounding.Select(f => $"{nameof(Scalar.Amount)}|{f}")];
-
-		// Math.Round(double, int), where the database has no round(double precision, int). Covered by UseDoubleRoundingAsDecimal.
-		private HashSet<string> DoubleRoundingFailures()
-			=> fixture.RoundsDoublesToDigits ? [] : [$"{nameof(Scalar.Real)}|Round(2)", $"{nameof(Scalar.Single)}|Round(2)", $"{nameof(Scalar.Number)}|Round(2)"];
-
 		private static IEnumerable<string> AllSelectors() => from c in Columns from f in Functions select $"{c}|{f}";
 
-		private static IQueryable<Scalar> Where(MomentContext context, string selector, FilterCondition condition, FilterValue value)
-			=> context.Scalars.Where([new ConditionNode { Field = selector, Condition = condition, Value = value }]);
+		private static ConditionNode Node(string selector, FilterCondition condition, FilterValue value)
+			=> new() { Field = selector, Condition = condition, Value = value };
 
-		private static string? TranslationError(MomentContext context, string selector)
+		private string? PresetError(MomentContext context, string selector)
 		{
 			try
 			{
-				_ = Where(context, selector, FilterCondition.GreaterThan, -1_000_000).ToQueryString();
+				_ = fixture.Shaper.Filter(context.Scalars, [Node(selector, FilterCondition.GreaterThan, -1_000_000)]).ToQueryString();
+				return null;
+			}
+			catch (QueryRequestException ex) when (ex.Detail.Contains("isn't available for"))
+			{
 				return null;
 			}
 			catch (InvalidOperationException ex)
@@ -56,50 +49,64 @@ namespace Steverzag.QueryShaper.EntityFrameworkCore.Specification.Tests
 			}
 		}
 
-		private MomentContext WithRounding() => fixture.CreateContext(o => o.UseDoubleRoundingAsDecimal());
+		private static string? PlainError(MomentContext context, string selector)
+		{
+			try
+			{
+				_ = context.Scalars.Where([Node(selector, FilterCondition.GreaterThan, -1_000_000)]).ToQueryString();
+				return null;
+			}
+			catch (InvalidOperationException ex)
+			{
+				return ex.Message.Split('\n')[0];
+			}
+		}
 
 		[Fact]
-		public void WithoutAFallback_ExactlyTheMeasuredFunctionsFail()
+		public void ThroughThePreset_EveryFunctionTranslates_OrIsRefused()
 		{
 			using var context = fixture.CreateContext();
-			var failing = AllSelectors().Where(s => TranslationError(context, s) is not null).ToHashSet();
+			var failing = AllSelectors().Select(s => (Selector: s, Error: PresetError(context, s))).Where(r => r.Error is not null).ToList();
 
-			Assert.True(failing.SetEquals(ExpectedFailures()), $"Failing: {string.Join(", ", failing.Order())}");
+			Assert.True(failing.Count == 0, string.Join(Environment.NewLine, failing.Select(f => $"{f.Selector}: {f.Error}")));
+		}
+
+		public static TheoryData<string> Rounding =>
+		[
+			"Real|Round()", "Real|Round(1)", "Single|Round()", "Number|Round(2)",
+			"Amount|Round()", "Amount|Round(1)", "(Amount * -1)|Round(1)", "Real|Ceiling()", "Amount|Floor()", "Amount|Truncate()",
+		];
+
+		[Theory]
+		[MemberData(nameof(Rounding))]
+		public void ThroughThePreset_RoundingMatchesMemory_AtMidpoints(string selector)
+		{
+			if (!fixture.ComparesComputedDecimals && selector.Contains(nameof(Scalar.Amount)))
+				return;
+
+			var parameter = Expression.Parameter(typeof(Scalar), "s");
+			var body = Expression.Convert(SelectorExpressions.CreateMemberAccess(parameter, (PropertySelector<Scalar>)selector), typeof(object));
+			var read = Expression.Lambda<Func<Scalar, object>>(body, parameter).Compile();
+			using var context = fixture.CreateContext();
+
+			// Rows 1 and 2 hold midpoints: Real 10.25 and 9.5, Single 2.5, Amount 10.5 and 9.25.
+			foreach (var row in fixture.Scalars)
+			{
+				FilterValue value = read(row) switch { double d => d, float f => f, decimal m => m, int i => i, var other => throw new InvalidOperationException($"No filter value for {other}.") };
+				var ids = fixture.Shaper.Filter(context.Scalars, [Node(selector, FilterCondition.Equals, value)]).Select(s => s.Id).ToList();
+				Assert.True(ids.Contains(row.Id), $"{selector} of row {row.Id} is {read(row)} in memory; the database matched [{string.Join(",", ids)}].");
+			}
 		}
 
 		[Fact]
-		public void WithDoubleRounding_OnlySqlitesDecimalRoundingStillFails()
+		public void ThroughThePreset_TheRoundedValueIsRight()
 		{
-			using var context = WithRounding();
-			var failing = AllSelectors().Where(s => TranslationError(context, s) is not null).ToHashSet();
-			var expected = DecimalFailures();
-
-			Assert.True(failing.SetEquals(expected), $"Failing: {string.Join(", ", failing.Order())}");
-		}
-
-		[Fact]
-		public void WithDoubleRounding_PostgreSqlRoundsInNumeric_OtherProvidersAreUnchanged()
-		{
-			const string selector = "Real|Round(1)";
-			using var plain = fixture.CreateContext();
-			using var rounding = WithRounding();
-
-			var sql = Where(rounding, selector, FilterCondition.GreaterThan, 0).ToQueryString();
-			if (!fixture.RoundsDoublesToDigits)
-				Assert.Contains("::numeric", sql);
-			else
-				Assert.Equal(Where(plain, selector, FilterCondition.GreaterThan, 0).ToQueryString(), sql);
-		}
-
-		[Fact]
-		public void WithDoubleRounding_TheRoundedValueIsRight()
-		{
-			using var context = WithRounding();
+			using var context = fixture.CreateContext();
 
 			// Row 1: Real = 10.25, Number = 10. Rows 2 and 3: 9.5 and -3.
-			Assert.Equal([1], Where(context, "Real|Round(1)", FilterCondition.Equals, 10.3).Select(s => s.Id).ToList());
-			Assert.Equal([1], Where(context, "Number|Round(2)", FilterCondition.Equals, 10.0).Select(s => s.Id).ToList());
-			Assert.Equal([1, 2], Where(context, "Real|Round(0)", FilterCondition.Equals, 10.0).Select(s => s.Id).Order().ToList());
+			Assert.Equal([1], fixture.Shaper.Filter(context.Scalars, [Node("Real|Round(1)", FilterCondition.Equals, 10.3)]).Select(s => s.Id).ToList());
+			Assert.Equal([1], fixture.Shaper.Filter(context.Scalars, [Node("Number|Round(2)", FilterCondition.Equals, 10.0)]).Select(s => s.Id).ToList());
+			Assert.Equal([1, 2], fixture.Shaper.Filter(context.Scalars, [Node("Real|Round(0)", FilterCondition.Equals, 10.0)]).Select(s => s.Id).Order().ToList());
 		}
 
 		[Fact]
@@ -108,8 +115,9 @@ namespace Steverzag.QueryShaper.EntityFrameworkCore.Specification.Tests
 			using var context = fixture.CreateContext();
 			foreach (var selector in AllSelectors())
 			{
-				var error = TranslationError(context, selector);
-				output.WriteLine($"MATH|{fixture.Name}|{selector}|{(error is null ? "ok" : "FAILS")}|{error}");
+				var plain = PlainError(context, selector);
+				var preset = PresetError(context, selector);
+				output.WriteLine($"MATH|{fixture.Name}|{selector}|{(plain is null ? "ok" : "FAILS")}|{(preset is null ? "ok" : "FAILS")}|{preset ?? plain}");
 			}
 		}
 	}

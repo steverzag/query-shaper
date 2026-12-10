@@ -26,20 +26,21 @@ namespace Steverzag.QueryShaper.EntityFrameworkCore.Specification.Tests
 			"Number|ToDouble() / 4", "(Number + Big)|ToText()",
 		];
 
-		// Truncating a decimal, which SQLite can't translate without UseDecimalMathAsDouble, as Truncate() itself.
+		// Truncating a decimal, which SQLite runs in double through its preset.
 		public static TheoryData<string> DecimalCasts => ["Amount|ToInt()", "(Amount * -1)|ToLong()", "MaybeAmount|ToInt()"];
 
-		private static Expression<Func<Scalar, TResult>> Lambda<TResult>(string text)
+		private static Expression<Func<Scalar, TResult>> Lambda<TResult>(PropertySelector<Scalar> selector)
 		{
-			PropertySelector<Scalar> selector = text;
 			var parameter = Expression.Parameter(typeof(Scalar), "s");
 			return Expression.Lambda<Func<Scalar, TResult>>(SelectorExpressions.CreateMemberAccess(parameter, selector), parameter);
 		}
 
-		private static void AssertSameAsInMemory<TResult>(MomentContext context, IReadOnlyList<Scalar> rows, string text)
+		private static Expression<Func<Scalar, TResult>> Lambda<TResult>(string text) => Lambda<TResult>((PropertySelector<Scalar>)text);
+
+		private static void AssertSameAsInMemory<TResult>(MomentContext context, IReadOnlyList<Scalar> rows, string text, SelectorPolicy policy)
 		{
-			var lambda = Lambda<TResult>(text);
-			var compiled = lambda.Compile();
+			var lambda = Lambda<TResult>(policy.Parse<Scalar>(text));
+			var compiled = Lambda<TResult>(text).Compile();
 			foreach (var row in rows)
 			{
 				var id = row.Id;
@@ -48,14 +49,14 @@ namespace Steverzag.QueryShaper.EntityFrameworkCore.Specification.Tests
 			}
 		}
 
-		private void AssertSameAsInMemory(MomentContext context, string text)
+		private void AssertSameAsInMemory(MomentContext context, string text, SelectorPolicy? policy = null)
 		{
 			PropertySelector<Scalar> selector = text;
 			var method = typeof(CastProviderTests<TFixture>).GetMethod(nameof(AssertSameAsInMemory), System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static)!
 				.MakeGenericMethod(selector.Type!);
 			try
 			{
-				method.Invoke(null, [context, fixture.Scalars, text]);
+				method.Invoke(null, [context, fixture.Scalars, text, policy ?? SelectorPolicy.All]);
 			}
 			catch (System.Reflection.TargetInvocationException ex)
 			{
@@ -73,15 +74,10 @@ namespace Steverzag.QueryShaper.EntityFrameworkCore.Specification.Tests
 
 		[Theory]
 		[MemberData(nameof(DecimalCasts))]
-		public void ADecimalToAnInteger_Truncates_WithDecimalMathOnSqlite(string text)
+		public void ADecimalToAnInteger_Truncates_ThroughThePreset(string text)
 		{
-			if (!fixture.RoundsDecimals)
-			{
-				using var plain = fixture.CreateContext();
-				Assert.Throws<InvalidOperationException>(() => AssertSameAsInMemory(plain, text));
-			}
-			using var context = !fixture.RoundsDecimals ? fixture.CreateContext(o => o.UseDecimalMathAsDouble()) : fixture.CreateContext();
-			AssertSameAsInMemory(context, text);
+			using var context = fixture.CreateContext();
+			AssertSameAsInMemory(context, text, fixture.Preset.Policy);
 		}
 
 		[Fact]

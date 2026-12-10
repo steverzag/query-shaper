@@ -41,8 +41,6 @@ namespace Steverzag.QueryShaper.EntityFrameworkCore.Specification.Tests
 
 		private bool TranslatesComparisons => !fixture.Preset.UnsupportedConditions.Contains(new(typeof(DateTimeOffset), FilterCondition.GreaterThan));
 
-		private bool TranslatesAdds => fixture.AddsToDateTimeOffsets;
-
 		[Theory]
 		[InlineData("AtOffset > DateTimeOffset(\"2025-01-01T00:00:00Z\")")]
 		[InlineData("AtOffset <= DateTimeOffset(\"2025-12-31T23:00:00-03:00\")")]
@@ -95,15 +93,22 @@ namespace Steverzag.QueryShaper.EntityFrameworkCore.Specification.Tests
 		[InlineData("AtOffset|AddHours(-6) < AtOffset")]
 		[InlineData("MaybeAtOffset|AddMonths(1) == null")]
 		[InlineData("AtOffset|AddYears(1) == AtOffset|AddYears(1)")]
-		public void AnAdd_InAFilter_MatchesMemory(string condition)
+		public void AnAdd_InAFilter_MatchesMemory_OrThePresetRefusesIt(string condition)
 		{
-			if (!TranslatesAdds)
+			PropertySelector<Moment> parsed;
+			try
 			{
-				Assert.Throws<InvalidOperationException>(() => Where(condition));
+				parsed = fixture.Preset.Policy.Parse<Moment>(condition);
+			}
+			catch (SelectorParseException)
+			{
 				return;
 			}
 
-			Assert.Equal(WhereInMemory(condition), Where(condition));
+			var parameter = Expression.Parameter(typeof(Moment), "x");
+			var lambda = Expression.Lambda<Func<Moment, bool>>(SelectorExpressions.CreateMemberAccess(parameter, parsed), parameter);
+			using var context = fixture.CreateContext();
+			Assert.Equal(WhereInMemory(condition), [.. context.Moments.Where(lambda).Select(m => m.Id).Order()]);
 		}
 
 		[Theory]

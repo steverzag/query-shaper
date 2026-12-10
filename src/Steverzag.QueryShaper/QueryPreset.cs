@@ -1,14 +1,16 @@
 using System.Collections.Frozen;
 using System.Collections.Immutable;
+using System.Linq.Expressions;
 using System.Reflection;
 using Steverzag.PropertySelectors;
 
 namespace Steverzag.QueryShaper
 {
 	/// <summary>
-	/// What the engine that runs the queries can't run, or runs differently: the members it can't translate, the types it
-	/// can't sort and the filter conditions it gets wrong. Set it on <see cref="QueryShaperOptions.QueryPreset"/>, and a
-	/// request that needs any of them is a request error instead of a failure when the query runs, or the wrong rows.
+	/// What the engine that runs the queries can't run, or runs differently: the members and functions it can't
+	/// translate, its versions of built-in functions, how it folds accents, the types it can't sort and the filter
+	/// conditions it gets wrong. Set it on <see cref="QueryShaperOptions.QueryPreset"/>, and a request that needs any of
+	/// them is a request error instead of a failure when the query runs, or the wrong rows.
 	/// </summary>
 	/// <remarks>
 	/// The EF Core provider packages hold one per database, such as <c>SqlitePresets.Default</c>. Adjust one with
@@ -21,7 +23,10 @@ namespace Steverzag.QueryShaper
 		private readonly IReadOnlySet<Type> _unsortableTypes = FrozenSet<Type>.Empty;
 		private readonly IReadOnlySet<UnsupportedCondition> _unsupportedConditions = FrozenSet<UnsupportedCondition>.Empty;
 
-		/// <summary>The members, functions and operators the engine runs. <see cref="SelectorPolicy.All"/> by default.</summary>
+		/// <summary>
+		/// The members, functions and operators the engine runs, and its versions of the built-in functions it runs another way
+		/// (<see cref="SelectorPolicy.RewriteBuiltIn"/>). <see cref="SelectorPolicy.All"/> by default.
+		/// </summary>
 		/// <exception cref="ArgumentNullException">The value is <see langword="null"/>.</exception>
 		public SelectorPolicy Policy
 		{
@@ -44,6 +49,18 @@ namespace Steverzag.QueryShaper
 			get => _unsupportedConditions;
 			init => _unsupportedConditions = value?.ToFrozenSet() ?? throw new ArgumentNullException(nameof(UnsupportedConditions));
 		}
+
+		/// <summary>
+		/// How the engine folds a text's accents for a search configured with <c>ignoreAccents</c>: receives the text
+		/// expression (a column, or the search text) and returns the folded one. <see langword="null"/> when the engine
+		/// can't, and then a shaper with such a search configured fails to start. By default,
+		/// <see cref="SearchText.FoldAccents"/>, which runs in memory.
+		/// </summary>
+		public Func<Expression, Expression>? FoldAccents { get; init; } = InMemoryFold;
+
+		private static readonly MethodInfo FoldAccentsMethod = typeof(SearchText).GetMethod(nameof(SearchText.FoldAccents))!;
+
+		private static Expression InMemoryFold(Expression text) => Expression.Call(FoldAccentsMethod, text);
 
 		/// <summary>
 		/// Which members of a row type are navigations a join may follow: <see langword="true"/> for a navigation,

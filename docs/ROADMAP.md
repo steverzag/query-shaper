@@ -2114,9 +2114,14 @@ reflection where possible, and go through every trick in the book.
     **Done 2026-12-10** (096.8–12 settled in the build): PropertySelectors (2986), QueryShaper (1841) and provider
     tests (1472) pass. Left to 4b: the presets' function rules, including a way to see an aggregate's argument type
     (096.8).
-  - [ ] 4b. Preset content: provider versions of built-ins replace the four interceptors, accent folding on the preset,
+  - [x] 4b. Preset content: provider versions of built-ins replace the four interceptors, accent folding on the preset,
     `Round` half away from zero, `SelectorPolicy.Portable` and the reflected `ProviderNames` gone, the fixture's gap
     properties become preset rules, the probes draft the preset (097, 098.4, 101, 116.3).
+    **Done 2026-12-10** (097.6–11, 098.7, 101.3, 116.10–11 settled in the build): `SelectorPolicy.RewriteBuiltIn` and
+    `And`, `QueryPreset.FoldAccents` (working names), the presets' versions and folds, `PresetDraftProviderTests`.
+    PropertySelectors (3001), QueryShaper (1847) and provider tests (1340, the gap-property tests out) pass. Left: an
+    app's default orders and tiebreakers are parsed without the policy, and aggregate argument types (096.8) stay open;
+    the markdown docs go with step 7.
   - [ ] 4c. Stores with one preset each, the app's rules in memory, the "can be null" hint from the store's model
     (099, 102).
   - [ ] 4d. Grammar semantics: C#'s numeric promotion with literals taking the other operand's type, division by zero

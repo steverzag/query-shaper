@@ -22,16 +22,6 @@ namespace Steverzag.ProviderTests
 
 		public override bool FoldsNonAsciiCase => false;
 
-		public override bool AddsToDateTimeOffsets => false;
-
-		public override bool RoundsDecimals => false;
-
-		public override IReadOnlySet<Type> DateDifferenceTypesWithFallback { get; } = new HashSet<Type> { typeof(DateTime), typeof(DateOnly) };
-
-		public override IReadOnlySet<Type> CalendarDifferenceTypes { get; } = new HashSet<Type> { typeof(DateOnly) };
-
-		public override IReadOnlySet<Type> CalendarDifferenceTypesWithFallback { get; } = new HashSet<Type> { typeof(DateTime), typeof(DateOnly) };
-
 		public override double DateDifferenceTolerance => 1e-3;
 
 		protected override async Task<DbContextOptions<MomentContext>> StartAsync()
@@ -86,6 +76,8 @@ namespace Steverzag.ProviderTests
 	public sealed class SqliteRelationTests(SqliteFixture fixture, ITestOutputHelper output) : RelationProviderTests<SqliteFixture>(fixture, output);
 
 	public sealed class SqliteRelationRequestTests(SqliteFixture fixture) : RelationRequestProviderTests<SqliteFixture>(fixture);
+
+	public sealed class SqlitePresetDraftTests(SqliteFixture fixture, ITestOutputHelper output) : PresetDraftProviderTests<SqliteFixture>(fixture, output);
 
 	public sealed class SqliteRequestVariableTests(SqliteFixture fixture) : RequestVariableProviderTests<SqliteFixture>(fixture);
 

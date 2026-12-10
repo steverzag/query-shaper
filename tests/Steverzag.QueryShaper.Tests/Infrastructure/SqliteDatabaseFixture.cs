@@ -23,7 +23,6 @@ namespace Steverzag.QueryShaper.Tests.Infrastructure
 
 			_options = new DbContextOptionsBuilder<TestDbContext>()
 				.UseSqlite(_connection)
-				.UseDecimalMathAsDouble()
 				.Options;
 
 			using var context = CreateContext();
@@ -45,8 +44,7 @@ namespace Steverzag.QueryShaper.Tests.Infrastructure
 		public DbContextOptions<TestDbContext> CreateOptions(Action<DbContextOptionsBuilder<TestDbContext>> configure)
 		{
 			var builder = new DbContextOptionsBuilder<TestDbContext>()
-				.UseSqlite(_connection)
-				.UseDecimalMathAsDouble();
+				.UseSqlite(_connection);
 			configure(builder);
 			return builder.Options;
 		}

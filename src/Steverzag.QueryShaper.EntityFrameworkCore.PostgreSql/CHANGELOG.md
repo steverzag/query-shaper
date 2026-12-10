@@ -10,3 +10,6 @@ the EF family's tag, `queryshaper-entityframeworkcore-v<version>`.
 - `PostgreSqlPresets.Default`, the PostgreSQL preset for `QueryShaperOptions.QueryPreset` (decisions 098, 109.5, 109.6). It holds
   what `ProviderMemberFilters.PostgreSql`, `ProviderUnsortableTypes.PostgreSql` and `ProviderUnsupportedConditions.PostgreSql` held in
   Steverzag.QueryShaper.EntityFrameworkCore.
+- The preset carries PostgreSQL's versions of the built-ins (decision 097): `Round` on a `double` rounds in
+  `numeric`, as `UseDoubleRoundingAsDecimal` did, since PostgreSQL rounds a `double precision` half to even. Accents
+  fold through `unaccent()`, as `UseAccentInsensitiveSearch` did; the database needs the `unaccent` extension.

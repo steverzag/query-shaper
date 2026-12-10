@@ -72,8 +72,8 @@ namespace Steverzag.QueryShaper.Configuration
 		/// does, optionally ignoring accents, so <c>jose</c> finds <c>José</c>.
 		/// </summary>
 		/// <remarks>
-		/// On EF Core, register the EF add-on's <c>UseAccentInsensitiveSearch()</c>, which translates it on PostgreSQL and SQL
-		/// Server. See <see cref="BaseSearchConfiguration.Configure{T}(IEnumerable{string}, bool, bool)"/>.
+		/// The shaper folds accents as its preset's <see cref="QueryPreset.FoldAccents"/> says, and fails to start with a preset
+		/// that can't. See <see cref="BaseSearchConfiguration.Configure{T}(IEnumerable{string}, bool, bool)"/>.
 		/// </remarks>
 		/// <typeparam name="T">The type to search.</typeparam>
 		/// <param name="searchLookups">Selectors whose type is <see cref="string"/>.</param>

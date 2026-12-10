@@ -9,9 +9,9 @@ using Steverzag.QueryShaper.Linq;
 namespace Steverzag.QueryShaper.EntityFrameworkCore.Specification.Tests
 {
 	/// <summary>
-	/// <c>DiffDays()</c> and the other <c>Diff…</c> functions against a real database, with and without <c>UseDateDifferenceTranslation</c> (Shapely Shop
-	/// finding 6). Each selector is filtered with <c>&gt;</c> at points between the values it has in memory, so the rows a
-	/// database returns are compared without depending on floating-point ties.
+	/// <c>DiffDays()</c> and the other <c>Diff…</c> functions against a real database, through the provider's preset
+	/// (Shapely Shop finding 6, decision 097). Each selector is filtered with <c>&gt;</c> at points between the values it
+	/// has in memory, so the rows a database returns are compared without depending on floating-point ties.
 	/// </summary>
 	public abstract class DateDifferenceProviderTests<TFixture>(TFixture fixture) : IClassFixture<TFixture>
 		where TFixture : ProviderFixture
@@ -46,15 +46,25 @@ namespace Steverzag.QueryShaper.EntityFrameworkCore.Specification.Tests
 			return data;
 		}
 
-		// Measured on EF Core 10 with SQLite, SQL Server 2022 and PostgreSQL 17.
-		private bool TranslatesWithout(string type) => fixture.DateDifferenceTypes.Any(t => t.Name == type);
+		private bool IsRefused(string selector)
+		{
+			try
+			{
+				using var context = fixture.CreateContext();
+				_ = fixture.Shaper.Filter(context.Spans, [Node(selector, FilterCondition.GreaterThan, 0)]);
+				return false;
+			}
+			catch (QueryRequestException ex) when (ex.Detail.Contains("isn't available for"))
+			{
+				return true;
+			}
+		}
 
-		private bool TranslatesWith(string type) => fixture.DateDifferenceTypesWithFallback.Any(t => t.Name == type);
+		private static ConditionNode Node(string selector, FilterCondition condition, double value)
+			=> new() { Field = selector, Condition = condition, Value = value };
 
-		private MomentContext WithTranslation() => fixture.CreateContext(o => o.UseDateDifferenceTranslation());
-
-		private static IQueryable<Span> Where(MomentContext context, string selector, double value)
-			=> context.Spans.Where([new ConditionNode { Field = selector, Condition = FilterCondition.GreaterThan, Value = value }]);
+		private IQueryable<Span> Where(MomentContext context, string selector, double value)
+			=> fixture.Shaper.Filter(context.Spans, [Node(selector, FilterCondition.GreaterThan, value)]);
 
 		private Func<Span, double?> InMemory(string selector)
 		{
@@ -73,8 +83,9 @@ namespace Steverzag.QueryShaper.EntityFrameworkCore.Specification.Tests
 				yield return whole ? sorted[i - 1] : (sorted[i - 1] + sorted[i]) / 2;
 		}
 
-		private void AssertMatchesMemory(MomentContext context, string selector, bool whole = false)
+		private void AssertMatchesMemory(string selector, bool whole = false)
 		{
+			using var context = fixture.CreateContext();
 			var read = InMemory(selector);
 			foreach (var threshold in Thresholds(fixture.Spans.Select(read), whole))
 			{
@@ -86,26 +97,11 @@ namespace Steverzag.QueryShaper.EntityFrameworkCore.Specification.Tests
 
 		[Theory]
 		[MemberData(nameof(Selectors))]
-		public void WithoutTheFallback_OnlyPostgreSqlTranslates(string selector, string type)
+		public void ThroughThePreset_ADifferenceMatchesMemory_OrIsRefused(string selector, string type)
 		{
-			using var context = fixture.CreateContext();
-
-			if (TranslatesWithout(type))
-				AssertMatchesMemory(context, selector);
-			else
-				Assert.Contains("could not be translated", Assert.Throws<InvalidOperationException>(() => Where(context, selector, 0).ToList()).Message);
-		}
-
-		[Theory]
-		[MemberData(nameof(Selectors))]
-		public void WithTheFallback_EveryProviderButSqliteOffsetsAndDays_Translates(string selector, string type)
-		{
-			using var context = WithTranslation();
-
-			if (TranslatesWith(type))
-				AssertMatchesMemory(context, selector);
-			else
-				Assert.Contains("could not be translated", Assert.Throws<InvalidOperationException>(() => Where(context, selector, 0).ToList()).Message);
+			_ = type;
+			if (!IsRefused(selector))
+				AssertMatchesMemory(selector);
 		}
 
 		public static TheoryData<string, string> CalendarSelectors()
@@ -124,33 +120,13 @@ namespace Steverzag.QueryShaper.EntityFrameworkCore.Specification.Tests
 			return data;
 		}
 
-		// Built from Year, Month, Day and, for DateTime and DateTimeOffset, TimeOfDay (and UtcDateTime for DateTimeOffset).
-		private bool CalendarTranslatesWithout(string type) => fixture.CalendarDifferenceTypes.Any(t => t.Name == type);
-
-		private bool CalendarTranslatesWith(string type) => fixture.CalendarDifferenceTypesWithFallback.Any(t => t.Name == type);
-
 		[Theory]
 		[MemberData(nameof(CalendarSelectors))]
-		public void CompleteMonthsAndYears_WithoutTheFallback_TranslateExceptOnSqlite(string selector, string type)
+		public void ThroughThePreset_CompleteMonthsAndYearsMatchMemory_OrAreRefused(string selector, string type)
 		{
-			using var context = fixture.CreateContext();
-
-			if (CalendarTranslatesWithout(type))
-				AssertMatchesMemory(context, selector, whole: true);
-			else
-				Assert.Contains("could not be translated", Assert.Throws<InvalidOperationException>(() => Where(context, selector, 0).ToList()).Message);
-		}
-
-		[Theory]
-		[MemberData(nameof(CalendarSelectors))]
-		public void CompleteMonthsAndYears_WithTheFallback_TranslateExceptSqliteOffsets(string selector, string type)
-		{
-			using var context = WithTranslation();
-
-			if (CalendarTranslatesWith(type))
-				AssertMatchesMemory(context, selector, whole: true);
-			else
-				Assert.Throws<InvalidOperationException>(() => Where(context, selector, 0).ToList());
+			_ = type;
+			if (!IsRefused(selector))
+				AssertMatchesMemory(selector, whole: true);
 		}
 
 		[Theory]
@@ -164,13 +140,10 @@ namespace Steverzag.QueryShaper.EntityFrameworkCore.Specification.Tests
 		}
 
 		[Fact]
-		public void TheFallback_ValuesMatchMemory()
+		public void ThePreset_ValuesMatchMemory()
 		{
 			const string selector = $"{nameof(Span.End)}|{SelectorDefaults.DateDiffSeconds}({nameof(Span.Start)})";
-			if (!TranslatesWith(nameof(DateTime)))
-				return;
-
-			using var context = WithTranslation();
+			using var context = fixture.CreateContext();
 			var read = InMemory(selector);
 			// SQLite reads dates through julianday(), so it's within a millisecond; the others are exact to the microsecond.
 			var tolerance = fixture.DateDifferenceTolerance;
@@ -179,10 +152,10 @@ namespace Steverzag.QueryShaper.EntityFrameworkCore.Specification.Tests
 			foreach (var span in fixture.Spans)
 			{
 				var value = read(span)!.Value;
-				var ids = context.Spans.Where(
+				var ids = fixture.Shaper.Filter(context.Spans,
 				[
-					new ConditionNode { Field = selector, Condition = FilterCondition.GreaterThan, Value = value - tolerance },
-					new ConditionNode { Field = selector, Condition = FilterCondition.LessThan, Value = value + tolerance },
+					Node(selector, FilterCondition.GreaterThan, value - tolerance),
+					Node(selector, FilterCondition.LessThan, value + tolerance),
 				]).Select(s => s.Id).ToList();
 
 				Assert.Contains(span.Id, ids);
@@ -190,26 +163,23 @@ namespace Steverzag.QueryShaper.EntityFrameworkCore.Specification.Tests
 		}
 
 		[Fact]
-		public void TheFallback_WritesTheProvidersSql()
+		public void ThePreset_WritesTheProvidersSql()
 		{
-			if (fixture.DateDifferenceFallbackSql.Count == 0)
+			if (fixture.DateDifferenceSql.Count == 0)
 				return;
 
-			using var context = WithTranslation();
+			using var context = fixture.CreateContext();
 			var sql = Where(context, $"{nameof(Span.End)}|{SelectorDefaults.DateDiffDays}({nameof(Span.Start)})", 3).ToQueryString()
 				+ Where(context, $"{nameof(Span.EndDay)}|{SelectorDefaults.DateDiffDays}({nameof(Span.StartDay)})", 3).ToQueryString();
 
-			foreach (var fragment in fixture.DateDifferenceFallbackSql)
+			foreach (var fragment in fixture.DateDifferenceSql)
 				Assert.Contains(fragment, sql);
 		}
 
 		[Fact]
-		public void TwoCenturies_IsExact_WithTheFallback()
+		public void TwoCenturies_IsExact()
 		{
-			if (!TranslatesWith(nameof(DateTime)))
-				return;
-
-			using var context = WithTranslation();
+			using var context = fixture.CreateContext();
 			var twoCenturies = (fixture.Spans[3].End - fixture.Spans[3].Start).TotalSeconds;
 			var selector = $"{nameof(Span.End)}|{SelectorDefaults.DateDiffSeconds}({nameof(Span.Start)})";
 
@@ -220,9 +190,8 @@ namespace Steverzag.QueryShaper.EntityFrameworkCore.Specification.Tests
 		[Fact]
 		public void OrderByADifference()
 		{
-			using var context = TranslatesWithout(nameof(DateTime)) && TranslatesWithout(nameof(DateTimeOffset)) ? fixture.CreateContext() : WithTranslation();
-			var ids = context.Spans
-				.OrderBy([new OrderParameters($"{nameof(Span.End)}|{SelectorDefaults.DateDiffHours}({nameof(Span.Start)})", OrderDirection.Descending)])
+			using var context = fixture.CreateContext();
+			var ids = fixture.Shaper.Order(context.Spans, [new OrderParameters($"{nameof(Span.End)}|{SelectorDefaults.DateDiffHours}({nameof(Span.Start)})", OrderDirection.Descending)])
 				.Select(s => s.Id)
 				.ToList();
 
@@ -230,13 +199,16 @@ namespace Steverzag.QueryShaper.EntityFrameworkCore.Specification.Tests
 		}
 
 		[Theory]
-		[InlineData($"{SelectorDefaults.DateUtcNow}()|{SelectorDefaults.DateDiffDays}({nameof(Span.Start)})", nameof(DateTime))]
-		[InlineData($"{SelectorDefaults.DateNow}()|{SelectorDefaults.DateDiffDays}({nameof(Span.Start)})", nameof(DateTime))]
-		[InlineData($"{SelectorDefaults.DateUtcNowOffset}()|{SelectorDefaults.DateDiffDays}({nameof(Span.StartOffset)})", nameof(DateTimeOffset))]
-		[InlineData($"{SelectorDefaults.DateNowOffset}()|{SelectorDefaults.DateDiffDays}({nameof(Span.StartOffset)})", nameof(DateTimeOffset))]
-		public void SinceNow_EveryStartIsInThePast(string selector, string type)
+		[InlineData($"{SelectorDefaults.DateUtcNow}()|{SelectorDefaults.DateDiffDays}({nameof(Span.Start)})")]
+		[InlineData($"{SelectorDefaults.DateNow}()|{SelectorDefaults.DateDiffDays}({nameof(Span.Start)})")]
+		[InlineData($"{SelectorDefaults.DateUtcNowOffset}()|{SelectorDefaults.DateDiffDays}({nameof(Span.StartOffset)})")]
+		[InlineData($"{SelectorDefaults.DateNowOffset}()|{SelectorDefaults.DateDiffDays}({nameof(Span.StartOffset)})")]
+		public void SinceNow_EveryStartIsInThePast(string selector)
 		{
-			using var context = TranslatesWithout(nameof(DateTime)) && TranslatesWithout(nameof(DateTimeOffset)) ? fixture.CreateContext() : WithTranslation();
+			if (IsRefused(selector))
+				return;
+
+			using var context = fixture.CreateContext();
 			var query = Where(context, selector, 0).OrderBy(s => s.Id).Select(s => s.Id);
 
 			if (fixture.UtcOnlyTimestamps && selector.StartsWith(SelectorDefaults.DateNow + "()|"))
@@ -252,10 +224,7 @@ namespace Steverzag.QueryShaper.EntityFrameworkCore.Specification.Tests
 				return;
 			}
 
-			if (TranslatesWith(type))
-				Assert.Equal(fixture.Spans.Select(s => s.Id), query.ToList());
-			else
-				Assert.Throws<InvalidOperationException>(() => query.ToList());
+			Assert.Equal(fixture.Spans.Select(s => s.Id), query.ToList());
 		}
 	}
 }

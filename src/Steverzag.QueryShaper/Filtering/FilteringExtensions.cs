@@ -677,8 +677,8 @@ namespace Steverzag.QueryShaper.Linq
 		/// </summary>
 		/// <remarks>
 		/// With <paramref name="ignoreAccents"/>, each lookup and the text are wrapped in <see cref="SearchText.FoldAccents"/>,
-		/// so <c>jose</c> finds <c>José</c>. On EF Core, register the EF add-on's <c>UseAccentInsensitiveSearch()</c>,
-		/// which translates it on PostgreSQL and SQL Server.
+		/// so <c>jose</c> finds <c>José</c>. It runs in memory; EF Core can't translate it on a column, but a shaper's search
+		/// folds accents as its preset says (<see cref="QueryPreset.FoldAccents"/>).
 		/// </remarks>
 		/// <typeparam name="T">The source type.</typeparam>
 		/// <param name="query">The query.</param>

@@ -1,5 +1,6 @@
 using Microsoft.Extensions.Caching.Memory;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
 using Steverzag.QueryShaper;
 using Steverzag.QueryShaper.EntityFrameworkCore;
 
@@ -45,61 +46,28 @@ namespace Steverzag.QueryShaper.EntityFrameworkCore.Specification.Tests.Infrastr
 		/// <summary>Runs once after the database is created, before the seed: for extensions the tests need.</summary>
 		protected virtual Task OnCreatedAsync(MomentContext context) => Task.CompletedTask;
 
-		// Gaps the EF add-on's interceptors cover today. They become preset content when presets carry function rules
-		// (decision 097): a hidden function or a provider version of it, and these properties go.
-
-		/// <summary><c>Round</c>, <c>Ceiling</c>, <c>Floor</c> and <c>Truncate</c> on a <see cref="decimal"/> translate (not on SQLite).</summary>
-		public virtual bool RoundsDecimals => true;
-
-		/// <summary><c>Round(digits)</c> on a <see cref="double"/> translates (not on PostgreSQL, which has no <c>round(double precision, int)</c>).</summary>
-		public virtual bool RoundsDoublesToDigits => true;
-
-		/// <summary><c>AddYears</c> down to <c>AddSeconds</c> on a <see cref="DateTimeOffset"/> translate (not on SQLite).</summary>
-		public virtual bool AddsToDateTimeOffsets => true;
-
-		/// <summary>The date types whose <c>Diff…</c> (days down to microseconds) translates without <c>UseDateDifferenceTranslation</c>.</summary>
-		public virtual IReadOnlySet<Type> DateDifferenceTypes { get; } = new HashSet<Type> { typeof(DateOnly) };
-
-		/// <summary>The date types whose <c>Diff…</c> translates with <c>UseDateDifferenceTranslation</c>.</summary>
-		public virtual IReadOnlySet<Type> DateDifferenceTypesWithFallback { get; } = AllDateTypes;
-
-		/// <summary>The date types whose <c>DiffMonths</c> / <c>DiffYears</c> translate without the fallback.</summary>
-		public virtual IReadOnlySet<Type> CalendarDifferenceTypes { get; } = AllDateTypes;
-
-		/// <summary>The date types whose <c>DiffMonths</c> / <c>DiffYears</c> translate with the fallback.</summary>
-		public virtual IReadOnlySet<Type> CalendarDifferenceTypesWithFallback { get; } = AllDateTypes;
-
-		/// <summary>How close a difference read through the fallback is to the one in memory.</summary>
+		/// <summary>How close a date difference read on the database is to the one in memory.</summary>
 		public virtual double DateDifferenceTolerance => 1e-6;
 
-		/// <summary>SQL the date difference fallback writes, checked when not empty.</summary>
-		public virtual IReadOnlyList<string> DateDifferenceFallbackSql => [];
+		/// <summary>SQL the preset's <c>Diff…</c> writes, checked when not empty.</summary>
+		public virtual IReadOnlyList<string> DateDifferenceSql => [];
 
-		/// <summary>The SQL <c>UseAccentInsensitiveSearch</c> folds a column with, or <see langword="null"/> where it refuses.</summary>
+		/// <summary>The SQL the preset folds a column's accents with, or <see langword="null"/> where it can't.</summary>
 		public virtual string? AccentFoldingSql => null;
 
-		protected static readonly IReadOnlySet<Type> AllDateTypes = new HashSet<Type> { typeof(DateTime), typeof(DateTimeOffset), typeof(DateOnly) };
+		/// <summary>A shaper with <see cref="Preset"/> and no configuration, for the requests the tests run.</summary>
+		public IQueryShaper Shaper => _shaper ??= new ServiceCollection()
+			.AddQueryShaper<NoConfiguration>(o => o.QueryPreset = Preset)
+			.BuildServiceProvider()
+			.GetRequiredService<IQueryShaper>();
+
+		private IQueryShaper? _shaper;
 
 		public List<Moment> Rows { get; private set; } = [];
 
 		public MomentContext CreateContext()
 		{
 			var context = new MomentContext(_options ?? throw new InvalidOperationException("The database isn't started."));
-			context.ChangeTracker.QueryTrackingBehavior = QueryTrackingBehavior.NoTracking;
-			return context;
-		}
-
-		/// <summary>
-		/// A context on the same database, with extra options such as an interceptor. It gets its own internal service
-		/// provider, so its compiled-query cache isn't shared with <see cref="CreateContext()"/>'s: a query compiled with an
-		/// interceptor's rewrite would otherwise be reused by a context without it.
-		/// </summary>
-		public MomentContext CreateContext(Action<DbContextOptionsBuilder<MomentContext>> configure)
-		{
-			var builder = new DbContextOptionsBuilder<MomentContext>(_options ?? throw new InvalidOperationException("The database isn't started."));
-			builder.EnableServiceProviderCaching(false);
-			configure(builder);
-			var context = new MomentContext(builder.Options);
 			context.ChangeTracker.QueryTrackingBehavior = QueryTrackingBehavior.NoTracking;
 			return context;
 		}

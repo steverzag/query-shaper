@@ -1,16 +1,44 @@
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
 using Steverzag.QueryShaper.EntityFrameworkCore.Specification.Tests.Infrastructure;
 using Steverzag.QueryShaper.Configuration;
-using Steverzag.QueryShaper.EntityFrameworkCore;
 using Steverzag.QueryShaper;
 using Steverzag.QueryShaper.Linq;
 
 namespace Steverzag.QueryShaper.EntityFrameworkCore.Specification.Tests
 {
+	/// <summary>A search on <see cref="Word.Text"/> that ignores accents and case.</summary>
+	public sealed class AccentWordSearch : QueryShaperConfiguration
+	{
+		protected override void OnConfiguring(QueryShaperConfigurationBuilder builder)
+			=> builder.ConfigureSearch<Word>([nameof(Word.Text)], caseSensitive: false, ignoreAccents: true);
+	}
+
+	/// <summary>A search on <see cref="Word.Text"/> that ignores accents and compares case.</summary>
+	public sealed class CaseSensitiveAccentWordSearch : QueryShaperConfiguration
+	{
+		protected override void OnConfiguring(QueryShaperConfigurationBuilder builder)
+			=> builder.ConfigureSearch<Word>([nameof(Word.Text)], caseSensitive: true, ignoreAccents: true);
+	}
+
+	/// <summary>A search on <see cref="Word.Text"/> that compares accents.</summary>
+	public sealed class PlainWordSearch : QueryShaperConfiguration
+	{
+		protected override void OnConfiguring(QueryShaperConfigurationBuilder builder)
+			=> builder.ConfigureSearch<Word>([nameof(Word.Text)], caseSensitive: false);
+	}
+
+	/// <summary>A search written as an expression that folds accents itself.</summary>
+	public sealed class ExpressionWordSearch : QueryShaperConfiguration
+	{
+		protected override void OnConfiguring(QueryShaperConfigurationBuilder builder)
+			=> builder.ConfigureSearch<Word>((w, s) => SearchText.FoldAccents(w.Text)!.ToLower().Contains(SearchText.FoldAccents(s)!));
+	}
+
 	/// <summary>
-	/// <c>ignoreAccents: true</c> against a real database, with and without <c>UseAccentInsensitiveSearch</c> (decision 067,
-	/// Shapely Shop finding 8). PostgreSQL folds through <c>unaccent()</c>, SQL Server through a <c>_CS_AI</c> collation, and
-	/// SQLite can't.
+	/// <c>ignoreAccents: true</c> against a real database, through the provider's preset (decisions 067 and 097, Shapely
+	/// Shop finding 8). PostgreSQL folds through <c>unaccent()</c>, SQL Server through a <c>_CS_AI</c> collation, and
+	/// SQLite can't, so a shaper with such a search doesn't start there.
 	/// </summary>
 	public abstract class AccentSearchProviderTests<TFixture> : IClassFixture<TFixture>
 		where TFixture : ProviderFixture
@@ -23,44 +51,48 @@ namespace Steverzag.QueryShaper.EntityFrameworkCore.Specification.Tests
 			_fixture = fixture;
 		}
 
-		private bool Folds => _fixture.AccentFoldingSql is not null;
+		private bool Folds => _fixture.Preset.FoldAccents is not null;
 
-		private MomentContext WithSearch() => _fixture.CreateContext(o => o.UseAccentInsensitiveSearch());
+		private IQueryShaper Shaper<TConfiguration>() where TConfiguration : QueryShaperConfiguration, new()
+			=> new ServiceCollection()
+				.AddQueryShaper<TConfiguration>(o => o.QueryPreset = _fixture.Preset)
+				.BuildServiceProvider()
+				.GetRequiredService<IQueryShaper>();
 
-		private static int[] Ids(MomentContext context, string text, bool caseSensitive = false)
+		private int[] Search<TConfiguration>(string text) where TConfiguration : QueryShaperConfiguration, new()
 		{
-			using (context)
-			{
-				return [.. context.Words.WhereSearch([nameof(Word.Text)], text, caseSensitive, ignoreAccents: true).Select(w => w.Id).OrderBy(id => id)];
-			}
+			using var context = _fixture.CreateContext();
+			return [.. Shaper<TConfiguration>().Search(context.Words, text).Select(w => w.Id).OrderBy(id => id)];
 		}
 
-		private int[] Search(string text, bool caseSensitive = false) => Ids(WithSearch(), text, caseSensitive);
+		private int[] Search(string text, bool caseSensitive = false)
+			=> caseSensitive ? Search<CaseSensitiveAccentWordSearch>(text) : Search<AccentWordSearch>(text);
 
 		[Fact]
-		public void WithoutTheInterceptor_EFCantTranslateTheFold()
+		public void WithoutThePreset_EFCantTranslateTheFold()
 		{
-			var exception = Assert.Throws<InvalidOperationException>(() => Ids(_fixture.CreateContext(), "jose"));
+			using var context = _fixture.CreateContext();
+			var exception = Assert.Throws<InvalidOperationException>(() =>
+				context.Words.WhereSearch([nameof(Word.Text)], "jose", caseSensitive: false, ignoreAccents: true).ToList());
 			Assert.Contains("could not be translated", exception.Message);
 			Assert.Contains(nameof(SearchText.FoldAccents), exception.Message);
 		}
 
 		[Fact]
-		public void WithoutTheFlag_AccentsAreCompared_AndTheInterceptorChangesNothing()
+		public void WithoutTheFlag_AccentsAreCompared()
 		{
-			using var context = WithSearch();
-			Assert.Equal([1, 4], context.Words.WhereSearch([nameof(Word.Text)], "jos").Select(w => w.Id).OrderBy(id => id).ToArray());
-			Assert.Empty(context.Words.WhereSearch([nameof(Word.Text)], "muller").Select(w => w.Id).ToArray());
+			Assert.Equal([1, 4], Search<PlainWordSearch>("jos"));
+			Assert.Empty(Search<PlainWordSearch>("muller"));
 		}
 
 		[Fact]
-		public void OnSqlite_TheSearchIsNotSupported()
+		public void OnAPresetThatCantFold_TheShaperDoesntStart()
 		{
 			if (Folds)
 				return;
 
-			var exception = Assert.Throws<NotSupportedException>(() => Search("jose"));
-			Assert.Contains("SQLite", exception.Message);
+			var exception = Assert.Throws<InvalidOperationException>(() => Shaper<AccentWordSearch>());
+			Assert.Contains("ignoreAccents", exception.Message);
 		}
 
 		[Fact]
@@ -124,38 +156,23 @@ namespace Steverzag.QueryShaper.EntityFrameworkCore.Specification.Tests
 		}
 
 		[Fact]
-		public void TheColumnIsFoldedInSql_TheTextIsSentFolded()
+		public void TheColumnIsFoldedInSql()
 		{
-			if (!Folds)
+			if (!Folds || _fixture.AccentFoldingSql is null)
 				return;
 
-			using var context = WithSearch();
-			var sql = context.Words.WhereSearch([nameof(Word.Text)], "ŁÓDŹ", false, true).ToQueryString();
-			Assert.Contains(_fixture.AccentFoldingSql!, sql);
-			Assert.Contains("'%LODZ%'", sql);
-			Assert.Contains("'%lodz%'", sql);
+			using var context = _fixture.CreateContext();
+			var sql = Shaper<AccentWordSearch>().Search(context.Words, "ŁÓDŹ").ToQueryString();
+			Assert.Contains(_fixture.AccentFoldingSql, sql);
 		}
 
 		[Fact]
-		public void AConfiguredSearch_RunsThroughTheInterceptor()
+		public void AnExpressionSearch_IsFoldedToo()
 		{
 			if (!Folds)
 				return;
 
-			var configuration = new BaseSearchConfiguration().Configure<Word>([nameof(Word.Text)], caseSensitive: false, ignoreAccents: true);
-			using var context = WithSearch();
-			Assert.Equal([1, 4], context.Words.WhereSearch("JOSÉ", configuration).Select(w => w.Id).OrderBy(id => id).ToArray());
-		}
-
-		[Fact]
-		public void AnExpressionSearch_CanUseTheFoldToo()
-		{
-			if (!Folds)
-				return;
-
-			using var context = WithSearch();
-			var search = "muller";
-			Assert.Equal([2], context.Words.Where(w => SearchText.FoldAccents(w.Text)!.ToLower().Contains(SearchText.FoldAccents(search)!)).Select(w => w.Id).ToArray());
+			Assert.Equal([2], Search<ExpressionWordSearch>("muller"));
 		}
 
 		[Fact]
