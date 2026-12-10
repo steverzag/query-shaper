@@ -1851,40 +1851,115 @@ Clear limits for PropertySelectors, QueryShaper core and the EF add-on, and the 
 
 **3. Revisit type decisions.**
 Implementation choices about types made along the way, to confirm or change while breaking is still cheap.
-- [ ] Why an `int` slot becomes `long` in a union (decision 089: `int` → `long` widening), and the general rule for
+- [x] Why an `int` slot becomes `long` in a union (decision 089: `int` → `long` widening), and the general rule for
   a union's or blend's column type.
-- [ ] Why tables order by column index, and whether a client should order by column name.
-- [ ] `DateTimeOffset` union slots read back at UTC (the `[Unreleased]` fix): is losing the offset acceptable?
-- [ ] Date differences as `double` (decision 065) and complete months/years as `int` (066), against `TimeSpan`
+  **Confirmed 2026-12-09 (no change to the code):** one slot per family of values (089.4–5), so integers are `long?`;
+  the column *is* a `long` for everything the request does with it, and the JSON is the same. Reporting the narrowest
+  type while storing `long` was rejected (it would mispredict overflow and casts), and so were more slot kinds. Docs:
+  one shared table, "Column types of unions and blends" in `query-shaper.md`, linked from Unions and Blends.
+- [x] Why tables order by column index, and whether a client should order by column name.
+  **Decided 2026-12-09 (decision 100), to build:** a table order takes `column` (the index) or `field` (a selector
+  parsed as a column: per row, or a key / per group with `groupBy`), so a table can order by a value it doesn't show,
+  as a `QueryRequest` can. Additive. Named columns were set aside (theme 4 if ever wanted).
+- [x] `DateTimeOffset` union slots read back at UTC (the `[Unreleased]` fix): is losing the offset acceptable?
+  **Accepted 2026-12-09 (docs only):** it affects only a literal in a union column; a `DateTimeOffset` is an instant,
+  and the offset survives only where the provider stores it (not PostgreSQL). One line in "Column types of unions and
+  blends".
+- [x] Date differences as `double` (decision 065) and complete months/years as `int` (066), against `TimeSpan`
   (decision 027).
-- [ ] `decimal` on SQLite stored as text, and `UseDoubleRoundingAsDecimal`: what the libraries promise about
+  **Confirmed 2026-12-09 (no change):** with 096 the provider argument no longer decides, but the types still fit:
+  reports need numbers (averages, filters, charts), a `double` is plain JSON where a `TimeSpan` is a string to
+  parse, and `TimeSpan` has no filter form. Possible later, additive and guarded per provider (096): a
+  `TimeSpan`-returning difference or `End - Start` as an operator, if durations as values are ever needed.
+- [x] `decimal` on SQLite stored as text, and `UseDoubleRoundingAsDecimal`: what the libraries promise about
   numeric precision.
-- [ ] Nullability rules: lifting nullable keys (090), `bool?` in conditions (079), casts that declare no type until
+  **Decided 2026-12-09 (decision 101), to build:** the numeric promise (`decimal` exact where the engine computes in
+  decimal; on SQLite rounding in `double` and the rest a 400 through the preset; `double` is IEEE; no silent loss
+  when combining types), and `Round` rounds a half away from zero everywhere, in memory too (breaking at midpoints
+  in memory).
+- [x] Nullability rules: lifting nullable keys (090), `bool?` in conditions (079), casts that declare no type until
   built.
-- [ ] Literal types: `42` vs `5L` vs `9.99m`, and which numeric type wins in arithmetic and `Coalesce`/`If`.
+  **Decided 2026-12-09 (decision 102), to build:** the rules are confirmed; the gap (unannotated optional navigations
+  declared non-nullable, a 500) is closed with a "can be null" hint on the member filter, filled by the EF add-on
+  from the store's model (099.6).
+- [x] Literal types: `42` vs `5L` vs `9.99m`, and which numeric type wins in arithmetic and `Coalesce`/`If`.
+  **Decided 2026-12-09 (decision 103), to build:** literal forms confirmed; common types follow C#'s promotion
+  (below `int` → `int`, `uint` with signed → `long`, `ulong` with signed and `decimal` with `double` / `float` are a
+  400 with a cast hint), and a numeric literal takes the other operand's type (`Price * 1.1` stays valid).
+
+**Theme 3 closed 2026-12-09:** decisions 100–103 to build; items 1, 3 and 4 confirmed (docs only).
 
 **4. API coherence.**
 The same feature should look the same wherever it's reachable.
 - [ ] The trusted layer (`IQueryable` extensions, `Linq`) should do everything the request layer (`IQueryShaper`)
   does: list each request feature and its trusted equivalent, and fill the gaps (or decide a gap is on purpose).
-- [ ] Generic vs. table methods: the same feature with two contracts (`Query<T>` / `QueryTable`, `Page` /
+- [x] Generic vs. table methods: the same feature with two contracts (`Query<T>` / `QueryTable`, `Page` /
   `Table`, `CursorPage` / cursor tables, `DescribeFields` / `DescribeColumns`). Check each has the same options,
-  errors and async forms.
-- [ ] Sync vs. async: every core entry point that reads has an EF add-on async form (and the reverse).
-- [ ] PropertySelectors: generic vs. non-generic forms (decision 016), `Parse` overloads (names, sets), and where they
-  behave differently (errors at build time in the non-generic form, the optional item in Phase 3).
-- [ ] Naming: methods, options, enums and result types read the same way across both libraries (decision 086 for
+  errors and async forms. Orders are aligned by decision 100 (a table order can name a `field`). **Method (owner,
+  2026-12-09):** start theme 4 with a feature matrix: each request feature (search, filters, `let`, `groupBy`,
+  `having`, columns, order, page, cursor, joins, `Previous`/`Next`, in-memory functions) against each place a request
+  can be (grid, table, grouped table, union branch and top layer, blend side and top layer, row set, trusted layer):
+  supported, refused on purpose, or missing without a reason. Then walk the gaps one by one.
+
+  **The matrix (2026-12-09, from the request types, `query-shaper.md` and the trusted extensions).** ✓ supported,
+  ✗ refused on purpose, **G** a gap to discuss, – doesn't apply.
+
+  | feature | grid | table | grouped table | cursor table | union branch | union top | blend side | blend top | row set | trusted layer |
+  |---|---|---|---|---|---|---|---|---|---|---|
+  | `search` | ✓ | ✓ | ✓ | ✓ | (the request's, per branch) | ✓ | ✓ | ✗ search each side | ✓ every column | ✓ `WhereSearch` |
+  | `filters` | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ `Where` |
+  | `let` | ✓ | ✓ | ✓ | ✓ | ✗ use the request's | ✓ | ✗ use columns / request | ✓ | ✓ | ✗ C# variables (105) |
+  | `groupBy` / `having` | ✗ DTO map | – | ✓ | 104 | ✗ the request groups | ✓ | ✓ | ✓ | ✓ | ✓ `GroupBy` / `Having` |
+  | columns | ✗ DTO map | ✓ | ✓ | ✓ | ✓ named | ✓ | ✓ named | ✓ | ✓ | ✓ `SelectValues` |
+  | order by field | ✓ | 100 | 100 | 100 | ✗ the request orders | 100 | ✗ read whole | 100 | 100 | ✓ `OrderBy` |
+  | page by number | ✓ | ✓ | ✓ | – | – | ✓ | ✗ read whole | ✓ | ✓ | ✓ `Paginate` |
+  | cursor | ✓ `CursorPage` | – | 104 | ✓ | – | later (104.5) | – | ✗ in memory, stable | ✗ in memory, stable | 105 `CursorPaginate` |
+  | named source / joins | ✗ DTO, no `dataSource` | ✓ | ✓ | ✓ source; joins 104 | ✓ | – | ✓ | – | ✗ blend instead | ✗ write LINQ |
+  | `Previous` / `Next` | ✗ no columns | ✓ columns | ✓ columns | ✗ rows before the page | ✗ use the union's (106) | ✓ columns | ✗ use the blend's (106) | ✓ columns | ✓ columns (106.3) | ✗ C# after reading (105) |
+  | in-memory functions | ✗ | columns | columns | ✓ | ✗ use the union's (106) | columns | ✓ (106) | ✓ everywhere | ✓ everywhere | – |
+  | sync form | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✗ async only | ✗ async only | ✗ async only | ✓ |
+
+  **Cursor gap decided 2026-12-09 (decision 104), to build:** grouped tables and joins get cursors (stable paging);
+  row sets and blends refused on purpose; cursors on unions are later work (a branch tag plus each branch's key).
+  **Trusted-layer gap decided 2026-12-09 (decision 105), to build:** a trusted keyset method; no trusted `let` or
+  `Previous` / `Next`, on purpose.
+  **Open cells decided 2026-12-09 (decision 106), to build:** union branches refuse neighbors and in-memory functions
+  with a clear 400; blend sides refuse neighbors, allow in-memory functions; neighbors stay columns-only (106.3).
+  **Matrix closed 2026-12-09:** no gaps left; the async-only cells go to the sync vs. async item.
+- [x] Sync vs. async: every core entry point that reads has an EF add-on async form (and the reverse). **Decided
+  2026-12-09 (decision 107), to build:** the pairs are complete; when the client chooses what's read (a
+  `dataSource`), only async forms exist; sync stays where the app passes its own `IQueryable<T>`.
+- [x] PropertySelectors: generic vs. non-generic forms (decision 016), `Parse` overloads (names, sets), and where they
+  behave differently (errors at build time in the non-generic form, the optional item in Phase 3). **Decided
+  2026-12-09 (decision 108), to build:** PropertySelectors keeps both forms (non-generic for runtime types, docs
+  state the trade-off); QueryShaper builds generic only (the trusted `OrderBy` takes `PropertySelector<T>`).
+- [x] Naming: methods, options, enums and result types read the same way across both libraries (decision 086 for
   verbs), and the working names still open (`IQueryShaper.Limits`, `Relevance()`, …) get their final names.
+  **Decided 2026-12-09 (decision 109, 11 points), to build:** `SelectorPolicy`, `ExceptFunctions` / `OnlyFunctions`,
+  `Override`, `Store`, `ProviderPreset` with a static class per package and `o.ProviderPreset`, packages `.Sqlite` /
+  `.SqlServer` / `.PostgreSql`, `CursorPaginate`, released working names kept, `WithRules` /
+  `WithRulesFromAssembly`, `CursorTablePage` / `CursorTableQuery`, `MemberExplorer`.
+
+**Theme 4 closed 2026-12-09:** decisions 104–109, all to build.
 
 **5. API verbosity.**
 Make the common cases short without adding API for one-liners.
-- [ ] The setup path: what an app writes from `AddQueryShaper<T>()` to a first working endpoint, measured against
+- [x] The setup path: what an app writes from `AddQueryShaper<T>()` to a first working endpoint, measured against
   the demos (Shapely Shop, Shapely Lens) and the sample. Includes, from 099: how a store gets its preset and its model
-  (`MappedOnly`) at startup with less code than a context from `IServiceScopeFactory` in `Configure`.
-- [ ] The namespaces an endpoint has to import (decision 086's "namespaces by scenario").
-- [ ] Builders and overloads that take many parameters (search, cursor paging, describe calls).
-- [ ] What the demos wrote as helpers around the libraries, as candidates (each checked against "no API for
-  one-liners").
+  (`MappedOnly`) at startup with less code than a context from `IServiceScopeFactory` in `Configure`. **Decided
+  2026-12-09 (decision 110), to build:** `preset.MappedOnly<TDbContext>()` reads the model from DI once;
+  `NavigationsOf` folds in.
+- [x] The namespaces an endpoint has to import (decision 086's "namespaces by scenario"). **Decided
+  2026-12-09 (decision 111):** 082 holds; the sprint's new types placed by it.
+- [x] Builders and overloads that take many parameters (search, cursor paging, describe calls). **Checked
+  2026-12-09, no change:** the reads take the minimum; the EF add-on supplies `uniqueKey` / `fallbackOrder`; the
+  rest are real choices with defaults.
+- [x] What the demos wrote as helpers around the libraries, as candidates (each checked against "no API for
+  one-liners"). **Decided 2026-12-09:** 112 (`PaginatedList.Items`), 113 (the catalog through the policy,
+  `IQueryShaper.Policy`), 114 (`QueryShaperFunctions.InMemory`); the exception handlers and description projections
+  stay the app's.
+
+**Theme 5 closed 2026-12-09:** decisions 110–114, all to build.
 
 **6. Future scaling.**
 How the projects grow without redesign: more providers, more data sources.

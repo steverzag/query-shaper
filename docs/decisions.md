@@ -4646,6 +4646,8 @@ and the server matters too (MySQL vs MariaDB).
    preset from the public building blocks.
 4. `MemberFilter.Portable` is removed: an app that picks its database at deploy time uses
    `ProviderPresets.For(name)` at startup.
+   **Amended by 109.5 (same day):** `ProviderPresets.For(name)` is removed (the base package can't see the provider
+   packages); presets live in a static class per provider package, and such an app writes a `switch` over them.
 5. A package per EF provider. The base EF add-on is provider-neutral (async entry points, `ValueOverflow` with
    SQLSTATE `22003`, the preset type and its building blocks). Each provider package depends on its EF provider, calls
    its API directly, and holds its presets; server variants are presets inside it. Now: SQLite, SQL Server and
@@ -4718,3 +4720,334 @@ one (the first branch's, the root's).
 - **`Database` as the name:** a store can be a static list or a provider that isn't a database.
 **Consequence:** `AddSource(name, factory, preset)` from 097.5 isn't built; stores are. A misregistered store (a
 SQLite context under the SQL Server preset) isn't detected. The name `Store`: theme 4.
+
+### 100: A table order names a column or a field (2026-12-09)
+**Status:** accepted (owner, 2026-12-09). Prerelease sprint, theme 3, item 2. Additive.
+**Context:** a `TableRequest` orders by 0-based column (`{ "column": 2 }`, the keys first), the index the result's
+`columns` array uses; a `QueryRequest` orders by any selector (`{ "field": "Reviews.Stars|Average()" }`), shown or
+not. So a table can't order by a value it doesn't show (orders by `CreatedAt` without that column, categories by
+`Count()` without showing it): the client adds the column and hides it. Ordering by name alone isn't possible either,
+since a table's columns are selectors with no names.
+**Decision:**
+1. `TableOrder` takes `column` (the index, as today) or `field` (a selector); exactly one, else a 400 at `order[i]`.
+2. A `field` parses as a column would: on each row without `groupBy`; with it, a key or a value read on each group
+   (`Count()`, `Sum(Amount)`), as `having` is. On a union it uses the union's column names, on a blend's top layer
+   `alias.Column`. Errors point to `order[i].field`.
+3. The usual order guards apply (`MaxOrders`, `UnsortableTypes`, the member filter with 096's function rules); it
+   counts toward no column cap.
+4. The result is unchanged: a `field` that isn't shown doesn't appear in `columns`.
+5. A cursor table carries a hidden order value in its cursor, as it does the key tiebreakers (how the cursor encodes
+   it is checked when building).
+**Considered:**
+- **Keep the index only:** the gap stays, and tables and grids keep two meanings of an order.
+- **Replace `column` with `field`:** one form, but sorting by a shown, complex column means writing it twice, and
+  every client breaks.
+- **Named columns in table requests (`"columns": { "Share": "…" }`), ordering by name:** a larger feature (names in
+  results); for theme 4 if it's ever wanted.
+**Consequence:** two ways to order by a shown column (`column: 1` or `field: "Quantity"`). Saved reports that order by
+`field` survive reordered columns. Theme 4's "generic vs. table methods" check notes that orders are aligned.
+
+### 101: The numeric promise, and `Round` rounds half away from zero everywhere (2026-12-09)
+**Status:** accepted (owner, 2026-12-09). Prerelease sprint, theme 3, item 5. Complements 098.2's promise; changes
+the in-memory result of 024's `Round` at midpoints.
+**Context:** `decimal` is exact in memory, on SQL Server and on PostgreSQL, and stored as text on SQLite, where EF
+can't order it or take its `Min` / `Max` and the rounding functions run in `double` (024's fallback, a provider
+version since 097). `double` is IEEE everywhere. The built-in `Round` builds `Math.Round(x)` / `Math.Round(x, n)`,
+which .NET rounds half to even, while SQL Server, PostgreSQL and SQLite round half away from zero; it was documented
+as a provider fact. With blends and row sets evaluated in memory, the same report could give `10.3` from a database
+side and `10.2` from the top layer, which 098's "runs right" promise doesn't allow.
+**Decision:**
+1. **The numeric promise**, stated next to 098.2's: `decimal` is exact wherever the engine computes in decimal (in
+   memory, SQL Server, PostgreSQL); on SQLite, which stores it as text, the rounding functions work in `double`
+   precision, and what SQLite can't do on a `decimal` (order, `Min` / `Max`) is a 400 through its preset. `double`
+   is IEEE double everywhere; its last digits may differ between engines. Types aren't combined with silent loss: a
+   `decimal` with a `double` is refused in a union (089) and, since 103, in arithmetic and the functions that pick a
+   common type (a literal takes the other operand's type).
+2. **`Round` rounds a half away from zero everywhere** (`2.5` → `3`, `10.25` to one digit → `10.3`), the rule every
+   supported database and Excel's `ROUND` use. In memory it builds `Math.Round(x, n, MidpointRounding.AwayFromZero)`.
+   Whether EF translates that overload is checked when building; where it doesn't, the provider preset carries a
+   version that emits the plain `Math.Round`, which the database already rounds away from zero (097).
+**Considered:**
+- **Keep .NET's to-even in memory, documented:** one function with two answers depending on where it runs.
+- **A rounding mode argument (`Round(2, "even")`):** API nobody asked for, and the even mode would need its own
+  translation. Banker's rounding can come later as its own function if asked for.
+**Consequence:** breaking in memory at exact midpoints (mostly `decimal`): a compiled selector, a row set or a blend's
+top layer now gives `3` for `Round(2.5)`. Databases are unchanged. Without a preset, a database whose EF provider
+doesn't translate the `MidpointRounding` overload fails where the plain call worked (098.3: no preset, no promise).
+The docs that call the difference a provider fact (`property-selectors.md` under `Max` / `Min`, `query-shaper.md`
+under "`ROUND` with digits on PostgreSQL") change when it's built.
+
+### 102: Nullability rules confirmed; optional navigations come from the EF model (2026-12-09)
+**Status:** accepted (owner, 2026-12-09). Prerelease sprint, theme 3, item 6. Confirms 076, 079.5 and 090b; extends
+076.2 through 099.6's model.
+**Context:** null propagates like `?.` (076), and "can be null" is a `Nullable<T>`, a reference whose C# nullable
+annotation says so, or anything read through one; unannotated code counts as not null (076.2). `&&`, `||` and `!`
+refuse a `bool?` with a hint (079.5); relation keys of `int` and `int?` are lifted at registration (090b); a cast in
+the non-generic form declares no type until built. All of them hold together. The gap: in an app without nullable
+annotations, a value read through an optional navigation (`Shipment.ShippedAt`, a `DateTime`, on an order without a
+shipment) is declared non-nullable, SQL returns `NULL`, and EF fails to materialize it, a 500 against 098.2's
+promise (in memory, a `NullReferenceException`).
+**Decision:**
+1. 076, 079.5, 090b and the casts' rule are confirmed unchanged.
+2. A member filter can say a member can be null even when its type and annotation don't (a provider-neutral hint in
+   PropertySelectors, read wherever 076.2 decides "can be null").
+3. The EF add-on fills it from the model the store's preset already holds for `MappedOnly` (099.6): a navigation
+   whose foreign key isn't required can be null, annotated or not. Then 076's lifting does the rest: `ShippedAt`
+   reads as `DateTime?`.
+**Considered:**
+- **Document it only (turn on nullable annotations):** the 500 stays for unannotated apps, common in older EF code.
+- **Every unannotated reference nullable:** rejected in 076; every value behind a required navigation would become
+  nullable.
+**Consequence:** in unannotated apps, values behind optional navigations change from `T` to `T?` in declared types
+and descriptions (breaking for those, and what SQL already returned). Without a store model (no preset or no
+`MappedOnly`), 076.2's annotation rule alone applies.
+
+### 103: Numeric types combine by C#'s promotion; a literal takes the other operand's type (2026-12-09)
+**Status:** accepted (owner, 2026-12-09). Prerelease sprint, theme 3, item 7. Confirms the literal forms (`42`,
+`5L`, `9.99`, `9.99m`); changes how arithmetic, `Coalesce`, `If` / `Switch` and `Max` / `Min` pick a common type.
+**Context:** literals follow C#: an integer is `int` (`long` if it doesn't fit), a `.` or an exponent makes a
+`double`, `L` a `long`, `m` a `decimal`. The common type comes from one rank list (`byte` < `short` < `int` < `long`
+< `float` < `double` < `decimal`, signed and unsigned sharing a rank), which departs from C# three ways: a `decimal`
+with a `double` gives `decimal` (C# refuses it, and a union refuses it, 089); `byte + byte` stays `byte`, which
+expression trees don't define `+` on, so it fails when built rather than as a 400; and `int` with `uint` gives
+whichever operand comes first, so `a + b` and `b + a` differ.
+**Decision:**
+1. Types below `int` (`byte`, `sbyte`, `short`, `ushort`) are promoted to `int`, as in C#.
+2. `uint` with a signed type gives `long`; `ulong` with a signed type is a 400 with a cast hint (`ToLong()`). The
+   result no longer depends on the operands' order.
+3. A `decimal` with a `double` or `float` is a 400 with a hint (`ToDecimal()`), as in a union.
+4. A numeric literal takes the other operand's type: `Price * 1.1` on a `decimal` is `Price * 1.1m`; `Count() * 2.5`
+   stays `double`. Only two non-literal values of different families need an explicit cast. A literal that doesn't
+   fit the other operand's type (`1e30` with a `decimal`) is a 400 at the literal.
+5. Integer division stays as in C# and SQL (`7 / 2` is `3`).
+**Considered:**
+- **Keep the rank list:** silent `double` → `decimal` conversions, a failure on `byte`, and order-dependent types.
+- **C#'s rules with no literal convenience:** `Price * 1.1` becomes a 400 that every report author would hit.
+**Consequence:** breaking for selectors that combine a `decimal` value with a `double` or `float` value (a cast is
+needed; literals are unaffected) and for `ulong` mixed with signed types. Small integers and `uint` change only in
+cases that failed or depended on the order. Declared types and descriptions follow. 101.1's "no silent loss" now
+holds in arithmetic too.
+
+### 104: A cursor is for stable paging; it covers grouped tables and joins (2026-12-09)
+**Status:** accepted (owner, 2026-12-09). Prerelease sprint, theme 4, feature matrix, cursor gap. To build.
+**Context:** a cursor table needs an order that ends in a unique key, and today that key comes only from the source
+entity's default order (`ConfigureDefaultOrder<T>`) or the `uniqueKey` callback. So grouped tables, joins, unions,
+row sets and blends are a 400 that says "page by number", with no reason given beyond that.
+**Decision:**
+1. A cursor's purpose is stable paging: no row repeated or skipped when data changes between pages, and one paging
+   style for infinite scroll. It's offered wherever the engine can know a unique key, even where it reads no less
+   than paging by number.
+2. A grouped table can be paged by cursor. The group keys together are the unique key, appended to the order as the
+   default order is for rows. The `after` condition applies to the grouped rows (after `having`).
+3. A table with joins can be paged by cursor. The unique key is each joined source's key (its default order or the
+   `uniqueKey` callback) in join order. A joined source without one is the same configuration error as a lone
+   source without one.
+4. Row sets and blends stay refused on purpose: they're read whole in memory and don't change between pages, so
+   paging by number is already stable. The 400 says so.
+5. Unions come later (a branch tag plus each branch's key): the 400 stays until then, as a ROADMAP item.
+6. `Previous` / `Next` in a cursor table stays refused (the page has no rows before it).
+**Considered:**
+- **A cursor only where it reads less (single sources and joins):** a client's infinite scroll would have to switch
+  paging styles as soon as a report groups.
+**Consequence:** additive. Cursors issued today keep working (the fingerprint covers the order, which is unchanged
+for per-row tables without joins).
+
+### 105: Trusted keyset paging; no trusted `let` or `Previous` / `Next` (2026-12-09)
+**Status:** accepted (owner, 2026-12-09). Prerelease sprint, theme 4, feature matrix, trusted-layer gap. To build.
+**Context:** the trusted extensions on `IQueryable` (`Where`, `WhereSearch`, `OrderBy`, `Paginate`, `GroupBy`,
+`Having`, `SelectValues`, `Map`) lack three request features: `let`, `Previous` / `Next` and cursor paging.
+**Decision:**
+1. A trusted keyset method (working name `CursorPaginate`, with `CursorPaginateAsync` in the EF add-on) pages an
+   `IQueryable<T>` by cursor and returns a `CursorPage<T>`. It takes the order itself (as `Paginate` takes the page),
+   rather than reading it from an earlier `OrderBy`, and reuses `Keyset<T>`: the comparison over several keys, null
+   ordering and the encoded cursor. The order must end in a unique field; trusted code is responsible for that, and
+   the docs say so.
+2. No trusted `let`: trusted code has C# variables, and `let` exists because a client can't send them.
+3. No trusted `Previous` / `Next`: comparing a read row with its neighbor is a few lines of C# (no API for
+   one-liners).
+**Consequence:** additive. The query-shaper docs' trusted-layer section lists what has no trusted form and why.
+
+### 106: Neighbors and in-memory functions in union branches and blend sides (2026-12-09)
+**Status:** accepted (owner, 2026-12-09). Prerelease sprint, theme 4, feature matrix, the cells the docs left open.
+To build.
+**Context:** a union branch is parsed by the member filter alone, so `Previous`, `Next` and the app's in-memory
+functions there are an "unknown function" 400, although they exist. A blend side reads through the full table path,
+so its columns appear to accept both, untested; but a side has no order of its own, so a neighbor follows whatever
+order it was read in.
+**Decision:**
+1. A union branch keeps refusing in-memory functions, `Previous` and `Next`; the 400 names the function and says to
+   use it in the union's columns (which run after the branches are stacked and ordered).
+2. A blend side refuses `Previous` and `Next`, with a 400 that says to use them in the blend's columns (ordered by
+   the client). The app's other in-memory functions are allowed in a side: they read only their own row. Both get
+   tests.
+3. Confirmed: `Previous` / `Next` stay in columns only, also where everything runs in memory (row sets, the blend's
+   top layer). A neighbor depends on which rows a filter keeps, so a neighbor in a filter would be circular; SQL
+   refuses window functions in `WHERE` for the same reason. A client adds a column (`Revenue - Previous(Revenue)`)
+   instead.
+**Consequence:** a side column using `Previous` / `Next` becomes a 400 (it ran before, in an order nobody chose).
+Branch errors change wording only.
+
+### 107: What the client chooses is read asynchronously (2026-12-09)
+**Status:** accepted (owner, 2026-12-09). Prerelease sprint, theme 4, sync vs. async. To build.
+**Context:** every core read has an EF async form and the reverse. But the sync forms that read named sources
+throw `InvalidOperationException` (a 500) when the request reaches something read asynchronously: a row set (its
+resolver is async), a blend (it reads its sides while planning) or a source with an async factory. The client
+decides what a request reaches, so a client can make a working sync endpoint fail. A sync row-set resolver
+overload was considered and set aside: the static case is already `ValueTask.FromResult(…)` (no API for one-liners),
+and an endpoint would still fail or not depending on the key the client sends.
+**Decision:**
+1. When the client chooses what's read (a request's `dataSource`), only async forms exist. Removed: the sync
+   `IQueryShaper.QueryTable(TableRequest, …)`, `QueryCursorTable(TableRequest, …)`, `Complete(TableDataSource, …)`,
+   `CompleteWithInMemory(TableDataSource, …)` and `DescribeSource(TableDataSource, …)`; the sync extensions
+   `Table(shaper, request)`, `CursorTable(shaper, request)` and `Validate(shaper, request)`. Their async forms stay.
+2. When the app chooses (it passes its own `IQueryable<T>`, or a type), sync forms stay: `Query<T>`, `Page`,
+   `CursorPage`, `Table<T>(source, request)`, `CursorTable<T>(source, request)`, `Validate<T>`,
+   `Complete(Type, …)`, the trusted extensions, and the catalog reads (`DescribeSources`, `DescribeSource(name)`).
+3. The "read it asynchronously" exceptions go away with the sync paths that threw them.
+4. The static row-set case is documented: `(db, key, ct) => ValueTask.FromResult(…)` costs no wait and no
+   allocation.
+**Considered:**
+- **A 400 on the sync path:** the client gets a sensible error, but a sync endpoint quietly supports less.
+- **A sync row-set resolver overload:** see Context.
+**Consequence:** breaking for apps calling the removed sync forms; the fix is the async form (and `await`). The
+async forms' default interface implementations no longer delegate to sync ones.
+
+### 108: QueryShaper builds generic selectors only; PropertySelectors keeps both forms (2026-12-09)
+**Status:** accepted (owner, 2026-12-09). Prerelease sprint, theme 4, PropertySelectors generic vs. non-generic.
+To build.
+**Context:** a non-generic `PropertySelector` can be built directly: members and types are checked when built,
+names (`:total`) can't be built, and overloads are resolved again then. Its original need inside QueryShaper
+(grouped selects, `PropertySelector<IGrouping<K,T>>` couldn't resolve `Key`) went away with 023. The member filter
+isn't a difference between the forms: only `filter.Parse<T>()` checks members, and a plain generic parse doesn't
+either.
+**Decision:**
+1. PropertySelectors stays as it is, with both forms. The non-generic form is for types known only at runtime
+   (build against an `Expression` parameter of a `System.Type`, no reflection). Its docs state the trade-off: checked
+   when built, no names, and members filtered only through `Parse<T>` in either form.
+2. QueryShaper builds generic selectors only. The request path already does (`ToGeneric<T>` / `filter.Parse<T>`).
+   The one public exception, the trusted `OrderBy<T>(IQueryable<T>, PropertySelector, OrderDirection)`, takes a
+   `PropertySelector<T>`; a string still converts implicitly, so calls read the same.
+3. DTO fields that carry a selector (`FilterNode.Field`) and the JSON converter stay non-generic: they carry text and
+   are converted before anything is built.
+**Consequence:** breaking only for callers that pass an already-parsed non-generic selector to `OrderBy`
+(`selector.ToGeneric<T>()` fixes it). No change in PropertySelectors beyond docs.
+
+### 109: Naming pass (2026-12-09)
+**Status:** accepted point by point (owner, 2026-12-09). Prerelease sprint, theme 4, naming. To build. Groups: A,
+names from this sprint (unreleased); B, released working names; C, consistency across both libraries.
+**Decision:**
+1. **`MemberFilter` becomes `SelectorPolicy`.** Since 096 it rules members, functions and operators, carries extra
+   members and names and the "can be null" hint, and is what `Parse<T>` checks against: "member" understates it, and
+   "filter" clashes with QueryShaper's row `filters`. Follows: `SelectorPolicy.All`, `policy.Parse<T>(text)`,
+   `QueryShaperOptions.SelectorPolicy`, `IQueryShaperFactory.Create(SelectorPolicy)`. `MemberContext`,
+   `FunctionContext` and `MemberRulesBuilder<T>` keep their names. Rejected: `SelectorRules` (clashes with
+   `MemberRulesBuilder`), `SelectorFilter` (keeps the clash), `SelectorGrammar` (suggests the syntax itself).
+2. **Function rules are `ExceptFunctions` / `OnlyFunctions`** on `SelectorPolicy`, over `FunctionContext`, next to
+   `Except` / `Only` for members. Operators go through them too, named by their symbol (`f.Name == "/"`), documented
+   once; no `ExceptOperators`. Rejected: overloads of `Except` / `Only` (a lambda reading a property both contexts
+   have doesn't compile without the parameter type), `HideFunctions` (mixes verbs with `Except`; `Hide<T>` already
+   names members of `T`).
+3. **`Replace` becomes `Override`** (`FunctionOptions.Override`, `[SelectorToken(Override = true)]`), with 096's
+   meaning: the app's overloads win for the piped types they accept, and the built-in keeps the rest, as a C#
+   override replaces its own signature. Still opt-in: a built-in's name registered without it is an error. Rejected:
+   keeping `Replace` (promises the whole function), `OverridesBuiltIn` (longer; it only applies to built-ins).
+4. **`Store` stays** (099): `b.Store(name, preset, …)`, its builder, and `store` in source descriptions. It covers a
+   database, an in-memory list or any `IQueryable` provider. A clash with an app's own `Store` entity stays in
+   different namespaces. Rejected: `DataStore` (longer, generic), `Database` (a list isn't one), `Engine` /
+   `QueryEngine` (sounds like part of QueryShaper), `Connection` (EF's word, suggests an open connection).
+5. **Presets.** The type stays `ProviderPreset` (still a preset once the app adjusts it). Each provider package holds
+   its presets in a static class of its own (`SqlitePresets.Default`, `SqlServerPresets.Default` with server
+   variants beside it, the PostgreSQL one named after its package, point 6). The shaper's option is
+   `o.ProviderPreset` (`o.Provider` read as picking EF's provider). **Amends 098.3–4:** `ProviderPresets.For(name)`
+   is removed, since the base package can't see the provider packages; an app that picks its database at deploy time
+   writes a `switch` over the packages it references. Rejected: `ProviderProfile`, `ProviderRules`.
+6. **Provider packages are named by database**, as EF's own providers are: `Steverzag.QueryShaper.EntityFrameworkCore`
+   plus `.Sqlite`, `.SqlServer` and `.PostgreSql` (not `.Npgsql`), with `SqlitePresets`, `SqlServerPresets` and
+   `PostgreSqlPresets`. One provider per database is supported (098.6), so the name is unique; a second one would
+   take a qualified suffix. Casing follows the .NET guidelines and our own types (`PostgreSql`, not Npgsql's
+   `PostgreSQL`; NuGet IDs ignore case).
+7. **`CursorPaginate` / `CursorPaginateAsync` stay** (105): `Page` → `Paginate` as `CursorPage` → `CursorPaginate`,
+   listed next to `Paginate`. Rejected: `KeysetPaginate` (a second word for what the client calls a cursor),
+   `PaginateAfter` (odd for the first page, which has no cursor).
+8. **Released working names are kept** (group B): `IQueryShaper.Limits` / `QueryLimits`, `FunctionSet.Hint`,
+   `SelectorMembers.AddUnavailable`, `SelectorMembers.WithMaxDepth`, `QueryShaperOptions.MaxDescribeDepth`,
+   `TableQuery.ForPage` / `TablePageQuery`, `DataSourceKind`, `TextRow`, "in-memory" (`IInMemoryFunctionSelector`,
+   `CompleteWithInMemory`) and `ToDateOnly()`. `Relevance()` isn't built; it's named when it is.
+9. **The policy's `Apply` pair becomes `WithRules(rules)` / `WithRulesFromAssembly(assembly)`** (group C, after 086),
+   next to `WithMembers` and `WithMaxDepth`: the policy is immutable and returns a new one. The other assembly scans
+   keep their type's convention: the registry's `Register` / `RegisterAssembly`, the QueryShaper builder's
+   `AddInMemoryFunction(s)` (every builder method is `Add…`).
+10. **Cursor-table types follow their methods:** `TableCursorPage` becomes `CursorTablePage` and `TableCursorQuery`
+    becomes `CursorTableQuery`, sorting next to `CursorTable` / `QueryCursorTable`. `PaginatedList<T>` stays: it's
+    shared with `Paginate` and is a list; `Page<T>` would sit next to Razor's `Page` in endpoint files.
+11. **The explorer:** `PropertiesExplorer<T>` becomes `MemberExplorer<T>`, `ExplorePropertiesTree(maxDepth, filter)`
+    becomes `Explore(maxDepth, policy)`, `SelectorsMetaDataTree` becomes `MemberTree`, and its `Selectors` become
+    `Members`: it lists custom members too, "MetaData" didn't match the `Metadata` namespace, and the nodes are members.
+    It stays apart from QueryShaper's `Describe…`: the explorer lists what a path can reach, a description what a
+    client may use.
+**Consequence:** breaking renames, all before 1.0; `[Obsolete]` forwarders where a type isn't renamed (a renamed
+type can't forward), and the upgrade notes list every one.
+
+### 110: A preset reads its model from the context type (2026-12-09)
+**Status:** accepted (owner, 2026-12-09). Prerelease sprint, theme 5, the setup path. To build.
+**Context:** both demos open a DI scope in `Configure` only to get a `DbContext`'s model for `MappedOnly` and
+`NavigationsOf` (Shapely Lens about 15 lines, Shapely Shop 8). 098 folds the three `Provider…` settings into one
+preset; the model is what's left. Lens also applies the Sales preset to the Events database.
+**Decision:**
+1. `preset.MappedOnly<TDbContext>()` (EF add-on) records the context type; the add-on reads its model once from DI,
+   on first use, as the demos do by hand. One database: `o.ProviderPreset = PostgreSqlPresets.Default.MappedOnly<AppDbContext>()`.
+   Several: one preset per store (`b.Store("Sales", SqlServerPresets.Default.MappedOnly<SalesDbContext>(), …)`).
+2. `NavigationsOf` folds into it: once a preset knows its model, joins follow that model's navigations. The separate
+   option goes away.
+3. `MappedOnly(model)` stays for apps that already hold a model (tests, compiled models).
+4. The hook through which the core hands `IServiceProvider` to the add-on is settled in the build; the app writes no
+   call for it.
+**Consequence:** the scope-in-`Configure` pattern disappears from the docs and demos (demo changes go through their
+own sessions). Breaking for `NavigationsOf`.
+
+### 111: Namespaces for the sprint's new types (2026-12-09)
+**Status:** accepted (owner, 2026-12-09). Prerelease sprint, theme 5, namespaces. To build with the types.
+**Context:** 082 holds in the demos: a read endpoint needs only `Steverzag.QueryShaper`; completion and describe
+endpoints add `Steverzag.PropertySelectors.Metadata` (UI tools, by design). A Lens endpoint's import of the EF
+namespace is stale.
+**Decision:** following 082, `SelectorPolicy` and `FunctionContext` go in PropertySelectors' root; `ProviderPreset`,
+its building blocks, `MappedOnly<TDbContext>()` and every provider package's presets class in
+`Steverzag.QueryShaper.EntityFrameworkCore` (one namespace whatever the database, as EF's providers share
+`Microsoft.EntityFrameworkCore`); the `Store` builder in `Steverzag.QueryShaper.Configuration`; `CursorPaginate` /
+`CursorPaginateAsync` in `Steverzag.QueryShaper.Linq`; `CursorTablePage` / `CursorTableQuery` stay in the root.
+
+### 112: `PaginatedList<T>` carries its items in `Items` (2026-12-09)
+**Status:** accepted (owner, 2026-12-09). Prerelease sprint, theme 5, demo helpers. To build.
+**Context:** `PaginatedList<T>` implements `IReadOnlyList<T>`, so System.Text.Json writes it as a bare array and
+drops `PageIndex`, `TotalCount` and the rest. Shapely Shop wrote `QueryPage<T>` and `ToResponse()` to get them back.
+`CursorPage<T>` and `TablePage` are plain objects and serialize whole.
+**Decision:**
+1. `PaginatedList<T>` is no longer a list: its rows are in `Items` (`IReadOnlyList<T>`), like `CursorPage<T>`, and
+   it serializes as `{ items, pageIndex, pageSize, totalCount, totalPages, hasPreviousPage, hasNextPage }` with no
+   converter. The name stays (109.10); its "it's a list" reason no longer holds, the concept does.
+2. `TablePage` gains `HasPreviousPage` / `HasNextPage`, matching `PaginatedList` field for field.
+**Considered:** a JSON converter that writes the list as an object: the type would serialize unlike how it reads in
+C#.
+**Consequence:** breaking for code that enumerates or indexes the page (`page.Items` instead).
+
+### 113: The function catalog through a policy; `IQueryShaper.Policy` (2026-12-09)
+**Status:** accepted (owner, 2026-12-09). Prerelease sprint, theme 5, demo helpers. To build with 096.
+**Context:** Shapely Shop lists the functions a UI offers per type with the static `FunctionCatalog.After(type)`.
+Once 096 hides functions per provider, that list offers what the shaper refuses; completion and descriptions already
+go through the policy. Filtering it by hand means building a `FunctionContext` per function and running the policy's
+rules.
+**Decision:**
+1. `FunctionCatalog.After(Type pipedType, SelectorPolicy policy)` leaves out what the policy hides, as
+   `MemberExplorer.Explore(maxDepth, policy)` does for members. Without a policy it lists the grammar, and the docs say
+   so.
+2. `IQueryShaper.Policy` exposes the shaper's `SelectorPolicy`, next to `Limits`: what this shaper accepts.
+**Consequence:** additive.
+
+### 114: The in-memory function set is public (2026-12-09)
+**Status:** accepted (owner, 2026-12-09). Prerelease sprint, theme 5, demo helpers. To build.
+**Context:** to mark in-memory functions in completion, Shapely Lens rebuilds the set from
+`SelectorRegistry.Set<IInMemoryFunctionSelector>()`, importing `PropertySelectors.Registration` and
+`QueryShaper.Extensibility` for a question the library answers internally (`InMemoryFunctions.Set`).
+**Decision:** the set is public in QueryShaper's root as `QueryShaperFunctions.InMemory` (`f.Set ==
+QueryShaperFunctions.InMemory`). No `IsInMemory()` extension on top (no API for one-liners).
+**Consequence:** additive.

@@ -594,14 +594,11 @@ runs on, unchanged:
 - **Columns by alias.** Every branch fills the same names; write `null` to leave one empty in a branch. The rest of the
   request uses the names like properties (`At`, `Rep|Max()`, `Sum(Money)`), and errors and the result's columns use
   them too. A name that isn't a column is a 400 at the part that uses it.
-- **One type per column**, settled across the branches: integers widen to `long`, `float` to `double`, and an integer
-  with a `decimal` to `decimal`; a nullable and a non-nullable value of the same type are fine. An enum goes in by
-  name, as text (it orders alphabetically). Anything else, a `decimal` with a `double` included, is a 400 at
-  `dataSource.union[i].columns.Name`. A column is text, a number, a Boolean, a date or time, or a `Guid`.
-- **A column's type** is the settled one, made nullable, whatever the branches give: integers of any width come out as
-  `long?`, `float` and `double` as `double?`, an enum as `string`, and the rest as their own type made nullable. So
-  two branches filling `At` with a non-nullable `DateTimeOffset` give `DateTimeOffset?`, and `N` with `int` gives
-  `long?`. The values don't change. Describing the union and the result's columns report these types.
+- **One type per column**, settled across the branches by family and made nullable: two branches filling `N` with
+  `int` give `long?`, and `At` with a non-nullable `DateTimeOffset` gives `DateTimeOffset?`; a `decimal` with a
+  `double` is a 400 at `dataSource.union[i].columns.Name`. The rules are in
+  [Column types of unions and blends](#column-types-of-unions-and-blends). A column is text, a number, a Boolean, a
+  date or time, or a `Guid`.
 - **Each branch is checked as its source:** its columns and `filters` use the source's own fields, under the member
   filter, with the usual caps. A branch's `filters` apply before its rows are appended ("won leads and all tours");
   the request's `filters` apply to the union.
@@ -859,12 +856,9 @@ with an uploaded sheet, or with a report from another database.
   columns. The pair's types must match (integers of any width match; a date and text don't, so convert on a side with
   `ParseDate` or `Format`), else a 400 at `dataSource.blend[i].on[m]`. An empty key never matches. `right` and `full`
   are for blends only; a request's `join` stays `inner` or `left`.
-- **A side's column types.** The sides are held in one type per kind of value, as a union's columns are: integers
-  of any width come out as `long?`, `float` and `double` as `double?`, an enum as its name (text, so `o.S ==
-  "Delivered"` filters it and it orders alphabetically), and the rest as their own type made nullable. Every column is
-  nullable, since a side can have no match. So `{ "S": "Status", "N": "Count()" }` gives `o.S` as `string` and `o.N`
-  as `long?`, where the same side read on its own gives `OrderStatus` and `int`. The values don't change.
-  `DescribeSourceAsync` reports these types.
+- **A side's column types** follow [Column types of unions and blends](#column-types-of-unions-and-blends): so
+  `{ "S": "Status", "N": "Count()" }` gives `o.S` as `string` (`o.S == "Delivered"` filters it) and `o.N` as `long?`,
+  where the same side read on its own gives `OrderStatus` and `int`. `DescribeSourceAsync` reports these types.
 - **The top layer** is the rest of the request, run in memory: `columns`, `filters`, `groupBy`, `having`, `let`,
   `order` and `page`, with every in-memory function. Every column is `alias.Column`, the first side's too; a bare name
   is a 400 even when only one side has it, so a column added to another side later can't break a saved report. With no
@@ -887,6 +881,34 @@ with an uploaded sheet, or with a report from another database.
   (`record ReportContext(SalesDb Sales, HrDb Hr)`) and register sources and row sets on it. One side is one query:
   joins, relations and unions inside a side can't cross contexts (a 400 at the part that crosses, as on a table). Across
   sides any mix works; sides are read one after another.
+
+#### Column types of unions and blends
+
+A union's columns and a blend side's columns are held in one fixed row class with a slot per family of values, since
+EF needs one CLR type on both sides of a `Concat` and the columns are known only per request (decision 089). So a
+column's type is its family's, made nullable, whatever the source declares:
+
+| The source gives | The column is |
+|---|---|
+| any integer (`byte`, `short`, `int`, `long`, unsigned too) | `long?` |
+| `float` or `double` | `double?` |
+| `decimal` | `decimal?` |
+| an enum | its member name, a `string` (it orders alphabetically, not as declared) |
+| `string`, `bool`, `DateTime`, `DateTimeOffset`, `DateOnly`, `TimeOnly`, `TimeSpan`, `Guid` | the same type, nullable |
+
+- **The values don't change**, and neither does the JSON: `42` is `42` as an `int` or a `long`. Descriptions, the
+  result's column types and everything the request does with the column (filters, arithmetic, casts, aggregates) see
+  the family's type: `Sum` of a `long?` column doesn't overflow at `int.MaxValue`.
+- **Every column is nullable:** a union branch can leave a column `null`, and a blend side can have no match.
+- **A `DateTimeOffset` is an instant.** Comparisons and filters work on the instant, and a `DateTimeOffset` literal
+  in a union column is sent as the same instant at UTC, so it reads back at `+00:00`. A value read from the database
+  keeps its offset only where the provider stores one: SQL Server and SQLite do; PostgreSQL's `timestamptz` doesn't,
+  and reads back at UTC.
+- **Across a union's branches,** a column settles on one type: the same family is fine (`int` and `long`, `T` and
+  `T?`), an integer with a `decimal` is `decimal?`, and anything else, a `decimal` with a `double` included, is a 400
+  at `dataSource.union[i].columns.Name`, since precision would be lost silently.
+- **Across a blend's join,** an `on` pair's types must match the same way: integers of any width match; a date and
+  text don't (convert on a side with `ParseDate` or `Format`).
 
 ### Checking a request without running it
 
