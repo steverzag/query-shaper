@@ -2023,9 +2023,11 @@ reflection where possible, and go through every trick in the book.
   `Activator` / attribute scan on a per-call path; cache what's left (static `MethodInfo` fields, per-type caches),
   or replace it (`nameof`-based lookups resolved once, generic static caches `Cache<T>`, source generators where a
   type is known at compile time).
-- [ ] Caching: what's cached today (compiled factories in `SelectorRegistry`, …) and what isn't (parsed selectors,
+- [x] Caching: what's cached today (compiled factories in `SelectorRegistry`, …) and what isn't (parsed selectors,
   built expressions per `(type, text)`, member lookups, describe results). Bounds and eviction for caches keyed by
   client text, so a cache can't be filled by a client.
+  - **Decided 2026-12-10 (decision 127):** no cache keyed by client text (none exists today); a test checks client
+    values stay parameters for EF's query cache; documented. To build.
 - [ ] Expression trees: `Expression.Constant` vs. parameters and EF's query cache (literals are parameters in
   conditions, decision 079; check the rest), closures that make EF compile a new query per call, and
   `Compile()` (or `Compile(preferInterpretation)`) on in-memory paths.
@@ -2040,13 +2042,39 @@ reflection where possible, and go through every trick in the book.
   no sync-over-async.
 - [ ] Database side: the SQL each feature produces (paging counts, cursor predicates, unions, joins, grouped tables)
   checked for indexes it can use and round trips it can save (one query for page + count where the provider allows).
-- [ ] AOT and trimming for PropertySelectors (section 3's "AOT/trim-friendly in the long run"): what blocks it
+- [x] AOT and trimming for PropertySelectors (section 3's "AOT/trim-friendly in the long run"): what blocks it
   (reflection over the root type, `MakeGenericMethod`, `Compile()`), and the annotations
   (`DynamicallyAccessedMembers`, `RequiresDynamicCode`) that would at least make the limits explicit.
+  - **Decided 2026-12-10 (decision 128):** no AOT promise for 1.0 (QueryShaper can't by design; PropertySelectors'
+    blocker is `MakeGenericMethod` over run-time types); both libraries' entry points annotated; a source generator
+    stays long-run. To build.
+- **Theme 10 design points closed 2026-12-10:** decisions 127–128. The rest of the theme is work, not design: the
+  baseline in `lab/Benchmarks` is taken before 096–128 are built, then each inventory runs with the build, measured
+  against it; a finding that changes behavior or API comes back as a decision.
 
 **11. Docs as a product (added for consideration).**
-- [ ] `property-selectors.md` and `query-shaper.md` have grown with each release. Decide the shape for 1.0: a short
+- [x] `property-selectors.md` and `query-shaper.md` have grown with each release. Decide the shape for 1.0: a short
   getting-started, a reference, and recipes; the package READMEs; the comparison and positioning pages from section 6.
+  - **Decided 2026-12-10 (decision 129):** short READMEs; per library getting started, guides, reference and
+    concepts; plain markdown in the repo for 1.0. To build.
+  - **Decided 2026-12-10 (decision 130):** the functions reference is generated from `FunctionCatalog`, a test fails
+    when the committed page is stale; provider notes stay prose. To build.
+  - **Decided 2026-12-10 (decision 131):** changelogs stay per package; one `docs/upgrading-to-1.0.md` for the
+    sprint's breaks across the three packages; decisions and roadmap stay as design history. To build.
+- **Theme 11 closed 2026-12-10:** decisions 129–131. **All eleven themes closed: 096–131 decided, none built.**
+
+**Build order (agreed 2026-12-10).** Each step builds on the one before; tick a step when it's built and tested.
+- [ ] 1. Benchmark baseline in `lab/Benchmarks`, taken before anything changes (127, theme 10).
+- [ ] 2. Removals and renames: sync reads (107), generic selectors only (108), naming pass (109, 111, 112). Old → new
+  rows start collecting in `docs/upgrading-to-1.0.md` (131).
+- [ ] 3. Structure: `Contracts/` folder and architecture test (115), presets per provider package and
+  `MappedOnly<T>` (109.5, 110), provider tests against the preset and the `…Specification.Tests` kit (116–118).
+- [ ] 4. Behavior: errors and leak test (119–121), safe defaults and limits (122, 124), shadowing (125), division by
+  zero (120), cursor tables and trusted cursor (104–106), catalog and policy (113–114), the 096–103 items.
+- [ ] 5. Hardening: CsCheck property tests (123), the EF parameter test (127), AOT annotations (128).
+- [ ] 6. Performance inventories (theme 10), each measured against the baseline.
+- [ ] 7. Docs (129–131), last, so they describe the final API.
+- [ ] 8. Demo updates through the shapely-shop and shapely-lens sessions.
 
 ### Before 1.0 (wanted for the production release)
 

@@ -5262,3 +5262,88 @@ navigates).
    125 shadowing) ships as grammar 1.0 with PropertySelectors 1.0; later changes follow 032.
 **Considered:** static forms only for symmetric operands (`Max`, `Pow`, `Concat`…): one way per subject, but it
 breaks saved selectors and buys no clarity.
+
+### 127: Caches are keyed by what the app defines, never by client text (2026-12-10)
+**Status:** accepted (owner, 2026-12-10). Prerelease sprint, theme 10, performance. To build.
+**Context:** a cache keyed by client text (a parsed selector, a built expression per `(type, text)`) can be filled by
+a client sending endless distinct requests. An inventory of `src/` found no such cache: every key is a type, a
+registration, a fixed name (the `UnionRow` slots) or a blend width bounded by `MaxBlendSides`. The one cache a client
+reaches is EF Core's query cache, keyed by expression shape and bounded by EF; it stays small only while client
+values go in as parameters (`ParameterHolder`, 079) and not as constants.
+**Decision:**
+1. The libraries cache only by keys the app defines: types, registrations, configuration. Nothing is keyed by client
+   text or values, and 1.0 has no cache of parsed requests or plans. Parsing is cheap next to a database round trip;
+   the benchmark baseline checks that, and if it doesn't hold, a bounded plan cache comes back as its own decision.
+2. A test guards the parameters: the same request with different values gives the same SQL with parameters, not
+   literals (or one entry in EF's query cache), so a value leaking in as a constant is caught.
+3. Security and Performance document what is cached and why a client can't grow it.
+**Considered:** a bounded LRU cache of parsed selectors and plans (eviction policy, memory, invalidation when the
+configuration changes; no measured need yet).
+**Consequence:** every request is parsed and bound again; EF's cache does the expensive part.
+
+### 128: No AOT promise for 1.0; the limits are annotated (2026-12-10)
+**Status:** accepted (owner, 2026-12-10). Prerelease sprint, theme 10, performance. To build.
+**Context:** QueryShaper builds queries at run time from client text; EF Core's AOT path (precompiled queries) needs
+queries known at compile time, so QueryShaper can't be AOT-compatible by design. PropertySelectors reflects over the
+root type's members and calls `MakeGenericMethod` / `MakeGenericType` on types chosen at run time (`Sum<decimal>` over
+a client's path), which native AOT can't do for value types it didn't see at compile time; `Compile()` falls back
+to the interpreter under AOT and isn't the blocker.
+**Decision:**
+1. 1.0 promises no AOT support for either library; the docs say so. Supported: server apps on the JIT.
+2. The limits are explicit: PropertySelectors' public entry points carry `[RequiresDynamicCode]` and
+   `[RequiresUnreferencedCode]`, reflected type parameters carry `[DynamicallyAccessedMembers]`; QueryShaper's entry
+   points carry the same. An app that trims or publishes AOT gets a warning at its call to our API, not a failure at
+   run time.
+3. AOT-friendly PropertySelectors (a source generator for known root types) stays a long-run item (section 3), not
+   1.0.
+**Considered:** `IsAotCompatible` with every warning fixed (not reachable without the generator); saying nothing
+(apps find out at run time).
+**Consequence:** trimming and AOT users see warnings up front; nothing changes for JIT apps.
+
+### 129: The shape of the docs for 1.0 (2026-12-10)
+**Status:** accepted (owner, 2026-12-10). Prerelease sprint, theme 11, docs as a product. To build.
+**Context:** `query-shaper.md` (~1,900 lines) and `property-selectors.md` (~1,200) grew release by release; tutorial,
+reference, security and provider quirks are mixed in each.
+**Decision:**
+1. Package READMEs (NuGet): what the package does, the install, one example of 10–15 lines, links. Nothing more.
+2. Per library, `docs/` splits into four kinds of page:
+   - Getting started: zero to a first request in an ASP.NET app with EF.
+   - Guides / recipes: the report builder (sources, unions, joins, blends), cursor paging, a public endpoint
+     checklist, adding a provider, custom functions.
+   - Reference: the grammar, the request JSON, options and limits with their defaults, functions per provider.
+   - Concepts: the trust model and security (124), the kinds of error (119), what is cached (127).
+3. Plain markdown in the repo for 1.0 (GitHub renders it); a docs site (DocFX / MkDocs) may come later and take the
+   files unchanged.
+**Considered:** keeping one guide per library (one page to search, but no path for a newcomer); a docs site for 1.0
+(tooling to maintain before there are readers).
+**Consequence:** the two guides are rewritten into the new pages; links into the old anchors break once.
+
+### 130: The function reference is generated from the catalog (2026-12-10)
+**Status:** accepted (owner, 2026-12-10). Prerelease sprint, theme 11, docs as a product. To build with 129.
+**Context:** the function tables in the guides are written by hand and nothing checks them against the code;
+`FunctionCatalog` already knows each function's name, category, piped types, arguments, signatures and null behavior.
+**Decision:**
+1. The functions reference page is generated: a small tool in `lab/` writes it from `FunctionCatalog.All`, one table
+   per category (name, both forms, argument types, result type, null behavior).
+2. A test generates the page in memory and fails when it differs from the committed file ("run the generator"), so
+   the page is always current and a function change shows in the docs diff.
+3. Provider support stays hand-written prose beside the generated table, linking to it: it lives in the presets and
+   the provider tests (116) check it.
+**Considered:** hand-written tables with a test that only checks every name appears (drift in signatures stays
+unseen); generating at doc-site build time (no site for 1.0, 129).
+**Consequence:** adding or changing a function means rerunning the generator; the test says so.
+
+### 131: Changelogs per package, one "Moving to 1.0" guide, decisions as history (2026-12-10)
+**Status:** accepted (owner, 2026-12-10). Prerelease sprint, theme 11, docs as a product. To build with 129.
+**Context:** each package's `CHANGELOG.md` carries upgrade notes inline with every break. The sprint (096–130) is one
+large break across three packages; a preview user going to 1.0 would piece it together from many entries.
+**Decision:**
+1. The changelogs stay, one per package, Keep a Changelog format: the release-by-release record.
+2. One migration guide for all three packages, `docs/upgrading-to-1.0.md`: old → new tables for every rename and
+   removal in the sprint, grouped by area (setup, requests, results, presets, grammar). Each changelog's 1.0 entry
+   links to it instead of repeating it. Every later major gets the same kind of guide.
+3. `decisions.md` and `ROADMAP.md` stay in the repo as design history, outside the reader's path (129); the Concepts
+   pages link a decision only where the why helps (the trust model, division by zero).
+**Considered:** upgrade notes only in the changelogs (scattered for a jump of several previews); one changelog for
+the family (the packages version apart outside the EF family, 117).
+**Consequence:** the sprint's builds collect their old → new rows into the guide as they land.
