@@ -82,7 +82,7 @@ namespace Steverzag.QueryShaper
 			RequireRowSetContext();
 			var columns = (await LoadRowSet(key, cancellationToken)).Columns;
 			return from.Length == 0
-				? QueryDescriber.OfRowSet(columns, from, _options.InMemory())
+				? QueryDescriber.OfRowSet(columns, from, _options.InMemory(_appPolicy))
 				: DescribeRowSetSelector(columns, from, depth);
 		}
 
@@ -94,7 +94,7 @@ namespace Steverzag.QueryShaper
 			try
 			{
 				var rewritten = UnionAliases.Rewrite(from, slots, "from", UnknownRowSetColumn);
-				described = QueryDescriber.DescribeFields<TextRow>(RowSetFilter(slots, index: false), _options.InMemory(), searchable: true, rewritten, depth,
+				described = QueryDescriber.DescribeFields<TextRow>(_appPolicy.And(RowSetFilter(slots, index: false)), _options.InMemory(_appPolicy), searchable: true, rewritten, depth,
 					sets: [InMemoryFunctions.RowFunctions]);
 			}
 			catch (QueryRequestException ex)
@@ -223,7 +223,7 @@ namespace Steverzag.QueryShaper
 
 			var slots = Slots(columns);
 			var rewritten = UnionAliases.Rewrite(request, slots, UnknownRowSetColumn);
-			var shaper = new DefaultQueryShaper(this, RowSetFilter(slots, index: true), null, _options.InMemory());
+			var shaper = new DefaultQueryShaper(this, _appPolicy.And(RowSetFilter(slots, index: true)), null, _options.InMemory(_appPolicy));
 			TableQuery table;
 			using (InMemoryFunctions.EverythingInMemory())
 			{

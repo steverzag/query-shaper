@@ -4192,6 +4192,11 @@ all), each comparing the database with LINQ to objects. How it's built, and the 
   'Price + r.Nope'.").
 - **The member filter and the pair.** `JoinRow`'s `Left` / `Right` are always allowed: an app whose filter allows only
   its own model (`Only((type, _) => type.Namespace == …)`) still joins. The per-call filter applies to every side.
+  **Amended 2026-12-10 (owner, step 4c):** the pair follows the app's rules like any other type. Exempting it meant
+  rebuilding the policy from its member rules, which dropped the function rules (096) and the preset's versions of
+  built-ins (097) in a joined table. An app that allows only its own types adds the pair's:
+  `|| type.Namespace == typeof(JoinRow<,>).Namespace`. Rejected: a public method that exempts members from every rule
+  (loosens a policy), or reaching PropertySelectors' internals (QueryShaper pins only its minor).
 - **Relation or navigation.** The name is first checked under the member filter on the side's type (a hidden one is a
   400 at `join[i].relation`), then a declared relation wins over a property of the same name. A navigation is a
   property whose type is a class other than `string` (one) or a collection of one (many); a value or a collection of
@@ -4635,17 +4640,17 @@ source). SQL Server's `EF.Functions` is still found by reflection (per-provider 
 QueryShaper evaluates in memory, and unions across contexts: theme 2, item 4. `MemberFilter` now also carries provider
 versions of functions, which weighs on its name (theme 4).
 
-**Settled in the build (2026-12-10, step 4b, with 098.4, 101 and 116.3):**
-6. A provider version is `SelectorPolicy.RewriteBuiltIn(name, appliesTo, rewrite)` (working name): when the built-in
+**Settled in the build (2026-12-10, step 4b, with 098.4, 101 and 116.3; names confirmed by the owner the same day):**
+6. A provider version is `SelectorPolicy.RewriteBuiltIn(name, appliesTo, rewrite)`: when the built-in
    `name` is chosen at parse time for a piped type `appliesTo` accepts, the expression it builds goes through `rewrite`.
    The result must have the same type (an `InvalidOperationException` otherwise, naming both types: a bug in the
    preset, not a request error); an app's function under the name is never rewritten; several rewrites of a name run
    in the order added. The built-in itself is unchanged, so memory runs it as defined (099.2).
-7. The shaper's policy is `options.SelectorPolicy.And(preset.Policy)` (`And`, working name): members and functions
+7. The shaper's policy is `options.SelectorPolicy.And(preset.Policy)`: members and functions
    pass where both allow them, and the rewrites of both apply, the app's first. It replaces 096.12's
    `OnlyFunctions(preset.Allows)`, which couldn't carry rewrites. `IQueryShaperFactory.Create(policy)` composes the
    same way.
-8. Accent folding is `QueryPreset.FoldAccents` (working name), a `Func<Expression, Expression>?`. The shaper's search
+8. Accent folding is `QueryPreset.FoldAccents`, a `Func<Expression, Expression>?`. The shaper's search
    replaces each `SearchText.FoldAccents` call on a row's value with it; the search text stays folded in .NET, which
    EF sends as a parameter. The default folds in .NET (in memory). `null` means the database can't fold, and a shaper
    whose configured search ignores accents then fails at startup (`InvalidOperationException`), as 3 asks.
@@ -4768,6 +4773,23 @@ one (the first branch's, the root's).
 **Consequence:** `AddSource(name, factory, preset)` from 097.5 isn't built; stores are. A misregistered store (a
 SQLite context under the SQL Server preset) isn't detected. The name `Store`: theme 4.
 
+**Settled in the build (2026-12-10, step 4c):**
+7. The API is `builder.Store(name, preset, s => s.AddSource(…))`, both `AddSource` forms on `StoreBuilder` (name
+   confirmed by the owner); `preset` may be `null` (no preset, 3). Store names are unique ignoring case, as source names are, and source
+   names stay unique across stores. `SourceDescription.Store` names the store (109.4), `null` outside one.
+8. A store's policy is the app's (`QueryShaperOptions.SelectorPolicy` and a factory's policy) `And` the store's
+   preset; its options take the preset's unsortable types, unsupported conditions, navigations and fold. The shaper
+   switches to the store's when it resolves a source: a table, a cursor table, a union, describing and completing.
+9. Unions (4): every branch's source in one store, else a 400 at `dataSource.union[i].dataSource.source` naming both
+   stores ("in no store" for one outside). Relations: read from a store's source, a relation whose target is in
+   another store, or in none, is unavailable, with the reason as its error (a 400 at the column or at
+   `dataSource.join[i].relation`). From a source outside any store, the existing one-context check alone applies.
+10. Startup: a store's preset runs its startup steps with the shaper's (110.4); a store that can't fold accents
+    refuses a search with `ignoreAccents` configured on the type of one of its sources (the shaper's own preset keeps
+    the coarser check of 097.8, since the app's own queries can be of any type).
+11. In memory (2): the app's rules apply on a blend's top layer and in a row set, completion and descriptions
+    included, and neither the shaper's preset nor a store's.
+
 ### 100: A table order names a column or a field (2026-12-09)
 **Status:** accepted (owner, 2026-12-09). Prerelease sprint, theme 3, item 2. Additive.
 **Context:** a `TableRequest` orders by 0-based column (`{ "column": 2 }`, the keys first), the index the result's
@@ -4854,6 +4876,17 @@ promise (in memory, a `NullReferenceException`).
 **Consequence:** in unannotated apps, values behind optional navigations change from `T` to `T?` in declared types
 and descriptions (breaking for those, and what SQL already returned). Without a store model (no preset or no
 `MappedOnly`), 076.2's annotation rule alone applies.
+
+**Settled in the build (2026-12-10, step 4c):**
+4. The hint is `SelectorPolicy.MayBeNull((type, property) => …)` (name confirmed): the type the member is read on and
+   the member. It applies to references other than collections (a value type already says whether it can be null),
+   hides nothing, keeps `IsAll` false, and `And` joins two hints with "or". A selector keeps the hint it was parsed
+   under, as it keeps its custom members, and building puts it back in scope, so the declared type, the built type and
+   the value agree (076).
+5. `MappedOnly` fills it: a reference navigation whose foreign key isn't required (on the dependent), or whose
+   dependent isn't required (on the principal), can be null. Collections are left alone.
+6. What 102's context called a 500 is, for a table, a column declared `DateTime` that reads `null` (tables read
+   boxed values); a typed result fails. With the model, it's declared `DateTime?`.
 
 ### 103: Numeric types combine by C#'s promotion; a literal takes the other operand's type (2026-12-09)
 **Status:** accepted (owner, 2026-12-09). Prerelease sprint, theme 3, item 7. Confirms the literal forms (`42`,
@@ -5186,7 +5219,7 @@ to it.
 10. The gap properties of 8 are gone: the tests run through `fixture.Shaper`, a shaper with the fixture's preset, and
     count a selector as refused only on the function rule's error ("isn't available for"). `DateDifferenceSql` and
     `AccentFoldingSql` stay, as the SQL each preset's version is expected to write.
-11. The draft (3) is `PresetDraftProviderTests` (working name): it runs the probes without a preset and writes C# lines
+11. The draft (3) is `PresetDraftProviderTests`: it runs the probes without a preset and writes C# lines
     prefixed `DRAFT|<name>|`: `Only<T>(…)` with the members that pass on every column of each framework type,
     `ExceptFunctions(…)` per built-in and piped type that fails (a new `FunctionProbe`, which checks translation only),
     `UnsortableTypes` and `UnsupportedConditions`. It never fails; choosing a provider version (`RewriteBuiltIn`)

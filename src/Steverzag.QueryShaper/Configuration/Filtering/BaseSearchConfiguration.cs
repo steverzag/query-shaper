@@ -97,6 +97,8 @@ namespace Steverzag.QueryShaper.Configuration
 
 		internal bool IgnoresAccents => _lookups.Values.Any(lookup => lookup.IgnoreAccents);
 
+		internal bool IgnoresAccentsOn(Type type) => _lookups.TryGetValue(type, out var lookup) && lookup.IgnoreAccents;
+
 		internal bool IsSearchable<T>(SelectorPolicy policy) => HasConfiguration<T>() && SearchExpression<T>(policy) is not null;
 
 		internal Expression<Func<T, bool>>? GetSearchPredicate<T>(string searchValue, SelectorPolicy policy)

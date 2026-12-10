@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Text.Json;
 using Microsoft.Extensions.DependencyInjection;
+using Steverzag.PropertySelectors;
 using Steverzag.QueryShaper.Configuration;
 using Steverzag.QueryShaper.Tests.Infrastructure;
 
@@ -383,5 +384,15 @@ namespace Steverzag.QueryShaper.Tests.Requests
 		[Fact]
 		public void ASecondResolver_Throws()
 			=> Assert.Throws<InvalidOperationException>(() => new ServiceCollection().AddQueryShaper<TwoRowSetResolversConfiguration>());
+
+		[Fact]
+		public async Task TheAppsFunctionRules_Apply()
+		{
+			var ex = await Rejected("""{ "dataSource": { "rowSet": "spends" }, "columns": ["Month|ToUpper()"] }""",
+				shaper: Shaper(o => o.SelectorPolicy = SelectorPolicy.All.ExceptFunctions(f => f.Name == "ToUpper")));
+
+			Assert.Equal("columns[0]", ex.Path);
+			Assert.Contains("'ToUpper' isn't available", ex.Detail);
+		}
 	}
 }

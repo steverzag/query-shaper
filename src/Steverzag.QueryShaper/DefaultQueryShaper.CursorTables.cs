@@ -44,7 +44,9 @@ namespace Steverzag.QueryShaper
 				throw new QueryRequestException(DataSourcePath + ".join", $"Only a table read from one source can be paged by cursor, not one with joins. {ByNumber}");
 			}
 			var source = FindSource(dataSource, DataSourcePath, "The data source needs a 'source'.");
-			return UseSource(source, new NamedCursorTable(this, request, uniqueKey));
+			return In(source) is var shaper && shaper != this
+				? shaper.QueryNamedCursorTable(request, uniqueKey)
+				: UseSource(source, new NamedCursorTable(this, request, uniqueKey));
 		}
 
 		private sealed class NamedCursorTable(DefaultQueryShaper shaper, TableRequest request, Func<IQueryable, IReadOnlyList<OrderParameters>?>? uniqueKey)

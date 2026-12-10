@@ -26,6 +26,8 @@ release-by-release record; this page collects the old → new names in one place
 | `options.UseDecimalMathAsDouble()`, `UseDoubleRoundingAsDecimal()`, `UseDateDifferenceTranslation()` | Remove them; set `o.QueryPreset` | EF add-on. The preset gives each built-in its database's version when the shaper parses a field. A selector you parse yourself gets them through `preset.Policy.Parse<T>(text)`. |
 | `options.UseAccentInsensitiveSearch()` | Remove it; set `o.QueryPreset` | The preset's `FoldAccents` folds accents (SQL Server: a `_CS_AI` collation; PostgreSQL: `unaccent()`). On SQLite, a shaper whose search uses `ignoreAccents: true` no longer starts: keep the flag off there, or fold in a column you store. |
 | `Round(2.5)` is `2` | `Round(2.5)` is `3` | Grammar: `Round` rounds a half away from zero, in memory and on every preset. For banker's rounding, register your own function under the name `Round`. |
+| `SelectorPolicy.All.Only((type, _) => type.Namespace == "MyApp.Model")` with joins | Add `\|\| type.Namespace == typeof(JoinRow<,>).Namespace` | A joined table's row (`JoinRow`, `LeftJoinRow`) follows your rules like any other type. A policy built with `Hide<T>`, `Only<T>` or `MappedOnly` needs no change. |
+| A value behind an optional navigation, without nullable annotations (`Shipment.ShippedAt` as `DateTime`) | `DateTime?` with `preset.MappedOnly…` | The model says the navigation can be missing, so the value can be null, as SQL already returned. Read it as nullable in typed results. |
 
 ## Requests
 

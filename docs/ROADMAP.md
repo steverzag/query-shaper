@@ -2118,12 +2118,16 @@ reflection where possible, and go through every trick in the book.
     `Round` half away from zero, `SelectorPolicy.Portable` and the reflected `ProviderNames` gone, the fixture's gap
     properties become preset rules, the probes draft the preset (097, 098.4, 101, 116.3).
     **Done 2026-12-10** (097.6–11, 098.7, 101.3, 116.10–11 settled in the build): `SelectorPolicy.RewriteBuiltIn` and
-    `And`, `QueryPreset.FoldAccents` (working names), the presets' versions and folds, `PresetDraftProviderTests`.
+    `And`, `QueryPreset.FoldAccents` (names confirmed), the presets' versions and folds, `PresetDraftProviderTests`.
     PropertySelectors (3001), QueryShaper (1847) and provider tests (1340, the gap-property tests out) pass. Left: an
     app's default orders and tiebreakers are parsed without the policy, and aggregate argument types (096.8) stay open;
     the markdown docs go with step 7.
-  - [ ] 4c. Stores with one preset each, the app's rules in memory, the "can be null" hint from the store's model
+  - [x] 4c. Stores with one preset each, the app's rules in memory, the "can be null" hint from the store's model
     (099, 102).
+    **Done 2026-12-10** (099.7–11, 102.4–6 settled in the build; 091's join pair amended): `builder.Store(name, preset,
+    …)`, the app's rules in memory, `SelectorPolicy.MayBeNull` filled by `MappedOnly` (names `StoreBuilder`,
+    `MayBeNull`, confirmed). Fixed on the way: a joined table dropped the function rules and the preset's versions.
+    PropertySelectors (3007), QueryShaper (1876) and provider tests (1340) pass.
   - [ ] 4d. Grammar semantics: C#'s numeric promotion with literals taking the other operand's type, division by zero
     gives `null` (103, 120).
   - [ ] 4e. Errors: data errors are 400s through the preset's hook and the in-memory .NET exceptions, only the

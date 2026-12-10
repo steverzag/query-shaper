@@ -1,5 +1,7 @@
+using System.Linq.Expressions;
 using System.Text.Json;
 using Microsoft.Extensions.DependencyInjection;
+using Steverzag.PropertySelectors;
 using Steverzag.QueryShaper.Configuration;
 using Steverzag.QueryShaper.Tests.Infrastructure;
 
@@ -506,6 +508,46 @@ namespace Steverzag.QueryShaper.Tests.Requests
 
 			var grouped = await shaper.CompleteWithInMemoryAsync(dataSource, "Sum(", grouped: true);
 			Assert.Equal(["b", "p"], grouped.Members.Select(m => m.Name).Order());
+		}
+
+		// ---- in memory, the app's rules apply and the preset's don't (decision 099.2)
+
+		private static readonly QueryPreset NegatedRound = new()
+		{
+			Policy = SelectorPolicy.All.RewriteBuiltIn("Round", _ => true, Expression.Negate).ExceptFunctions(f => f.Name == "Sign"),
+		};
+
+		[Fact]
+		public async Task TheTopLayer_AppliesTheAppsFunctionRules()
+		{
+			var ex = await Rejected(Request("""
+				"columns": ["b.Budget|Sign()"]
+				""", Stock, Budget()), Shaper(o => o.SelectorPolicy = SelectorPolicy.All.ExceptFunctions(f => f.Name == "Sign")));
+
+			Assert.Equal("columns[0]", ex.Path);
+			Assert.Contains("'Sign' isn't available", ex.Detail);
+		}
+
+		[Fact]
+		public async Task TheTopLayer_RunsTheBuiltIns_NotThePresetsVersionsOrRules()
+		{
+			var page = await Table(Request("""
+				"columns": ["b.Budget|Round()", "b.Budget|Sign()"], "order": [{ "column": 0 }]
+				""", Stock, Budget()), Shaper(o => o.QueryPreset = NegatedRound));
+
+			Assert.Equal(["|", "5|1", "10|1", "50|1"], Rows(page).Select(r => $"{r[0]}|{r[1]}"));
+		}
+
+		[Fact]
+		public async Task CompletingTheTopLayer_LeavesOutWhatTheAppHides()
+		{
+			var shaper = Bound(Shaper(o => o.SelectorPolicy = SelectorPolicy.All.ExceptFunctions(f => f.Name == "Sign")));
+			var dataSource = Bind(Request("\"columns\": []", Stock, Budget())).DataSource!;
+
+			var completed = await shaper.CompleteAsync(dataSource, "b.Budget|S", grouped: false);
+
+			Assert.DoesNotContain(completed.Functions, f => f.Function.Name == "Sign");
+			Assert.Contains(completed.Functions, f => f.Function.Name == "Sqrt");
 		}
 	}
 }

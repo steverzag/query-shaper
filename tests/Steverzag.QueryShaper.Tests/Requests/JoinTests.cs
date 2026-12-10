@@ -1,3 +1,4 @@
+using System.Linq.Expressions;
 using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
@@ -5,6 +6,7 @@ using Steverzag.PropertySelectors;
 using Steverzag.PropertySelectors.Metadata;
 using Steverzag.QueryShaper.Configuration;
 using Steverzag.QueryShaper.EntityFrameworkCore;
+using Steverzag.QueryShaper.Linq;
 using Steverzag.QueryShaper.Tests.Infrastructure;
 
 namespace Steverzag.QueryShaper.Tests.Requests
@@ -294,12 +296,36 @@ namespace Steverzag.QueryShaper.Tests.Requests
 		}
 
 		[Fact]
-		public async Task AFilterThatAllowsOnlyTheModel_StillReadsThePair()
+		public async Task AFilterThatAllowsOnlyTheModel_RefusesThePair_UntilItAllowsJoinRows()
 		{
-			var page = await Table("""{ "dataSource": { "source": "Products", "join": [{ "relation": "ReviewRows", "as": "r" }] }, "columns": ["Name", "r.Stars"] }""",
-				Shaper(SelectorPolicy.All.Only((type, _) => type.Namespace == typeof(Product).Namespace)));
+			const string request = """{ "dataSource": { "source": "Products", "join": [{ "relation": "ReviewRows", "as": "r" }] }, "columns": ["Name", "r.Stars"] }""";
+			var modelOnly = SelectorPolicy.All.Only((type, _) => type.Namespace == typeof(Product).Namespace);
 
-			Assert.Equal(6, page.Rows.Count);
+			var ex = await Rejected(request, Shaper(modelOnly));
+			Assert.Equal("columns[0]", ex.Path);
+
+			var withJoinRows = SelectorPolicy.All.Only((type, _) => type.Namespace == typeof(Product).Namespace || type.Namespace == typeof(JoinRow<,>).Namespace);
+			Assert.Equal(6, (await Table(request, Shaper(withJoinRows))).Rows.Count);
+		}
+
+		[Fact]
+		public async Task AFunctionRule_AppliesInAJoin()
+		{
+			var ex = await Rejected("""{ "dataSource": { "source": "Products", "join": [{ "relation": "ReviewRows", "as": "r" }] }, "columns": ["Name", "r.Stars|Sqrt()"] }""",
+				Shaper(SelectorPolicy.All.ExceptFunctions(f => f.Name == "Sqrt")));
+
+			Assert.Equal("columns[1]", ex.Path);
+			Assert.Contains("'Sqrt' isn't available", ex.Detail);
+		}
+
+		[Fact]
+		public async Task ThePresetsVersions_ApplyInAJoin()
+		{
+			var plusTen = new QueryPreset { Policy = SelectorPolicy.All.RewriteBuiltIn("Round", _ => true, e => Expression.Add(e, Expression.Constant(10m))) };
+			var page = await Table("""{ "dataSource": { "source": "Products", "join": [{ "relation": "ReviewRows", "as": "r" }] }, "columns": ["r.Id", "r.Product.Price|Round()"], "order": [{ "column": 0 }] }""",
+				Shaper(o => o.QueryPreset = plusTen));
+
+			Assert.All(page.Rows, row => Assert.True((decimal)row[1]! >= 10m));
 		}
 
 		[Fact]

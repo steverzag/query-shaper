@@ -2,7 +2,6 @@ using System.Collections.Concurrent;
 using System.Globalization;
 using System.Linq.Expressions;
 using System.Reflection;
-using SelectorPolicy = Steverzag.PropertySelectors.SelectorPolicy;
 using System.Text;
 using System.Text.RegularExpressions;
 using Steverzag.PropertySelectors.Metadata;
@@ -70,7 +69,7 @@ namespace Steverzag.QueryShaper
 			var joined = Join(dataSource.Blend!, sides);
 			var rows = BlendRows.Build(sides.Count, joined);
 
-			var shaper = new DefaultQueryShaper(this, SelectorPolicy.All, null, _options.InMemory());
+			var shaper = new DefaultQueryShaper(this, _appPolicy, null, _options.InMemory(_appPolicy));
 			var rewritten = UnionAliases.Rewrite(request, (text, path) => RewriteBlend(text, path, sides, partialAt: null).Text);
 			TableQuery table;
 			using (InMemoryFunctions.EverythingInMemory())
@@ -593,7 +592,7 @@ namespace Steverzag.QueryShaper
 			var rowType = BlendRows.RowType(sides.Count);
 			var root = grouped ? GroupOf(rowType) : rowType;
 			var set = inMemory ? InMemoryFunctions.Set : InMemoryFunctions.RowFunctions;
-			SelectorContinuations Run(string text) => AtPrefix(() => SelectorPolicy.All.CompleteWith(root, text, set));
+			SelectorContinuations Run(string text) => AtPrefix(() => _appPolicy.CompleteWith(root, text, set));
 
 			var trailing = TrailingReference().Match(prefix);
 			var partialAt = trailing.Success && UnionAliases.IsHead(prefix, trailing.Index) ? trailing.Index : (int?)null;
@@ -642,7 +641,7 @@ namespace Steverzag.QueryShaper
 			var side = sides.FirstOrDefault(s => s.Alias == (dot < 0 ? from : from[..dot]));
 			if (from.Length == 0 || (side is not null && (dot < 0 || side.Find(from[(dot + 1)..]) is not null)))
 			{
-				return QueryDescriber.OfBlend(described, from, _options.InMemory());
+				return QueryDescriber.OfBlend(described, from, _options.InMemory(_appPolicy));
 			}
 
 			QueryDescription expression;
@@ -674,7 +673,7 @@ namespace Steverzag.QueryShaper
 		}
 
 		private QueryDescription DescribeInMemoryOf<T>(string from, int depth) =>
-			QueryDescriber.DescribeFields<T>(SelectorPolicy.All, _options.InMemory(), searchable: false, from, depth, sets: [InMemoryFunctions.RowFunctions]);
+			QueryDescriber.DescribeFields<T>(_appPolicy, _options.InMemory(_appPolicy), searchable: false, from, depth, sets: [InMemoryFunctions.RowFunctions]);
 
 		[GeneratedRegex(@"^[A-Za-z_][A-Za-z0-9_]*$")]
 		private static partial Regex Identifier();

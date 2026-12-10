@@ -244,7 +244,7 @@ namespace Steverzag.QueryShaper
 				var keys = joined.Keys(required: perRow);
 				try
 				{
-					return RowDispatch.Use(joined.Rows, new JoinedBranch(this, shaper.ForJoins(), joined.Aliases, keys, path));
+					return RowDispatch.Use(joined.Rows, new JoinedBranch(this, shaper, joined.Aliases, keys, path));
 				}
 				catch (QueryRequestException ex)
 				{

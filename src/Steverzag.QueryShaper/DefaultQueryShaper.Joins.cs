@@ -54,7 +54,7 @@ namespace Steverzag.QueryShaper
 			TableQuery table;
 			try
 			{
-				table = RowDispatch.Use(joined.Rows, new JoinedTable(ForJoins(), rewritten, tieBreaker, stableOrder));
+				table = RowDispatch.Use(joined.Rows, new JoinedTable(this, rewritten, tieBreaker, stableOrder));
 			}
 			catch (QueryRequestException ex)
 			{
@@ -71,18 +71,6 @@ namespace Steverzag.QueryShaper
 		{
 			public TableQuery Use<T>(IQueryable<T> source) => shaper.QueryTable(source, request, tieBreaker, stableOrder);
 		}
-
-		private DefaultQueryShaper ForJoins()
-		{
-			if (_unboundPolicy.IsAll)
-			{
-				return this;
-			}
-			var policy = _unboundPolicy;
-			return new DefaultQueryShaper(this, SelectorPolicy.All.Only(context => IsJoinRow(context.Type) || policy.Allows(context)), _context);
-		}
-
-		private static bool IsJoinRow(Type type) => type.IsGenericType && type.GetGenericTypeDefinition() is var definition && (definition == typeof(JoinRow<,>) || definition == typeof(LeftJoinRow<,>));
 
 		private JoinedRows JoinRows<T>(IQueryable<T> source, string sourceName, IReadOnlyList<TableJoin> joins, string path, string sourcePath,
 			Func<IQueryable, IReadOnlyList<OrderParameters>?>? fallbackOrder)

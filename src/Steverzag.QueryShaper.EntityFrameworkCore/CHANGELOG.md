@@ -26,6 +26,10 @@ against and the Steverzag.QueryShaper range it depends on. Releases are tagged
   `ApplyPagedAsync` → `PageAsync`, `ApplyCursorPagedAsync` → `CursorPageAsync`, and `ApplyGroupedPagedAsync` →
   `TableAsync` with a `TableRequest` (see the core's `[Unreleased]` notes).
 - The async readers need a shaper that implements `IQueryShaperPipeline`, as the core's paging extensions do.
+- `MappedOnly` also marks the model's optional navigations as possibly null (decision 102), through the policy's
+  `MayBeNull`: a navigation whose foreign key isn't required, or a reference to a dependent that isn't required. In
+  code without nullable annotations, a value behind one changes from `T` to `T?` in declared types and descriptions,
+  matching the `NULL` SQL already returned.
 - The interceptors are removed (decision 097): `UseDecimalMathAsDouble`, `UseDoubleRoundingAsDecimal`,
   `UseDateDifferenceTranslation` and `UseAccentInsensitiveSearch` on `DbContextOptionsBuilder`. Each provider's preset now carries
   its versions of the built-ins and its accent folding, so the `DbContext` needs nothing: `o.QueryPreset =

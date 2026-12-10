@@ -168,6 +168,39 @@ namespace Steverzag.QueryShaper.Configuration
 		}
 
 		/// <summary>
+		/// Registers a store: the sources one query engine reads together, such as one database, under the preset that says
+		/// what it can run.
+		/// </summary>
+		/// <remarks>
+		/// A request on a store's source is checked against the store's preset instead of
+		/// <see cref="QueryShaperOptions.QueryPreset"/>, with the app's <see cref="QueryShaperOptions.SelectorPolicy"/> on top.
+		/// A union reads the sources of one store, and a relation read from a store's source must target a source of the
+		/// same store; read sources of different stores side by side in a blend. Sources registered outside a store use
+		/// <see cref="QueryShaperOptions.QueryPreset"/>, so an app on one database needs no store.
+		/// </remarks>
+		/// <param name="name">The store's name, unique ignoring case, shown in source descriptions.</param>
+		/// <param name="preset">What the store's engine can run, such as <c>SqlServerPresets.Default</c>; <see langword="null"/>
+		/// for none, such as for an in-memory list.</param>
+		/// <param name="configure">Registers the store's sources.</param>
+		/// <returns>This builder, to chain more calls.</returns>
+		/// <exception cref="ArgumentException">The name is blank, or starts or ends with white space.</exception>
+		/// <exception cref="InvalidOperationException">A store with the same name, ignoring case, is already registered.</exception>
+		/// <example>
+		/// <code>
+		/// b.Store("Sales", SqlServerPresets.Default.MappedOnly&lt;SalesDb&gt;(), s => s
+		///         .AddSource("Leads", (ReportContext c) => c.Sales.Leads))
+		///  .Store("Events", PostgreSqlPresets.Default, s => s
+		///         .AddSource("WebEvents", (ReportContext c) => c.Events.WebEvents));
+		/// </code>
+		/// </example>
+		public QueryShaperConfigurationBuilder Store(string name, QueryPreset? preset, Action<StoreBuilder> configure)
+		{
+			ArgumentNullException.ThrowIfNull(configure);
+			configure(new StoreBuilder(Sources, Sources.AddStore(name, preset)));
+			return this;
+		}
+
+		/// <summary>
 		/// Registers the resolver of row sets: rows the app hands over as text, such as a sheet a user uploaded, that a table
 		/// request reads with <c>"dataSource": { "rowSet": "&lt;key&gt;" }</c>.
 		/// </summary>

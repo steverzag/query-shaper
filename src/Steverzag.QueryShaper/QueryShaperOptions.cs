@@ -140,10 +140,17 @@ namespace Steverzag.QueryShaper
 
 		internal Func<Type, System.Reflection.PropertyInfo, bool?>? Navigations => QueryPreset?.Navigations;
 
-		internal QueryShaperOptions InMemory()
+		internal QueryShaperOptions WithPreset(QueryPreset? preset)
 		{
 			var copy = (QueryShaperOptions)MemberwiseClone();
-			copy.SelectorPolicy = SelectorPolicy.All;
+			copy.QueryPreset = preset;
+			return copy;
+		}
+
+		internal QueryShaperOptions InMemory(SelectorPolicy appPolicy)
+		{
+			var copy = (QueryShaperOptions)MemberwiseClone();
+			copy.SelectorPolicy = appPolicy;
 			copy.QueryPreset = null;
 			return copy;
 		}

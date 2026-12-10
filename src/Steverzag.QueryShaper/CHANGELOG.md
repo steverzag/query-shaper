@@ -64,13 +64,28 @@ range it depends on. Releases are tagged `queryshaper-v<version>`.
   own folding, from the provider packages. A preset that can't fold (`FoldAccents` is `null`, as `SqlitePresets.Default`'s
   is) stops a shaper whose configured search ignores accents from starting (`InvalidOperationException`).
 
+- In memory (a blend's top layer, a row set), the app's rules apply (decision 099.2): `QueryShaperOptions.SelectorPolicy`
+  and a factory's policy, function rules included, where it was `SelectorPolicy.All`. The preset's rules and versions
+  don't apply there; the built-ins run as defined. Completion and descriptions follow.
+- A joined table's `JoinRow` follows the app's member rules like any other type (decision 091, amended): an app
+  whose policy allows only its own types (`Only((type, _) => type.Namespace == …)`) adds
+  `|| type.Namespace == typeof(JoinRow<,>).Namespace`, or its joins are 400s.
+
 ### Fixed
 
+- A joined table applies the function rules and the preset's versions of built-ins; it checked the member rules only.
 - An order the client sent as text is applied as the shaper checked it, with the policy's rewrites; it was parsed
   again without the policy.
 
 ### Added
 
+- Stores (decision 099): `builder.Store(name, preset, s => s.AddSource(…))` registers the sources one engine reads
+  under that engine's preset (`StoreBuilder`). A request on a store's source is checked against the store's preset,
+  with the app's `SelectorPolicy` on top; sources outside a store keep `QueryShaperOptions.QueryPreset`. A union's
+  branches must be in one store, and a relation read from a store's source must target that store, else a 400; a
+  blend reads each side under its own store. `SourceDescription.Store` names the store. A store's preset runs its
+  startup steps (`MappedOnly<TDbContext>()`) with the shaper's, and a store that can't fold accents refuses, at
+  startup, a search that ignores accents on its sources' types.
 - `QueryPreset.FoldAccents`: how the database folds accents for a search with `ignoreAccents: true` (decision 097).
   The default folds in .NET, for in-memory queries.
 - The preset's `Policy` may give a built-in a provider's version (`SelectorPolicy.RewriteBuiltIn`), which applies to

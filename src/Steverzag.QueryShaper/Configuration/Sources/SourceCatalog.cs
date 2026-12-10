@@ -14,16 +14,16 @@ namespace Steverzag.QueryShaper.Configuration
 
 		public bool HasAsync { get; private set; }
 
-		public void Add<TContext, T>(string name, Func<TContext, IQueryable<T>> factory)
+		public void Add<TContext, T>(string name, Func<TContext, IQueryable<T>> factory, Store? store = null)
 		{
 			ArgumentNullException.ThrowIfNull(factory);
-			Register(name, new NamedSource<TContext, T>(name, factory));
+			Register(name, new NamedSource<TContext, T>(name, factory) { Store = store });
 		}
 
-		public void Add<TContext, T>(string name, Func<TContext, CancellationToken, ValueTask<IQueryable<T>>> factory)
+		public void Add<TContext, T>(string name, Func<TContext, CancellationToken, ValueTask<IQueryable<T>>> factory, Store? store = null)
 		{
 			ArgumentNullException.ThrowIfNull(factory);
-			Register(name, new AsyncNamedSource<TContext, T>(name, factory));
+			Register(name, new AsyncNamedSource<TContext, T>(name, factory) { Store = store });
 			HasAsync = true;
 		}
 
@@ -105,7 +105,7 @@ namespace Steverzag.QueryShaper.Configuration
 			}
 		}
 
-		public SelectorMembers Members(object context, int maxDepth, IReadOnlyDictionary<NamedSource, IQueryable>? resolved)
+		public SelectorMembers Members(object context, int maxDepth, IReadOnlyDictionary<NamedSource, IQueryable>? resolved, Store? store)
 		{
 			var members = SelectorMembers.Empty.WithMaxDepth(maxDepth);
 			Dictionary<NamedSource, IQueryProvider?>? providers = null;
@@ -114,12 +114,41 @@ namespace Steverzag.QueryShaper.Configuration
 				var target = Find(relation.Target)!;
 				if (!target.Accepts(context))
 					continue;
+				if (store is not null && target.Store != store)
+				{
+					members = relation.AddUnavailableTo(members, OtherStoreReason(relation.Name, target, store));
+					continue;
+				}
 				providers ??= [];
 				members = CrossingFrom(relation, target, context, providers, resolved) is { } from
 					? relation.AddUnavailableTo(members, CrossingReason(relation.Name, target.Name, from.Name))
 					: relation.AddTo(members, () => target.Create(context));
 			}
 			return members;
+		}
+
+		public static string OtherStoreReason(string relation, NamedSource target, Store store)
+			=> target.Store is { } other
+				? $"'{relation}' reads the source '{target.Name}' in the store '{other.Name}', and a query reads one store ('{store.Name}'). Read them side by side in a blend."
+				: $"'{relation}' reads the source '{target.Name}', which isn't in a store, and a query reads one store ('{store.Name}'). Read them side by side in a blend.";
+
+		private readonly Dictionary<string, Store> _stores = new(StringComparer.OrdinalIgnoreCase);
+
+		public IEnumerable<Store> Stores => _stores.Values;
+
+		public Store AddStore(string name, QueryPreset? preset)
+		{
+			ArgumentException.ThrowIfNullOrWhiteSpace(name);
+			if (name.Trim() != name)
+			{
+				throw new ArgumentException($"A store name can't start or end with white space: '{name}'.", nameof(name));
+			}
+			var store = new Store(name, preset);
+			if (!_stores.TryAdd(name, store))
+			{
+				throw new InvalidOperationException($"A store named '{_stores[name].Name}' is already registered; names are compared ignoring case.");
+			}
+			return store;
 		}
 
 		public static string CrossingReason(string relation, string target, string from)
@@ -182,6 +211,8 @@ namespace Steverzag.QueryShaper.Configuration
 	internal abstract class NamedSource(string name)
 	{
 		public string Name { get; } = name;
+
+		public Store? Store { get; init; }
 
 		public abstract Type ContextType { get; }
 

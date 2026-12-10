@@ -18,6 +18,10 @@ namespace Steverzag.QueryShaper
 
 		private QueryDescription DescribeRows(TableDataSource dataSource, string from, int depth)
 		{
+			if (InStoreOf(dataSource) is var inStore && inStore != this)
+			{
+				return inStore.DescribeRows(dataSource, from, depth);
+			}
 			if (dataSource is { Blend: null, RowSet: null, Union: not null })
 			{
 				return DescribeUnion(dataSource, from, depth).Of(DataSourceKind.Union);
@@ -99,6 +103,10 @@ namespace Steverzag.QueryShaper
 		{
 			ArgumentNullException.ThrowIfNull(dataSource);
 			ArgumentNullException.ThrowIfNull(prefix);
+			if (InStoreOf(dataSource) is var inStore && inStore != this)
+			{
+				return inStore.CompleteOn(dataSource, prefix, grouped, inMemory);
+			}
 			if (dataSource is { Blend: null, RowSet: null, Union: not null })
 			{
 				return CompleteUnion(dataSource, prefix, grouped, inMemory);
@@ -111,7 +119,7 @@ namespace Steverzag.QueryShaper
 				return inMemory ? CompleteWithInMemory(root, prefix) : Complete(root, prefix);
 			}
 
-			var filter = ForJoins()._policy;
+			var filter = _policy;
 			var rowType = joined.Rows.ElementType;
 			var rootType = grouped ? GroupOf(rowType) : rowType;
 			var aliases = joined.Aliases;

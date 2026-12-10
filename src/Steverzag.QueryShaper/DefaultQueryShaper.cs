@@ -16,11 +16,14 @@ namespace Steverzag.QueryShaper
 		private readonly QueryShaperOptions _options;
 		private readonly SelectorPolicy _policy;
 		private readonly SelectorPolicy _unboundPolicy;
+		private readonly SelectorPolicy _appPolicy;
+		private readonly Store? _store;
+		private readonly QueryShaperOptions _rootOptions;
 		private readonly SourceCatalog _sources;
 		private readonly object? _context;
 		private readonly IReadOnlyDictionary<NamedSource, IQueryable>? _resolved;
 
-		private DefaultQueryShaper(DefaultQueryShaper basis, SelectorPolicy unboundPolicy, object? context, QueryShaperOptions? options = null, IReadOnlyDictionary<NamedSource, IQueryable>? resolved = null)
+		private DefaultQueryShaper(DefaultQueryShaper basis, SelectorPolicy unboundPolicy, object? context, QueryShaperOptions? options = null, IReadOnlyDictionary<NamedSource, IQueryable>? resolved = null, SelectorPolicy? appPolicy = null, Store? store = null, bool switchStore = false)
 		{
 			_mapper = basis._mapper;
 			_search = basis._search;
@@ -29,9 +32,12 @@ namespace Steverzag.QueryShaper
 			_sources = basis._sources;
 			_resolved = resolved ?? (ReferenceEquals(context, basis._context) ? basis._resolved : null);
 			_unboundPolicy = unboundPolicy;
+			_appPolicy = appPolicy ?? basis._appPolicy;
+			_store = switchStore ? store : basis._store;
+			_rootOptions = basis._rootOptions;
 			_policy = context is null || _sources.Relations.Count == 0
 				? unboundPolicy
-				: unboundPolicy.WithMembers(_sources.Members(context, _options.MaxRelationDepth, _resolved));
+				: unboundPolicy.WithMembers(_sources.Members(context, _options.MaxRelationDepth, _resolved, _store));
 			_context = context;
 		}
 
@@ -93,14 +99,14 @@ namespace Steverzag.QueryShaper
 		public IReadOnlyList<SourceDescription> DescribeSources(int depth = 2)
 		{
 			QueryDescriber.CheckDepth(depth, from: null, _options);
-			return [.. _sources.All.Select(s => new SourceDescription(s.Name, s.Use(new SourceDescriber(this, from: null, depth))))];
+			return [.. _sources.All.Select(s => new SourceDescription(s.Name, s.Store?.Name, s.Use(new SourceDescriber(In(s), from: null, depth))))];
 		}
 
 		public QueryDescription DescribeSource(string name, string? from = null, int depth = 2)
 		{
 			ArgumentNullException.ThrowIfNull(name);
 			var source = _sources.Find(name) ?? throw UnknownSource(name);
-			return source.Use(new SourceDescriber(this, from, depth));
+			return source.Use(new SourceDescriber(In(source), from, depth));
 		}
 
 		private sealed class SourceDescriber(DefaultQueryShaper shaper, string? from, int depth) : ISourceTypeUser<QueryDescription>
@@ -120,10 +126,14 @@ namespace Steverzag.QueryShaper
 			if (dataSource.Union is not null)
 			{
 				CheckUnionKind(dataSource);
-				return QueryUnion(request, dataSource.Union, fallbackOrder, stableOrder);
+				return InStoreOf(dataSource.Union) is var inStore && inStore != this
+					? inStore.QueryNamedTable(request, fallbackOrder, stableOrder)
+					: QueryUnion(request, dataSource.Union, fallbackOrder, stableOrder);
 			}
 			var source = FindSource(dataSource, DataSourcePath, "The data source needs a 'source', a 'union', a 'rowSet' or a 'blend'.");
-			return UseSource(source, new NamedTable(this, source.Name, request, dataSource.Join, fallbackOrder, stableOrder));
+			return In(source) is var shaper && shaper != this
+				? shaper.QueryNamedTable(request, fallbackOrder, stableOrder)
+				: UseSource(source, new NamedTable(this, source.Name, request, dataSource.Join, fallbackOrder, stableOrder));
 		}
 
 		private const string DataSourcePath = "dataSource";
@@ -250,7 +260,7 @@ namespace Steverzag.QueryShaper
 				return this;
 			}
 			var combined = _unboundPolicy.And(policy);
-			return new DefaultQueryShaper(this, combined, _context);
+			return new DefaultQueryShaper(this, combined, _context, appPolicy: _appPolicy.And(policy));
 		}
 
 		public DefaultQueryShaper(IMapper mapper, IBaseSearchConfiguration search, DefaultOrderConfiguration defaultOrders, SourceCatalog sources, IOptions<QueryShaperOptions> options)
@@ -339,6 +349,9 @@ namespace Steverzag.QueryShaper
 				? _options.SelectorPolicy.And(preset)
 				: _options.SelectorPolicy;
 			_unboundPolicy = _policy;
+			_appPolicy = _options.SelectorPolicy;
+			_rootOptions = _options;
+			CheckStores();
 			if (_options.QueryPreset is { FoldAccents: null } && _search is BaseSearchConfiguration { IgnoresAccents: true })
 			{
 				throw new InvalidOperationException(

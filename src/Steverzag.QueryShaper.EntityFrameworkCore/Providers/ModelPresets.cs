@@ -61,7 +61,7 @@ namespace Steverzag.QueryShaper.EntityFrameworkCore
 		{
 			ArgumentNullException.ThrowIfNull(preset);
 			ArgumentNullException.ThrowIfNull(model);
-			return preset with { Policy = Mapped(preset.Policy, model), Navigations = Navigations(model, preset.Navigations) };
+			return preset with { Policy = Optional(Mapped(preset.Policy, model), model), Navigations = Navigations(model, preset.Navigations) };
 		}
 
 		private static IModel ModelOf<TDbContext>(IServiceProvider services)
@@ -77,6 +77,28 @@ namespace Steverzag.QueryShaper.EntityFrameworkCore
 				?? throw new InvalidOperationException(
 					$"MappedOnly<{typeof(TDbContext).Name}>() needs {typeof(TDbContext).Name} in the services: register it with AddDbContext or AddDbContextFactory.");
 			return context.Model;
+		}
+
+		private static SelectorPolicy Optional(SelectorPolicy policy, IModel model)
+		{
+			var optional = new HashSet<(Type, string)>();
+			foreach (var entityType in model.GetEntityTypes())
+			{
+				if (entityType.IsPropertyBag)
+					continue;
+				foreach (var navigation in entityType.GetNavigations())
+				{
+					if (navigation.IsCollection || navigation.PropertyInfo is null)
+						continue;
+					var required = navigation.IsOnDependent ? navigation.ForeignKey.IsRequired : navigation.ForeignKey.IsRequiredDependent;
+					if (!required)
+						optional.Add((entityType.ClrType, navigation.Name));
+				}
+			}
+			return optional.Count == 0
+				? policy
+				: policy.MayBeNull((type, property) => optional.Contains((type, property.Name))
+					|| (property.DeclaringType is { } declaring && declaring != type && optional.Contains((declaring, property.Name))));
 		}
 
 		private static SelectorPolicy Mapped(SelectorPolicy policy, IModel model)
