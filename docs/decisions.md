@@ -4951,6 +4951,7 @@ names from this sprint (unreleased); B, released working names; C, consistency a
    meaning: the app's overloads win for the piped types they accept, and the built-in keeps the rest, as a C#
    override replaces its own signature. Still opt-in: a built-in's name registered without it is an error. Rejected:
    keeping `Replace` (promises the whole function), `OverridesBuiltIn` (longer; it only applies to built-ins).
+   **Amended by 125 (same day):** the flag is removed; an app's function always shadows a built-in per piped type.
 4. **`Store` stays** (099): `b.Store(name, preset, …)`, its builder, and `store` in source descriptions. It covers a
    database, an in-memory list or any `IQueryable` provider. A clash with an app's own `Store` entity stays in
    different namespaces. Rejected: `DataStore` (longer, generic), `Database` (a list isn't one), `Engine` /
@@ -5227,3 +5228,37 @@ Security section also says no option limits the length of a single filter value.
 2. `QueryShaperOptions.MaxValueLength` (default 1,000 characters, configurable like every limit, 122) caps a single
    filter value, as `MaxSearchLength` caps `search`; it's in `QueryLimits` too.
 **Consequence:** a filter value longer than 1,000 characters becomes a 400 unless the app raises the limit.
+
+### 125: An app's function shadows a built-in of the same name; no `Override` flag (2026-12-09)
+**Status:** accepted (owner, 2026-12-09). Prerelease sprint, theme 9, grammar freeze. To build with 096. **Amends
+109.3:** the `Override` flag (formerly `Replace`) is removed.
+**Context:** 077.8 ships a new built-in name in a minor release; 109.3 made registering a built-in's name without
+`Override` a startup error. Together, an app that registered `Median()` at 1.0 would fail at startup on the minor
+that adds a built-in `Median()`.
+**Decision:**
+1. An app's function always shadows a built-in of the same name, for the piped types it accepts (096's rule); the
+   built-in keeps the rest. No flag: `FunctionOptions.Override` and `[SelectorToken(Override = true)]` go away.
+2. Completion and the catalog mark a shadowed built-in, so it isn't a surprise.
+3. Adding a built-in can't break an app; 077.8 holds.
+   The other startup errors that compare an app's names with built-ins follow: a function in a set (an in-memory
+   function, 114) shadows a built-in of the same name instead of failing, and the "differs only by case" error applies
+   among the app's own functions only (an app's `median` beside a later built-in `Median` both stay, each called by
+   its exact name).
+4. The grammar's other future space is already safe: text rejected today can gain a meaning later (032), so no more
+   punctuation is reserved beyond `$` and `:`.
+**Considered:** keeping `Override` with built-ins added after 1.0 yielding silently (two rules, each built-in
+carrying its version); app functions under a prefix such as `app.Median()` (a grammar change; `.` after a name
+navigates).
+**Consequence:** an accidental clash is no longer an error; the catalog shows it.
+
+### 126: Grammar 1.0 keeps both forms (2026-12-09)
+**Status:** accepted (owner, 2026-12-09). Prerelease sprint, theme 9, grammar freeze.
+**Context:** since 016 every function with a subject takes the piped form, and some keep a static form
+(`Round(Price, 2)` ≡ `Price|Round(2)`). After 1.0 a kept form is kept for good.
+**Decision:**
+1. Both forms stay. The static form reads naturally for math and symmetric functions and is what spreadsheet users
+   expect (`ROUND(x, 2)`); the parser tells them apart, and `PipedFormTests` checks they build the same expression.
+2. Grammar 0.8 with the sprint's changes (101 `Round` away from zero, 103 numeric promotion, 120 division by zero,
+   125 shadowing) ships as grammar 1.0 with PropertySelectors 1.0; later changes follow 032.
+**Considered:** static forms only for symmetric operands (`Max`, `Pow`, `Concat`…): one way per subject, but it
+breaks saved selectors and buys no clarity.

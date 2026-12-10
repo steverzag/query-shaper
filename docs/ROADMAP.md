@@ -2005,9 +2005,13 @@ How the projects grow without redesign: more providers, more data sources.
 **Theme 8 closed 2026-12-09:** decisions 122–124.
 
 **9. Grammar freeze (added for consideration).**
-- [ ] The selector grammar (0.8 at the `[Unreleased]` work) becomes 1.0's contract (decision 032): review it whole,
+- [x] The selector grammar (0.8 at the `[Unreleased]` work) becomes 1.0's contract (decision 032): review it whole,
   reserved words and names included (a built-in collides with an app's custom function of the same name), before it
-  can't change.
+  can't change. **Decided 2026-12-09 (decisions 125, 126):** an app's function shadows a built-in (no
+  `Override`), so new built-ins never break an app; rejected text is the future space; both forms stay; grammar 1.0 =
+  0.8 plus the sprint's changes.
+
+**Theme 9 closed 2026-12-09:** decisions 125–126.
 
 **10. Performance (added for consideration; widened by the owner 2026-12-09).**
 Look for improvements, not only measure: check that the practices already in use are the best available, cut
