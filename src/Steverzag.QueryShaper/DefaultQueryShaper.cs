@@ -88,6 +88,8 @@ namespace Steverzag.QueryShaper
 
 		public QueryLimits Limits => QueryDescriber.Limits(_options);
 
+		public SelectorPolicy Policy => _policy;
+
 		public IReadOnlyList<SourceDescription> DescribeSources(int depth = 2)
 		{
 			QueryDescriber.CheckDepth(depth, from: null, _options);
@@ -334,7 +336,7 @@ namespace Steverzag.QueryShaper
 					$"{nameof(QueryShaperOptions)}: the {nameof(QueryShaperOptions.QueryPreset)} has startup steps that haven't run (such as MappedOnly<TDbContext>()); register the shaper with AddQueryShaper.");
 			}
 			_policy = _options.QueryPreset?.Policy is { IsAll: false } preset
-				? _options.SelectorPolicy.Only(context => preset.Allows(context))
+				? _options.SelectorPolicy.Only(context => preset.Allows(context)).OnlyFunctions(context => preset.Allows(context))
 				: _options.SelectorPolicy;
 			_unboundPolicy = _policy;
 		}

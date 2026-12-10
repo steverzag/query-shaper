@@ -38,7 +38,7 @@ namespace Steverzag.QueryShaper
 
 			var visited = new HashSet<Type> { MembersType(chainType) };
 			var fields = next is null || depth == 0 ? [] : Fields<T>(policy, options, next, depth, visited, relationOf, joinable, sets);
-			return new QueryDescription(typeof(T), from, chainType, IsSortable(chainType, options), GroupedRequests.IsGroupable(chainType), Conditions(chainType, options), FunctionsAfter<T>(policy, from, chainType, sets), OperatorCatalog.After(chainType), fields, searchable, limits);
+			return new QueryDescription(typeof(T), from, chainType, IsSortable(chainType, options), GroupedRequests.IsGroupable(chainType), Conditions(chainType, options), FunctionsAfter<T>(policy, from, chainType, sets), OperatorCatalog.After(chainType, policy), fields, searchable, limits);
 		}
 
 		internal static void CheckDepth(int depth, string? from, QueryShaperOptions options)
@@ -54,19 +54,19 @@ namespace Steverzag.QueryShaper
 			}
 		}
 
-		internal static FieldDescription JoinField(string alias, Type type, JoinKind kind, IReadOnlyList<FieldDescription> fields, bool hasMore, QueryShaperOptions options) =>
-			new(alias, alias, type, type, IsSortable(type, options), GroupedRequests.IsGroupable(type), Conditions(type, options), FunctionsAfter(type),
-				OperatorCatalog.After(type), [.. fields.Select(f => f.WithPrefix(alias + "."))], hasMore, relation: null, join: kind);
+		internal static FieldDescription JoinField(string alias, Type type, JoinKind kind, IReadOnlyList<FieldDescription> fields, bool hasMore, SelectorPolicy policy, QueryShaperOptions options) =>
+			new(alias, alias, type, type, IsSortable(type, options), GroupedRequests.IsGroupable(type), Conditions(type, options), FunctionsAfter(type, policy),
+				OperatorCatalog.After(type, policy), [.. fields.Select(f => f.WithPrefix(alias + "."))], hasMore, relation: null, join: kind);
 
 		internal static QueryDescription Joined(QueryDescription source, IReadOnlyList<FieldDescription> aliases) =>
 			new(source.Root, source.From, null, false, false, [], [], [], [.. source.Fields, .. aliases], source.Searchable, source.Limits);
 
-		internal static QueryDescription OfSide(Type root, string from, string alias, Type sideType, QueryDescription side, bool searchable, QueryShaperOptions options)
+		internal static QueryDescription OfSide(Type root, string from, string alias, Type sideType, QueryDescription side, bool searchable, SelectorPolicy policy, QueryShaperOptions options)
 		{
 			var fields = side.Fields.Select(f => f.WithPrefix(alias + ".")).ToList();
 			return side.ChainType is null
-				? new(root, from, sideType, IsSortable(sideType, options), GroupedRequests.IsGroupable(sideType), Conditions(sideType, options), FunctionsAfter(sideType),
-					OperatorCatalog.After(sideType), fields, searchable, side.Limits)
+				? new(root, from, sideType, IsSortable(sideType, options), GroupedRequests.IsGroupable(sideType), Conditions(sideType, options), FunctionsAfter(sideType, policy),
+					OperatorCatalog.After(sideType, policy), fields, searchable, side.Limits)
 				: new(root, from, side.ChainType, side.Sortable, side.Groupable, side.Conditions, side.Functions, side.Operators, fields, searchable, side.Limits);
 		}
 
@@ -76,18 +76,18 @@ namespace Steverzag.QueryShaper
 			if (from.Length == 0)
 			{
 				var fields = columns.Select(c => new FieldDescription(c, c, text, text, IsSortable(text, options), true, Conditions(text, options),
-					FunctionsAfter(text), OperatorCatalog.After(text), [], false)).ToList();
+					FunctionsAfter(text, options.SelectorPolicy), OperatorCatalog.After(text, options.SelectorPolicy), [], false)).ToList();
 				return new QueryDescription(typeof(Linq.TextRow), from, null, false, false, [], [], [], fields, true, Limits(options));
 			}
 			return new QueryDescription(typeof(Linq.TextRow), from, text, IsSortable(text, options), true, Conditions(text, options),
-				FunctionsAfter(text), OperatorCatalog.After(text), [], true, Limits(options));
+				FunctionsAfter(text, options.SelectorPolicy), OperatorCatalog.After(text, options.SelectorPolicy), [], true, Limits(options));
 		}
 
 		internal static QueryDescription OfBlend(IReadOnlyList<(string Alias, JoinKind Kind, IReadOnlyList<(string Name, Type Type)> Columns)> sides, string from, QueryShaperOptions options)
 		{
 			var root = typeof(Linq.UnionRow);
 			FieldDescription Column(string alias, string name, Type type) => new(name, $"{alias}.{name}", type, type, IsSortable(type, options),
-				GroupedRequests.IsGroupable(type), Conditions(type, options), FunctionsAfter(type), OperatorCatalog.After(type), [], false);
+				GroupedRequests.IsGroupable(type), Conditions(type, options), FunctionsAfter(type, options.SelectorPolicy), OperatorCatalog.After(type, options.SelectorPolicy), [], false);
 
 			if (from.Length == 0)
 			{
@@ -104,7 +104,7 @@ namespace Steverzag.QueryShaper
 			}
 			var type = side.Columns.First(c => c.Name == from[(dot + 1)..]).Type;
 			return new QueryDescription(root, from, type, IsSortable(type, options), GroupedRequests.IsGroupable(type), Conditions(type, options),
-				FunctionsAfter(type), OperatorCatalog.After(type), [], false, Limits(options));
+				FunctionsAfter(type, options.SelectorPolicy), OperatorCatalog.After(type, options.SelectorPolicy), [], false, Limits(options));
 		}
 
 		internal static ColumnsDescription DescribeColumns<TIn>(SelectorPolicy policy, QueryShaperOptions options, bool searchable, MapDescription map)
@@ -179,7 +179,7 @@ namespace Steverzag.QueryShaper
 
 				fields.Add(new FieldDescription(
 					member.Name, selector, member.MemberType, member.ChainType, IsSortable(member.ChainType, options), GroupedRequests.IsGroupable(member.ChainType), Conditions(member.ChainType, options),
-					FunctionsAfter<T>(policy, selector, member.ChainType, sets), OperatorCatalog.After(member.ChainType), children, hasMore, relationOf?.Invoke(MembersType(next.ChainType ?? typeof(T)), member.Name),
+					FunctionsAfter<T>(policy, selector, member.ChainType, sets), OperatorCatalog.After(member.ChainType, policy), children, hasMore, relationOf?.Invoke(MembersType(next.ChainType ?? typeof(T)), member.Name),
 					joinable: joinable?.Invoke(MembersType(next.ChainType ?? typeof(T)), member.Name, member.MemberType) ?? false));
 			}
 
@@ -203,15 +203,15 @@ namespace Steverzag.QueryShaper
 
 		internal static bool IsSortable(Type type, QueryShaperOptions options) => Sortability.IsSortable(type, options.UnsortableTypes);
 
-		private static List<FunctionMatch> FunctionsAfter(Type type) =>
-			[.. FunctionCatalog.After(type).Where(match => match.Function.HasGenericForm)];
+		private static List<FunctionMatch> FunctionsAfter(Type type, SelectorPolicy policy) =>
+			[.. FunctionCatalog.After(type, policy).Where(match => match.Function.HasGenericForm)];
 
 		private static List<FunctionMatch> FunctionsAfter<T>(SelectorPolicy policy, string selector, Type type, FunctionSet[]? sets)
 		{
 			if (sets is null)
-				return FunctionsAfter(type);
+				return FunctionsAfter(type, policy);
 			var next = Next<T>(policy, $"({selector}){SelectorDefaults.PropertyDelimiter}", sets);
-			return next is null ? FunctionsAfter(type) : [.. next.Functions.Where(match => match.Function.HasGenericForm)];
+			return next is null ? FunctionsAfter(type, policy) : [.. next.Functions.Where(match => match.Function.HasGenericForm)];
 		}
 
 		private static Type MembersType(Type type)

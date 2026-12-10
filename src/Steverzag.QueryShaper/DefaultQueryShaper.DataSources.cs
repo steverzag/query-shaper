@@ -42,14 +42,14 @@ namespace Steverzag.QueryShaper
 				{
 					var fields = depth > 1 ? DescribeFields(s.Type, null, depth - 1).Fields : [];
 					var hasMore = depth == 1 && DescribeFields(s.Type, null, 1).Fields.Count > 0;
-					return QueryDescriber.JoinField(s.Alias!, s.Type, s.Kind, fields, hasMore, _options);
+					return QueryDescriber.JoinField(s.Alias!, s.Type, s.Kind, fields, hasMore, _policy, _options);
 				});
 				return QueryDescriber.Joined(description, [.. aliases]);
 			}
 
 			var rest = dot < 0 ? null : from[(dot + 1)..];
 			var sideDescription = DescribeFields(side.Type, rest, depth);
-			return QueryDescriber.OfSide(source.Use(new SourceType()), from, side.Alias!, side.Type, sideDescription, source.Use(new SourceSearchable(this)), _options);
+			return QueryDescriber.OfSide(source.Use(new SourceType()), from, side.Alias!, side.Type, sideDescription, source.Use(new SourceSearchable(this)), _policy, _options);
 		}
 
 		private QueryDescription DescribeFields(Type type, string? from, int depth)

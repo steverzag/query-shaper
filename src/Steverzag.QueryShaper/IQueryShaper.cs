@@ -1,3 +1,5 @@
+using Steverzag.PropertySelectors;
+
 
 namespace Steverzag.QueryShaper
 {
@@ -413,6 +415,17 @@ namespace Steverzag.QueryShaper
 		/// <exception cref="NotSupportedException">The implementation doesn't expose its limits.</exception>
 		QueryLimits Limits =>
 			throw new NotSupportedException($"{GetType().Name} doesn't implement {nameof(Limits)}.");
+
+		/// <summary>
+		/// The selector policy this shaper checks a request's fields against: the app's
+		/// <see cref="QueryShaperOptions.SelectorPolicy"/> with its <see cref="QueryShaperOptions.QueryPreset"/>, and on a
+		/// shaper bound with <see cref="WithContext{TContext}(TContext)"/> the relations as members. Pass it to
+		/// <c>FunctionCatalog.After(type, policy)</c> to list the functions this shaper accepts.
+		/// </summary>
+		/// <remarks>It needs no context.</remarks>
+		/// <exception cref="NotSupportedException">The implementation doesn't expose its policy.</exception>
+		SelectorPolicy Policy =>
+			throw new NotSupportedException($"{GetType().Name} doesn't implement {nameof(Policy)}.");
 
 		/// <summary>
 		/// Describes the named sources a table request may name, in the order they were registered: each one's name and

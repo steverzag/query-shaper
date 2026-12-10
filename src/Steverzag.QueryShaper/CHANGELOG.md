@@ -57,6 +57,18 @@ range it depends on. Releases are tagged `queryshaper-v<version>`.
   `CursorPage`, `Table`, `Validate`). Upgrade notes: implement `IQueryShaperPipeline` on a hand-written shaper or
   decorator (a decorator forwards to the inner shaper's pipeline). The registered shaper implements it.
 - Error messages from the grammar 0.3 form (`$FN_…`) change with PropertySelectors (see its `[Unreleased]`).
+- An in-memory function (`AddInMemoryFunction`) under a built-in's name shadows the built-in in table columns instead
+  of failing at startup (decision 125.3).
+
+### Added
+
+- The function and operator rules of `QueryShaperOptions.SelectorPolicy` and of the preset's `Policy` apply to every
+  request field (decision 096): a hidden one is a 400 at the field's path, and descriptions leave it out of
+  `Functions` and `Operators`.
+- `IQueryShaper.Policy`: the policy the shaper checks fields against, the app's rules with the preset's (decision
+  113.2). `FunctionCatalog.After(type, shaper.Policy)` lists what the shaper accepts.
+- `QueryShaperFunctions.InMemory`: the set of in-memory functions, to tell them apart in a completion's
+  `FunctionMatch.Set` (decision 114).
 
 ## [0.15.0-preview] - 2026-12-09
 

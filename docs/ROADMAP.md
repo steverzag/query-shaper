@@ -2107,6 +2107,26 @@ reflection where possible, and go through every trick in the book.
     the probes' draft preset (116.3), and turning the gap properties into preset content (097).
 - [ ] 4. Behavior: errors and leak test (119–121), safe defaults and limits (122, 124), shadowing (125), division by
   zero (120), cursor tables and trusted cursor (104–106), catalog and policy (113–114), the 096–103 items.
+  Built in seven parts (agreed 2026-12-10), each reviewed before the next:
+  - [x] 4a. Function and operator rules on `SelectorPolicy` (`ExceptFunctions` / `OnlyFunctions` over
+    `FunctionContext`), shadowing per piped type with no `Replace` / `Override` flag, the catalog through a policy,
+    `IQueryShaper.Policy`, `QueryShaperFunctions.InMemory` (096, 109.2, 125, 113, 114).
+    **Done 2026-12-10** (096.8–12 settled in the build): PropertySelectors (2986), QueryShaper (1841) and provider
+    tests (1472) pass. Left to 4b: the presets' function rules, including a way to see an aggregate's argument type
+    (096.8).
+  - [ ] 4b. Preset content: provider versions of built-ins replace the four interceptors, accent folding on the preset,
+    `Round` half away from zero, `SelectorPolicy.Portable` and the reflected `ProviderNames` gone, the fixture's gap
+    properties become preset rules, the probes draft the preset (097, 098.4, 101, 116.3).
+  - [ ] 4c. Stores with one preset each, the app's rules in memory, the "can be null" hint from the store's model
+    (099, 102).
+  - [ ] 4d. Grammar semantics: C#'s numeric promotion with literals taking the other operand's type, division by zero
+    gives `null` (103, 120).
+  - [ ] 4e. Errors: data errors are 400s through the preset's hook and the in-memory .NET exceptions, only the
+    libraries' messages reach a client, with the leak test (119, 121).
+  - [ ] 4f. Limits: blends opt-in, smaller in-memory caps, `MaxColumns`, `MaxValueLength` (122, 124.2; the trust
+    model section goes with step 7).
+  - [ ] 4g. Tables and paging: table order by `field`, cursors on grouped tables and joins, trusted `CursorPaginate`,
+    neighbors and in-memory functions in union branches and blend sides (100, 104–106).
 - [ ] 5. Hardening: CsCheck property tests (123), the EF parameter test (127), AOT annotations (128).
 - [ ] 6. Performance inventories (theme 10), each measured against the baseline.
 - [ ] 7. Docs (129–131), last, so they describe the final API.

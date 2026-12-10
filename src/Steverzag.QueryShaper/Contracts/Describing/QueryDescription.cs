@@ -89,7 +89,7 @@ namespace Steverzag.QueryShaper
 		public IReadOnlyList<FunctionMatch> Functions { get; }
 
 		/// <summary>
-		/// The operators that can follow <see cref="From"/> in a condition field (decision 079): <see cref="OperatorCatalog.After"/>
+		/// The operators that can follow <see cref="From"/> in a condition field (decision 079): <see cref="OperatorCatalog.After(Type, PropertySelectors.SelectorPolicy)"/> under the shaper's policy
 		/// of <see cref="ChainType"/>; empty when it's empty.
 		/// </summary>
 		public IReadOnlyList<OperatorMatch> Operators { get; }
@@ -207,7 +207,7 @@ namespace Steverzag.QueryShaper
 
 		/// <summary>
 		/// The operators that can follow <see cref="Selector"/> in a condition field (decision 079), such as <c>&gt;</c> on a
-		/// number or <c>&amp;&amp;</c> on a <see cref="bool"/>: <see cref="OperatorCatalog.After"/> of <see cref="ChainType"/>.
+		/// number or <c>&amp;&amp;</c> on a <see cref="bool"/>: <see cref="OperatorCatalog.After(Type, PropertySelectors.SelectorPolicy)"/> under the shaper's policy of <see cref="ChainType"/>.
 		/// </summary>
 		public IReadOnlyList<OperatorMatch> Operators { get; }
 

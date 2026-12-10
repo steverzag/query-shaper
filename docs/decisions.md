@@ -4571,6 +4571,22 @@ Functions waiting on the guard can be built: `ToTimeOnly()` from a `DateTime`, `
 `DateTimeOffset`; the shipped `DateTimeOffset` gaps and the `Diff…` gaps (065) get preset rules. `FunctionCatalog`
 lists an overridden name's overloads from both sources. Breaking for an app relying on `Replace` taking every type:
 it now keeps the built-in for the types it doesn't declare.
+**Settled in the build (2026-12-10, step 4a, with 109.2, 113, 114 and 125):**
+8. The piped type a rule sees, and that picks between an app's function and a built-in (6), is the value the function
+   works on: the target for a function that takes it as its target, the piped value or else the first argument for one
+   that takes it as its first argument (`Round(Price, 2)` sees `decimal`, as `Price|Round(2)` does), and `null` for one
+   that refuses a piped value. A nullable's underlying type; a collection as it is. `FunctionContext` has no argument
+   types (3), so `Lines|Max(At)` shows the rule a collection of rows, not `At`'s type; a preset that needs it is for 4b.
+9. The non-generic form parses before types are known: there the app's function is used, and a rule sees a `null`
+   piped type. QueryShaper builds generic selectors only (108), so requests aren't affected.
+10. The wording: "'AddDays' isn't available for a DateTimeOffset value.", "'Now' isn't available here." for a
+    function with no piped value, and the same for an operator ("'==' isn't available for a DateTimeOffset value."),
+    each with the name as the error's `Token` at its position. An operator's rule always sees `IsBuiltIn` true.
+11. Added beside 113.1: `OperatorCatalog.After(type, policy)`, since completion and descriptions offer operators too.
+    `FunctionDescriptor.IsBuiltIn` and `FunctionMatch.ShadowsBuiltIn` (working names) carry 125.2's mark;
+    `FunctionCatalog.Find(name)` returns the app's function when there is one.
+12. The shaper's policy adds the preset's function rules to the app's (`OnlyFunctions(preset.Allows)`), as it already
+    did for members; `IQueryShaper.Policy` (113.2) is that policy, with the relations of a shaper bound to a context.
 
 ### 097: The EF add-on makes what the libraries build run; provider fallbacks move into per-source presets (2026-12-09)
 **Status:** accepted (owner, 2026-12-09). Prerelease sprint, theme 2, item 2. Builds on 096 (function rules and

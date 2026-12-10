@@ -63,3 +63,12 @@ members' default bodies no longer call the sync ones, they throw `NotSupportedEx
 | `explorer.ExplorePropertiesTree(maxDepth, filter)` | `explorer.Explore(maxDepth, policy)` | |
 | `SelectorsMetaDataTree` | `MemberTree` | |
 | `node.Selectors` | `node.Members` | It lists custom members too. |
+
+## Custom functions
+
+| Before | 1.0 | Notes |
+|---|---|---|
+| `new FunctionOptions { Replace = true }`, `[SelectorToken("Round", Replace = true)]` | Leave the flag out | An app's function under a built-in's name always shadows it, for the piped types its overloads accept; the built-in keeps the rest. To take the whole name, accept every type (`Target = ArgumentConstraint.Any`, or `Any` as the first argument). |
+| A built-in's name refused at startup | Allowed | Also in a `FunctionSet` (such as QueryShaper's `AddInMemoryFunction`), and for a name that differs from a built-in's only by case. Names that differ only by case are still refused among your own functions. |
+| `FunctionCatalog.All`, one entry per name | One entry per registration | Where you shadow a built-in, both are listed, yours first; `FunctionDescriptor.IsBuiltIn` tells them apart. `FunctionCatalog.After(type)` lists the one that wins for that type and marks yours `ShadowsBuiltIn`. |
+| Hiding a function by filtering `FunctionCatalog.After(type)` by hand | `policy.ExceptFunctions(f => …)`, then `FunctionCatalog.After(type, policy)` | The rule also rejects the function when a selector uses it, and completion leaves it out. In QueryShaper: `FunctionCatalog.After(type, shaper.Policy)`. |
