@@ -109,7 +109,7 @@ namespace Steverzag.ProviderTests
 				Since);
 
 			var database = await Shaper<DatabaseJoinSources>(context).WithContext(new RelationScope(context, Since)).TableAsync(request);
-			var memory = Shaper<MemoryJoinSources>(context).WithContext(memoryRows).Table(request);
+			var memory = await Shaper<MemoryJoinSources>(context).WithContext(memoryRows).TableAsync(request);
 
 			Assert.Equal(memory.Columns, database.Columns);
 			Assert.Equal(memory.TotalCount, database.TotalCount);
@@ -119,12 +119,12 @@ namespace Steverzag.ProviderTests
 		}
 
 		[Fact]
-		public void AJoin_IsAJoinInTheSql_WithTheTargetsRestriction()
+		public async Task AJoin_IsAJoinInTheSql_WithTheTargetsRestriction()
 		{
 			using var context = fixture.CreateContext();
 			var request = JsonSerializer.Deserialize<TableRequest>("""{ "dataSource": { "source": "Leads", "join": [{ "relation": "Visits", "as": "v", "kind": "left" }] }, "columns": ["Id", "v.Page"] }""", Web)!;
 
-			var sql = Shaper<DatabaseJoinSources>(context).WithContext(new RelationScope(context, Since)).QueryTable(request).Rows.ToQueryString();
+			var sql = (await Shaper<DatabaseJoinSources>(context).WithContext(new RelationScope(context, Since)).QueryTableAsync(request)).Rows.ToQueryString();
 
 			Assert.Contains("LEFT JOIN", sql);
 			Assert.Contains("Bot", sql);

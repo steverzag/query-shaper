@@ -52,7 +52,7 @@ namespace Steverzag.QueryShaper.Tests.Filtering
 		{
 			using var context = Database.CreateContext();
 			var ids = context.Products
-				.OrderBy((PropertySelector)"CreatedAt|AddDays(Quantity)", OrderDirection.Ascending)
+				.OrderBy("CreatedAt|AddDays(Quantity)", OrderDirection.Ascending)
 				.Select(p => p.Id)
 				.ToArray();
 

@@ -2077,10 +2077,24 @@ reflection where possible, and go through every trick in the book.
 **Build order (agreed 2026-12-10).** Each step builds on the one before; tick a step when it's built and tested.
 - [x] 1. Benchmark baseline in `lab/Benchmarks`, taken before anything changes (127, theme 10). **Done 2026-12-10**
   (results and findings under theme 10's first item).
-- [ ] 2. Removals and renames: sync reads (107), generic selectors only (108), naming pass (109, 111, 112). Old → new
+- [x] 2. Removals and renames: sync reads (107), generic selectors only (108), naming pass (109, 111, 112). Old → new
   rows start collecting in `docs/upgrading-to-1.0.md` (131).
+  - **Done 2026-12-10**: 107, 108, 109.1, 109.9, 109.10, 109.11 and 112; rows in `docs/upgrading-to-1.0.md`, entries in the
+    three changelogs. Core (1823), PropertySelectors (2960) and provider tests (1476:
+    SQLite, SQL Server, PostgreSQL) pass.
+  - Left to later steps: 109.2, 109.4, 109.5, 109.6 and 109.7 name types that don't exist yet and are built with them
+    (steps 3–4); 109.3 (`Replace` → `Override`) is skipped, as 125 removes the flag; the `ProviderMemberFilters` and
+    `MappedMemberFilters` class names go with the presets (step 3); the markdown docs (`property-selectors.md`,
+    `query-shaper.md`, the EF README) and 108.1's note on the non-generic form go with step 7.
 - [ ] 3. Structure: `Contracts/` folder and architecture test (115), presets per provider package and
   `MappedOnly<T>` (109.5, 110), provider tests against the preset and the `…Specification.Tests` kit (116–118).
+  Built in four parts, each reviewed before the next:
+  - [x] 3a. `Contracts/` folder and `Architecture/ContractsTests` (115, with 115.6–8 settled in the build).
+    **Done 2026-12-10**: core (1826), PropertySelectors (2960) and provider tests (1476) pass.
+  - [ ] 3b. `ProviderPreset` in the EF base, packages `.Sqlite` / `.SqlServer` / `.PostgreSql` with their presets
+    classes, `o.ProviderPreset` (098, 109.5, 109.6), and the `InternalsVisibleTo` check (118).
+  - [ ] 3c. `MappedOnly<TDbContext>()`, `NavigationsOf` folded in (110).
+  - [ ] 3d. Provider tests against the fixture's preset, no `Provider` enum, the `…Specification.Tests` kit (116, 117).
 - [ ] 4. Behavior: errors and leak test (119–121), safe defaults and limits (122, 124), shadowing (125), division by
   zero (120), cursor tables and trusted cursor (104–106), catalog and policy (113–114), the 096–103 items.
 - [ ] 5. Hardening: CsCheck property tests (123), the EF parameter test (127), AOT annotations (128).

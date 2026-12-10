@@ -15,12 +15,12 @@ namespace Steverzag.QueryShaper.Configuration
 	{
 		private readonly Dictionary<Type, LambdaExpression> _expressions = [];
 		private readonly Dictionary<Type, (string[] Lookups, bool CaseSensitive, bool IgnoreAccents)> _lookups = [];
-		private readonly ConditionalWeakTable<MemberFilter, ConcurrentDictionary<Type, LambdaExpression?>> _filtered = [];
+		private readonly ConditionalWeakTable<SelectorPolicy, ConcurrentDictionary<Type, LambdaExpression?>> _filtered = [];
 
 		/// <summary>Configures the search for <typeparamref name="T"/> as an expression of the row and the search text.</summary>
 		/// <remarks>
 		/// The expression isn't checked: what it matches is up to its author, and an <c>IQueryShaper</c> doesn't check it
-		/// against its member filter. It replaces any search configured for <typeparamref name="T"/>.
+		/// against its selector policy. It replaces any search configured for <typeparamref name="T"/>.
 		/// </remarks>
 		/// <typeparam name="T">The type to search.</typeparam>
 		/// <param name="globalSearchExpression">The search, such as <c>(p, s) => p.Name.Contains(s) || p.Email.StartsWith(s)</c>.</param>
@@ -40,7 +40,7 @@ namespace Steverzag.QueryShaper.Configuration
 		/// <remarks>
 		/// Ignoring case, a lookup matches when it contains the text as written, or when its lowercase form contains the
 		/// text's. The database lowercases the column, so which letters fold is the provider's rule; SQLite's
-		/// <c>lower()</c> folds ASCII letters only. An <c>IQueryShaper</c> searches only the lookups its member filter
+		/// <c>lower()</c> folds ASCII letters only. An <c>IQueryShaper</c> searches only the lookups its selector policy
 		/// allows.
 		/// </remarks>
 		/// <typeparam name="T">The type to search.</typeparam>
@@ -95,34 +95,34 @@ namespace Steverzag.QueryShaper.Configuration
 			return true;
 		}
 
-		internal bool IsSearchable<T>(MemberFilter filter) => HasConfiguration<T>() && SearchExpression<T>(filter) is not null;
+		internal bool IsSearchable<T>(SelectorPolicy policy) => HasConfiguration<T>() && SearchExpression<T>(policy) is not null;
 
-		internal Expression<Func<T, bool>>? GetSearchPredicate<T>(string searchValue, MemberFilter filter)
-			=> SearchExpression<T>(filter) is { } expression ? Bind(expression, searchValue) : null;
+		internal Expression<Func<T, bool>>? GetSearchPredicate<T>(string searchValue, SelectorPolicy policy)
+			=> SearchExpression<T>(policy) is { } expression ? Bind(expression, searchValue) : null;
 
-		private Expression<Func<T, string, bool>>? SearchExpression<T>(MemberFilter filter)
+		private Expression<Func<T, string, bool>>? SearchExpression<T>(SelectorPolicy policy)
 		{
-			if (filter.IsAll || !_lookups.ContainsKey(typeof(T)))
+			if (policy.IsAll || !_lookups.ContainsKey(typeof(T)))
 				return GetSearchExpression<T>();
 
-			var byType = _filtered.GetValue(filter, _ => new ConcurrentDictionary<Type, LambdaExpression?>());
-			return (Expression<Func<T, string, bool>>?)byType.GetOrAdd(typeof(T), _ => VisibleSearch<T>(filter));
+			var byType = _filtered.GetValue(policy, _ => new ConcurrentDictionary<Type, LambdaExpression?>());
+			return (Expression<Func<T, string, bool>>?)byType.GetOrAdd(typeof(T), _ => VisibleSearch<T>(policy));
 		}
 
-		private Expression<Func<T, string, bool>>? VisibleSearch<T>(MemberFilter filter)
+		private Expression<Func<T, string, bool>>? VisibleSearch<T>(SelectorPolicy policy)
 		{
 			var (lookups, caseSensitive, ignoreAccents) = _lookups[typeof(T)];
-			string[] visible = [.. lookups.Where(lookup => IsVisible<T>(filter, lookup))];
+			string[] visible = [.. lookups.Where(lookup => IsVisible<T>(policy, lookup))];
 			return visible.Length == 0 ? null
 				: visible.Length == lookups.Length ? GetSearchExpression<T>()
 				: Build<T>(visible, caseSensitive, ignoreAccents);
 		}
 
-		private static bool IsVisible<T>(MemberFilter filter, string lookup)
+		private static bool IsVisible<T>(SelectorPolicy policy, string lookup)
 		{
 			try
 			{
-				filter.Parse<T>(lookup);
+				policy.Parse<T>(lookup);
 				return true;
 			}
 			catch (SelectorParseException)

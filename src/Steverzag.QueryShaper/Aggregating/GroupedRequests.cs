@@ -16,7 +16,7 @@ namespace Steverzag.QueryShaper
 			public required List<PropertySelector<T>> Keys { get; init; }
 			public required List<Type> KeyTypes { get; init; }
 			public Dictionary<int, Expression> FilledKeys { get; } = [];
-			public required MemberFilter GroupFilter { get; init; }
+			public required SelectorPolicy GroupPolicy { get; init; }
 			public List<TableColumn> Columns { get; } = [];
 			public IReadOnlyList<Expression>? Hidden { get; set; }
 			public InMemoryTable? InMemory { get; set; }
@@ -64,7 +64,7 @@ namespace Steverzag.QueryShaper
 		}
 
 		public static GroupPlan<T> Plan<T>(IReadOnlyList<string> groupBy, IReadOnlyList<string> aggregates, IReadOnlyList<(int Column, OrderDirection Direction)?> order,
-			MemberFilter memberFilter, QueryShaperOptions options, SelectorNames? names = null, bool inMemory = false)
+			SelectorPolicy policy, QueryShaperOptions options, SelectorNames? names = null, bool inMemory = false)
 		{
 			if (groupBy.Count == 0 || groupBy.Count > options.MaxGroupKeys)
 			{
@@ -82,7 +82,7 @@ namespace Steverzag.QueryShaper
 			for (var i = 0; i < groupBy.Count; i++)
 			{
 				var text = groupBy[i] ?? throw new QueryRequestException($"groupBy[{i}]", "A key can't be null.");
-				var key = ParseAt(() => Parse<T>(memberFilter, text, names), $"groupBy[{i}]");
+				var key = ParseAt(() => Parse<T>(policy, text, names), $"groupBy[{i}]");
 				var value = SelectorExpressions.CreateMemberAccess(row, key);
 				if (KeyProblem(value.Type) is { } problem)
 				{
@@ -97,7 +97,7 @@ namespace Steverzag.QueryShaper
 				keyTypes.Add(value.Type);
 			}
 
-			var plan = new GroupPlan<T> { Keys = keys, KeyTypes = keyTypes, GroupFilter = HideKey<T>(memberFilter) };
+			var plan = new GroupPlan<T> { Keys = keys, KeyTypes = keyTypes, GroupPolicy = HideKey<T>(policy) };
 			foreach (var (index, value) in filledKeys)
 			{
 				plan.FilledKeys[index] = value;
@@ -111,7 +111,7 @@ namespace Steverzag.QueryShaper
 			{
 				var path = $"columns[{i}]";
 				var text = aggregates[i] ?? throw new QueryRequestException(path, "A column can't be null.");
-				var aggregate = ParseOnGroup<T>(text, path, plan.GroupFilter, memberFilter, "With 'groupBy', columns are read on the group's rows, and the keys are already columns.", names, inMemory);
+				var aggregate = ParseOnGroup<T>(text, path, plan.GroupPolicy, policy, "With 'groupBy', columns are read on the group's rows, and the keys are already columns.", names, inMemory);
 				var value = BuildColumn(plan.Group, aggregate, text, path);
 				if (value.Type != typeof(byte[]) && SelectorExpressions.TryGetEnumerableElementType(value.Type, out var element) && element is not null)
 				{
@@ -200,7 +200,7 @@ namespace Steverzag.QueryShaper
 			}
 		}
 
-		public static void RejectKeysInHaving<T>(IReadOnlyList<FilterNode> nodes, string path, MemberFilter groupFilter, MemberFilter memberFilter, SelectorNames? names = null)
+		public static void RejectKeysInHaving<T>(IReadOnlyList<FilterNode> nodes, string path, SelectorPolicy groupPolicy, SelectorPolicy policy, SelectorNames? names = null)
 		{
 			for (var i = 0; i < nodes.Count; i++)
 			{
@@ -208,11 +208,11 @@ namespace Steverzag.QueryShaper
 				switch (nodes[i])
 				{
 					case GroupNode node:
-						RejectKeysInHaving<T>(node.Filters, nodePath + ".filters", groupFilter, memberFilter, names);
+						RejectKeysInHaving<T>(node.Filters, nodePath + ".filters", groupPolicy, policy, names);
 						break;
-					case ConditionNode condition when ReadsKey<T>(condition.FieldText, groupFilter, memberFilter, names):
+					case ConditionNode condition when ReadsKey<T>(condition.Field, groupPolicy, policy, names):
 						throw new QueryRequestException(nodePath + ".field",
-							$"'{condition.FieldText}' reads the group's key. Filter the keys in 'filters', before grouping.");
+							$"'{condition.Field}' reads the group's key. Filter the keys in 'filters', before grouping.");
 				}
 			}
 		}
@@ -280,27 +280,27 @@ namespace Steverzag.QueryShaper
 				: null;
 		}
 
-		internal static PropertySelector<TRoot> Parse<TRoot>(MemberFilter filter, string text, SelectorNames? names)
-			=> InMemoryFunctions.AllInMemory ? filter.Parse<TRoot>(text, names ?? SelectorNames.Empty, InMemoryFunctions.RowFunctions)
-				: names is null ? filter.Parse<TRoot>(text) : filter.Parse<TRoot>(text, names);
+		internal static PropertySelector<TRoot> Parse<TRoot>(SelectorPolicy policy, string text, SelectorNames? names)
+			=> InMemoryFunctions.AllInMemory ? policy.Parse<TRoot>(text, names ?? SelectorNames.Empty, InMemoryFunctions.RowFunctions)
+				: names is null ? policy.Parse<TRoot>(text) : policy.Parse<TRoot>(text, names);
 
-		internal static PropertySelector<TRoot> ParseColumn<TRoot>(MemberFilter filter, string text, SelectorNames? names)
-			=> filter.Parse<TRoot>(text, names ?? SelectorNames.Empty, InMemoryFunctions.Set);
+		internal static PropertySelector<TRoot> ParseColumn<TRoot>(SelectorPolicy policy, string text, SelectorNames? names)
+			=> policy.Parse<TRoot>(text, names ?? SelectorNames.Empty, InMemoryFunctions.Set);
 
-		private static MemberFilter HideKey<T>(MemberFilter memberFilter)
-			=> memberFilter.Except((type, property) => type == typeof(IGrouping<GroupByKeys, T>) && property.Name == nameof(IGrouping<GroupByKeys, T>.Key));
+		private static SelectorPolicy HideKey<T>(SelectorPolicy policy)
+			=> policy.Except((type, property) => type == typeof(IGrouping<GroupByKeys, T>) && property.Name == nameof(IGrouping<GroupByKeys, T>.Key));
 
-		private static PropertySelector<IGrouping<GroupByKeys, T>> ParseOnGroup<T>(string text, string path, MemberFilter groupFilter, MemberFilter memberFilter, string keyHint, SelectorNames? names, bool inMemory)
+		private static PropertySelector<IGrouping<GroupByKeys, T>> ParseOnGroup<T>(string text, string path, SelectorPolicy groupPolicy, SelectorPolicy policy, string keyHint, SelectorNames? names, bool inMemory)
 		{
 			try
 			{
 				return inMemory
-					? ParseColumn<IGrouping<GroupByKeys, T>>(groupFilter, text, names)
-					: Parse<IGrouping<GroupByKeys, T>>(groupFilter, text, names);
+					? ParseColumn<IGrouping<GroupByKeys, T>>(groupPolicy, text, names)
+					: Parse<IGrouping<GroupByKeys, T>>(groupPolicy, text, names);
 			}
 			catch (SelectorParseException ex)
 			{
-				if (ReadsKey<T>(text, groupFilter, memberFilter, names))
+				if (ReadsKey<T>(text, groupPolicy, policy, names))
 				{
 					throw new QueryRequestException(path, $"'{text}' reads the group's key. {keyHint}", ex);
 				}
@@ -308,11 +308,11 @@ namespace Steverzag.QueryShaper
 			}
 		}
 
-		private static bool ReadsKey<T>(string text, MemberFilter groupFilter, MemberFilter memberFilter, SelectorNames? names)
+		private static bool ReadsKey<T>(string text, SelectorPolicy groupPolicy, SelectorPolicy policy, SelectorNames? names)
 		{
 			try
 			{
-				Parse<IGrouping<GroupByKeys, T>>(groupFilter, text, names);
+				Parse<IGrouping<GroupByKeys, T>>(groupPolicy, text, names);
 				return false;
 			}
 			catch (SelectorParseException)
@@ -320,7 +320,7 @@ namespace Steverzag.QueryShaper
 			}
 			try
 			{
-				Parse<IGrouping<GroupByKeys, T>>(memberFilter, text, names);
+				Parse<IGrouping<GroupByKeys, T>>(policy, text, names);
 				return true;
 			}
 			catch (SelectorParseException)

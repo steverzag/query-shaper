@@ -14,13 +14,13 @@ namespace Steverzag.QueryShaper
 		private readonly IBaseSearchConfiguration _search;
 		private readonly DefaultOrderConfiguration _defaultOrders;
 		private readonly QueryShaperOptions _options;
-		private readonly MemberFilter _memberFilter;
-		private readonly MemberFilter _unboundFilter;
+		private readonly SelectorPolicy _policy;
+		private readonly SelectorPolicy _unboundPolicy;
 		private readonly SourceCatalog _sources;
 		private readonly object? _context;
 		private readonly IReadOnlyDictionary<NamedSource, IQueryable>? _resolved;
 
-		private DefaultQueryShaper(DefaultQueryShaper basis, MemberFilter unboundFilter, object? context, QueryShaperOptions? options = null, IReadOnlyDictionary<NamedSource, IQueryable>? resolved = null)
+		private DefaultQueryShaper(DefaultQueryShaper basis, SelectorPolicy unboundPolicy, object? context, QueryShaperOptions? options = null, IReadOnlyDictionary<NamedSource, IQueryable>? resolved = null)
 		{
 			_mapper = basis._mapper;
 			_search = basis._search;
@@ -28,10 +28,10 @@ namespace Steverzag.QueryShaper
 			_options = options ?? basis._options;
 			_sources = basis._sources;
 			_resolved = resolved ?? (ReferenceEquals(context, basis._context) ? basis._resolved : null);
-			_unboundFilter = unboundFilter;
-			_memberFilter = context is null || _sources.Relations.Count == 0
-				? unboundFilter
-				: unboundFilter.WithMembers(_sources.Members(context, _options.MaxRelationDepth, _resolved));
+			_unboundPolicy = unboundPolicy;
+			_policy = context is null || _sources.Relations.Count == 0
+				? unboundPolicy
+				: unboundPolicy.WithMembers(_sources.Members(context, _options.MaxRelationDepth, _resolved));
 			_context = context;
 		}
 
@@ -55,7 +55,7 @@ namespace Steverzag.QueryShaper
 			{
 				resolved[source] = await source.CreateAsync(_context, cancellationToken);
 			}
-			return new DefaultQueryShaper(this, _unboundFilter, _context, resolved: resolved);
+			return new DefaultQueryShaper(this, _unboundPolicy, _context, resolved: resolved);
 		}
 
 		private void AsyncSourcesOf(TableDataSource dataSource, List<NamedSource> into)
@@ -79,12 +79,12 @@ namespace Steverzag.QueryShaper
 		public IQueryShaper WithContext<TContext>(TContext context)
 		{
 			ArgumentNullException.ThrowIfNull(context);
-			return new DefaultQueryShaper(this, _unboundFilter, context);
+			return new DefaultQueryShaper(this, _unboundPolicy, context);
 		}
 
 		private Func<Type, string, RelationKind?>? RelationOf => _context is null ? null : _sources.KindOf;
 
-		private bool HasRelations => !ReferenceEquals(_memberFilter, _unboundFilter);
+		private bool HasRelations => !ReferenceEquals(_policy, _unboundPolicy);
 
 		public QueryLimits Limits => QueryDescriber.Limits(_options);
 
@@ -106,12 +106,6 @@ namespace Steverzag.QueryShaper
 			public QueryDescription Use<T>() => shaper.DescribeFields<T>(from, depth);
 		}
 
-		public TableQuery QueryTable(TableRequest request, Func<IQueryable, IReadOnlyList<OrderParameters>?>? fallbackOrder = null)
-			=> QueryNamedTable(request, fallbackOrder, stableOrder: true);
-
-		internal void CheckTable(TableRequest request)
-			=> QueryNamedTable(request, fallbackOrder: null, stableOrder: false);
-
 		private TableQuery QueryNamedTable(TableRequest request, Func<IQueryable, IReadOnlyList<OrderParameters>?>? fallbackOrder, bool stableOrder)
 		{
 			ArgumentNullException.ThrowIfNull(request);
@@ -120,16 +114,6 @@ namespace Steverzag.QueryShaper
 			if (_context is null)
 			{
 				throw new QueryRequestException(DataSourcePath, "This endpoint doesn't read from named sources. Send no 'dataSource'.");
-			}
-			if (dataSource.Blend is not null)
-			{
-				CheckBlend(dataSource, request);
-				throw ReadAsync();
-			}
-			if (dataSource.RowSet is not null)
-			{
-				CheckRowSet(dataSource);
-				throw ReadAsync();
 			}
 			if (dataSource.Union is not null)
 			{
@@ -211,35 +195,35 @@ namespace Steverzag.QueryShaper
 		}
 
 		public QueryDescription DescribeFields<T>(string? from = null, int depth = 2) =>
-			QueryDescriber.DescribeFields<T>(_memberFilter, _options, IsSearchable<T>(), from, depth, RelationOf, IsJoinable);
+			QueryDescriber.DescribeFields<T>(_policy, _options, IsSearchable<T>(), from, depth, RelationOf, IsJoinable);
 
 		public ColumnsDescription DescribeColumns<TIn, TOut>() =>
-			QueryDescriber.DescribeColumns<TIn>(_memberFilter, _options, IsSearchable<TIn>(), _mapper.Describe<TIn, TOut>());
+			QueryDescriber.DescribeColumns<TIn>(_policy, _options, IsSearchable<TIn>(), _mapper.Describe<TIn, TOut>());
 
 		public SelectorContinuations Complete<T>(string prefix)
 		{
 			ArgumentNullException.ThrowIfNull(prefix);
-			return AtPrefix(() => _memberFilter.Complete<T>(prefix));
+			return AtPrefix(() => _policy.Complete<T>(prefix));
 		}
 
 		public SelectorContinuations Complete(Type root, string prefix)
 		{
 			ArgumentNullException.ThrowIfNull(root);
 			ArgumentNullException.ThrowIfNull(prefix);
-			return AtPrefix(() => _memberFilter.Complete(root, prefix));
+			return AtPrefix(() => _policy.Complete(root, prefix));
 		}
 
 		public SelectorContinuations CompleteWithInMemory<T>(string prefix)
 		{
 			ArgumentNullException.ThrowIfNull(prefix);
-			return AtPrefix(() => _memberFilter.CompleteWith<T>(prefix, InMemoryFunctions.Set));
+			return AtPrefix(() => _policy.CompleteWith<T>(prefix, InMemoryFunctions.Set));
 		}
 
 		public SelectorContinuations CompleteWithInMemory(Type root, string prefix)
 		{
 			ArgumentNullException.ThrowIfNull(root);
 			ArgumentNullException.ThrowIfNull(prefix);
-			return AtPrefix(() => _memberFilter.CompleteWith(root, prefix, InMemoryFunctions.Set));
+			return AtPrefix(() => _policy.CompleteWith(root, prefix, InMemoryFunctions.Set));
 		}
 
 		private static SelectorContinuations AtPrefix(Func<SelectorContinuations> next)
@@ -254,16 +238,16 @@ namespace Steverzag.QueryShaper
 			}
 		}
 
-		private bool IsSearchable<T>() => _search is BaseSearchConfiguration configured ? configured.IsSearchable<T>(_memberFilter) : _search.HasConfiguration<T>();
+		private bool IsSearchable<T>() => _search is BaseSearchConfiguration configured ? configured.IsSearchable<T>(_policy) : _search.HasConfiguration<T>();
 
-		internal DefaultQueryShaper WithMemberFilter(MemberFilter memberFilter)
+		internal DefaultQueryShaper WithPolicy(SelectorPolicy policy)
 		{
-			ArgumentNullException.ThrowIfNull(memberFilter);
-			if (memberFilter.IsAll)
+			ArgumentNullException.ThrowIfNull(policy);
+			if (policy.IsAll)
 			{
 				return this;
 			}
-			var combined = _unboundFilter.IsAll ? memberFilter : _unboundFilter.Only(context => memberFilter.Allows(context));
+			var combined = _unboundPolicy.IsAll ? policy : _unboundPolicy.Only(context => policy.Allows(context));
 			return new DefaultQueryShaper(this, combined, _context);
 		}
 
@@ -334,9 +318,9 @@ namespace Steverzag.QueryShaper
 				throw new InvalidOperationException(
 					$"{nameof(QueryShaperOptions)}: {nameof(QueryShaperOptions.MaxGroupKeys)} can't be more than {GroupByKeys.MaxKeys}, not {_options.MaxGroupKeys}.");
 			}
-			if (_options.MemberFilter is null)
+			if (_options.SelectorPolicy is null)
 			{
-				throw new InvalidOperationException($"{nameof(QueryShaperOptions)}: {nameof(QueryShaperOptions.MemberFilter)} can't be null.");
+				throw new InvalidOperationException($"{nameof(QueryShaperOptions)}: {nameof(QueryShaperOptions.SelectorPolicy)} can't be null.");
 			}
 			if (_options.UnsortableTypes is null)
 			{
@@ -352,8 +336,8 @@ namespace Steverzag.QueryShaper
 				throw new InvalidOperationException($"{nameof(QueryShaperOptions)}: {nameof(QueryShaperOptions.MaxJoins)} can't be negative; 0 turns joins off.");
 			}
 			_sources.CheckRelations();
-			_memberFilter = _options.MemberFilter;
-			_unboundFilter = _memberFilter;
+			_policy = _options.SelectorPolicy;
+			_unboundPolicy = _policy;
 		}
 
 		public IQueryable<T> Search<T>(IQueryable<T> source, string? search)
@@ -371,7 +355,7 @@ namespace Steverzag.QueryShaper
 			{
 				return source.WhereSearch(search, _search);
 			}
-			var predicate = configured.GetSearchPredicate<T>(search, _memberFilter)
+			var predicate = configured.GetSearchPredicate<T>(search, _policy)
 				?? throw new QueryRequestException("", $"Searching {TypeDisplay.Name(typeof(T))} isn't allowed.");
 			return source.Where(predicate);
 		}
@@ -389,7 +373,7 @@ namespace Steverzag.QueryShaper
 			}
 
 			EnsureWithinFilterLimit(filters, _options.MaxFilters);
-			var nodes = ValidateNodes<T>(filters, "", _memberFilter, _options.MaxListValues, variables?.ForFilters, variables is null ? null : variables.Explain);
+			var nodes = ValidateNodes<T>(filters, "", _policy, _options.MaxListValues, variables?.ForFilters, variables is null ? null : variables.Explain);
 			return source.Where(FilteringExtensions.CreateFilterLambda<T>(nodes, path: ""));
 		}
 
@@ -419,7 +403,7 @@ namespace Steverzag.QueryShaper
 
 			if (request.GroupBy.Count == 0)
 			{
-				var rowPlan = TableRequests.PlanRows<T>(request, _memberFilter, _options, names);
+				var rowPlan = TableRequests.PlanRows<T>(request, _policy, _options, names);
 				var tieBreaker = _defaultOrders.For<T>() ?? (fallbackOrder is { Count: > 0 } ? fallbackOrder : null);
 				if (!rowPlan.ReadsRow)
 				{
@@ -436,7 +420,7 @@ namespace Steverzag.QueryShaper
 			}
 
 			var order = request.Order.Select(o => o is null ? ((int, OrderDirection)?)null : (o.Column, o.Direction)).ToList();
-			var plan = GroupedRequests.Plan<T>(request.GroupBy, request.Columns, order, _memberFilter, _options, names, inMemory: true);
+			var plan = GroupedRequests.Plan<T>(request.GroupBy, request.Columns, order, _policy, _options, names, inMemory: true);
 			var groups = Having(rows.GroupBy(plan.Keys), request.Having, plan, names);
 			return new TableQuery(plan.Columns, plan.Project(plan.Order(groups)), plan.InMemory);
 		}
@@ -450,8 +434,8 @@ namespace Steverzag.QueryShaper
 			return Within("having", () =>
 			{
 				EnsureWithinFilterLimit(having, _options.MaxFilters);
-				GroupedRequests.RejectKeysInHaving<T>(having, "", plan.GroupFilter, _memberFilter, names);
-				var nodes = ValidateNodes<IGrouping<GroupByKeys, T>>(having, "", plan.GroupFilter, _options.MaxListValues, names);
+				GroupedRequests.RejectKeysInHaving<T>(having, "", plan.GroupPolicy, _policy, names);
+				var nodes = ValidateNodes<IGrouping<GroupByKeys, T>>(having, "", plan.GroupPolicy, _options.MaxListValues, names);
 				return groups.Where(FilteringExtensions.CreateFilterLambda<IGrouping<GroupByKeys, T>>(nodes, path: ""));
 			});
 		}
@@ -526,12 +510,12 @@ namespace Steverzag.QueryShaper
 				var item = order[i] ?? throw new QueryRequestException($"[{i}]", "An order can't be null.");
 				try
 				{
-					var filter = _memberFilter;
+					var policy = _policy;
 					PropertySelector<T> selector = item is OrderParameters<T> typed ? typed.Field
-						: names is null ? filter.Parse<T>(item.Field) : filter.Parse<T>(item.Field, names);
-					if (item is OrderParameters<T> && !filter.IsAll)
+						: names is null ? policy.Parse<T>(item.Field) : policy.Parse<T>(item.Field, names);
+					if (item is OrderParameters<T> && !policy.IsAll)
 					{
-						filter.Parse<T>(selector.ToString());
+						policy.Parse<T>(selector.ToString());
 					}
 					var type = SelectorExpressions.CreateMemberAccess(parameter, selector).Type;
 					if (Sortability.Problem(type, _options.UnsortableTypes, item.Field) is { } problem)
@@ -773,7 +757,7 @@ namespace Steverzag.QueryShaper
 		}
 
 		private RequestVariables<T>? Variables<T>(IQueryable<T> source, IReadOnlyDictionary<string, QueryVariable>? let)
-			=> Within("let", () => RequestVariables<T>.Plan(source, let ?? new Dictionary<string, QueryVariable>(), _memberFilter, _options.MaxVariables));
+			=> Within("let", () => RequestVariables<T>.Plan(source, let ?? new Dictionary<string, QueryVariable>(), _policy, _options.MaxVariables));
 
 		public IQueryable<TOut> Query<TIn, TOut>(IQueryable<TIn> source, QueryRequest request)
 			=> Map<TIn, TOut>(Query(source, request));
@@ -820,10 +804,10 @@ namespace Steverzag.QueryShaper
 			}
 		}
 
-		private IReadOnlyList<FilterNode> ValidateNodes<T>(IReadOnlyList<FilterNode> nodes, string path, MemberFilter filter, int maxListValues,
+		private IReadOnlyList<FilterNode> ValidateNodes<T>(IReadOnlyList<FilterNode> nodes, string path, SelectorPolicy policy, int maxListValues,
 			SelectorNames? names = null, Func<SelectorParseException, string, QueryRequestException?>? explain = null)
 		{
-			var resolved = names is null && !HasRelations && !InMemoryFunctions.AllInMemory ? null : new List<FilterNode>(nodes.Count);
+			var resolved = new List<FilterNode>(nodes.Count);
 			for (var i = 0; i < nodes.Count; i++)
 			{
 				var nodePath = $"{path}[{i}]";
@@ -832,24 +816,24 @@ namespace Steverzag.QueryShaper
 					case null:
 						throw new QueryRequestException(nodePath, "A filter can't be null.");
 					case GroupNode group:
-						var filters = ValidateNodes<T>(group.Filters, nodePath + ".filters", filter, maxListValues, names, explain);
-						resolved?.Add(group with { Filters = filters });
+						var filters = ValidateNodes<T>(group.Filters, nodePath + ".filters", policy, maxListValues, names, explain);
+						resolved.Add(group with { Filters = filters });
 						break;
 					case ConditionNode condition:
 						PropertySelector<T> field;
 						try
 						{
-							field = GroupedRequests.Parse<T>(filter, condition.FieldText, names);
+							field = GroupedRequests.Parse<T>(policy, condition.Field, names);
 						}
 						catch (SelectorParseException ex)
 						{
 							throw explain?.Invoke(ex, nodePath + ".field") ?? new QueryRequestException(nodePath + ".field", ex.Message, ex);
 						}
-						resolved?.Add(condition with { Field = field });
+						resolved.Add(condition.WithSelector(field));
 						if (_options.UnsupportedConditions.Count > 0)
 						{
 							var type = field.Type ?? SelectorExpressions.CreateMemberAccess(Expression.Parameter(typeof(T), "x"), field).Type;
-							if (UnsupportedCondition.Problem(type, condition.Condition, _options.UnsupportedConditions, condition.FieldText) is { } problem)
+							if (UnsupportedCondition.Problem(type, condition.Condition, _options.UnsupportedConditions, condition.Field) is { } problem)
 							{
 								throw new QueryRequestException(nodePath + ".condition", problem);
 							}
@@ -861,7 +845,7 @@ namespace Steverzag.QueryShaper
 						break;
 				}
 			}
-			return resolved ?? nodes;
+			return resolved;
 		}
 	}
 }

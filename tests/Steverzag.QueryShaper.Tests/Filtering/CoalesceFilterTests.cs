@@ -49,7 +49,7 @@ namespace Steverzag.QueryShaper.Tests.Filtering
 		{
 			using var context = Database.CreateContext();
 			var ids = context.Products
-				.OrderBy((PropertySelector)MaxStarsOrZero, OrderDirection.Ascending)
+				.OrderBy(MaxStarsOrZero, OrderDirection.Ascending)
 				.Select(p => p.Id)
 				.ToArray();
 

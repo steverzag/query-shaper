@@ -19,8 +19,8 @@ PropertySelector<AppPerson> ps2 = "2 + 2 * 2";
 PropertySelector<AppPerson> ps3 = "\"Hi there\"";
 PropertySelector<AppPerson> ps4 = "55";
 
-var propertyExplorer = new PropertiesExplorer<AppPerson>();
-var metadataTree = propertyExplorer.ExplorePropertiesTree();
+var propertyExplorer = new MemberExplorer<AppPerson>();
+var metadataTree = propertyExplorer.Explore();
 //ps.PlainValue
 
 var s1 = ps.ToString();
@@ -159,7 +159,7 @@ var aggregate = await context.Persons.Skip(5)
 			+ SelectorDefaults.StringContains + "(" + SelectorLiteral.Format("Merl") + ")"])
 	.PaginateAsync(1, 10);
 
-foreach (var person in persons)
+foreach (var person in persons.Items)
 {
 	Console.WriteLine($"{person.Id}: {person.Name} - {person.Email} - {person.DateOfBirth}");
 }

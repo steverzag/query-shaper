@@ -243,8 +243,7 @@ namespace Steverzag.QueryShaper.Tests.Requests
 
 			Assert.Equal(FilterCondition.Equals, node.Condition);
 			Assert.Equal(LogicalConnector.Or, node.Connector);
-			var ex = Assert.Throws<SelectorParseException>(() => node.Field);
-			Assert.Equal("Age + ", ex.Selector);
+			Assert.Equal("Age + ", node.Field);
 			Assert.Contains("Field = Age + ", node.ToString());
 			Assert.Equal("Age + ", JsonDocument.Parse(JsonSerializer.Serialize<FilterNode>(node, Web)).RootElement.GetProperty("field").GetString());
 		}

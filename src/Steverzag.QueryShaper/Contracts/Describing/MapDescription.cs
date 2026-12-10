@@ -8,8 +8,8 @@ namespace Steverzag.QueryShaper.Configuration;
 /// column.
 /// </summary>
 /// <remarks>
-/// The description is server configuration: it isn't checked against a <c>MemberFilter</c>. A selector it lists still
-/// goes through the request's filter when a client sends it, so a member hidden from that client is rejected there.
+/// The description is server configuration: it isn't checked against a <c>SelectorPolicy</c>. A selector it lists still
+/// goes through the request's policy when a client sends it, so a member hidden from that client is rejected there.
 /// </remarks>
 public sealed class MapDescription
 {

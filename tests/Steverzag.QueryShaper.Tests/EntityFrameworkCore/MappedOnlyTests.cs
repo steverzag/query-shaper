@@ -139,16 +139,16 @@ namespace Steverzag.QueryShaper.Tests.EntityFrameworkCore
 		public void Dispose() => _connection.Dispose();
 	}
 
-	/// <summary><see cref="MappedMemberFilters.MappedOnly(MemberFilter, Microsoft.EntityFrameworkCore.Metadata.IModel)"/> (Shapely Shop finding 15).</summary>
+	/// <summary><see cref="MappedMemberFilters.MappedOnly(SelectorPolicy, Microsoft.EntityFrameworkCore.Metadata.IModel)"/> (Shapely Shop finding 15).</summary>
 	public class MappedOnlyTests(ShopDatabase database) : IClassFixture<ShopDatabase>
 	{
-		private MemberFilter MappedOnly(MemberFilter? filter = null)
+		private SelectorPolicy MappedOnly(SelectorPolicy? filter = null)
 		{
 			using var context = database.CreateContext();
-			return (filter ?? MemberFilter.All).MappedOnly(context.Model);
+			return (filter ?? SelectorPolicy.All).MappedOnly(context.Model);
 		}
 
-		private static bool Accepts(MemberFilter filter, string selector)
+		private static bool Accepts(SelectorPolicy filter, string selector)
 		{
 			try
 			{
@@ -172,7 +172,7 @@ namespace Steverzag.QueryShaper.Tests.EntityFrameworkCore
 		[InlineData("Total|Amount")]
 		public void AMemberTheModelDoesntMap_IsHidden(string selector)
 		{
-			Assert.True(Accepts(MemberFilter.All, selector), "Without the filter the selector parses (and fails later, in EF).");
+			Assert.True(Accepts(SelectorPolicy.All, selector), "Without the filter the selector parses (and fails later, in EF).");
 			Assert.False(Accepts(MappedOnly(), selector));
 		}
 
@@ -241,7 +241,7 @@ namespace Steverzag.QueryShaper.Tests.EntityFrameworkCore
 			Assert.True(Accepts(filter, "Customer.Contact.Email"));
 			Assert.True(Accepts(filter, "Customer.Contact.Phone|Length"));
 			Assert.False(Accepts(filter, "Customer.Contact.Masked"));
-			Assert.True(Accepts(MemberFilter.All, "Customer.Contact.Masked"), "Without the filter the computed member parses.");
+			Assert.True(Accepts(SelectorPolicy.All, "Customer.Contact.Masked"), "Without the filter the computed member parses.");
 
 			var matched = context.Orders
 				.Where([new ConditionNode { Field = "Customer.Contact.Email", Condition = FilterCondition.StartsWith, Value = "ana@" }])
@@ -289,7 +289,7 @@ namespace Steverzag.QueryShaper.Tests.EntityFrameworkCore
 		{
 			var filter = MappedOnly();
 			var shaper = new ServiceCollection()
-				.AddQueryShaper<ShopNoConfiguration>(o => o.MemberFilter = filter)
+				.AddQueryShaper<ShopNoConfiguration>(o => o.SelectorPolicy = filter)
 				.BuildServiceProvider()
 				.GetRequiredService<IQueryShaper>();
 			using var context = database.CreateContext();
@@ -307,29 +307,28 @@ namespace Steverzag.QueryShaper.Tests.EntityFrameworkCore
 			using var context = database.CreateContext();
 			var members = SelectorMembers.Empty.Add<ShopOrder, int>("LineCount", o => o.Lines.Count);
 
-			Assert.True(Accepts(MappedOnly(MemberFilter.All.WithMembers(members)), "LineCount"));
+			Assert.True(Accepts(MappedOnly(SelectorPolicy.All.WithMembers(members)), "LineCount"));
 			Assert.True(Accepts(MappedOnly().WithMembers(members), "LineCount"));
-			Assert.False(Accepts(MappedOnly(MemberFilter.All.WithMembers(members)), "DomainEvents"));
-			Assert.False(Accepts(MappedOnly(MemberFilter.All.WithMembers(members)).Except(c => c.Property.Name == "LineCount"), "LineCount"));
+			Assert.False(Accepts(MappedOnly(SelectorPolicy.All.WithMembers(members)), "DomainEvents"));
+			Assert.False(Accepts(MappedOnly(SelectorPolicy.All.WithMembers(members)).Except(c => c.Property.Name == "LineCount"), "LineCount"));
 		}
 
 		[Fact]
-		public void ARelation_StaysAllowed_ThroughTheShaper()
+		public async Task ARelation_StaysAllowed_ThroughTheShaper()
 		{
 			// Shapely Shop finding N14: MappedOnly hid every relation, since the model never maps one.
 			var filter = MappedOnly(ProviderMemberFilters.Sqlite);
 			var shaper = new ServiceCollection()
-				.AddQueryShaper<ShopRelationsConfiguration>(o => o.MemberFilter = filter)
+				.AddQueryShaper<ShopRelationsConfiguration>(o => o.SelectorPolicy = filter)
 				.BuildServiceProvider()
 				.GetRequiredService<IQueryShaper>();
 			using var context = database.CreateContext();
 			var bound = shaper.WithContext(context);
 
-			var page = bound.Table(new TableRequest { DataSource = new() { Source = "Customers" }, Columns = ["Name", "Purchases|Count()"] });
+			var page = await bound.TableAsync(new TableRequest { DataSource = new() { Source = "Customers" }, Columns = ["Name", "Purchases|Count()"] });
 			Assert.Equal(new object?[] { "Ana", 2 }, Assert.Single(page.Rows));
 
-			var ex = Assert.Throws<QueryRequestException>(() =>
-				bound.Table(new TableRequest { DataSource = new() { Source = "Customers" }, Columns = ["Name", "Purchases.DomainEvents|Count()"] }));
+			var ex = await Assert.ThrowsAsync<QueryRequestException>(async () => await bound.TableAsync(new TableRequest { DataSource = new() { Source = "Customers" }, Columns = ["Name", "Purchases.DomainEvents|Count()"] }));
 			Assert.Equal("columns[1]", ex.Path);
 		}
 
@@ -337,7 +336,7 @@ namespace Steverzag.QueryShaper.Tests.EntityFrameworkCore
 		public void TheContextOverload_ReadsTheContextsModel()
 		{
 			using var context = database.CreateContext();
-			var filter = MemberFilter.All.MappedOnly(context);
+			var filter = SelectorPolicy.All.MappedOnly(context);
 
 			Assert.False(Accepts(filter, "DomainEvents"));
 			Assert.True(Accepts(filter, "Customer.Address.City"));
@@ -348,18 +347,18 @@ namespace Steverzag.QueryShaper.Tests.EntityFrameworkCore
 		{
 			using var context = database.CreateContext();
 
-			Assert.Throws<ArgumentNullException>(() => MemberFilter.All.MappedOnly((Microsoft.EntityFrameworkCore.Metadata.IModel)null!));
-			Assert.Throws<ArgumentNullException>(() => MemberFilter.All.MappedOnly((DbContext)null!));
-			Assert.Throws<ArgumentNullException>(() => ((MemberFilter)null!).MappedOnly(context.Model));
+			Assert.Throws<ArgumentNullException>(() => SelectorPolicy.All.MappedOnly((Microsoft.EntityFrameworkCore.Metadata.IModel)null!));
+			Assert.Throws<ArgumentNullException>(() => SelectorPolicy.All.MappedOnly((DbContext)null!));
+			Assert.Throws<ArgumentNullException>(() => ((SelectorPolicy)null!).MappedOnly(context.Model));
 		}
 
 		// ---- the probe
 
-		private static List<(string Path, Type Type)> Paths(MemberFilter filter)
-			=> [.. Nodes(new PropertiesExplorer<ShopOrder>().ExplorePropertiesTree(3, filter)).Select(n => (n.Path, n.Type))];
+		private static List<(string Path, Type Type)> Paths(SelectorPolicy filter)
+			=> [.. Nodes(new MemberExplorer<ShopOrder>().Explore(3, filter)).Select(n => (n.Path, n.Type))];
 
-		private static IEnumerable<SelectorsMetaDataTree> Nodes(SelectorsMetaDataTree node)
-			=> node.Selectors.SelectMany(child => Nodes(child).Prepend(child));
+		private static IEnumerable<MemberTree> Nodes(MemberTree node)
+			=> node.Members.SelectMany(child => Nodes(child).Prepend(child));
 
 		// Runs one filter on the path, with a condition its type accepts, and reports whether the database ran it.
 		private bool Runs(string path, Type type)

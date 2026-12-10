@@ -59,7 +59,7 @@ namespace Steverzag.QueryShaper
 			}
 		}
 
-		public static RowPlan<T> PlanRows<T>(TableRequest request, MemberFilter memberFilter, QueryShaperOptions options, SelectorNames? names)
+		public static RowPlan<T> PlanRows<T>(TableRequest request, SelectorPolicy policy, QueryShaperOptions options, SelectorNames? names)
 		{
 			if (request.Having.Count > 0)
 			{
@@ -78,11 +78,11 @@ namespace Steverzag.QueryShaper
 				PropertySelector<T> selector;
 				try
 				{
-					selector = GroupedRequests.ParseColumn<T>(memberFilter, text, names);
+					selector = GroupedRequests.ParseColumn<T>(policy, text, names);
 				}
 				catch (SelectorParseException ex)
 				{
-					if (IsOneValueOverTheRows<T>(text, memberFilter, names))
+					if (IsOneValueOverTheRows<T>(text, policy, names))
 					{
 						throw new QueryRequestException(path,
 							$"'{text}' is read over all the rows, and a table without 'groupBy' has one value per row. Name it in 'let' and use it as ':name', or group the rows.", ex);
@@ -119,12 +119,12 @@ namespace Steverzag.QueryShaper
 			return plan;
 		}
 
-		private static bool IsOneValueOverTheRows<T>(string text, MemberFilter memberFilter, SelectorNames? names)
+		private static bool IsOneValueOverTheRows<T>(string text, SelectorPolicy policy, SelectorNames? names)
 		{
 			try
 			{
 				var rows = Expression.Parameter(typeof(IEnumerable<T>), "rows");
-				var type = SelectorExpressions.CreateMemberAccess(rows, GroupedRequests.Parse<IEnumerable<T>>(memberFilter, text, names)).Type;
+				var type = SelectorExpressions.CreateMemberAccess(rows, GroupedRequests.Parse<IEnumerable<T>>(policy, text, names)).Type;
 				return type == typeof(byte[]) || !SelectorExpressions.TryGetEnumerableElementType(type, out var element) || element is null;
 			}
 			catch (SelectorParseException)

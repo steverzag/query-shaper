@@ -64,7 +64,7 @@ namespace Steverzag.QueryShaper
 			}
 			if (dataSource.Blend is null && dataSource.RowSet is null)
 			{
-				return DescribeSource(dataSource, from, depth);
+				return DescribeDataSource(dataSource, from, depth);
 			}
 			var described = (await DescribeInMemoryRows(dataSource, from, Math.Max(depth, 1), cancellationToken))
 				.Of(dataSource.Blend is null ? DataSourceKind.RowSet : DataSourceKind.Blend);
@@ -150,9 +150,6 @@ namespace Steverzag.QueryShaper
 			}
 			return dataSource.RowSet;
 		}
-
-		private static InvalidOperationException ReadAsync()
-			=> new("A row set or a blend is read asynchronously: read the table with TableAsync or QueryTableAsync, and complete or describe it with CompleteAsync or DescribeSourceAsync.");
 
 		private async ValueTask<RowSet> LoadRowSet(string key, CancellationToken cancellationToken)
 		{
@@ -281,14 +278,14 @@ namespace Steverzag.QueryShaper
 		private static Dictionary<string, string> Slots(IReadOnlyList<string> columns)
 			=> columns.Select((name, i) => (name, i)).ToDictionary(c => c.name, c => "S" + c.i.ToString(CultureInfo.InvariantCulture), StringComparer.Ordinal);
 
-		private static MemberFilter RowSetFilter(IReadOnlyDictionary<string, string> slots, bool index)
+		private static SelectorPolicy RowSetFilter(IReadOnlyDictionary<string, string> slots, bool index)
 		{
 			var allowed = slots.Values.ToHashSet(StringComparer.Ordinal);
 			if (index)
 			{
 				allowed.Add(nameof(TextRow.Index));
 			}
-			return MemberFilter.All.Only((type, property) => type != typeof(TextRow) || allowed.Contains(property.Name));
+			return SelectorPolicy.All.Only((type, property) => type != typeof(TextRow) || allowed.Contains(property.Name));
 		}
 
 		private static string UnknownRowSetColumn(string name) => $"'{name}' isn't a column of the row set.";

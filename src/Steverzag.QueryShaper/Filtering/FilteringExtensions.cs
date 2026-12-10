@@ -122,7 +122,7 @@ namespace Steverzag.QueryShaper.Linq
 
 		private static Expression CreateFilterConditionExpression(ParameterExpression parameterExpressions, ConditionNode filter)
 		{
-			var propertyExpression = SelectorExpressions.CreateMemberAccess(parameterExpressions, filter.Field);
+			var propertyExpression = SelectorExpressions.CreateMemberAccess(parameterExpressions, filter.Selector ?? (PropertySelector)filter.Field);
 
 			var propertyType = Nullable.GetUnderlyingType(propertyExpression.Type);
 			var isNullableType = propertyType != null;

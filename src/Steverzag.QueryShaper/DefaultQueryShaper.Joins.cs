@@ -4,7 +4,7 @@ using Steverzag.PropertySelectors;
 using Steverzag.PropertySelectors.Metadata;
 using Steverzag.QueryShaper.Configuration;
 using Steverzag.QueryShaper.Linq;
-using MemberFilter = Steverzag.PropertySelectors.MemberFilter;
+using SelectorPolicy = Steverzag.PropertySelectors.SelectorPolicy;
 
 namespace Steverzag.QueryShaper
 {
@@ -74,12 +74,12 @@ namespace Steverzag.QueryShaper
 
 		private DefaultQueryShaper ForJoins()
 		{
-			if (_unboundFilter.IsAll)
+			if (_unboundPolicy.IsAll)
 			{
 				return this;
 			}
-			var filter = _unboundFilter;
-			return new DefaultQueryShaper(this, MemberFilter.All.Only(context => IsJoinRow(context.Type) || filter.Allows(context)), _context);
+			var policy = _unboundPolicy;
+			return new DefaultQueryShaper(this, SelectorPolicy.All.Only(context => IsJoinRow(context.Type) || policy.Allows(context)), _context);
 		}
 
 		private static bool IsJoinRow(Type type) => type.IsGenericType && type.GetGenericTypeDefinition() is var definition && (definition == typeof(JoinRow<,>) || definition == typeof(LeftJoinRow<,>));
@@ -181,7 +181,7 @@ namespace Steverzag.QueryShaper
 		{
 			try
 			{
-				RowDispatch.CheckMember(from, _memberFilter, name);
+				RowDispatch.CheckMember(from, _policy, name);
 			}
 			catch (SelectorParseException ex)
 			{
@@ -217,7 +217,7 @@ namespace Steverzag.QueryShaper
 				throw new QueryRequestException("", $"'{relationText}' is a value ({TypeDisplay.Name(type)}), not a relation or navigation. Join a relation or a navigation to other rows.");
 			}
 			RejectNonNavigation(from, property, relationText,
-				type.GetProperties(BindingFlags.Public | BindingFlags.Instance).FirstOrDefault(p => _memberFilter.Allows(new MemberContext(type, p, property, from))) is { } first ? $"'{relationText}.{first.Name}'" : $"'{relationText}.'");
+				type.GetProperties(BindingFlags.Public | BindingFlags.Instance).FirstOrDefault(p => _policy.Allows(new MemberContext(type, p, property, from))) is { } first ? $"'{relationText}.{first.Name}'" : $"'{relationText}.'");
 			return new JoinStep(type, Many: false, side => Expression.Property(side, property));
 		}
 
@@ -309,8 +309,8 @@ namespace Steverzag.QueryShaper
 			public static TResult Use<TResult>(IQueryable rows, ISourceUser<TResult> user)
 				=> UseMethod.MakeGenericMethod(typeof(TResult), rows.ElementType).CreateDelegate<Func<IQueryable, ISourceUser<TResult>, TResult>>()(rows, user);
 
-			public static void CheckMember(Type type, MemberFilter filter, string name)
-				=> CheckMethod.MakeGenericMethod(type).CreateDelegate<Action<MemberFilter, string>>()(filter, name);
+			public static void CheckMember(Type type, SelectorPolicy policy, string name)
+				=> CheckMethod.MakeGenericMethod(type).CreateDelegate<Action<SelectorPolicy, string>>()(policy, name);
 
 			public static IQueryable Right(IQueryable pairs)
 			{
@@ -322,7 +322,7 @@ namespace Steverzag.QueryShaper
 
 			private static TResult UseTyped<TResult, T>(IQueryable rows, ISourceUser<TResult> user) => user.Use((IQueryable<T>)rows);
 
-			private static void CheckTyped<T>(MemberFilter filter, string name) => filter.Parse<T>(name);
+			private static void CheckTyped<T>(SelectorPolicy policy, string name) => policy.Parse<T>(name);
 
 		}
 	}

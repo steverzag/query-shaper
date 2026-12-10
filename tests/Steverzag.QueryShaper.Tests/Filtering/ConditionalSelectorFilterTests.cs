@@ -31,7 +31,7 @@ namespace Steverzag.QueryShaper.Tests.Filtering
 		{
 			using var context = Database.CreateContext();
 			var ids = context.Products
-				.OrderBy((PropertySelector)"Status|Switch(\"Draft\", 1, \"Active\", 2, 3)", OrderDirection.Ascending)
+				.OrderBy("Status|Switch(\"Draft\", 1, \"Active\", 2, 3)", OrderDirection.Ascending)
 				.Select(p => p.Id)
 				.ToArray();
 
@@ -55,7 +55,7 @@ namespace Steverzag.QueryShaper.Tests.Filtering
 		public void TheSql_IsACase()
 		{
 			using var context = Database.CreateContext();
-			var sql = context.Products.OrderBy((PropertySelector)Tier, OrderDirection.Ascending).ToQueryString();
+			var sql = context.Products.OrderBy(Tier, OrderDirection.Ascending).ToQueryString();
 
 			Assert.Contains("CASE", sql);
 		}

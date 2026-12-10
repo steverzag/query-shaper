@@ -49,36 +49,42 @@ namespace Steverzag.QueryShaper.Tests.Requests
 
 		private static IQueryShaper Shaper(Action<QueryShaperOptions>? options = null) => Provider<JoinsConfiguration>(options).GetRequiredService<IQueryShaper>();
 
-		private static IQueryShaper Shaper(MemberFilter filter) => Provider<JoinsConfiguration>().GetRequiredService<IQueryShaperFactory>().Create(filter);
+		private static IQueryShaper Shaper(SelectorPolicy filter) => Provider<JoinsConfiguration>().GetRequiredService<IQueryShaperFactory>().Create(filter);
 
 		private static TableRequest Bind(string json) => JsonSerializer.Deserialize<TableRequest>(json, Web)!;
 
-		private TablePage Table(string json, IQueryShaper? shaper = null)
+		private async Task<TablePage> Table(string json, IQueryShaper? shaper = null)
 		{
 			using var context = Database.CreateContext();
-			return (shaper ?? Shaper()).WithContext(context).Table(Bind(json));
+			return await (shaper ?? Shaper()).WithContext(context).TableAsync(Bind(json));
 		}
 
-		private QueryRequestException Rejected(string json, IQueryShaper? shaper = null)
-			=> Assert.Throws<QueryRequestException>(() => Table(json, shaper));
+		private Task<QueryRequestException> Rejected(string json, IQueryShaper? shaper = null)
+			=> Assert.ThrowsAsync<QueryRequestException>(() => Table(json, shaper));
+
+		private async Task<QueryRequestException> RejectedWithoutTheAddOn(string json, IQueryShaper shaper)
+		{
+			using var context = Database.CreateContext();
+			return await Assert.ThrowsAsync<QueryRequestException>(async () => await shaper.WithContext(context).QueryTableAsync(Bind(json)));
+		}
 
 		private static object?[][] Rows(TablePage page) => [.. page.Rows];
 
 		// ---- the rows
 
 		[Fact]
-		public void ARelation_GivesARowPerMatch_InKeyOrder()
+		public async Task ARelation_GivesARowPerMatch_InKeyOrder()
 		{
-			var page = Table("""{ "dataSource": { "source": "Products", "join": [{ "relation": "ReviewRows", "as": "r" }] }, "columns": ["Name", "r.Id", "r.Stars"] }""");
+			var page = await Table("""{ "dataSource": { "source": "Products", "join": [{ "relation": "ReviewRows", "as": "r" }] }, "columns": ["Name", "r.Id", "r.Stars"] }""");
 
 			Assert.Equal([["Hammer", 1, 5], ["Hammer", 2, 4], ["Shovel", 3, 3], ["Rake", 4, 4], ["Rake", 5, 4], ["Rake", 6, 2]], Rows(page));
 			Assert.Equal(["Name", "r.Id", "r.Stars"], page.Columns.Select(c => c.Selector));
 		}
 
 		[Fact]
-		public void ALeftJoin_KeepsARowWithNoMatch_WithTheSideNull()
+		public async Task ALeftJoin_KeepsARowWithNoMatch_WithTheSideNull()
 		{
-			var page = Table("""
+			var page = await Table("""
 				{ "dataSource": { "source": "AllProducts", "join": [{ "relation": "Reviews", "as": "r", "kind": "left" }] },
 				  "filters": [{ "field": "Id", "condition": "In", "value": [2, 3] }],
 				  "columns": ["Name", "r.Stars"] }
@@ -90,9 +96,9 @@ namespace Steverzag.QueryShaper.Tests.Requests
 		[Theory]
 		[InlineData("inner", typeof(int))]
 		[InlineData("left", typeof(int?))]
-		public void AColumnsType_TurnsNullable_OnlyOnALeftJoinsSide(string kind, Type sideType)
+		public async Task AColumnsType_TurnsNullable_OnlyOnALeftJoinsSide(string kind, Type sideType)
 		{
-			var page = Table($$"""
+			var page = await Table($$"""
 				{ "dataSource": { "source": "AllProducts", "join": [{ "relation": "Reviews", "as": "r", "kind": "{{kind}}" }, { "relation": "Category", "as": "c" }] },
 				  "columns": ["Quantity", "IsActive", "r.Stars", "c.Id"] }
 				""");
@@ -101,9 +107,9 @@ namespace Steverzag.QueryShaper.Tests.Requests
 		}
 
 		[Fact]
-		public void AnInnerJoin_DropsARowWithNoMatch()
+		public async Task AnInnerJoin_DropsARowWithNoMatch()
 		{
-			var page = Table("""{ "dataSource": { "source": "AllProducts", "join": [{ "relation": "Reviews", "as": "r" }] }, "groupBy": ["Name"], "columns": ["Count()"] }""");
+			var page = await Table("""{ "dataSource": { "source": "AllProducts", "join": [{ "relation": "Reviews", "as": "r" }] }, "groupBy": ["Name"], "columns": ["Count()"] }""");
 
 			Assert.DoesNotContain(Rows(page), row => Equals(row[0], "Wrench"));
 		}
@@ -111,18 +117,18 @@ namespace Steverzag.QueryShaper.Tests.Requests
 		[Theory]
 		[InlineData("inner", new[] { "Garden" })]
 		[InlineData("left", new[] { "Tools", "Garden" })]
-		public void AReferenceNavigation_Joins(string kind, string[] names)
+		public async Task AReferenceNavigation_Joins(string kind, string[] names)
 		{
-			var page = Table($$"""{ "dataSource": { "source": "Categories", "join": [{ "relation": "Parent", "as": "pc", "kind": "{{kind}}" }] }, "columns": ["Name", "pc.Name"] }""");
+			var page = await Table($$"""{ "dataSource": { "source": "Categories", "join": [{ "relation": "Parent", "as": "pc", "kind": "{{kind}}" }] }, "columns": ["Name", "pc.Name"] }""");
 
 			Assert.Equal(names, Rows(page).Select(r => (string)r[0]!));
 			Assert.Equal("Tools", Rows(page).Single(r => Equals(r[0], "Garden"))[1]);
 		}
 
 		[Fact]
-		public void AOneRelation_Joins_UnderTheTargetsRestriction()
+		public async Task AOneRelation_Joins_UnderTheTargetsRestriction()
 		{
-			var page = Table("""
+			var page = await Table("""
 				{ "dataSource": { "source": "Reviews", "join": [{ "relation": "Product", "as": "p" }] },
 				  "filters": [{ "field": "p.Name", "condition": "Equals", "value": "Shovel" }],
 				  "columns": ["Id", "p.Name", "Stars"] }
@@ -132,9 +138,9 @@ namespace Steverzag.QueryShaper.Tests.Requests
 		}
 
 		[Fact]
-		public void AJoin_StartsFromAnEarlierAlias()
+		public async Task AJoin_StartsFromAnEarlierAlias()
 		{
-			var page = Table("""
+			var page = await Table("""
 				{ "dataSource": { "source": "Categories",
 				  "join": [{ "relation": "ActiveProducts", "as": "p" }, { "relation": "p.ReviewRows", "as": "r" }] },
 				  "columns": ["Name", "p.Name", "r.Stars"] }
@@ -144,9 +150,9 @@ namespace Steverzag.QueryShaper.Tests.Requests
 		}
 
 		[Fact]
-		public void TwoJoinsFromTheSameSide_Multiply()
+		public async Task TwoJoinsFromTheSameSide_Multiply()
 		{
-			var page = Table("""
+			var page = await Table("""
 				{ "dataSource": { "source": "Categories",
 				  "join": [{ "relation": "ActiveProducts", "as": "a" }, { "relation": "ActiveProducts", "as": "b" }] },
 				  "groupBy": ["Name"], "columns": ["Count()"] }
@@ -156,9 +162,9 @@ namespace Steverzag.QueryShaper.Tests.Requests
 		}
 
 		[Fact]
-		public void SidesWork_InFiltersOrderGroupsAggregatesAndHaving()
+		public async Task SidesWork_InFiltersOrderGroupsAggregatesAndHaving()
 		{
-			var page = Table("""
+			var page = await Table("""
 				{ "dataSource": { "source": "Products", "join": [{ "relation": "ReviewRows", "as": "r" }] },
 				  "groupBy": ["Category.Name"],
 				  "having": [{ "field": "Count()", "condition": "GreaterThan", "value": 2 }],
@@ -169,9 +175,9 @@ namespace Steverzag.QueryShaper.Tests.Requests
 		}
 
 		[Fact]
-		public void TheOrder_ComesBeforeTheSidesKeys()
+		public async Task TheOrder_ComesBeforeTheSidesKeys()
 		{
-			var page = Table("""
+			var page = await Table("""
 				{ "dataSource": { "source": "Products", "join": [{ "relation": "ReviewRows", "as": "r" }] },
 				  "columns": ["r.Stars", "Name", "r.Id"], "order": [{ "column": 0, "direction": "Descending" }] }
 				""");
@@ -181,9 +187,9 @@ namespace Steverzag.QueryShaper.Tests.Requests
 		}
 
 		[Fact]
-		public void AnElementsArguments_AreNotRewritten_ButAGroupsAre()
+		public async Task AnElementsArguments_AreNotRewritten_ButAGroupsAre()
 		{
-			var page = Table("""
+			var page = await Table("""
 				{ "dataSource": { "source": "Products", "join": [{ "relation": "ReviewRows", "as": "r" }] },
 				  "filters": [{ "field": "r.Stars", "condition": "Equals", "value": 4 }],
 				  "columns": ["Name", "ReviewRows|Max(Stars)", "ReviewRows|Sum(Stars + Id)", "r.Stars"] }
@@ -193,9 +199,9 @@ namespace Steverzag.QueryShaper.Tests.Requests
 		}
 
 		[Fact]
-		public void Let_ReadsTheJoinedRows()
+		public async Task Let_ReadsTheJoinedRows()
 		{
-			var page = Table("""
+			var page = await Table("""
 				{ "dataSource": { "source": "Products", "join": [{ "relation": "ReviewRows", "as": "r" }] },
 				  "let": { "total": "Sum(r.Stars)" }, "columns": ["r.Id", "r.Stars * 100 / :total"] }
 				""");
@@ -204,19 +210,19 @@ namespace Steverzag.QueryShaper.Tests.Requests
 		}
 
 		[Fact]
-		public void Search_UsesTheSourcesConfiguration_BeforeTheJoin()
+		public async Task Search_UsesTheSourcesConfiguration_BeforeTheJoin()
 		{
-			var page = Table("""{ "dataSource": { "source": "Products", "join": [{ "relation": "ReviewRows", "as": "r" }] }, "search": "rak", "columns": ["Name", "r.Id"] }""");
+			var page = await Table("""{ "dataSource": { "source": "Products", "join": [{ "relation": "ReviewRows", "as": "r" }] }, "search": "rak", "columns": ["Name", "r.Id"] }""");
 
 			Assert.Equal([["Rake", 4], ["Rake", 5], ["Rake", 6]], Rows(page));
 		}
 
 		[Fact]
-		public void TheSql_HasAJoin_AndTheTargetsRestriction()
+		public async Task TheSql_HasAJoin_AndTheTargetsRestriction()
 		{
 			using var context = Database.CreateContext();
-			var sql = Shaper().WithContext(context)
-				.QueryTable(Bind("""{ "dataSource": { "source": "Reviews", "join": [{ "relation": "Product", "as": "p", "kind": "left" }] }, "columns": ["Id", "p.Name"] }"""))
+			var sql = (await Shaper().WithContext(context)
+				.QueryTableAsync(Bind("""{ "dataSource": { "source": "Reviews", "join": [{ "relation": "Product", "as": "p", "kind": "left" }] }, "columns": ["Id", "p.Name"] }""")))
 				.Rows.ToQueryString();
 
 			Assert.Contains("LEFT JOIN", sql);
@@ -239,12 +245,12 @@ namespace Steverzag.QueryShaper.Tests.Requests
 		}
 
 		[Fact]
-		public void ASideWithNoKey_IsA400_ForRowByRowReads_ButGroupsWork()
+		public async Task ASideWithNoKey_IsA400_ForRowByRowReads_ButGroupsWork()
 		{
 			var shaper = Provider<JoinsWithoutOrdersConfiguration>().GetRequiredService<IQueryShaper>();
 
-			var ex = Rejected("""{ "dataSource": { "source": "Products", "join": [{ "relation": "ReviewRows", "as": "r" }] }, "columns": ["Name", "r.Id"] }""", shaper);
-			var grouped = Table("""{ "dataSource": { "source": "Products", "join": [{ "relation": "ReviewRows", "as": "r" }] }, "groupBy": ["Name"], "columns": ["Count()"] }""", shaper);
+			var ex = await RejectedWithoutTheAddOn("""{ "dataSource": { "source": "Products", "join": [{ "relation": "ReviewRows", "as": "r" }] }, "columns": ["Name", "r.Id"] }""", shaper);
+			var grouped = await Table("""{ "dataSource": { "source": "Products", "join": [{ "relation": "ReviewRows", "as": "r" }] }, "groupBy": ["Name"], "columns": ["Count()"] }""", shaper);
 
 			Assert.Equal("dataSource.join[0].relation", ex.Path);
 			Assert.Contains("'ReviewRows' has no key", ex.Detail);
@@ -252,13 +258,13 @@ namespace Steverzag.QueryShaper.Tests.Requests
 		}
 
 		[Fact]
-		public void Validate_ChecksTheJoins_ButNotTheSidesKeys()
+		public async Task Validate_ChecksTheJoins_ButNotTheSidesKeys()
 		{
 			using var context = Database.CreateContext();
 			var shaper = Provider<JoinsWithoutOrdersConfiguration>().GetRequiredService<IQueryShaper>().WithContext(context);
 
-			shaper.Validate(Bind("""{ "dataSource": { "source": "Products", "join": [{ "relation": "ReviewRows", "as": "r" }] }, "columns": ["Name", "r.Id"] }"""));
-			var ex = Assert.Throws<QueryRequestException>(() => shaper.Validate(Bind("""{ "dataSource": { "source": "Products", "join": [{ "relation": "ReviewRows", "as": "r" }] }, "columns": ["r.Nope"] }""")));
+			await shaper.ValidateAsync(Bind("""{ "dataSource": { "source": "Products", "join": [{ "relation": "ReviewRows", "as": "r" }] }, "columns": ["Name", "r.Id"] }"""));
+			var ex = await Assert.ThrowsAsync<QueryRequestException>(async () => await shaper.ValidateAsync(Bind("""{ "dataSource": { "source": "Products", "join": [{ "relation": "ReviewRows", "as": "r" }] }, "columns": ["r.Nope"] }""")));
 
 			Assert.Equal("columns[0]", ex.Path);
 		}
@@ -266,10 +272,10 @@ namespace Steverzag.QueryShaper.Tests.Requests
 		// ---- rules per side
 
 		[Fact]
-		public void AHiddenFieldOnASide_IsA400_InTheClientsText()
+		public async Task AHiddenFieldOnASide_IsA400_InTheClientsText()
 		{
-			var ex = Rejected("""{ "dataSource": { "source": "Products", "join": [{ "relation": "ReviewRows", "as": "r" }] }, "columns": ["Name", "r.Stars"] }""",
-				Shaper(MemberFilter.All.Except(c => c.Type == typeof(Review) && c.Property.Name == nameof(Review.Stars))));
+			var ex = await Rejected("""{ "dataSource": { "source": "Products", "join": [{ "relation": "ReviewRows", "as": "r" }] }, "columns": ["Name", "r.Stars"] }""",
+				Shaper(SelectorPolicy.All.Except(c => c.Type == typeof(Review) && c.Property.Name == nameof(Review.Stars))));
 
 			Assert.Equal("columns[1]", ex.Path);
 			Assert.Contains("'Stars' was not found", ex.Detail);
@@ -279,28 +285,28 @@ namespace Steverzag.QueryShaper.Tests.Requests
 		}
 
 		[Fact]
-		public void AnErrorsPosition_IsInTheClientsText()
+		public async Task AnErrorsPosition_IsInTheClientsText()
 		{
-			var ex = Rejected("""{ "dataSource": { "source": "Products", "join": [{ "relation": "ReviewRows", "as": "r" }] }, "columns": ["Name", "Price + r.Nope"] }""");
+			var ex = await Rejected("""{ "dataSource": { "source": "Products", "join": [{ "relation": "ReviewRows", "as": "r" }] }, "columns": ["Name", "Price + r.Nope"] }""");
 
 			Assert.Equal("columns[1]", ex.Path);
 			Assert.Equal("Property 'Nope' was not found on type 'Review'. Position 10 in 'Price + r.Nope'.", ex.Detail);
 		}
 
 		[Fact]
-		public void AFilterThatAllowsOnlyTheModel_StillReadsThePair()
+		public async Task AFilterThatAllowsOnlyTheModel_StillReadsThePair()
 		{
-			var page = Table("""{ "dataSource": { "source": "Products", "join": [{ "relation": "ReviewRows", "as": "r" }] }, "columns": ["Name", "r.Stars"] }""",
-				Shaper(MemberFilter.All.Only((type, _) => type.Namespace == typeof(Product).Namespace)));
+			var page = await Table("""{ "dataSource": { "source": "Products", "join": [{ "relation": "ReviewRows", "as": "r" }] }, "columns": ["Name", "r.Stars"] }""",
+				Shaper(SelectorPolicy.All.Only((type, _) => type.Namespace == typeof(Product).Namespace)));
 
 			Assert.Equal(6, page.Rows.Count);
 		}
 
 		[Fact]
-		public void AHiddenNavigation_IsA400AtTheRelation()
+		public async Task AHiddenNavigation_IsA400AtTheRelation()
 		{
-			var ex = Rejected("""{ "dataSource": { "source": "AllProducts", "join": [{ "relation": "Reviews", "as": "r" }] }, "columns": ["Name"] }""",
-				Shaper(MemberFilter.All.Except(c => c.Property.Name == nameof(Product.Reviews))));
+			var ex = await Rejected("""{ "dataSource": { "source": "AllProducts", "join": [{ "relation": "Reviews", "as": "r" }] }, "columns": ["Name"] }""",
+				Shaper(SelectorPolicy.All.Except(c => c.Property.Name == nameof(Product.Reviews))));
 
 			Assert.Equal("dataSource.join[0].relation", ex.Path);
 			Assert.Contains("'Reviews' was not found", ex.Detail);
@@ -323,9 +329,9 @@ namespace Steverzag.QueryShaper.Tests.Requests
 		[InlineData("""[{ "relation": "Tags", "as": "t" }]""", "dataSource.join[0].relation", "collection of string values")]
 		[InlineData("""[{ "relation": "Nope", "as": "n" }]""", "dataSource.join[0].relation", "'Nope' was not found")]
 		[InlineData("""[null]""", "dataSource.join[0]", "can't be null")]
-		public void AWrongJoin_IsA400AtIt(string join, string path, string message)
+		public async Task AWrongJoin_IsA400AtIt(string join, string path, string message)
 		{
-			var ex = Rejected($$"""{ "dataSource": { "source": "Products", "join": {{join}} }, "columns": ["Name"] }""");
+			var ex = await Rejected($$"""{ "dataSource": { "source": "Products", "join": {{join}} }, "columns": ["Name"] }""");
 
 			Assert.Equal(path, ex.Path);
 			Assert.Contains(message, ex.Detail);
@@ -334,9 +340,9 @@ namespace Steverzag.QueryShaper.Tests.Requests
 		[Theory]
 		[InlineData(1, "dataSource.join[1]", "at most 1 joins, not 2")]
 		[InlineData(0, "dataSource.join[0]", "doesn't join sources")]
-		public void MaxJoins_Caps_AndZeroTurnsJoinsOff(int max, string path, string message)
+		public async Task MaxJoins_Caps_AndZeroTurnsJoinsOff(int max, string path, string message)
 		{
-			var ex = Rejected("""
+			var ex = await Rejected("""
 				{ "dataSource": { "source": "Categories",
 				  "join": [{ "relation": "ActiveProducts", "as": "p" }, { "relation": "p.ReviewRows", "as": "r" }] }, "columns": ["Name"] }
 				""", Shaper(o => o.MaxJoins = max));
@@ -350,9 +356,9 @@ namespace Steverzag.QueryShaper.Tests.Requests
 			=> Assert.Throws<InvalidOperationException>(() => Shaper(o => o.MaxJoins = -1));
 
 		[Fact]
-		public void AJoinNextToAUnion_IsA400()
+		public async Task AJoinNextToAUnion_IsA400()
 		{
-			var ex = Rejected("""
+			var ex = await Rejected("""
 				{ "dataSource": { "union": [{ "dataSource": { "source": "Products" }, "columns": { "Name": "Name" } }],
 				  "join": [{ "relation": "ReviewRows", "as": "r" }] }, "columns": ["Name"] }
 				""");
@@ -380,9 +386,9 @@ namespace Steverzag.QueryShaper.Tests.Requests
 		// ---- unions
 
 		[Fact]
-		public void AUnionBranch_Joins_WithItsOwnAliases()
+		public async Task AUnionBranch_Joins_WithItsOwnAliases()
 		{
-			var page = Table("""
+			var page = await Table("""
 				{ "dataSource": { "union": [
 				    { "dataSource": { "source": "Products", "join": [{ "relation": "ReviewRows", "as": "r" }] },
 				      "filters": [{ "field": "r.Stars", "condition": "GreaterThanOrEqual", "value": 4 }],
@@ -397,9 +403,9 @@ namespace Steverzag.QueryShaper.Tests.Requests
 		}
 
 		[Fact]
-		public void AUnionBranch_Joins_Grouped()
+		public async Task AUnionBranch_Joins_Grouped()
 		{
-			var page = Table("""
+			var page = await Table("""
 				{ "dataSource": { "union": [
 				    { "dataSource": { "source": "Products", "join": [{ "relation": "ReviewRows", "as": "r" }] }, "columns": { "Name": "Name", "Stars": "r.Stars" } }
 				  ] },
@@ -410,9 +416,9 @@ namespace Steverzag.QueryShaper.Tests.Requests
 		}
 
 		[Fact]
-		public void AUnionBranchsJoinError_IsAtItsPath_InTheClientsText()
+		public async Task AUnionBranchsJoinError_IsAtItsPath_InTheClientsText()
 		{
-			var ex = Rejected("""
+			var ex = await Rejected("""
 				{ "dataSource": { "union": [{ "dataSource": { "source": "Products", "join": [{ "relation": "ReviewRows", "as": "r" }] }, "columns": { "Stars": "r.Nope" } }] },
 				  "columns": ["Stars"] }
 				""");
@@ -423,9 +429,9 @@ namespace Steverzag.QueryShaper.Tests.Requests
 		}
 
 		[Fact]
-		public void AUnionBranchsJoin_IsCappedOnItsOwn()
+		public async Task AUnionBranchsJoin_IsCappedOnItsOwn()
 		{
-			var ex = Rejected("""
+			var ex = await Rejected("""
 				{ "dataSource": { "union": [{ "dataSource": { "source": "Categories", "join": [{ "relation": "ActiveProducts", "as": "p" }, { "relation": "p.ReviewRows", "as": "r" }] }, "columns": { "Name": "Name" } }] },
 				  "columns": ["Name"] }
 				""", Shaper(o => o.MaxJoins = 1));
@@ -437,19 +443,25 @@ namespace Steverzag.QueryShaper.Tests.Requests
 
 		private static readonly TableDataSource WithReviews = new() { Source = "Products", Join = [new() { Relation = "ReviewRows", As = "r", Kind = JoinKind.Left }] };
 
-		private TResult Bound<TResult>(Func<IQueryShaper, TResult> use, IQueryShaper? shaper = null)
+		private async Task<TResult> Bound<TResult>(Func<IQueryShaper, ValueTask<TResult>> use, IQueryShaper? shaper = null)
 		{
 			using var context = Database.CreateContext();
-			return use((shaper ?? Shaper()).WithContext(context));
+			return await use((shaper ?? Shaper()).WithContext(context));
 		}
 
-		private QueryRequestException Refused<TResult>(Func<IQueryShaper, TResult> use, IQueryShaper? shaper = null)
-			=> Assert.Throws<QueryRequestException>(() => Bound(use, shaper));
+		private Task<TResult> Bound<TResult>(Func<IQueryShaper, TResult> use, IQueryShaper? shaper = null)
+			=> Bound(s => ValueTask.FromResult(use(s)), shaper);
+
+		private Task<QueryRequestException> Refused<TResult>(Func<IQueryShaper, ValueTask<TResult>> use, IQueryShaper? shaper = null)
+			=> Assert.ThrowsAsync<QueryRequestException>(() => Bound(use, shaper));
+
+		private Task<QueryRequestException> Refused<TResult>(Func<IQueryShaper, TResult> use, IQueryShaper? shaper = null)
+			=> Assert.ThrowsAsync<QueryRequestException>(() => Bound(use, shaper));
 
 		[Fact]
-		public void Complete_AtTheStart_OffersTheSourcesFields_AndTheAliases()
+		public async Task Complete_AtTheStart_OffersTheSourcesFields_AndTheAliases()
 		{
-			var next = Bound(s => s.Complete(WithReviews, ""));
+			var next = await Bound(s => s.CompleteAsync(WithReviews, ""));
 
 			Assert.Equal(("", SelectorSeparator.None, null), (next.Prefix, next.Separator, next.ChainType));
 			Assert.Contains(next.Members, m => m.Name == nameof(Product.Name) && m.ChainType == typeof(string));
@@ -463,9 +475,9 @@ namespace Steverzag.QueryShaper.Tests.Requests
 		[InlineData("Na")]
 		[InlineData("r")]
 		[InlineData("Price + r")]
-		public void Complete_WhileANameIsTyped_OffersTheSameList(string prefix)
+		public async Task Complete_WhileANameIsTyped_OffersTheSameList(string prefix)
 		{
-			var next = Bound(s => s.Complete(WithReviews, prefix));
+			var next = await Bound(s => s.CompleteAsync(WithReviews, prefix));
 
 			Assert.Equal(prefix.Split(' ')[^1], next.Partial);
 			Assert.Equal(SelectorSeparator.None, next.Separator);
@@ -474,130 +486,130 @@ namespace Steverzag.QueryShaper.Tests.Requests
 		}
 
 		[Fact]
-		public void Complete_AfterAnAlias_OffersTheSidesFields_InClientTerms()
+		public async Task Complete_AfterAnAlias_OffersTheSidesFields_InClientTerms()
 		{
-			var next = Bound(s => s.Complete(WithReviews, "r.St"));
+			var next = await Bound(s => s.CompleteAsync(WithReviews, "r.St"));
 
 			Assert.Equal(("r", SelectorSeparator.Dot, "St", typeof(Review)), (next.Prefix, next.Separator, next.Partial, next.ChainType));
 			Assert.Contains(next.Members, m => m.Name == nameof(Review.Stars));
-			Assert.Equal("Category", Bound(s => s.Complete(WithReviews, "Category.")).Prefix);
-			Assert.NotEmpty(Bound(s => s.Complete(WithReviews, "r.Stars")).Operators);
-			Assert.NotEmpty(Bound(s => s.Complete(WithReviews, "Price")).Operators);
+			Assert.Equal("Category", (await Bound(s => s.CompleteAsync(WithReviews, "Category."))).Prefix);
+			Assert.NotEmpty((await Bound(s => s.CompleteAsync(WithReviews, "r.Stars"))).Operators);
+			Assert.NotEmpty((await Bound(s => s.CompleteAsync(WithReviews, "Price"))).Operators);
 		}
 
 		[Fact]
-		public void Complete_InFunctionArguments_AsForAnyRow()
+		public async Task Complete_InFunctionArguments_AsForAnyRow()
 		{
-			var side = Bound(s => s.Complete(WithReviews, "Coalesce(r."));
+			var side = await Bound(s => s.CompleteAsync(WithReviews, "Coalesce(r."));
 			Assert.Equal("r", side.Prefix);
 			Assert.Contains(side.Members, m => m.Name == nameof(Review.Stars));
 
-			var head = Bound(s => s.Complete(WithReviews, "Coalesce("));
+			var head = await Bound(s => s.CompleteAsync(WithReviews, "Coalesce("));
 			Assert.Equal(typeof(Product), head.Argument!.ScopeType);
 			Assert.Contains(head.Members, m => m.Name == "r");
 
-			var element = Bound(s => s.Complete(WithReviews, "ReviewRows|Sum("));
+			var element = await Bound(s => s.CompleteAsync(WithReviews, "ReviewRows|Sum("));
 			Assert.Equal(typeof(Review), element.Argument!.ScopeType);
 			Assert.Contains(element.Members, m => m.Name == nameof(Review.Stars));
 			Assert.DoesNotContain(element.Members, m => m.Name == "r");
 		}
 
 		[Fact]
-		public void Complete_Grouped_StartsOnTheGroup_AndAnAggregatesArgumentsOnItsRows()
+		public async Task Complete_Grouped_StartsOnTheGroup_AndAnAggregatesArgumentsOnItsRows()
 		{
-			var argument = Bound(s => s.Complete(WithReviews, "Average(r.", grouped: true));
+			var argument = await Bound(s => s.CompleteAsync(WithReviews, "Average(r.", grouped: true));
 			Assert.Equal(("r", typeof(Review)), (argument.Prefix, argument.ChainType));
 			Assert.Contains(argument.Members, m => m.Name == nameof(Review.Stars));
-			Assert.Empty(Bound(s => s.Complete(WithReviews, "Average(r.")).Members);
+			Assert.Empty((await Bound(s => s.CompleteAsync(WithReviews, "Average(r."))).Members);
 
-			var rows = Bound(s => s.Complete(WithReviews, "Sum(", grouped: true));
+			var rows = await Bound(s => s.CompleteAsync(WithReviews, "Sum(", grouped: true));
 			Assert.Equal(typeof(Product), rows.Argument!.ScopeType);
 			Assert.Contains(rows.Members, m => m.Name == "r");
 			Assert.Contains(rows.Members, m => m.Name == nameof(Product.Price));
 
-			var start = Bound(s => s.Complete(WithReviews, "", grouped: true));
+			var start = await Bound(s => s.CompleteAsync(WithReviews, "", grouped: true));
 			Assert.DoesNotContain(start.Members, m => m.Name is "Left" or "Right");
 			Assert.Equal(typeof(IEnumerable<Review>), Assert.Single(start.Members, m => m.Name == "r").ChainType);
 			Assert.Equal(typeof(IEnumerable<string>), Assert.Single(start.Members, m => m.Name == nameof(Product.Name)).ChainType);
 
-			var side = Bound(s => s.Complete(WithReviews, "r.", grouped: true));
+			var side = await Bound(s => s.CompleteAsync(WithReviews, "r.", grouped: true));
 			Assert.Equal(("r", typeof(IEnumerable<Review>)), (side.Prefix, side.ChainType));
 			Assert.Contains(side.Members, m => m.Name == nameof(Review.Stars) && m.ChainType == typeof(IEnumerable<int?>));
 
-			var piped = Bound(s => s.Complete(WithReviews, "Sum(r.Stars + Price)|", grouped: true));
+			var piped = await Bound(s => s.CompleteAsync(WithReviews, "Sum(r.Stars + Price)|", grouped: true));
 			Assert.Equal("Sum(r.Stars + Price)", piped.Prefix);
 		}
 
 		[Fact]
-		public void Complete_Grouped_WithoutJoins_IsOnTheSourcesGroup()
+		public async Task Complete_Grouped_WithoutJoins_IsOnTheSourcesGroup()
 		{
-			var next = Bound(s => s.Complete(new TableDataSource { Source = "Products" }, "Sum(", grouped: true));
+			var next = await Bound(s => s.CompleteAsync(new TableDataSource { Source = "Products" }, "Sum(", grouped: true));
 
 			Assert.Equal(typeof(Product), next.Argument!.ScopeType);
-			Assert.Equal(Bound(s => s.Complete(typeof(IGrouping<Linq.GroupByKeys, Product>), "Sum(")).Members.Select(m => m.Name), next.Members.Select(m => m.Name));
+			Assert.Equal((await Bound(s => s.Complete(typeof(IGrouping<Linq.GroupByKeys, Product>), "Sum("))).Members.Select(m => m.Name), next.Members.Select(m => m.Name));
 		}
 
 		[Fact]
-		public void CompleteWithInMemory_AddsTheInMemoryFunctions()
+		public async Task CompleteWithInMemory_AddsTheInMemoryFunctions()
 		{
-			var next = Bound(s => s.CompleteWithInMemory(WithReviews, "r.Stars|"));
+			var next = await Bound(s => s.CompleteWithInMemoryAsync(WithReviews, "r.Stars|"));
 
 			Assert.Equal("r.Stars", next.Prefix);
 			Assert.Contains(next.Functions, f => f.Text.StartsWith("Previous", StringComparison.Ordinal));
-			Assert.DoesNotContain(Bound(s => s.Complete(WithReviews, "r.Stars|")).Functions, f => f.Text.StartsWith("Previous", StringComparison.Ordinal));
+			Assert.DoesNotContain((await Bound(s => s.CompleteAsync(WithReviews, "r.Stars|"))).Functions, f => f.Text.StartsWith("Previous", StringComparison.Ordinal));
 		}
 
 		[Fact]
-		public void Complete_UnderTheMemberFilter()
+		public async Task Complete_UnderTheMemberFilter()
 		{
-			var next = Bound(s => s.Complete(WithReviews, "r."), Shaper(MemberFilter.All.Except(c => c.Type == typeof(Review) && c.Property.Name == nameof(Review.Stars))));
+			var next = await Bound(s => s.CompleteAsync(WithReviews, "r."), Shaper(SelectorPolicy.All.Except(c => c.Type == typeof(Review) && c.Property.Name == nameof(Review.Stars))));
 
 			Assert.DoesNotContain(next.Members, m => m.Name == nameof(Review.Stars));
 			Assert.Contains(next.Members, m => m.Name == nameof(Review.Id));
 		}
 
 		[Fact]
-		public void Complete_WithoutJoins_IsTheSourcesTypes()
+		public async Task Complete_WithoutJoins_IsTheSourcesTypes()
 		{
-			var next = Bound(s => s.Complete(new TableDataSource { Source = "Products" }, "Category."));
+			var next = await Bound(s => s.CompleteAsync(new TableDataSource { Source = "Products" }, "Category."));
 
 			Assert.Equal(typeof(Category), next.ChainType);
-			Assert.Equal(Bound(s => s.Complete(typeof(Product), "Category.")).Members.Select(m => m.Name), next.Members.Select(m => m.Name));
+			Assert.Equal((await Bound(s => s.Complete(typeof(Product), "Category."))).Members.Select(m => m.Name), next.Members.Select(m => m.Name));
 		}
 
 		[Fact]
-		public void Complete_ABranch_WithItsOwnDataSource()
+		public async Task Complete_ABranch_WithItsOwnDataSource()
 		{
 			var request = Bind("""
 				{ "dataSource": { "union": [{ "dataSource": { "source": "Categories", "join": [{ "relation": "ActiveProducts", "as": "p" }] }, "columns": { "Name": "p.Name" } }] },
 				  "columns": ["Name"] }
 				""");
 
-			var next = Bound(s => s.Complete(request.DataSource!.Union![0].DataSource!, "p."));
+			var next = await Bound(s => s.CompleteAsync(request.DataSource!.Union![0].DataSource!, "p."));
 
 			Assert.Equal(typeof(Product), next.ChainType);
 		}
 
 		[Fact]
-		public void Complete_Errors_AreTheRequests_OrAtThePrefix()
+		public async Task Complete_Errors_AreTheRequests_OrAtThePrefix()
 		{
-			var prefix = Refused(s => s.Complete(WithReviews, "r.Nope."));
+			var prefix = await Refused(s => s.CompleteAsync(WithReviews, "r.Nope."));
 			Assert.Equal("prefix", prefix.Path);
 			Assert.Contains("'Nope'", prefix.Detail);
 			Assert.DoesNotContain("Right", prefix.Detail);
 			Assert.DoesNotContain("JoinRow", prefix.Detail);
 
 			Assert.Equal("dataSource.join[0].relation",
-				Refused(s => s.Complete(new TableDataSource { Source = "Products", Join = [new() { Relation = "Nope", As = "n" }] }, "")).Path);
-			Assert.Equal("dataSource.source", Refused(s => s.Complete(new TableDataSource { Source = "Nope" }, "")).Path);
-			Assert.Equal("dataSource.union", Refused(s => s.Complete(new TableDataSource { Union = [] }, "")).Path);
-			Assert.Throws<InvalidOperationException>(() => Shaper().Complete(WithReviews, ""));
+				(await Refused(s => s.CompleteAsync(new TableDataSource { Source = "Products", Join = [new() { Relation = "Nope", As = "n" }] }, ""))).Path);
+			Assert.Equal("dataSource.source", (await Refused(s => s.CompleteAsync(new TableDataSource { Source = "Nope" }, ""))).Path);
+			Assert.Equal("dataSource.union", (await Refused(s => s.CompleteAsync(new TableDataSource { Union = [] }, ""))).Path);
+			await Assert.ThrowsAsync<InvalidOperationException>(async () => await Shaper().CompleteAsync(WithReviews, ""));
 		}
 
 		[Fact]
-		public void DescribeSource_AddsAnAliasField_PerJoin()
+		public async Task DescribeSource_AddsAnAliasField_PerJoin()
 		{
-			var description = Bound(s => s.DescribeSource(WithReviews));
+			var description = await Bound(s => s.DescribeSourceAsync(WithReviews));
 
 			Assert.Equal((typeof(Product), "", null), (description.Root, description.From, description.ChainType));
 			Assert.Contains(description.Fields, f => f.Selector == nameof(Product.Name) && f.Join is null);
@@ -608,57 +620,57 @@ namespace Steverzag.QueryShaper.Tests.Requests
 		}
 
 		[Fact]
-		public void DescribeSource_FromAnAlias_DescribesTheSide()
+		public async Task DescribeSource_FromAnAlias_DescribesTheSide()
 		{
-			var side = Bound(s => s.DescribeSource(WithReviews, "r"));
+			var side = await Bound(s => s.DescribeSourceAsync(WithReviews, "r"));
 			Assert.Equal((typeof(Product), "r", typeof(Review)), (side.Root, side.From, side.ChainType));
 			Assert.Contains(side.Fields, f => f.Selector == "r.Stars");
 
-			var stars = Bound(s => s.DescribeSource(WithReviews, "r.Stars"));
+			var stars = await Bound(s => s.DescribeSourceAsync(WithReviews, "r.Stars"));
 			Assert.Equal((typeof(int), true), (stars.ChainType, stars.Sortable));
 
-			Assert.Equal(typeof(Category), Bound(s => s.DescribeSource(WithReviews, "Category")).ChainType);
+			Assert.Equal(typeof(Category), (await Bound(s => s.DescribeSourceAsync(WithReviews, "Category"))).ChainType);
 		}
 
 		[Fact]
-		public void DescribeSource_AtDepthOne_LeavesTheSidesFieldsForMore()
+		public async Task DescribeSource_AtDepthOne_LeavesTheSidesFieldsForMore()
 		{
-			var alias = Assert.Single(Bound(s => s.DescribeSource(WithReviews, depth: 1)).Fields, f => f.Join is not null);
+			var alias = Assert.Single((await Bound(s => s.DescribeSourceAsync(WithReviews, depth: 1))).Fields, f => f.Join is not null);
 
 			Assert.Empty(alias.Fields);
 			Assert.True(alias.HasMore);
 		}
 
 		[Fact]
-		public void DescribeSource_AtDepthZero_DescribesTheFieldAlone()
+		public async Task DescribeSource_AtDepthZero_DescribesTheFieldAlone()
 		{
-			var side = Bound(s => s.DescribeSource(WithReviews, "r", depth: 0));
+			var side = await Bound(s => s.DescribeSourceAsync(WithReviews, "r", depth: 0));
 			Assert.Equal(("r", typeof(Review)), (side.From, side.ChainType));
 			Assert.Empty(side.Fields);
 
-			var stars = Bound(s => s.DescribeSource(WithReviews, "r.Stars", depth: 0));
+			var stars = await Bound(s => s.DescribeSourceAsync(WithReviews, "r.Stars", depth: 0));
 			Assert.Equal((typeof(int), true), (stars.ChainType, stars.Sortable));
-			Assert.Empty(Bound(s => s.DescribeSource(WithReviews, "Category", depth: 0)).Fields);
+			Assert.Empty((await Bound(s => s.DescribeSourceAsync(WithReviews, "Category", depth: 0))).Fields);
 
-			Assert.Equal("depth", Refused(s => s.DescribeSource(WithReviews, depth: 0)).Path);
-			Assert.Equal("depth", Refused(s => s.DescribeSource("Products", depth: 0)).Path);
-			Assert.Equal("depth", Refused(s => s.DescribeSources(depth: 0)).Path);
-			Assert.Equal("depth", Refused(s => s.DescribeSources(depth: 6)).Path);
+			Assert.Equal("depth", (await Refused(s => s.DescribeSourceAsync(WithReviews, depth: 0))).Path);
+			Assert.Equal("depth", (await Refused(s => s.DescribeSource("Products", depth: 0))).Path);
+			Assert.Equal("depth", (await Refused(s => s.DescribeSources(depth: 0))).Path);
+			Assert.Equal("depth", (await Refused(s => s.DescribeSources(depth: 6))).Path);
 		}
 
 		[Fact]
-		public void DescribeSource_WithoutJoins_IsTheNamedSources()
+		public async Task DescribeSource_WithoutJoins_IsTheNamedSources()
 			=> Assert.Equal(
-				Bound(s => s.DescribeSource("Products")).Fields.Select(f => f.Selector),
-				Bound(s => s.DescribeSource(new TableDataSource { Source = "Products" })).Fields.Select(f => f.Selector));
+				(await Bound(s => s.DescribeSource("Products"))).Fields.Select(f => f.Selector),
+				(await Bound(s => s.DescribeSourceAsync(new TableDataSource { Source = "Products" }))).Fields.Select(f => f.Selector));
 
 		[Fact]
-		public void DescribeSource_Errors_AreTheRequests()
+		public async Task DescribeSource_Errors_AreTheRequests()
 		{
 			Assert.Equal("dataSource.join[0].as",
-				Refused(s => s.DescribeSource(new TableDataSource { Source = "Products", Join = [new() { Relation = "ReviewRows" }] })).Path);
-			Assert.Equal("dataSource.union", Refused(s => s.DescribeSource(new TableDataSource { Union = [] })).Path);
-			Assert.Equal("from", Refused(s => s.DescribeSource(WithReviews, "r.Nope")).Path);
+				(await Refused(s => s.DescribeSourceAsync(new TableDataSource { Source = "Products", Join = [new() { Relation = "ReviewRows" }] }))).Path);
+			Assert.Equal("dataSource.union", (await Refused(s => s.DescribeSourceAsync(new TableDataSource { Union = [] }))).Path);
+			Assert.Equal("from", (await Refused(s => s.DescribeSourceAsync(WithReviews, "r.Nope"))).Path);
 		}
 	}
 }

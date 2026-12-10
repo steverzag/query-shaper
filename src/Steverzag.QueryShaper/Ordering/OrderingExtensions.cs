@@ -15,10 +15,10 @@ namespace Steverzag.QueryShaper.Linq
 		/// <summary>Orders a query by one selector, replacing any earlier order.</summary>
 		/// <typeparam name="T">The source type.</typeparam>
 		/// <param name="query">The query.</param>
-		/// <param name="selector">The selector to order by, or <see langword="null"/> to leave the query unchanged.</param>
+		/// <param name="selector">The selector to order by, such as <c>"Customer.Name"</c>, or <see langword="null"/> to leave the query unchanged.</param>
 		/// <param name="direction">The direction.</param>
 		/// <returns>The ordered query.</returns>
-		public static IQueryable<T> OrderBy<T>(this IQueryable<T> query, PropertySelector selector, OrderDirection direction)
+		public static IQueryable<T> OrderBy<T>(this IQueryable<T> query, PropertySelector<T> selector, OrderDirection direction)
 		{
 			if (selector is null)
 				return query;

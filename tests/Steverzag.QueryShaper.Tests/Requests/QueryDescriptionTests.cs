@@ -12,7 +12,7 @@ namespace Steverzag.QueryShaper.Tests.Requests
 	/// <summary><see cref="IQueryShaper.DescribeFields{T}(string?, int)"/> and <see cref="IQueryShaper.DescribeColumns{TIn, TOut}"/>: what a shaper accepts (decisions 058, 059).</summary>
 	public class QueryDescriptionTests(SqliteDatabaseFixture database) : DatabaseTestBase(database)
 	{
-		private static readonly MemberFilter Vendor = MemberFilter.All.Hide<Product>(p => p.Quantity);
+		private static readonly SelectorPolicy Vendor = SelectorPolicy.All.Hide<Product>(p => p.Quantity);
 
 		private static IServiceProvider Provider(Action<QueryShaperOptions>? configure = null)
 			=> new ServiceCollection().AddQueryShaper<ProductSearchAndMapConfiguration>(configure).BuildServiceProvider();
@@ -168,8 +168,8 @@ namespace Steverzag.QueryShaper.Tests.Requests
 		[Fact]
 		public void FactoryShapers_DescribeUnderTheirOwnFilter_InParallel()
 		{
-			var factory = Provider(o => o.MemberFilter = MemberFilter.Portable).GetRequiredService<IQueryShaperFactory>();
-			var admin = factory.Create(MemberFilter.All);
+			var factory = Provider(o => o.SelectorPolicy = SelectorPolicy.Portable).GetRequiredService<IQueryShaperFactory>();
+			var admin = factory.Create(SelectorPolicy.All);
 			var vendor = factory.Create(Vendor);
 
 			var results = new (bool Admin, bool Vendor, bool Ticks)[50];
@@ -304,7 +304,7 @@ namespace Steverzag.QueryShaper.Tests.Requests
 			var global = ProviderMemberFilters.Sqlite.MappedOnly(context);
 			var shaper = Provider(o =>
 			{
-				o.MemberFilter = global;
+				o.SelectorPolicy = global;
 				o.UnsortableTypes.UnionWith(ProviderUnsortableTypes.Sqlite);
 			}).GetRequiredService<IQueryShaperFactory>().Create(Vendor);
 			var effective = global.Only(c => Vendor.Allows(c));
@@ -436,7 +436,7 @@ namespace Steverzag.QueryShaper.Tests.Requests
 			using var context = Database.CreateContext();
 			var shaper = MapProvider(o =>
 			{
-				o.MemberFilter = ProviderMemberFilters.Sqlite.MappedOnly(context);
+				o.SelectorPolicy = ProviderMemberFilters.Sqlite.MappedOnly(context);
 				o.UnsortableTypes.UnionWith(ProviderUnsortableTypes.Sqlite);
 			}).GetRequiredService<IQueryShaperFactory>().Create(Vendor);
 

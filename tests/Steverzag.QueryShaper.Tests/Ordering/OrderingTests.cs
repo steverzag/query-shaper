@@ -44,7 +44,7 @@ namespace Steverzag.QueryShaper.Tests.Ordering
 		{
 			using var context = Database.CreateContext();
 			var ids = context.Products
-				.OrderBy((PropertySelector)nameof(Product.Name), Desc)
+				.OrderBy(nameof(Product.Name), Desc)
 				.Select(p => p.Id)
 				.ToArray();
 
@@ -187,7 +187,7 @@ namespace Steverzag.QueryShaper.Tests.Ordering
 			using var context = Database.CreateContext();
 			var query = context.Products.AsQueryable();
 
-			Assert.Same(query, query.OrderBy((PropertySelector)null!, Asc));
+			Assert.Same(query, query.OrderBy((PropertySelector<Product>)null!, Asc));
 		}
 
 		[Fact]

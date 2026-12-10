@@ -19,7 +19,7 @@ namespace Steverzag.QueryShaper
 	/// <summary>
 	/// What a client may send to an <see cref="IQueryShaper"/> for one source type, as
 	/// <see cref="IQueryShaper.DescribeFields{T}(string?, int)"/> returns it: the fields below <see cref="From"/>, under the
-	/// shaper's member filter, and the request caps.
+	/// shaper's selector policy, and the request caps.
 	/// </summary>
 	public sealed class QueryDescription
 	{
@@ -97,7 +97,7 @@ namespace Steverzag.QueryShaper
 		/// <summary>The fields below <see cref="From"/>, each of which the shaper accepts as a <c>field</c>.</summary>
 		public IReadOnlyList<FieldDescription> Fields { get; }
 
-		/// <summary>Whether a search is configured for <see cref="Root"/> and the member filter leaves it at least one lookup.</summary>
+		/// <summary>Whether a search is configured for <see cref="Root"/> and the selector policy leaves it at least one lookup.</summary>
 		public bool Searchable { get; }
 
 		/// <summary>The caps a request is checked against.</summary>
@@ -157,7 +157,7 @@ namespace Steverzag.QueryShaper
 		public RelationKind? Relation { get; }
 
 		/// <summary>
-		/// Whether the field is a join's alias, as <see cref="IQueryShaper.DescribeSource(TableDataSource, string?, int)"/>
+		/// Whether the field is a join's alias, as <see cref="IQueryShaper.DescribeSourceAsync(TableDataSource, string?, int, CancellationToken)"/>
 		/// lists it: the join's kind, <see cref="JoinKind.Left"/> when the side's fields may be <see langword="null"/>, or
 		/// <see langword="null"/> for any other field. The alias's <see cref="Fields"/> are the joined side's, written after
 		/// it (<c>v.Page</c>).

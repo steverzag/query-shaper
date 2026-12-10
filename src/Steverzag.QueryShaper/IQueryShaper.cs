@@ -14,21 +14,18 @@ namespace Steverzag.QueryShaper
 	/// <example>
 	/// <code>
 	/// app.MapPost("/products/query", (QueryRequest request, AppDb db, IQueryShaper shaper) =>
-	/// {
-	///     var page = shaper.Page&lt;Product, ProductDto&gt;(db.Products, request);
-	///     return new { items = page, page.PageIndex, page.PageSize, page.TotalCount, page.TotalPages };
-	/// });
+	///     shaper.Page&lt;Product, ProductDto&gt;(db.Products, request));   // { items, pageIndex, pageSize, totalCount, … }
 	/// </code>
 	/// </example>
 	public interface IQueryShaper
 	{
 		/// <summary>Applies the search configured for <typeparamref name="T"/>. A blank search leaves the query unchanged.</summary>
-		/// <remarks>A search configured from lookups looks only in the lookups the member filter allows.</remarks>
+		/// <remarks>A search configured from lookups looks only in the lookups the selector policy allows.</remarks>
 		/// <typeparam name="T">The source type.</typeparam>
 		/// <param name="source">The query.</param>
 		/// <param name="search">The text to search for.</param>
 		/// <returns>The filtered query.</returns>
-		/// <exception cref="QueryRequestException">The search is longer than <see cref="QueryShaperOptions.MaxSearchLength"/>, or the member filter hides every lookup.</exception>
+		/// <exception cref="QueryRequestException">The search is longer than <see cref="QueryShaperOptions.MaxSearchLength"/>, or the selector policy hides every lookup.</exception>
 		/// <exception cref="InvalidOperationException">The search isn't blank and no search is configured for <typeparamref name="T"/>, which is a server error.</exception>
 		IQueryable<T> Search<T>(IQueryable<T> source, string? search);
 
@@ -80,10 +77,10 @@ namespace Steverzag.QueryShaper
 
 		/// <summary>
 		/// Describes what a client may send for <typeparamref name="T"/>: the fields below <paramref name="from"/> that this
-		/// shaper's member filter allows, with the conditions, order and functions each accepts, and the request caps.
+		/// shaper's selector policy allows, with the conditions, order and functions each accepts, and the request caps.
 		/// </summary>
 		/// <remarks>
-		/// A shaper from <see cref="IQueryShaperFactory.Create"/> describes under its own filter, the one its requests are
+		/// A shaper from <see cref="IQueryShaperFactory.Create"/> describes under its own policy, the one its requests are
 		/// checked against. A field cut off by <paramref name="depth"/>, or whose type is already on the way down, has
 		/// <see cref="FieldDescription.HasMore"/> set: call again with its selector as <paramref name="from"/>.
 		/// </remarks>
@@ -94,12 +91,12 @@ namespace Steverzag.QueryShaper
 		/// </param>
 		/// <param name="depth">How many levels of members to list below <paramref name="from"/>, up to <see cref="QueryShaperOptions.MaxDescribeDepth"/>; 0 for the field at <paramref name="from"/> alone, with an empty <see cref="QueryDescription.Fields"/>.</param>
 		/// <returns>The description. Each call builds a new one.</returns>
-		/// <exception cref="QueryRequestException"><paramref name="from"/> doesn't parse under the filter. The path is <c>from</c>.</exception>
+		/// <exception cref="QueryRequestException"><paramref name="from"/> doesn't parse under the policy. The path is <c>from</c>.</exception>
 		/// <exception cref="QueryRequestException"><paramref name="depth"/> is negative, past <see cref="QueryShaperOptions.MaxDescribeDepth"/>, or 0 with no <paramref name="from"/>. The path is <c>depth</c>.</exception>
 		/// <exception cref="NotSupportedException">The implementation doesn't describe its requests.</exception>
 		/// <example>
 		/// <code>
-		/// var shaper = shapers.Create(VendorFilter);
+		/// var shaper = shapers.Create(VendorPolicy);
 		/// var fields = shaper.DescribeFields&lt;Product&gt;().Fields;    // Name, Price, Category (with its fields), …
 		/// var more = shaper.DescribeFields&lt;Product&gt;("Reviews");     // what a review offers, one call later
 		/// </code>
@@ -109,7 +106,7 @@ namespace Steverzag.QueryShaper
 
 		/// <summary>
 		/// Describes the columns the map from <typeparamref name="TIn"/> to <typeparamref name="TOut"/> fills, and for each
-		/// whether this shaper's member filter accepts its selector, with the conditions and order it accepts then.
+		/// whether this shaper's selector policy accepts its selector, with the conditions and order it accepts then.
 		/// </summary>
 		/// <remarks>
 		/// Every column the map fills is listed, since maps aren't member-filtered and the output carries it. A column whose
@@ -123,7 +120,7 @@ namespace Steverzag.QueryShaper
 		/// <exception cref="NotSupportedException">The implementation doesn't describe its requests.</exception>
 		/// <example>
 		/// <code>
-		/// var columns = shapers.Create(VendorFilter).DescribeColumns&lt;Product, ProductRow&gt;().Columns;
+		/// var columns = shapers.Create(VendorPolicy).DescribeColumns&lt;Product, ProductRow&gt;().Columns;
 		/// // ReviewCount: Selector "Reviews|Count()", Queryable, Sortable; CostPrice: not Queryable
 		/// </code>
 		/// </example>
@@ -131,23 +128,23 @@ namespace Steverzag.QueryShaper
 			throw new NotSupportedException($"{GetType().Name} doesn't implement {nameof(DescribeColumns)}.");
 
 		/// <summary>
-		/// What can be written next in a selector being typed, under this shaper's member filter: the members, and after a
-		/// <c>|</c> the functions, as <see cref="PropertySelectors.MemberFilter.Complete{T}(string)"/> lists them: what a UI
+		/// What can be written next in a selector being typed, under this shaper's selector policy: the members, and after a
+		/// <c>|</c> the functions, as <see cref="PropertySelectors.SelectorPolicy.Complete{T}(string)"/> lists them: what a UI
 		/// offers to autocomplete.
 		/// </summary>
 		/// <remarks>
-		/// A shaper from <see cref="IQueryShaperFactory.Create"/> answers under its own filter, the one its requests are
+		/// A shaper from <see cref="IQueryShaperFactory.Create"/> answers under its own policy, the one its requests are
 		/// checked against, so a selector built from the suggestions passes the same checks. An app doesn't recombine the
 		/// filters itself.
 		/// </remarks>
 		/// <typeparam name="T">The type the selector starts from.</typeparam>
 		/// <param name="prefix">The text typed so far, such as <c>Reviews|First()|</c>.</param>
 		/// <returns>What can follow the prefix.</returns>
-		/// <exception cref="QueryRequestException">The text before the part being typed doesn't parse under the filter. The path is <c>prefix</c>.</exception>
+		/// <exception cref="QueryRequestException">The text before the part being typed doesn't parse under the policy. The path is <c>prefix</c>.</exception>
 		/// <exception cref="NotSupportedException">The implementation doesn't describe its requests.</exception>
 		/// <example>
 		/// <code>
-		/// var next = shapers.Create(VendorFilter).Complete&lt;Product&gt;("Category.");
+		/// var next = shapers.Create(VendorPolicy).Complete&lt;Product&gt;("Category.");
 		/// // the members of Category that a vendor's requests may use
 		/// </code>
 		/// </example>
@@ -158,7 +155,7 @@ namespace Steverzag.QueryShaper
 		/// <param name="root">The type the selector starts from.</param>
 		/// <param name="prefix">The text typed so far.</param>
 		/// <returns>What can follow the prefix.</returns>
-		/// <exception cref="QueryRequestException">The text before the part being typed doesn't parse under the filter. The path is <c>prefix</c>.</exception>
+		/// <exception cref="QueryRequestException">The text before the part being typed doesn't parse under the policy. The path is <c>prefix</c>.</exception>
 		/// <exception cref="NotSupportedException">The implementation doesn't describe its requests.</exception>
 		PropertySelectors.Metadata.SelectorContinuations Complete(Type root, string prefix) =>
 			throw new NotSupportedException($"{GetType().Name} doesn't implement {nameof(Complete)}.");
@@ -176,7 +173,7 @@ namespace Steverzag.QueryShaper
 		/// <typeparam name="T">The type the selector starts from: the row, or <c>IGrouping&lt;GroupByKeys, T&gt;</c> for a grouped table's columns.</typeparam>
 		/// <param name="prefix">The text typed so far.</param>
 		/// <returns>What can follow the prefix.</returns>
-		/// <exception cref="QueryRequestException">The text before the part being typed doesn't parse under the filter. The path is <c>prefix</c>.</exception>
+		/// <exception cref="QueryRequestException">The text before the part being typed doesn't parse under the policy. The path is <c>prefix</c>.</exception>
 		/// <exception cref="NotSupportedException">The implementation doesn't describe its requests.</exception>
 		PropertySelectors.Metadata.SelectorContinuations CompleteWithInMemory<T>(string prefix) =>
 			throw new NotSupportedException($"{GetType().Name} doesn't implement {nameof(CompleteWithInMemory)}.");
@@ -185,7 +182,7 @@ namespace Steverzag.QueryShaper
 		/// <param name="root">The type the selector starts from.</param>
 		/// <param name="prefix">The text typed so far.</param>
 		/// <returns>What can follow the prefix.</returns>
-		/// <exception cref="QueryRequestException">The text before the part being typed doesn't parse under the filter. The path is <c>prefix</c>.</exception>
+		/// <exception cref="QueryRequestException">The text before the part being typed doesn't parse under the policy. The path is <c>prefix</c>.</exception>
 		/// <exception cref="NotSupportedException">The implementation doesn't describe its requests.</exception>
 		PropertySelectors.Metadata.SelectorContinuations CompleteWithInMemory(Type root, string prefix) =>
 			throw new NotSupportedException($"{GetType().Name} doesn't implement {nameof(CompleteWithInMemory)}.");
@@ -193,15 +190,18 @@ namespace Steverzag.QueryShaper
 		/// <summary>
 		/// What can be written next in a table request's selector being typed, for the rows of a data source: as
 		/// <see cref="Complete(Type, string)"/> on the source's type, with each join's alias offered as a member of the joined
-		/// side's type, and the side's fields after it (<c>v.</c>).
+		/// side's type, and the side's fields after it (<c>v.</c>). For a row set, its columns are read from the app's resolver.
 		/// </summary>
 		/// <remarks>
-		/// Only <see cref="TableDataSource.Source"/> and <see cref="TableDataSource.Join"/>, or <see cref="TableDataSource.Union"/>, are read. Every type, member and
+		/// Only <see cref="TableDataSource.Source"/> and <see cref="TableDataSource.Join"/>, a <see cref="TableDataSource.Union"/>,
+		/// a <see cref="TableDataSource.RowSet"/> or a <see cref="TableDataSource.Blend"/> are read. Every type, member and
 		/// prefix is in the client's terms: the source's fields unprefixed, a side's after its alias. A grouped table's
 		/// columns and <c>having</c> are read on a group of rows, so complete them with <paramref name="grouped"/>: the text
 		/// then starts on the group, and an aggregate's arguments on its rows (<c>Average(v.</c> offers the side's fields).
 		/// A union is completed as its columns (the branches' <c>columns</c>, with their settled types) and what follows them.
-		/// A data source with joins or a union needs a shaper bound with
+		/// A row set's columns are its own names, all text, and every row function (the Parse family, the app's in-memory
+		/// functions) is offered, since everything on a row set runs in memory. A source with an asynchronous factory is
+		/// awaited first. A data source with joins, a union, a row set or a blend needs a shaper bound with
 		/// <see cref="WithContext{TContext}(TContext)"/>.
 		/// </remarks>
 		/// <param name="dataSource">The data source, as the request sends it.</param>
@@ -210,37 +210,40 @@ namespace Steverzag.QueryShaper
 		/// Whether the text is a grouped table's column or <c>having</c> field, read on a group of rows; <see langword="false"/>
 		/// (the default) for one read on a row: a column without <c>groupBy</c>, a filter, an order or a <c>groupBy</c> key.
 		/// </param>
+		/// <param name="cancellationToken">Passed to the source's factory and the row set resolver.</param>
 		/// <returns>What can follow the prefix.</returns>
 		/// <exception cref="QueryRequestException">
 		/// The data source is invalid, as a table request with it would be (paths such as <c>dataSource.join[0].relation</c>),
-		/// it's a union (path <c>dataSource.union</c>), or the text before the part being typed doesn't parse (path <c>prefix</c>).
+		/// the resolver doesn't return the row set (path <c>dataSource.rowSet</c>), or the text before the part being typed
+		/// doesn't parse (path <c>prefix</c>).
 		/// </exception>
-		/// <exception cref="InvalidOperationException">The data source joins, and the shaper isn't bound with <see cref="WithContext{TContext}(TContext)"/>.</exception>
+		/// <exception cref="InvalidOperationException">The shaper isn't bound with <see cref="WithContext{TContext}(TContext)"/> and the data source joins or is a row set or a blend, or the row set breaks the rules of <see cref="RowSet"/>.</exception>
 		/// <exception cref="NotSupportedException">The implementation doesn't support named sources.</exception>
 		/// <example>
 		/// <code>
 		/// var dataSource = new TableDataSource { Source = "Contacts", Join = [new() { Relation = "Visits", As = "v" }] };
-		/// var next = shaper.WithContext(db).Complete(dataSource, "v.");                         // the members of WebVisit
-		/// var column = shaper.WithContext(db).Complete(dataSource, "Average(v.", grouped: true);  // the same, in a grouped column
+		/// var next = await shaper.WithContext(db).CompleteAsync(dataSource, "v.", cancellationToken: ct);                    // the members of WebVisit
+		/// var column = await shaper.WithContext(db).CompleteAsync(dataSource, "Average(v.", grouped: true, cancellationToken: ct);  // the same, in a grouped column
 		/// </code>
 		/// </example>
-		PropertySelectors.Metadata.SelectorContinuations Complete(TableDataSource dataSource, string prefix, bool grouped = false) =>
-			throw new NotSupportedException($"{GetType().Name} doesn't implement {nameof(Complete)} for a data source.");
+		ValueTask<PropertySelectors.Metadata.SelectorContinuations> CompleteAsync(TableDataSource dataSource, string prefix, bool grouped = false, CancellationToken cancellationToken = default) =>
+			throw new NotSupportedException($"{GetType().Name} doesn't implement {nameof(CompleteAsync)}.");
 
 		/// <summary>
 		/// What can be written next in a table column being typed, for the rows of a data source: as
-		/// <see cref="Complete(TableDataSource, string, bool)"/>, with the in-memory functions too, as
+		/// <see cref="CompleteAsync(TableDataSource, string, bool, CancellationToken)"/>, with the in-memory functions too, as
 		/// <see cref="CompleteWithInMemory(Type, string)"/> lists them.
 		/// </summary>
 		/// <param name="dataSource">The data source, as the request sends it.</param>
 		/// <param name="prefix">The text typed so far.</param>
 		/// <param name="grouped">Whether the column is a grouped table's, read on a group of rows; <see langword="false"/> by default.</param>
+		/// <param name="cancellationToken">Passed to the source's factory and the row set resolver.</param>
 		/// <returns>What can follow the prefix.</returns>
-		/// <exception cref="QueryRequestException">As for <see cref="Complete(TableDataSource, string, bool)"/>.</exception>
-		/// <exception cref="InvalidOperationException">The data source joins, and the shaper isn't bound with <see cref="WithContext{TContext}(TContext)"/>.</exception>
+		/// <exception cref="QueryRequestException">As for <see cref="CompleteAsync(TableDataSource, string, bool, CancellationToken)"/>.</exception>
+		/// <exception cref="InvalidOperationException">As for <see cref="CompleteAsync(TableDataSource, string, bool, CancellationToken)"/>.</exception>
 		/// <exception cref="NotSupportedException">The implementation doesn't support named sources.</exception>
-		PropertySelectors.Metadata.SelectorContinuations CompleteWithInMemory(TableDataSource dataSource, string prefix, bool grouped = false) =>
-			throw new NotSupportedException($"{GetType().Name} doesn't implement {nameof(CompleteWithInMemory)} for a data source.");
+		ValueTask<PropertySelectors.Metadata.SelectorContinuations> CompleteWithInMemoryAsync(TableDataSource dataSource, string prefix, bool grouped = false, CancellationToken cancellationToken = default) =>
+			throw new NotSupportedException($"{GetType().Name} doesn't implement {nameof(CompleteWithInMemoryAsync)}.");
 
 		/// <summary>
 		/// Applies a table request, for reports built in a UI: the variables, its search and filters on the rows, then
@@ -248,7 +251,7 @@ namespace Steverzag.QueryShaper
 		/// order. The page isn't applied; use <c>Table</c> or, on EF Core, <c>TableAsync</c> for that.
 		/// </summary>
 		/// <remarks>
-		/// Every selector is checked against the member filter, and the columns are capped by
+		/// Every selector is checked against the selector policy, and the columns are capped by
 		/// <see cref="QueryShaperOptions.MaxAggregates"/>. Without <c>groupBy</c>, a column is one value per row, and the
 		/// order is tie-broken by the default order, then <paramref name="fallbackOrder"/>, so pages are stable. With it, a
 		/// key is one value per row, a column one value per group, and the keys break ties. The order, the filters on the
@@ -276,22 +279,34 @@ namespace Steverzag.QueryShaper
 
 		/// <summary>
 		/// Applies a table request whose rows come from its <see cref="TableRequest.DataSource"/>, as
-		/// <see cref="QueryTable{T}"/> does on the named source (with its joins) or the union, built from this shaper's
-		/// context. The page isn't applied; use <c>Table</c> or, on EF Core, <c>TableAsync</c> without a source for that.
+		/// <see cref="QueryTable{T}"/> does on a query: a named source (with its joins) or a union, built from this shaper's
+		/// context; a row set (<see cref="TableDataSource.RowSet"/>), resolved with the app's <c>AddRowSets</c> resolver; or a
+		/// blend (<see cref="TableDataSource.Blend"/>), whose sides it reads one after another and joins in memory. The page
+		/// isn't applied; on EF Core, the add-on's <c>TableAsync</c> without a source reads one.
 		/// </summary>
 		/// <remarks>
 		/// The shaper must be bound with <see cref="WithContext{TContext}(TContext)"/>. A request with no <c>dataSource</c>, or
 		/// one sent to an unbound shaper, is a 400 at <c>dataSource</c>; an unknown name is a 400 at
-		/// <c>dataSource.source</c>, and the message lists no names.
+		/// <c>dataSource.source</c>, and the message lists no names. A source with an asynchronous factory is awaited first. A
+		/// row set's rows, and a blend's sides, are read here, into memory, so the query it returns runs in memory; any other
+		/// data source's query runs in its provider.
 		/// </remarks>
 		/// <param name="request">The request.</param>
 		/// <param name="fallbackOrder">
 		/// The tie-breaker of a table without <c>groupBy</c> when no default order is configured for the source's type, read
-		/// from the source built for the request, such as its primary key. Ignored with <c>groupBy</c>.
+		/// from the source built for the request, such as its primary key. Ignored with <c>groupBy</c>. A row set keeps its own order.
 		/// </param>
+		/// <param name="cancellationToken">Passed to the source's factory and the row set resolver.</param>
 		/// <returns>The columns and the ordered rows.</returns>
-		/// <exception cref="QueryRequestException">The request is invalid. The path points at the part, such as <c>dataSource.source</c> or <c>columns[1]</c>.</exception>
-		/// <exception cref="InvalidOperationException">The source is registered for another context type than the bound one, or a table without <c>groupBy</c> has nothing to order its rows by. Both are server errors.</exception>
+		/// <exception cref="QueryRequestException">
+		/// The request is invalid. The path points at the part, such as <c>dataSource.source</c> or <c>columns[1]</c>. A row
+		/// set that the resolver doesn't return, or that has more rows than <see cref="QueryShaperOptions.MaxRowSetRows"/>, is
+		/// a 400 at <c>dataSource.rowSet</c>.
+		/// </exception>
+		/// <exception cref="InvalidOperationException">
+		/// The source is registered for another context type than the bound one, a table without <c>groupBy</c> has nothing to
+		/// order its rows by, or the row set breaks the rules of <see cref="RowSet"/>. All are server errors.
+		/// </exception>
 		/// <exception cref="NotSupportedException">The implementation doesn't apply table requests from named sources.</exception>
 		/// <example>
 		/// <code>
@@ -299,35 +314,8 @@ namespace Steverzag.QueryShaper
 		///     shaper.WithContext(db).TableAsync(request, ct));
 		/// </code>
 		/// </example>
-		TableQuery QueryTable(TableRequest request, Func<IQueryable, IReadOnlyList<OrderParameters>?>? fallbackOrder = null) =>
-			throw new NotSupportedException($"{GetType().Name} doesn't implement {nameof(QueryTable)} from named sources.");
-
-		/// <summary>
-		/// Applies a table request whose rows come from its <see cref="TableRequest.DataSource"/>, as
-		/// <see cref="QueryTable(TableRequest, Func{IQueryable, IReadOnlyList{OrderParameters}?}?)"/> does, and also from a row
-		/// set (<see cref="TableDataSource.RowSet"/>), which it resolves with the app's <c>AddRowSets</c> resolver first, and a
-		/// blend (<see cref="TableDataSource.Blend"/>), whose sides it reads one after another and joins in memory.
-		/// </summary>
-		/// <remarks>
-		/// A row set's rows, and a blend's sides, are read here, into memory, so the query it returns runs in memory; any other data source's
-		/// query is built as by <see cref="QueryTable(TableRequest, Func{IQueryable, IReadOnlyList{OrderParameters}?}?)"/>
-		/// and runs in its provider. On EF Core, the add-on's <c>TableAsync</c> calls it.
-		/// </remarks>
-		/// <param name="request">The request.</param>
-		/// <param name="fallbackOrder">As for <see cref="QueryTable(TableRequest, Func{IQueryable, IReadOnlyList{OrderParameters}?}?)"/>. A row set keeps its own order.</param>
-		/// <param name="cancellationToken">Passed to the row set resolver.</param>
-		/// <returns>The columns and the ordered rows.</returns>
-		/// <exception cref="QueryRequestException">
-		/// The request is invalid. A row set that the resolver doesn't return, or that has more rows than
-		/// <see cref="QueryShaperOptions.MaxRowSetRows"/>, is a 400 at <c>dataSource.rowSet</c>.
-		/// </exception>
-		/// <exception cref="InvalidOperationException">
-		/// As for <see cref="QueryTable(TableRequest, Func{IQueryable, IReadOnlyList{OrderParameters}?}?)"/>, or the row set
-		/// breaks the rules of <see cref="RowSet"/>. All are server errors.
-		/// </exception>
-		/// <exception cref="NotSupportedException">The implementation doesn't apply table requests from named sources.</exception>
 		ValueTask<TableQuery> QueryTableAsync(TableRequest request, Func<IQueryable, IReadOnlyList<OrderParameters>?>? fallbackOrder = null, CancellationToken cancellationToken = default) =>
-			new(QueryTable(request, fallbackOrder));
+			throw new NotSupportedException($"{GetType().Name} doesn't implement {nameof(QueryTableAsync)}.");
 
 		/// <summary>
 		/// Applies a table request without <c>groupBy</c> for cursor paging: the columns as <see cref="QueryTable{T}"/>
@@ -346,91 +334,64 @@ namespace Steverzag.QueryShaper
 		/// <returns>The columns and the query for one page.</returns>
 		/// <exception cref="QueryRequestException">The request is invalid. A page error's path starts with <c>page</c>, such as <c>page.after</c>.</exception>
 		/// <exception cref="InvalidOperationException">No default order is configured and no unique key is given, which is a server error.</exception>
-		TableCursorQuery QueryCursorTable<T>(IQueryable<T> source, TableRequest request, IReadOnlyList<OrderParameters>? uniqueKey = null) =>
+		CursorTableQuery QueryCursorTable<T>(IQueryable<T> source, TableRequest request, IReadOnlyList<OrderParameters>? uniqueKey = null) =>
 			throw new NotSupportedException($"{GetType().Name} doesn't implement {nameof(QueryCursorTable)}.");
 
 		/// <summary>
 		/// Applies a table request for cursor paging as <see cref="QueryCursorTable{T}"/> does, on the named source it names.
 		/// A union, row set, blend or join is a request error: page those by number.
 		/// </summary>
-		/// <remarks>Call it on a shaper bound with <see cref="WithContext{TContext}(TContext)"/>.</remarks>
-		/// <param name="request">The request, naming its <c>source</c>.</param>
-		/// <param name="uniqueKey">Returns the fields that end the order for the source's query, such as its primary key.</param>
-		/// <returns>The columns and the query for one page.</returns>
-		/// <exception cref="QueryRequestException">The request is invalid, such as a missing or unknown source (path <c>dataSource.source</c>).</exception>
-		/// <exception cref="InvalidOperationException">The source is registered for another context type, or there's no unique field to end the order with. Both are server errors.</exception>
-		TableCursorQuery QueryCursorTable(TableRequest request, Func<IQueryable, IReadOnlyList<OrderParameters>?>? uniqueKey = null) =>
-			throw new NotSupportedException($"{GetType().Name} doesn't implement {nameof(QueryCursorTable)} from named sources.");
-
-		/// <summary>
-		/// Applies a table request for cursor paging as <see cref="QueryCursorTable(TableRequest, Func{IQueryable, IReadOnlyList{OrderParameters}?}?)"/>
-		/// does, and also on a source registered with an asynchronous factory, which it awaits first.
-		/// </summary>
+		/// <remarks>Call it on a shaper bound with <see cref="WithContext{TContext}(TContext)"/>. A source with an asynchronous factory is awaited first.</remarks>
 		/// <param name="request">The request, naming its <c>source</c>.</param>
 		/// <param name="uniqueKey">Returns the fields that end the order for the source's query, such as its primary key.</param>
 		/// <param name="cancellationToken">Passed to the source's factory.</param>
 		/// <returns>The columns and the query for one page.</returns>
-		/// <exception cref="QueryRequestException">As for <see cref="QueryCursorTable(TableRequest, Func{IQueryable, IReadOnlyList{OrderParameters}?}?)"/>.</exception>
-		/// <exception cref="InvalidOperationException">As for <see cref="QueryCursorTable(TableRequest, Func{IQueryable, IReadOnlyList{OrderParameters}?}?)"/>.</exception>
+		/// <exception cref="QueryRequestException">The request is invalid, such as a missing or unknown source (path <c>dataSource.source</c>).</exception>
+		/// <exception cref="InvalidOperationException">The source is registered for another context type, or there's no unique field to end the order with. Both are server errors.</exception>
 		/// <exception cref="NotSupportedException">The implementation doesn't support named sources.</exception>
-		ValueTask<TableCursorQuery> QueryCursorTableAsync(TableRequest request, Func<IQueryable, IReadOnlyList<OrderParameters>?>? uniqueKey = null, CancellationToken cancellationToken = default) =>
-			new(QueryCursorTable(request, uniqueKey));
+		ValueTask<CursorTableQuery> QueryCursorTableAsync(TableRequest request, Func<IQueryable, IReadOnlyList<OrderParameters>?>? uniqueKey = null, CancellationToken cancellationToken = default) =>
+			throw new NotSupportedException($"{GetType().Name} doesn't implement {nameof(QueryCursorTableAsync)}.");
 
 		/// <summary>
-		/// What can be written next in a selector being typed, for the rows of a data source, as
-		/// <see cref="Complete(TableDataSource, string, bool)"/> does, and also for a row set, whose columns it reads from
-		/// the app's resolver.
+		/// Describes the rows of a data source as <see cref="DescribeSource(string, string?, int)"/> does its source, with
+		/// one more field per join: the alias, marked with <see cref="FieldDescription.Join"/>, whose fields are the joined
+		/// side's, written after it (<c>v.Page</c>). A row set is described as one text field per column, named as the app
+		/// named it.
 		/// </summary>
 		/// <remarks>
-		/// A row set's columns are its own names, all text, and every row function (the Parse family, the app's in-memory
-		/// functions) is offered, since everything on a row set runs in memory.
+		/// <see cref="QueryDescription.Root"/> stays the source's type. <paramref name="from"/> may start with an alias, such
+		/// as <c>v</c> or <c>v.Campaign</c>, to describe a side. A union is described as its columns, with the types its
+		/// branches settle; <paramref name="from"/> may be any selector on them (<c>At.Year</c>). On a row set or a blend,
+		/// <paramref name="from"/> may be any selector a filter or column of its rows could read, such as
+		/// <c>Spend|ParseDecimal()</c>. A source with an asynchronous factory is awaited first. The shaper must be bound with
+		/// <see cref="WithContext{TContext}(TContext)"/>.
 		/// </remarks>
 		/// <param name="dataSource">The data source, as the request sends it.</param>
-		/// <param name="prefix">The text typed so far.</param>
-		/// <param name="grouped">As for <see cref="Complete(TableDataSource, string, bool)"/>.</param>
-		/// <param name="cancellationToken">Passed to the row set resolver.</param>
-		/// <returns>What can follow the prefix.</returns>
-		/// <exception cref="QueryRequestException">As for <see cref="Complete(TableDataSource, string, bool)"/>, and at <c>dataSource.rowSet</c> for a row set the resolver doesn't return.</exception>
-		/// <exception cref="InvalidOperationException">The shaper isn't bound with <see cref="WithContext{TContext}(TContext)"/> and the data source joins or is a row set, or the row set breaks the rules of <see cref="RowSet"/>.</exception>
-		/// <exception cref="NotSupportedException">The implementation doesn't support named sources.</exception>
-		ValueTask<PropertySelectors.Metadata.SelectorContinuations> CompleteAsync(TableDataSource dataSource, string prefix, bool grouped = false, CancellationToken cancellationToken = default) =>
-			new(Complete(dataSource, prefix, grouped));
-
-		/// <summary>
-		/// What can be written next in a table column being typed, for the rows of a data source: as
-		/// <see cref="CompleteAsync(TableDataSource, string, bool, CancellationToken)"/>, with the in-memory functions that
-		/// read neighbor rows too, as <see cref="CompleteWithInMemory(TableDataSource, string, bool)"/> lists them.
-		/// </summary>
-		/// <param name="dataSource">The data source, as the request sends it.</param>
-		/// <param name="prefix">The text typed so far.</param>
-		/// <param name="grouped">Whether the column is a grouped table's, read on a group of rows; <see langword="false"/> by default.</param>
-		/// <param name="cancellationToken">Passed to the row set resolver.</param>
-		/// <returns>What can follow the prefix.</returns>
-		/// <exception cref="QueryRequestException">As for <see cref="CompleteAsync(TableDataSource, string, bool, CancellationToken)"/>.</exception>
-		/// <exception cref="InvalidOperationException">As for <see cref="CompleteAsync(TableDataSource, string, bool, CancellationToken)"/>.</exception>
-		/// <exception cref="NotSupportedException">The implementation doesn't support named sources.</exception>
-		ValueTask<PropertySelectors.Metadata.SelectorContinuations> CompleteWithInMemoryAsync(TableDataSource dataSource, string prefix, bool grouped = false, CancellationToken cancellationToken = default) =>
-			new(CompleteWithInMemory(dataSource, prefix, grouped));
-
-		/// <summary>
-		/// Describes the rows of a data source as <see cref="DescribeSource(TableDataSource, string?, int)"/> does, and also of
-		/// a row set: one text field per column, named as the app named it.
-		/// </summary>
-		/// <param name="dataSource">The data source, as the request sends it.</param>
-		/// <param name="from">The selector to start from, or <see langword="null"/>; on a row set or a blend, any selector a filter or column of its rows could read, such as <c>Spend|ParseDecimal()</c>.</param>
-		/// <param name="depth">As for <see cref="DescribeSource(TableDataSource, string?, int)"/>.</param>
-		/// <param name="cancellationToken">Passed to the row set resolver.</param>
+		/// <param name="from">The selector to start from, or <see langword="null"/> for the source and the aliases.</param>
+		/// <param name="depth">How many levels of members to list below <paramref name="from"/>, an alias's fields counting as one, up to <see cref="QueryShaperOptions.MaxDescribeDepth"/>; 0 for the field at <paramref name="from"/> alone.</param>
+		/// <param name="cancellationToken">Passed to the source's factory and the row set resolver.</param>
 		/// <returns>The description. Each call builds a new one.</returns>
-		/// <exception cref="QueryRequestException">As for <see cref="DescribeSource(TableDataSource, string?, int)"/>, and at <c>dataSource.rowSet</c> for a row set the resolver doesn't return.</exception>
+		/// <exception cref="QueryRequestException">
+		/// The data source is invalid, as a table request with it would be (paths such as <c>dataSource.source</c> or
+		/// <c>dataSource.join[0].relation</c>), the resolver doesn't return the row set (path <c>dataSource.rowSet</c>), or
+		/// <paramref name="from"/> doesn't parse under the policy (path <c>from</c>).
+		/// </exception>
 		/// <exception cref="QueryRequestException"><paramref name="depth"/> is negative, past <see cref="QueryShaperOptions.MaxDescribeDepth"/>, or 0 with no <paramref name="from"/>. The path is <c>depth</c>.</exception>
 		/// <exception cref="InvalidOperationException">As for <see cref="CompleteAsync(TableDataSource, string, bool, CancellationToken)"/>.</exception>
 		/// <exception cref="NotSupportedException">The implementation doesn't support named sources.</exception>
+		/// <example>
+		/// <code>
+		/// var dataSource = new TableDataSource { Source = "Contacts", Join = [new() { Relation = "Visits", As = "v", Kind = JoinKind.Left }] };
+		/// var fields = (await shaper.WithContext(db).DescribeSourceAsync(dataSource, cancellationToken: ct)).Fields;
+		/// // Contact's fields, then "v" (Join: Left) with "v.Page", "v.At", …
+		/// </code>
+		/// </example>
 		ValueTask<QueryDescription> DescribeSourceAsync(TableDataSource dataSource, string? from = null, int depth = 2, CancellationToken cancellationToken = default) =>
-			new(DescribeSource(dataSource, from, depth));
+			throw new NotSupportedException($"{GetType().Name} doesn't implement {nameof(DescribeSourceAsync)}.");
 
 		/// <summary>
 		/// A shaper like this one, bound to the request's context, from which the named sources a table request names are
-		/// built. It keeps this shaper's member filter.
+		/// built. It keeps this shaper's selector policy.
 		/// </summary>
 		/// <remarks>
 		/// Bind per request and don't keep the result: it holds the context, such as a scoped <c>DbContext</c>. Creating it
@@ -455,7 +416,7 @@ namespace Steverzag.QueryShaper
 
 		/// <summary>
 		/// Describes the named sources a table request may name, in the order they were registered: each one's name and
-		/// fields, as <see cref="DescribeFields{T}(string?, int)"/> describes them under this shaper's member filter.
+		/// fields, as <see cref="DescribeFields{T}(string?, int)"/> describes them under this shaper's selector policy.
 		/// </summary>
 		/// <remarks>It needs no context: the singleton shaper describes the catalog.</remarks>
 		/// <param name="depth">How many levels of members to list for each source, from 1 to <see cref="QueryShaperOptions.MaxDescribeDepth"/>.</param>
@@ -473,44 +434,10 @@ namespace Steverzag.QueryShaper
 		/// <param name="from">The selector to start from, or <see langword="null"/> for the source type itself.</param>
 		/// <param name="depth">How many levels of members to list below <paramref name="from"/>, up to <see cref="QueryShaperOptions.MaxDescribeDepth"/>; 0 for the field at <paramref name="from"/> alone.</param>
 		/// <returns>The description. Each call builds a new one.</returns>
-		/// <exception cref="QueryRequestException">No source has that name (path <c>source</c>), or <paramref name="from"/> doesn't parse under the filter (path <c>from</c>).</exception>
+		/// <exception cref="QueryRequestException">No source has that name (path <c>source</c>), or <paramref name="from"/> doesn't parse under the policy (path <c>from</c>).</exception>
 		/// <exception cref="QueryRequestException"><paramref name="depth"/> is negative, past <see cref="QueryShaperOptions.MaxDescribeDepth"/>, or 0 with no <paramref name="from"/>. The path is <c>depth</c>.</exception>
 		/// <exception cref="NotSupportedException">The implementation doesn't support named sources.</exception>
 		QueryDescription DescribeSource(string name, string? from = null, int depth = 2) =>
 			throw new NotSupportedException($"{GetType().Name} doesn't implement {nameof(DescribeSource)}.");
-
-		/// <summary>
-		/// Describes the rows of a data source as <see cref="DescribeSource(string, string?, int)"/> does its source, with
-		/// one more field per join: the alias, marked with <see cref="FieldDescription.Join"/>, whose fields are the joined
-		/// side's, written after it (<c>v.Page</c>).
-		/// </summary>
-		/// <remarks>
-		/// Only <see cref="TableDataSource.Source"/> and <see cref="TableDataSource.Join"/>, or <see cref="TableDataSource.Union"/>, are read, and
-		/// <see cref="QueryDescription.Root"/> stays the source's type. <paramref name="from"/> may start with an alias, such as
-		/// <c>v</c> or <c>v.Campaign</c>, to describe a side. A union is described as its columns, with the types its branches
-		/// settle; <paramref name="from"/> may be any selector on them (<c>At.Year</c>). The shaper
-		/// must be bound with <see cref="WithContext{TContext}(TContext)"/>.
-		/// </remarks>
-		/// <param name="dataSource">The data source, as the request sends it.</param>
-		/// <param name="from">The selector to start from, or <see langword="null"/> for the source and the aliases.</param>
-		/// <param name="depth">How many levels of members to list below <paramref name="from"/>, an alias's fields counting as one, up to <see cref="QueryShaperOptions.MaxDescribeDepth"/>; 0 for the field at <paramref name="from"/> alone.</param>
-		/// <returns>The description. Each call builds a new one.</returns>
-		/// <exception cref="QueryRequestException">
-		/// The data source is invalid, as a table request with it would be (paths such as <c>dataSource.source</c> or
-		/// <c>dataSource.join[0].relation</c>), it's a union (path <c>dataSource.union</c>), or <paramref name="from"/> doesn't
-		/// parse under the filter (path <c>from</c>).
-		/// </exception>
-		/// <exception cref="QueryRequestException"><paramref name="depth"/> is negative, past <see cref="QueryShaperOptions.MaxDescribeDepth"/>, or 0 with no <paramref name="from"/>. The path is <c>depth</c>.</exception>
-		/// <exception cref="InvalidOperationException">The data source joins, and the shaper isn't bound with <see cref="WithContext{TContext}(TContext)"/>.</exception>
-		/// <exception cref="NotSupportedException">The implementation doesn't support named sources.</exception>
-		/// <example>
-		/// <code>
-		/// var dataSource = new TableDataSource { Source = "Contacts", Join = [new() { Relation = "Visits", As = "v", Kind = JoinKind.Left }] };
-		/// var fields = shaper.WithContext(db).DescribeSource(dataSource).Fields;
-		/// // Contact's fields, then "v" (Join: Left) with "v.Page", "v.At", …
-		/// </code>
-		/// </example>
-		QueryDescription DescribeSource(TableDataSource dataSource, string? from = null, int depth = 2) =>
-			throw new NotSupportedException($"{GetType().Name} doesn't implement {nameof(DescribeSource)} for a data source.");
 	}
 }

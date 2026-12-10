@@ -313,25 +313,11 @@ namespace Steverzag.QueryShaper
 				rewritten.Add(nodes[i] switch
 				{
 					GroupNode group => group with { Filters = Rewrite(group.Filters, nodePath + ".filters", rewrite) },
-					ConditionNode condition => Rewrite(condition, rewrite(condition.FieldText, nodePath + ".field")),
+					ConditionNode condition => condition with { Field = rewrite(condition.Field, nodePath + ".field") },
 					var other => other,
 				});
 			}
 			return rewritten;
-		}
-
-		private static ConditionNode Rewrite(ConditionNode condition, string field)
-		{
-			PropertySelector selector;
-			try
-			{
-				selector = field;
-			}
-			catch (SelectorParseException ex)
-			{
-				return new ConditionNode(field, ex) { Condition = condition.Condition, Value = condition.Value, Connector = condition.Connector };
-			}
-			return condition with { Field = selector };
 		}
 
 		internal static string Rewrite(string text, IReadOnlyDictionary<string, string> names, string path, Func<string, string>? unknown = null, bool keepUnknown = false)

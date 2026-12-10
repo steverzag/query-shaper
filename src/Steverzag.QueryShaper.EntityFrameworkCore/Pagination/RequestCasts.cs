@@ -66,7 +66,7 @@ namespace Steverzag.QueryShaper.EntityFrameworkCore
 				switch (nodes[i])
 				{
 					case ConditionNode condition:
-						Add(condition.Field.ToString(), $"{path}[{i}].field", found);
+						Add(condition.Field, $"{path}[{i}].field", found);
 						break;
 					case GroupNode group:
 						Filters(group.Filters, $"{path}[{i}].filters", found);

@@ -106,6 +106,16 @@ namespace Steverzag.QueryShaper.Tests.Requests
 		}
 
 		[Fact]
+		public void APage_SaysWhetherThereArePagesAroundIt()
+		{
+			var first = Page("""{ "columns": ["Name"], "page": { "index": 1, "size": 2 } }""");
+			var last = Page("""{ "columns": ["Name"], "page": { "index": 2, "size": 2 } }""");
+
+			Assert.Equal((false, true), (first.HasPreviousPage, first.HasNextPage));
+			Assert.Equal((true, false), (last.HasPreviousPage, last.HasNextPage));
+		}
+
+		[Fact]
 		public void WithoutGroupBy_SearchAndFiltersApply()
 		{
 			Assert.Equal([["Rake"]], Rows(Page("""{ "search": "ra", "columns": ["Name"] }""")));
@@ -160,7 +170,7 @@ namespace Steverzag.QueryShaper.Tests.Requests
 			var json = JsonSerializer.Serialize(Page("""{ "columns": ["Name", "NullableQuantity"], "page": { "size": 1 } }"""), Web);
 
 			Assert.Equal(
-				"""{"columns":[{"selector":"Name","kind":"Value","typeName":"string"},{"selector":"NullableQuantity","kind":"Value","typeName":"int?"}],"rows":[["Hammer",100]],"pageIndex":1,"pageSize":1,"totalCount":4,"totalPages":4}""",
+				"""{"columns":[{"selector":"Name","kind":"Value","typeName":"string"},{"selector":"NullableQuantity","kind":"Value","typeName":"int?"}],"rows":[["Hammer",100]],"pageIndex":1,"pageSize":1,"totalCount":4,"totalPages":4,"hasPreviousPage":false,"hasNextPage":true}""",
 				json);
 		}
 
@@ -209,7 +219,7 @@ namespace Steverzag.QueryShaper.Tests.Requests
 		[Fact]
 		public void TheMemberFilter_AppliesToColumnsKeysVariablesAndHaving()
 		{
-			var vendor = Provider<TablesConfiguration>().GetRequiredService<IQueryShaperFactory>().Create(MemberFilter.All.Hide<Product>(p => p.Quantity));
+			var vendor = Provider<TablesConfiguration>().GetRequiredService<IQueryShaperFactory>().Create(SelectorPolicy.All.Hide<Product>(p => p.Quantity));
 
 			AssertHidden("columns[0]", Rejected("""{ "columns": ["Quantity"] }""", vendor));
 			AssertHidden("columns[1]", Rejected("""{ "columns": ["Name", "Quantity * 2"] }""", vendor));

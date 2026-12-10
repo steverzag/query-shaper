@@ -5077,6 +5077,15 @@ engine). A `MediatR.Contracts`-style package now means another package to releas
 **Considered:** the package now (another package to version and release); an `IQueryEngine` interface now (shaped by
 one implementation, likely wrong).
 **Consequence:** none for users.
+**Settled in the build (owner, 2026-12-10, step 3a):**
+6. `ConditionNode.Field` is a `string`, like `OrderParameters.Field` and every field of `TableRequest`; the engine
+   parses it. A parsed `PropertySelector` exposes `Expression` (`PropertyAccess`). Rejected: allowing PropertySelectors
+   types in contracts. Breaking.
+7. `PaginatedList<T>.Create(IQueryable<T>, …)` is removed: a result doesn't read queries; `Paginate` does the same.
+8. The descriptions keep `FunctionMatch` and `OperatorMatch` (PropertySelectors.Metadata): the grammar's catalog,
+   shared by any engine. The architecture test allows these two by name and follows any other PropertySelectors type
+   through its public members. Rejected: a QueryShaper-owned function description (breaking for describe consumers,
+   duplicates the catalog).
 
 ### 116: The provider recipe: tests assert the preset, probes draft it (2026-12-09)
 **Status:** accepted (owner, 2026-12-09). Prerelease sprint, theme 6, more EF providers. To build.

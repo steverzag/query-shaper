@@ -16,15 +16,15 @@ namespace Steverzag.ProviderTests
 	public abstract class MemberFilterProviderTests<TFixture>(TFixture fixture, ITestOutputHelper output) : IClassFixture<TFixture>
 		where TFixture : ProviderFixture
 	{
-		private MemberFilter Preset()
+		private SelectorPolicy Preset()
 		{
 			using var context = fixture.CreateContext();
 			return ProviderMemberFilters.For(context);
 		}
 
-		private void AssertEveryPathFiltersCorrectly(MemberFilter filter)
+		private void AssertEveryPathFiltersCorrectly(SelectorPolicy filter)
 		{
-			var paths = Nodes(new PropertiesExplorer<Moment>().ExplorePropertiesTree(3, filter))
+			var paths = Nodes(new MemberExplorer<Moment>().Explore(3, filter))
 				.Select(n => n.Path)
 				.Where(p => p != nameof(Moment.Id))
 				.ToList();
@@ -38,7 +38,7 @@ namespace Steverzag.ProviderTests
 			Assert.True(failures.Count == 0, string.Join(Environment.NewLine, failures.Select(f => $"{f.Selector}: {f.Outcome} {f.Detail}")));
 		}
 
-		private void AssertEveryAcceptedChainFiltersCorrectly(MemberFilter filter)
+		private void AssertEveryAcceptedChainFiltersCorrectly(SelectorPolicy filter)
 		{
 			var chains = from type in MemberProbe.FrameworkTypes
 						 from column in MemberProbe.Columns(type)
@@ -56,7 +56,7 @@ namespace Steverzag.ProviderTests
 			Assert.True(failures.Count == 0, string.Join(Environment.NewLine, failures.Select(f => $"{f.Selector}: {f.Outcome} {f.Detail}")));
 		}
 
-		private static bool Accepts(MemberFilter filter, string selector)
+		private static bool Accepts(SelectorPolicy filter, string selector)
 		{
 			try
 			{
@@ -70,13 +70,13 @@ namespace Steverzag.ProviderTests
 		}
 
 		[Fact]
-		public void Portable_EveryChainItAccepts_FiltersCorrectly() => AssertEveryAcceptedChainFiltersCorrectly(MemberFilter.Portable);
+		public void Portable_EveryChainItAccepts_FiltersCorrectly() => AssertEveryAcceptedChainFiltersCorrectly(SelectorPolicy.Portable);
 
 		[Fact]
 		public void TheProviderPreset_EveryChainItAccepts_FiltersCorrectly() => AssertEveryAcceptedChainFiltersCorrectly(Preset());
 
 		[Fact]
-		public void Portable_EveryPathInItsTree_FiltersCorrectly() => AssertEveryPathFiltersCorrectly(MemberFilter.Portable);
+		public void Portable_EveryPathInItsTree_FiltersCorrectly() => AssertEveryPathFiltersCorrectly(SelectorPolicy.Portable);
 
 		[Fact]
 		public void TheProviderPreset_EveryPathInItsTree_FiltersCorrectly() => AssertEveryPathFiltersCorrectly(Preset());
@@ -118,7 +118,7 @@ namespace Steverzag.ProviderTests
 			foreach (var (type, member, selector) in MemberProbe.Selectors())
 			{
 				var result = MemberProbe.Run(fixture, selector);
-				var portable = MemberFilter.Portable.Allows(type, member) ? "portable" : "-";
+				var portable = SelectorPolicy.Portable.Allows(type, member) ? "portable" : "-";
 				var provider = preset.Allows(type, member) ? "preset" : "-";
 				output.WriteLine($"PROBE|{fixture.Provider}|{selector}|{result.Outcome}|{portable}|{provider}|{result.Detail}");
 			}
@@ -136,8 +136,8 @@ namespace Steverzag.ProviderTests
 			}
 		}
 
-		private static IEnumerable<SelectorsMetaDataTree> Nodes(SelectorsMetaDataTree node) =>
-			node.Selectors.SelectMany(child => Nodes(child).Prepend(child));
+		private static IEnumerable<MemberTree> Nodes(MemberTree node) =>
+			node.Members.SelectMany(child => Nodes(child).Prepend(child));
 	}
 
 	/// <summary>
@@ -195,11 +195,11 @@ namespace Steverzag.ProviderTests
 				.ToList();
 
 			var tooWide = members
-				.Where(m => MemberFilter.Portable.Allows(m.type, m.member) && !presets.All(p => p.Allows(m.type, m.member)))
+				.Where(m => SelectorPolicy.Portable.Allows(m.type, m.member) && !presets.All(p => p.Allows(m.type, m.member)))
 				.Select(m => $"{m.type.Name}.{m.member.Name}");
 			// Portable doesn't depend on EF and stays as measured on EF Core 9; these work on every provider since EF Core 10.
 			var newerThanPortable = members
-				.Where(m => !MemberFilter.Portable.Allows(m.type, m.member) && presets.All(p => p.Allows(m.type, m.member)))
+				.Where(m => !SelectorPolicy.Portable.Allows(m.type, m.member) && presets.All(p => p.Allows(m.type, m.member)))
 				.Select(m => $"{m.type.Name}.{m.member.Name}");
 
 			Assert.Empty(tooWide);
@@ -222,7 +222,7 @@ namespace Steverzag.ProviderTests
 			var ex = Assert.Throws<NotSupportedException>(() => ProviderMemberFilters.For("Pomelo.EntityFrameworkCore.MySql"));
 
 			Assert.Contains("Pomelo.EntityFrameworkCore.MySql", ex.Message);
-			Assert.Contains(nameof(MemberFilter.Portable), ex.Message);
+			Assert.Contains(nameof(SelectorPolicy.Portable), ex.Message);
 			Assert.Throws<ArgumentNullException>(() => ProviderMemberFilters.For((string)null!));
 			Assert.Throws<ArgumentNullException>(() => ProviderMemberFilters.For((DbContext)null!));
 		}

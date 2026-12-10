@@ -70,24 +70,9 @@ namespace Steverzag.QueryShaper.Serialization
 				throw At(path, $"A condition needs '{condition}'.");
 			}
 
-			PropertySelector selector;
-			try
-			{
-				selector = shape.Field;
-			}
-			catch (SelectorParseException ex)
-			{
-				return new ConditionNode(shape.Field, ex)
-				{
-					Condition = shape.Condition.Value,
-					Value = shape.Value,
-					Connector = shape.Connector,
-				};
-			}
-
 			return new ConditionNode
 			{
-				Field = selector,
+				Field = shape.Field,
 				Condition = shape.Condition.Value,
 				Value = shape.Value,
 				Connector = shape.Connector,
@@ -101,7 +86,7 @@ namespace Steverzag.QueryShaper.Serialization
 		{
 			ConditionNode condition => new NodeShape
 			{
-				Field = condition.FieldText,
+				Field = condition.Field,
 				Condition = condition.Condition,
 				Value = condition.Value,
 				Connector = condition.Connector,

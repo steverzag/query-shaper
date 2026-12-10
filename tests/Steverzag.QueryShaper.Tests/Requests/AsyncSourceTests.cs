@@ -115,7 +115,7 @@ namespace Steverzag.QueryShaper.Tests.Requests
 		}
 
 		[Fact]
-		public async Task Describing_NeedsOnlyItsType_AndWithJoins_TheAsyncForm()
+		public async Task Describing_NeedsOnlyItsType_AndWithJoins_AwaitsTheFactory()
 		{
 			var shaper = Bound();
 			Assert.Contains(shaper.DescribeSource("Garden").Fields, f => f.Name == nameof(Product.Name));
@@ -123,19 +123,6 @@ namespace Steverzag.QueryShaper.Tests.Requests
 			var withJoin = new TableDataSource { Source = "Garden", Join = [new() { Relation = "ReviewRows", As = "r" }] };
 			Assert.Contains((await shaper.DescribeSourceAsync(withJoin)).Fields, f => f.Name == "r");
 			Assert.Contains((await shaper.CompleteAsync(withJoin, "r.")).Members, m => m.Name == nameof(Review.Stars));
-			Assert.Throws<InvalidOperationException>(() => shaper.DescribeSource(withJoin));
-		}
-
-		[Fact]
-		public void TheSyncForms_ThrowForIt()
-		{
-			var shaper = Bound();
-			var request = Bind("""{ "dataSource": { "source": "Garden" }, "columns": ["Name"] }""");
-
-			var table = Assert.Throws<InvalidOperationException>(() => shaper.Table(request));
-			Assert.Contains("asynchronous factory", table.Message);
-			Assert.Throws<InvalidOperationException>(() => shaper.QueryCursorTable(request));
-			Assert.Throws<InvalidOperationException>(() => shaper.Validate(request));
 		}
 
 		[Fact]

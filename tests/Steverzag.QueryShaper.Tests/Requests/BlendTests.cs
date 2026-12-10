@@ -343,16 +343,6 @@ namespace Steverzag.QueryShaper.Tests.Requests
 		}
 
 		[Fact]
-		public void TheSyncEntryPoints_ThrowForABlend()
-		{
-			var shaper = Bound();
-			Assert.Throws<InvalidOperationException>(() => shaper.Table(Bind(Request("""
-				"columns": ["p.Stock"]
-				""", Stock))));
-			Assert.Throws<InvalidOperationException>(() => shaper.Complete(Bind(Request("\"columns\": []", Stock)).DataSource!, ""));
-		}
-
-		[Fact]
 		public async Task ValidateAsync_ChecksABlend_WithoutReadingItsSides()
 		{
 			var shaper = Bound(Shaper(o => o.MaxBlendSideRows = 1));

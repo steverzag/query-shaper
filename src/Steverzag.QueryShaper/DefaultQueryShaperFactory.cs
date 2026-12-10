@@ -9,6 +9,6 @@ namespace Steverzag.QueryShaper
 	{
 		private readonly DefaultQueryShaper _basis = new(mapper, search, defaultOrders, sources, options);
 
-		public IQueryShaper Create(MemberFilter memberFilter) => _basis.WithMemberFilter(memberFilter);
+		public IQueryShaper Create(SelectorPolicy policy) => _basis.WithPolicy(policy);
 	}
 }

@@ -28,7 +28,7 @@ namespace Steverzag.QueryShaper
 		/// <summary>One entry per member the map fills, in <see cref="MapDescription.Members"/> order.</summary>
 		public IReadOnlyList<ColumnDescription> Columns { get; }
 
-		/// <summary>Whether a search is configured for <see cref="SourceType"/> and the member filter leaves it at least one lookup.</summary>
+		/// <summary>Whether a search is configured for <see cref="SourceType"/> and the selector policy leaves it at least one lookup.</summary>
 		public bool Searchable { get; }
 
 		/// <summary>The caps a request is checked against.</summary>
@@ -59,7 +59,7 @@ namespace Steverzag.QueryShaper
 		public string Selector => Member.Selector;
 
 		/// <summary>
-		/// Whether the shaper's member filter accepts <see cref="Selector"/>. A column whose selector reaches a hidden member
+		/// Whether the shaper's selector policy accepts <see cref="Selector"/>. A column whose selector reaches a hidden member
 		/// is still in the output, since maps aren't filtered, but can't be filtered or ordered by.
 		/// </summary>
 		public bool Queryable { get; }

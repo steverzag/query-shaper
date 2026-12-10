@@ -10,7 +10,7 @@ namespace Steverzag.QueryShaper
 	{
 		private const string ByNumber = "Page it by number: read it with Table or TableAsync.";
 
-		public TableCursorQuery QueryCursorTable<T>(IQueryable<T> source, TableRequest request, IReadOnlyList<OrderParameters>? uniqueKey = null)
+		public CursorTableQuery QueryCursorTable<T>(IQueryable<T> source, TableRequest request, IReadOnlyList<OrderParameters>? uniqueKey = null)
 		{
 			ArgumentNullException.ThrowIfNull(source);
 			ArgumentNullException.ThrowIfNull(request);
@@ -18,14 +18,14 @@ namespace Steverzag.QueryShaper
 			return CursorTable(source, request, uniqueKey);
 		}
 
-		public async ValueTask<TableCursorQuery> QueryCursorTableAsync(TableRequest request, Func<IQueryable, IReadOnlyList<OrderParameters>?>? uniqueKey = null, CancellationToken cancellationToken = default)
+		public async ValueTask<CursorTableQuery> QueryCursorTableAsync(TableRequest request, Func<IQueryable, IReadOnlyList<OrderParameters>?>? uniqueKey = null, CancellationToken cancellationToken = default)
 		{
 			ArgumentNullException.ThrowIfNull(request);
 			var resolved = request.DataSource is { Union: null, Blend: null } ? await ResolveAsync(request.DataSource, cancellationToken) : this;
-			return resolved.QueryCursorTable(request, uniqueKey);
+			return resolved.QueryNamedCursorTable(request, uniqueKey);
 		}
 
-		public TableCursorQuery QueryCursorTable(TableRequest request, Func<IQueryable, IReadOnlyList<OrderParameters>?>? uniqueKey = null)
+		private CursorTableQuery QueryNamedCursorTable(TableRequest request, Func<IQueryable, IReadOnlyList<OrderParameters>?>? uniqueKey)
 		{
 			ArgumentNullException.ThrowIfNull(request);
 			var dataSource = request.DataSource
@@ -48,12 +48,12 @@ namespace Steverzag.QueryShaper
 		}
 
 		private sealed class NamedCursorTable(DefaultQueryShaper shaper, TableRequest request, Func<IQueryable, IReadOnlyList<OrderParameters>?>? uniqueKey)
-			: ISourceUser<TableCursorQuery>
+			: ISourceUser<CursorTableQuery>
 		{
-			public TableCursorQuery Use<T>(IQueryable<T> source) => shaper.CursorTable(source, request, uniqueKey?.Invoke(source));
+			public CursorTableQuery Use<T>(IQueryable<T> source) => shaper.CursorTable(source, request, uniqueKey?.Invoke(source));
 		}
 
-		private TableCursorQuery CursorTable<T>(IQueryable<T> source, TableRequest request, IReadOnlyList<OrderParameters>? uniqueKey)
+		private CursorTableQuery CursorTable<T>(IQueryable<T> source, TableRequest request, IReadOnlyList<OrderParameters>? uniqueKey)
 		{
 			if (request.GroupBy.Count > 0)
 			{
@@ -65,7 +65,7 @@ namespace Steverzag.QueryShaper
 			rows = Within("filters", () => Filter(rows, request.Filters, variables));
 			var names = variables?.Complete(rows);
 
-			var plan = TableRequests.PlanRows<T>(request, _memberFilter, _options, names);
+			var plan = TableRequests.PlanRows<T>(request, _policy, _options, names);
 			if (plan.InMemory is { Before: > 0 } or { After: > 0 })
 			{
 				throw new QueryRequestException("columns", $"A column reads neighbor rows (Previous or Next), which a page read by cursor doesn't have. {ByNumber}");
@@ -98,7 +98,7 @@ namespace Steverzag.QueryShaper
 			var read = (plan.Hidden ?? plan.Values).Concat(keyset.Keys(plan.Row).Select(k => k.Key)).Select(v => (Expression)Expression.Convert(v, typeof(object)));
 			var select = Expression.Lambda<Func<T, object?[]>>(Expression.NewArrayInit(typeof(object), read), plan.Row);
 			var page = rows.OrderBy(order, keyset.Nulls).Take(size + 1).Select(select);
-			return new TableCursorQuery(plan.Columns, page, size, (plan.Hidden ?? plan.Values).Count, keyset.Write, plan.InMemory);
+			return new CursorTableQuery(plan.Columns, page, size, (plan.Hidden ?? plan.Values).Count, keyset.Write, plan.InMemory);
 		}
 	}
 }

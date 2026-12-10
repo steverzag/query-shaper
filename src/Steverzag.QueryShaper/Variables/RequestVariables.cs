@@ -21,7 +21,7 @@ namespace Steverzag.QueryShaper
 
 		public string Fingerprint { get; }
 
-		public static RequestVariables<T>? Plan(IQueryable<T> source, IReadOnlyDictionary<string, QueryVariable> let, MemberFilter filter, int maxVariables)
+		public static RequestVariables<T>? Plan(IQueryable<T> source, IReadOnlyDictionary<string, QueryVariable> let, SelectorPolicy policy, int maxVariables)
 		{
 			if (let.Count == 0)
 			{
@@ -49,7 +49,7 @@ namespace Steverzag.QueryShaper
 				Expression value;
 				try
 				{
-					value = SelectorExpressions.CreateMemberAccess(rows, GroupedRequests.Parse<IEnumerable<T>>(filter, text, null));
+					value = SelectorExpressions.CreateMemberAccess(rows, GroupedRequests.Parse<IEnumerable<T>>(policy, text, null));
 				}
 				catch (SelectorParseException ex)
 				{

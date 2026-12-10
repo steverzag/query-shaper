@@ -307,17 +307,6 @@ namespace Steverzag.QueryShaper.Tests.Requests
 		}
 
 		[Fact]
-		public void TheSyncEntryPoints_ThrowForARowSet()
-		{
-			var shaper = Shaper().WithContext(Context());
-			var dataSource = new TableDataSource { RowSet = "spends" };
-
-			Assert.Throws<InvalidOperationException>(() => shaper.Table(Bind("""{ "dataSource": { "rowSet": "spends" }, "columns": ["Month"] }""")));
-			Assert.Throws<InvalidOperationException>(() => shaper.Complete(dataSource, ""));
-			Assert.Throws<InvalidOperationException>(() => shaper.DescribeSource(dataSource));
-		}
-
-		[Fact]
 		public async Task CursorPaging_IsA400()
 		{
 			var exception = await Rejected("""{ "dataSource": { "rowSet": "spends" }, "columns": ["Month"], "page": { "after": "abc" } }""");
@@ -389,8 +378,6 @@ namespace Steverzag.QueryShaper.Tests.Requests
 
 			var page = await Assert.ThrowsAsync<QueryRequestException>(() => shaper.ValidateAsync(Bind("""{ "dataSource": { "rowSet": "sheet" }, "columns": ["Month"], "page": { "size": 0 } }""")));
 			Assert.Equal("page.size", page.Path);
-
-			Assert.Throws<InvalidOperationException>(() => shaper.Validate(Bind("""{ "dataSource": { "rowSet": "sheet" }, "columns": ["Month"] }""")));
 		}
 
 		[Fact]

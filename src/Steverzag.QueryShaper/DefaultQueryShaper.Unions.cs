@@ -101,7 +101,7 @@ namespace Steverzag.QueryShaper
 		}
 
 		private sealed record UnionShape(IReadOnlyDictionary<string, UnionSlot> Slots, Dictionary<string, string> ToSlot, Dictionary<string, string> ToAlias,
-			List<string> Aliases, MemberFilter Filter, bool Searchable)
+			List<string> Aliases, SelectorPolicy Filter, bool Searchable)
 		{
 			public string Back(string text) => UnionAliases.Rewrite(text, ToAlias, "prefix", keepUnknown: true);
 
@@ -118,7 +118,7 @@ namespace Steverzag.QueryShaper
 			var (plans, slots) = PlanUnion(dataSource.Union!, search: null, perRow: false, fallbackOrder: null);
 			var toSlot = slots.ToDictionary(s => s.Key, s => s.Value.Name, StringComparer.Ordinal);
 			var toAlias = slots.ToDictionary(s => s.Value.Name, s => s.Key, StringComparer.Ordinal);
-			var filter = _unboundFilter.Only((type, property) => type != typeof(UnionRow) || toAlias.ContainsKey(property.Name));
+			var filter = _unboundPolicy.Only((type, property) => type != typeof(UnionRow) || toAlias.ContainsKey(property.Name));
 			var searchable = plans.All(p => _sources.Find(p.SourceName)!.Use(new SourceSearchable(this)));
 			return new UnionShape(slots, toSlot, toAlias, [.. slots.Keys], filter, searchable);
 		}
@@ -297,7 +297,7 @@ namespace Steverzag.QueryShaper
 					PropertySelector<T> selector;
 					try
 					{
-						selector = shaper._memberFilter.Parse<T>(rewritten);
+						selector = shaper._policy.Parse<T>(rewritten);
 					}
 					catch (SelectorParseException ex)
 					{

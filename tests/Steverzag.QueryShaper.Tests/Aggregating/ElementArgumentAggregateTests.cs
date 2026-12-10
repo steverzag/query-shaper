@@ -66,7 +66,7 @@ namespace Steverzag.QueryShaper.Tests.Aggregating
 		{
 			using var context = Database.CreateContext();
 			var names = context.Products
-				.OrderBy((PropertySelector)"Reviews|Max(Stars * 10)", OrderDirection.Descending)
+				.OrderBy("Reviews|Max(Stars * 10)", OrderDirection.Descending)
 				.Select(p => p.Name).ToList();
 
 			Assert.Equal(["Hammer", "Rake", "Shovel", "Wrench"], names);

@@ -13,9 +13,9 @@ namespace Steverzag.QueryShaper.Tests.Requests
 	{
 		private static readonly JsonSerializerOptions Web = new(JsonSerializerDefaults.Web);
 
-		private static IQueryShaper Shaper(MemberFilter? filter = null)
+		private static IQueryShaper Shaper(SelectorPolicy? filter = null)
 			=> new ServiceCollection()
-				.AddQueryShaper<ProductSearchAndMapConfiguration>(o => { if (filter is not null) o.MemberFilter = filter; })
+				.AddQueryShaper<ProductSearchAndMapConfiguration>(o => { if (filter is not null) o.SelectorPolicy = filter; })
 				.BuildServiceProvider()
 				.GetRequiredService<IQueryShaper>();
 
@@ -87,7 +87,7 @@ namespace Steverzag.QueryShaper.Tests.Requests
 		[Fact]
 		public void ASyntaxError_IsReportedBeforeAHiddenMember()
 		{
-			var ex = Rejected(FilterOn("Quantity|"), Shaper(MemberFilter.All.Hide<Product>(p => p.Quantity)));
+			var ex = Rejected(FilterOn("Quantity|"), Shaper(SelectorPolicy.All.Hide<Product>(p => p.Quantity)));
 
 			Assert.Equal("filters[0].field", ex.Path);
 			Assert.StartsWith("Empty part", ex.Detail);

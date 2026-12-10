@@ -1,0 +1,61 @@
+# Upgrading to 1.0
+
+This guide covers every rename and removal between the previews and 1.0 of Steverzag.PropertySelectors,
+Steverzag.QueryShaper and Steverzag.QueryShaper.EntityFrameworkCore. Each package's `CHANGELOG.md` has the
+release-by-release record; this page collects the old → new names in one place, grouped by area.
+
+> Rows are added as the 1.0 changes are built. Until 1.0 ships, this page is incomplete.
+
+## Setup
+
+| Before | 1.0 | Notes |
+|---|---|---|
+| `MemberFilter` | `SelectorPolicy` | Same members: `All`, `Portable`, `Except`, `Only`, `Hide<T>`, `Only<T>`, `For<T>`, `WithMembers`, `Parse<T>`, `Complete`. Namespace unchanged (`Steverzag.PropertySelectors`). |
+| `MemberFilter.Apply(rules)` | `SelectorPolicy.WithRules(rules)` | |
+| `MemberFilter.ApplyFromAssembly(assembly)` | `SelectorPolicy.WithRulesFromAssembly(assembly)` | |
+| `QueryShaperOptions.MemberFilter` | `QueryShaperOptions.SelectorPolicy` | `o.SelectorPolicy = SelectorPolicy.Portable.Hide<User>(u => u.PasswordHash);` |
+| `IQueryShaperFactory.Create(MemberFilter memberFilter)` | `IQueryShaperFactory.Create(SelectorPolicy policy)` | |
+| `AddScopedQueryShaper(sp => filter)` | `AddScopedQueryShaper(sp => policy)` | The factory returns a `SelectorPolicy`. |
+| `filter.MappedOnly(model)`, `filter.MappedOnly(context)` | `policy.MappedOnly(model)`, `policy.MappedOnly(context)` | EF add-on; the receiver is a `SelectorPolicy`. |
+| `ProviderMemberFilters.Sqlite`, `.SqlServer`, `.PostgreSql`, `.For(…)` | Unchanged for now | They return a `SelectorPolicy`. |
+
+## Requests
+
+The forms that read what the client names in `dataSource` are async only: a request can reach a row set, a blend or
+a source with an async factory, which a sync read can't serve. The forms that take the app's own `IQueryable<T>` keep
+their sync versions.
+
+| Before | 1.0 | Notes |
+|---|---|---|
+| `shaper.QueryTable(request, fallbackOrder)` | `await shaper.QueryTableAsync(request, fallbackOrder, ct)` | |
+| `shaper.QueryCursorTable(request, uniqueKey)` | `await shaper.QueryCursorTableAsync(request, uniqueKey, ct)` | |
+| `shaper.Complete(dataSource, prefix, grouped)` | `await shaper.CompleteAsync(dataSource, prefix, grouped, ct)` | `Complete<T>(prefix)` and `Complete(Type, prefix)` stay sync. |
+| `shaper.CompleteWithInMemory(dataSource, prefix, grouped)` | `await shaper.CompleteWithInMemoryAsync(dataSource, prefix, grouped, ct)` | `CompleteWithInMemory<T>` and `(Type, …)` stay sync. |
+| `shaper.DescribeSource(dataSource, from, depth)` | `await shaper.DescribeSourceAsync(dataSource, from, depth, ct)` | `DescribeSource(name, …)` and `DescribeSources` stay sync. |
+| `shaper.Table(request)` | `await shaper.TableAsync(request, ct)` (EF add-on) | `Table<T>(source, request)` stays. Without the EF add-on: `QueryTableAsync` then `ForPage`. |
+| `shaper.CursorTable(request)` | `await shaper.CursorTableAsync(request, ct)` (EF add-on) | `CursorTable<T>(source, request)` stays. |
+| `shaper.Validate(request)` | `await shaper.ValidateAsync(request, ct)` | `Validate<T>(source, request)` stays. |
+| `query.OrderBy(PropertySelector selector, direction)` (`Steverzag.QueryShaper.Linq`) | `query.OrderBy(PropertySelector<T> selector, direction)` | A string still converts: `query.OrderBy("Customer.Name", OrderDirection.Ascending)`. An already-parsed non-generic selector: `selector.ToGeneric<T>()`. |
+| `ConditionNode.Field` as a `PropertySelector` | `ConditionNode.Field` as a `string` | `Field = "Price"` compiles as before. Code that read the parsed selector (`node.Field.Type`, `node.Field.ChildSelector`) parses the text itself: `policy.Parse<T>(node.Field)`. A condition bound from JSON keeps its text whether or not it's a valid selector; the shaper reports an invalid one at the condition's `field`, as before. |
+
+A hand-written `IQueryShaper` that implemented a removed sync member implements its async form instead: the async
+members' default bodies no longer call the sync ones, they throw `NotSupportedException`.
+
+## Results
+
+| Before | 1.0 | Notes |
+|---|---|---|
+| `PaginatedList<T>` enumerated or indexed (`foreach (var x in page)`, `page[0]`, `page.Count`) | `page.Items` | `PaginatedList<T>` is no longer a list. It serializes whole: `{ items, pageIndex, pageSize, totalCount, totalPages, hasPreviousPage, hasNextPage }`, so a response wrapper written to send the counts can go. |
+| `TablePage` | `TablePage` with `HasPreviousPage`, `HasNextPage` | Added, matching `PaginatedList<T>`. |
+| `PaginatedList<T>.Create(query, pageIndex, pageSize)` | `query.Paginate(pageIndex, pageSize)` (`Steverzag.QueryShaper.Linq`) | Same reads. A result type no longer reads queries. |
+| `TableCursorPage` | `CursorTablePage` | Returned by `CursorTable` / `CursorTableAsync`. |
+| `TableCursorQuery` | `CursorTableQuery` | Returned by `QueryCursorTable` / `QueryCursorTableAsync`. |
+
+## UI metadata
+
+| Before | 1.0 | Notes |
+|---|---|---|
+| `PropertiesExplorer<T>` | `MemberExplorer<T>` | Namespace unchanged (`Steverzag.PropertySelectors.Metadata`). |
+| `explorer.ExplorePropertiesTree(maxDepth, filter)` | `explorer.Explore(maxDepth, policy)` | |
+| `SelectorsMetaDataTree` | `MemberTree` | |
+| `node.Selectors` | `node.Members` | It lists custom members too. |

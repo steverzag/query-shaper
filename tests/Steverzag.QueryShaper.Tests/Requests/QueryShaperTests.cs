@@ -329,7 +329,7 @@ namespace Steverzag.QueryShaper.Tests.Requests
 		{
 			var page = Shaper(o => o.DefaultPageSize = 3).Page(Database.CreateContext().Products, Bind("""{ "order": [ { "field": "Id" } ] }"""));
 
-			Assert.Equal([1, 2, 3], page.Select(p => p.Id));
+			Assert.Equal([1, 2, 3], page.Items.Select(p => p.Id));
 			Assert.Equal(1, page.PageIndex);
 			Assert.Equal(3, page.PageSize);
 			Assert.Equal(4, page.TotalCount);
@@ -348,7 +348,7 @@ namespace Steverzag.QueryShaper.Tests.Requests
 		{
 			var page = Shaper().Page<Product, ProductLabel>(Database.CreateContext().Products, Bind("""{ "order": [ { "field": "Id" } ], "page": { "index": 2, "size": 3 } }"""));
 
-			Assert.Equal([4], page.Select(l => l.Id));
+			Assert.Equal([4], page.Items.Select(l => l.Id));
 			Assert.Equal(2, page.TotalPages);
 		}
 
@@ -363,7 +363,7 @@ namespace Steverzag.QueryShaper.Tests.Requests
 				  "page": { "index": 1, "size": 2 } }
 				"""));
 
-			Assert.Equal([4, 3], page.Select(p => p.Id));
+			Assert.Equal([4, 3], page.Items.Select(p => p.Id));
 			Assert.Equal(3, page.TotalCount);
 		}
 
@@ -374,7 +374,7 @@ namespace Steverzag.QueryShaper.Tests.Requests
 			var shaper = Shaper();
 
 			var page = await shaper.PageAsync<Product, ProductLabel>(context.Products, Bind("""{ "order": [ { "field": "Id" } ], "page": { "index": 1, "size": 1 } }"""));
-			Assert.Equal("Tools", Assert.Single(page).Name);
+			Assert.Equal("Tools", Assert.Single(page.Items).Name);
 
 			var ex = await Assert.ThrowsAsync<QueryRequestException>(() => shaper.PageAsync(context.Products, Bind("""{ "page": { "index": 0 } }""")));
 			Assert.Equal("page.index", ex.Path);
@@ -385,7 +385,7 @@ namespace Steverzag.QueryShaper.Tests.Requests
 		{
 			using var context = Database.CreateContext();
 
-			Assert.Equal(2, context.Products.OrderBy(p => p.Id).Paginate(new PageRequest(1, 2)).Count);
+			Assert.Equal(2, context.Products.OrderBy(p => p.Id).Paginate(new PageRequest(1, 2)).Items.Count);
 			var ex = Assert.Throws<ArgumentException>(() => context.Products.Paginate(new PageRequest(1)));
 			Assert.Contains(nameof(Extensibility.IQueryShaperPipeline.ResolvePage), ex.Message);
 		}

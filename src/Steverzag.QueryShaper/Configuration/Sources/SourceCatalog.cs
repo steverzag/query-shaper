@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Linq.Expressions;
 using Steverzag.PropertySelectors;
 using Steverzag.PropertySelectors.Metadata;
@@ -239,7 +240,7 @@ namespace Steverzag.QueryShaper.Configuration
 
 		public override bool IsAsync => true;
 
-		public override TResult Use<TResult>(object context, ISourceUser<TResult> user) => throw ReadAsync();
+		public override TResult Use<TResult>(object context, ISourceUser<TResult> user) => throw NotResolved();
 
 		public override TResult Use<TResult>(ISourceTypeUser<TResult> user) => user.Use<T>();
 
@@ -247,7 +248,7 @@ namespace Steverzag.QueryShaper.Configuration
 
 		public override bool Accepts(object context) => context is TContext;
 
-		public override IQueryable Create(object context) => throw ReadAsync();
+		public override IQueryable Create(object context) => throw NotResolved();
 
 		public override async ValueTask<IQueryable> CreateAsync(object context, CancellationToken cancellationToken)
 		{
@@ -258,9 +259,7 @@ namespace Steverzag.QueryShaper.Configuration
 			return await factory(typed, cancellationToken) ?? throw ReturnedNull();
 		}
 
-		private InvalidOperationException ReadAsync() => new(
-			$"The source '{Name}' has an asynchronous factory, so it's read asynchronously: read the table with TableAsync, "
-			+ "QueryTableAsync or CursorTableAsync, check it with ValidateAsync, and describe or complete it with DescribeSourceAsync or CompleteAsync.");
+		private UnreachableException NotResolved() => new($"The source '{Name}' has an asynchronous factory and wasn't awaited before it was read.");
 	}
 
 	internal abstract class RowSetResolver

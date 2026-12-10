@@ -20,9 +20,9 @@ namespace Steverzag.QueryShaper.Tests.Requests
 
 		private static readonly JsonSerializerOptions Web = new(JsonSerializerDefaults.Web);
 
-		private static readonly MemberFilter AnalystFilter = MemberFilter.All.Hide<Product>(p => p.Quantity);
+		private static readonly SelectorPolicy AnalystFilter = SelectorPolicy.All.Hide<Product>(p => p.Quantity);
 
-		private static MemberFilter FilterFor(IServiceProvider sp) => sp.GetRequiredService<Caller>().Analyst ? AnalystFilter : MemberFilter.All;
+		private static SelectorPolicy FilterFor(IServiceProvider sp) => sp.GetRequiredService<Caller>().Analyst ? AnalystFilter : SelectorPolicy.All;
 
 		private static TableRequest Bind(string json) => JsonSerializer.Deserialize<TableRequest>(json, Web)!;
 
@@ -58,25 +58,25 @@ namespace Steverzag.QueryShaper.Tests.Requests
 		}
 
 		[Fact]
-		public void TheInjectedShaper_HasTheRequestsFilter_AndContext()
+		public async Task TheInjectedShaper_HasTheRequestsFilter_AndContext()
 		{
 			using var provider = Provider(s => s.AddScopedQueryShaper<TestDbContext>(FilterFor));
 
 			using (var admin = provider.CreateScope())
 			{
-				var page = ShaperFor(admin, analyst: false).Table(Bind(NamedQuantity));
+				var page = await ShaperFor(admin, analyst: false).TableAsync(Bind(NamedQuantity));
 				Assert.Equal(3, page.Rows.Count);
 			}
 			using (var analyst = provider.CreateScope())
 			{
 				var shaper = ShaperFor(analyst, analyst: true);
-				Assert.Equal("columns[1]", Assert.Throws<QueryRequestException>(() => shaper.Table(Bind(NamedQuantity))).Path);
-				Assert.Equal(3, shaper.Table(Bind("""{ "dataSource": { "source": "Products" }, "columns": ["Name", "ReviewRows|Count()"] }""")).Rows.Count);
+				Assert.Equal("columns[1]", (await Assert.ThrowsAsync<QueryRequestException>(async () => await shaper.TableAsync(Bind(NamedQuantity)))).Path);
+				Assert.Equal(3, (await shaper.TableAsync(Bind("""{ "dataSource": { "source": "Products" }, "columns": ["Name", "ReviewRows|Count()"] }"""))).Rows.Count);
 			}
 		}
 
 		[Fact]
-		public void Unbound_HasTheFilter_AndNoContext()
+		public async Task Unbound_HasTheFilter_AndNoContext()
 		{
 			using var provider = Provider(s => s.AddScopedQueryShaper(FilterFor));
 			using var analyst = provider.CreateScope();
@@ -85,7 +85,7 @@ namespace Steverzag.QueryShaper.Tests.Requests
 
 			Assert.Equal("columns[0]", Assert.Throws<QueryRequestException>(() => shaper.Table(db.Products, Bind("""{ "columns": ["Quantity"] }"""))).Path);
 			Assert.Equal("columns[1]", Assert.Throws<QueryRequestException>(() => shaper.Table(db.Products, Bind("""{ "columns": ["Name", "ReviewRows|Count()"] }"""))).Path);
-			var unbound = Assert.Throws<QueryRequestException>(() => shaper.Table(Bind(NamedQuantity)));
+			var unbound = await Assert.ThrowsAsync<QueryRequestException>(async () => await shaper.TableAsync(Bind(NamedQuantity)));
 			Assert.Equal("dataSource", unbound.Path);
 			Assert.StartsWith("This endpoint doesn't read from named sources.", unbound.Detail);
 		}
@@ -100,13 +100,13 @@ namespace Steverzag.QueryShaper.Tests.Requests
 		[Fact]
 		public void ItReplacesTheSingleton_EvenIfAddQueryShaperRunsAgain()
 		{
-			var services = new ServiceCollection().AddQueryShaper<JoinsConfiguration>().AddScopedQueryShaper(_ => MemberFilter.All).AddQueryShaper<ParseFunctionsConfiguration>();
+			var services = new ServiceCollection().AddQueryShaper<JoinsConfiguration>().AddScopedQueryShaper(_ => SelectorPolicy.All).AddQueryShaper<ParseFunctionsConfiguration>();
 			var shaper = Assert.Single(services, d => d.ServiceType == typeof(IQueryShaper));
 			Assert.Equal(ServiceLifetime.Scoped, shaper.Lifetime);
 		}
 
 		[Fact]
 		public void BeforeAddQueryShaper_Throws()
-			=> Assert.Throws<InvalidOperationException>(() => new ServiceCollection().AddScopedQueryShaper(_ => MemberFilter.All));
+			=> Assert.Throws<InvalidOperationException>(() => new ServiceCollection().AddScopedQueryShaper(_ => SelectorPolicy.All));
 	}
 }

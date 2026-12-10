@@ -12,7 +12,7 @@ namespace Steverzag.QueryShaper
 		/// <summary>The name to send as <c>source</c>, as registered.</summary>
 		public string Name { get; }
 
-		/// <summary>The source type's fields, under the shaper's member filter, and the request caps.</summary>
+		/// <summary>The source type's fields, under the shaper's selector policy, and the request caps.</summary>
 		public QueryDescription Fields { get; }
 	}
 }

@@ -14,7 +14,7 @@ public class SampleQueryShaperConfig : QueryShaperConfiguration
         .ConfigureSearch<Product>(["Name", "Description"]);
 }
 
-// Found by ApplyFromAssembly in Program.cs. A filter or order on a hidden member is rejected
+// Found by WithRulesFromAssembly in Program.cs. A filter or order on a hidden member is rejected
 // exactly like a member that doesn't exist.
 public sealed class ProductMemberRules : MemberRules<Product>
 {

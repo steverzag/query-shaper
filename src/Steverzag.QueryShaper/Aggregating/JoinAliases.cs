@@ -72,23 +72,9 @@ namespace Steverzag.QueryShaper
 			=> [.. nodes.Select(node => node switch
 			{
 				GroupNode group => group with { Filters = Rewrite(group.Filters) },
-				ConditionNode condition => Rewrite(condition, Rewrite(condition.FieldText)),
+				ConditionNode condition => condition with { Field = Rewrite(condition.Field) },
 				var other => other,
 			})];
-
-		private static ConditionNode Rewrite(ConditionNode condition, string field)
-		{
-			PropertySelector selector;
-			try
-			{
-				selector = field;
-			}
-			catch (SelectorParseException ex)
-			{
-				return new ConditionNode(field, ex) { Condition = condition.Condition, Value = condition.Value, Connector = condition.Connector };
-			}
-			return condition with { Field = selector };
-		}
 
 		public string Rewrite(string text)
 		{

@@ -81,7 +81,7 @@ namespace Steverzag.ProviderTests
 			var memoryRows = new MomentRows(await context.Leads.ToListAsync(), await context.Tours.ToListAsync(), await context.Contracts.ToListAsync());
 
 			var database = await Shaper<DatabaseMomentSources>(context).WithContext(context).TableAsync(request);
-			var memory = Shaper<MemoryMomentSources>(context).WithContext(memoryRows).Table(request);
+			var memory = await Shaper<MemoryMomentSources>(context).WithContext(memoryRows).TableAsync(request);
 
 			Assert.Equal(memory.Columns, database.Columns);
 			Assert.Equal(memory.TotalCount, database.TotalCount);
@@ -153,7 +153,7 @@ namespace Steverzag.ProviderTests
 			var request = JsonSerializer.Deserialize<TableRequest>($$"""{ {{Activity}}, "groupBy": ["Kind"], "columns": ["Count()"] }""", Web)!;
 			await using var context = fixture.CreateContext();
 
-			var sql = Shaper<DatabaseMomentSources>(context).WithContext(context).QueryTable(request).Rows.ToQueryString();
+			var sql = (await Shaper<DatabaseMomentSources>(context).WithContext(context).QueryTableAsync(request)).Rows.ToQueryString();
 			var body = sql[sql.IndexOf("SELECT", StringComparison.Ordinal)..];
 
 			Assert.DoesNotContain("Leads'", body);

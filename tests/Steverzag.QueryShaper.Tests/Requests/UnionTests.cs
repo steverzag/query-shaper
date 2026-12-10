@@ -38,27 +38,27 @@ namespace Steverzag.QueryShaper.Tests.Requests
 
 		private static TableRequest Bind(string json) => JsonSerializer.Deserialize<TableRequest>(json, Web)!;
 
-		private TablePage Table(string json, IQueryShaper? shaper = null)
+		private async Task<TablePage> Table(string json, IQueryShaper? shaper = null)
 		{
 			using var context = Database.CreateContext();
-			return (shaper ?? Shaper()).WithContext(context).Table(Bind(json));
+			return await (shaper ?? Shaper()).WithContext(context).TableAsync(Bind(json));
 		}
 
-		private async Task<TablePage> TableAsync(string json)
+		private Task<QueryRequestException> Rejected(string json, IQueryShaper? shaper = null)
+			=> Assert.ThrowsAsync<QueryRequestException>(() => Table(json, shaper));
+
+		private async Task<QueryRequestException> RejectedWithoutTheAddOn(string json)
 		{
 			using var context = Database.CreateContext();
-			return await Shaper().WithContext(context).TableAsync(Bind(json));
+			return await Assert.ThrowsAsync<QueryRequestException>(async () => await Shaper().WithContext(context).QueryTableAsync(Bind(json)));
 		}
-
-		private QueryRequestException Rejected(string json, IQueryShaper? shaper = null)
-			=> Assert.Throws<QueryRequestException>(() => Table(json, shaper));
 
 		private static object?[][] Rows(TablePage page) => [.. page.Rows];
 
 		[Fact]
-		public void AUnion_CountedByKind_GivesOneRowPerBranch()
+		public async Task AUnion_CountedByKind_GivesOneRowPerBranch()
 		{
-			var page = Table($$"""{ {{Kinds}}, "groupBy": ["Kind"], "columns": ["Count()"] }""");
+			var page = await Table($$"""{ {{Kinds}}, "groupBy": ["Kind"], "columns": ["Count()"] }""");
 
 			Assert.Equal([["Categories", 2], ["Products", 3], ["Reviews", 6]], Rows(page));
 			Assert.Equal(["Kind", "Count()"], page.Columns.Select(c => c.Selector));
@@ -67,7 +67,7 @@ namespace Steverzag.QueryShaper.Tests.Requests
 		[Fact]
 		public async Task APerRowUnion_IsOrderedByBranch_ThenEachSourcesKey()
 		{
-			var page = await TableAsync("""
+			var page = await Table("""
 				{ "dataSource": { "union": [
 				    { "dataSource": { "source": "Products" },   "columns": { "Name": "Name" } },
 				    { "dataSource": { "source": "Categories" }, "columns": { "Name": "Name" } } ] },
@@ -81,15 +81,15 @@ namespace Steverzag.QueryShaper.Tests.Requests
 		[Fact]
 		public async Task TheRequestsOrder_ComesFirst_AndPagesAreStable()
 		{
-			var page = await TableAsync($$"""{ {{Kinds}}, "filters": [{ "field": "Name", "condition": "IsNotEmpty" }], "columns": ["Name", "Kind"], "order": [{ "column": 0 }], "page": { "index": 2, "size": 2 } }""");
+			var page = await Table($$"""{ {{Kinds}}, "filters": [{ "field": "Name", "condition": "IsNotEmpty" }], "columns": ["Name", "Kind"], "order": [{ "column": 0 }], "page": { "index": 2, "size": 2 } }""");
 
 			Assert.Equal([["Rake", "Products"], ["Shovel", "Products"]], Rows(page));
 		}
 
 		[Fact]
-		public void FiltersAndAliases_WorkAcrossTheUnion_AndPerBranch()
+		public async Task FiltersAndAliases_WorkAcrossTheUnion_AndPerBranch()
 		{
-			var page = Table("""
+			var page = await Table("""
 				{ "dataSource": { "union": [
 				    { "dataSource": { "source": "Products" }, "columns": { "Kind": "\"Products\"", "Score": "Quantity" } },
 				    { "dataSource": { "source": "Reviews" },  "columns": { "Kind": "\"Reviews\"",  "Score": "Stars" },
@@ -103,9 +103,9 @@ namespace Steverzag.QueryShaper.Tests.Requests
 		}
 
 		[Fact]
-		public void AnIntegerWithADecimal_WidensToDecimal_AndEnumsGoByName()
+		public async Task AnIntegerWithADecimal_WidensToDecimal_AndEnumsGoByName()
 		{
-			var page = Table("""
+			var page = await Table("""
 				{ "dataSource": { "union": [
 				    { "dataSource": { "source": "Products" }, "columns": { "Value": "Price", "Label": "Status" } },
 				    { "dataSource": { "source": "Reviews" },  "columns": { "Value": "Stars", "Label": null } } ] },
@@ -115,7 +115,7 @@ namespace Steverzag.QueryShaper.Tests.Requests
 
 			Assert.Equal([["Draft", 1]], Rows(page));
 
-			var types = Table("""
+			var types = await Table("""
 				{ "dataSource": { "union": [
 				    { "dataSource": { "source": "Products" }, "columns": { "Value": "Price", "Label": "Status" } },
 				    { "dataSource": { "source": "Reviews" },  "columns": { "Value": "Stars", "Label": null } } ] },
@@ -125,9 +125,9 @@ namespace Steverzag.QueryShaper.Tests.Requests
 		}
 
 		[Fact]
-		public void ADecimalWithADouble_IsA400AtTheBranchsColumn()
+		public async Task ADecimalWithADouble_IsA400AtTheBranchsColumn()
 		{
-			var ex = Rejected("""
+			var ex = await Rejected("""
 				{ "dataSource": { "union": [
 				    { "dataSource": { "source": "Products" }, "columns": { "Value": "Price" } },
 				    { "dataSource": { "source": "Products" }, "columns": { "Value": "Score" } } ] },
@@ -139,9 +139,9 @@ namespace Steverzag.QueryShaper.Tests.Requests
 		}
 
 		[Fact]
-		public void TextWithANumber_IsA400AtTheBranchsColumn()
+		public async Task TextWithANumber_IsA400AtTheBranchsColumn()
 		{
-			var ex = Rejected("""
+			var ex = await Rejected("""
 				{ "dataSource": { "union": [
 				    { "dataSource": { "source": "Products" }, "columns": { "Value": "Name" } },
 				    { "dataSource": { "source": "Reviews" },  "columns": { "Value": "Stars" } } ] },
@@ -166,8 +166,8 @@ namespace Steverzag.QueryShaper.Tests.Requests
 		[InlineData("""[{ "dataSource": { "union": [] }, "columns": { "A": "Name" } }]""", "dataSource.union[0].dataSource.union")]
 		[InlineData("""[{ "dataSource": { "source": "Products" }, "columns": { "A": "Name" }, "filters": [{ "field": "Nope", "condition": "Equals", "value": 1 }] }]""", "dataSource.union[0].filters[0].field")]
 		[InlineData("""[]""", "dataSource.union")]
-		public void ABadBranch_IsA400AtItsPart(string union, string path)
-			=> Assert.Equal(path, Rejected($$"""{ "dataSource": { "union": {{union}} }, "groupBy": ["A"], "columns": ["Count()"] }""").Path);
+		public async Task ABadBranch_IsA400AtItsPart(string union, string path)
+			=> Assert.Equal(path, (await Rejected($$"""{ "dataSource": { "union": {{union}} }, "groupBy": ["A"], "columns": ["Count()"] }""")).Path);
 
 		[Theory]
 		[InlineData("""
@@ -191,9 +191,9 @@ namespace Steverzag.QueryShaper.Tests.Requests
 		[InlineData("""
 			"filter": [{ "field": "Name", "condition": "Equals", "value": "x" }]
 			""", "dataSource.union[0].filter", "A branch has no 'filter'. Its fields are 'dataSource', 'columns' and 'filters'.")]
-		public void ABranchField_ThatABranchDoesntHave_IsA400WithAdvice(string field, string path, string detail)
+		public async Task ABranchField_ThatABranchDoesntHave_IsA400WithAdvice(string field, string path, string detail)
 		{
-			var ex = Rejected($$"""{ "dataSource": { "union": [{ "dataSource": { "source": "Products" }, "columns": { "A": "Name" }, {{field}} }] }, "columns": ["A"] }""");
+			var ex = await Rejected($$"""{ "dataSource": { "union": [{ "dataSource": { "source": "Products" }, "columns": { "A": "Name" }, {{field}} }] }, "columns": ["A"] }""");
 
 			Assert.Equal(path, ex.Path);
 			Assert.Equal(detail, ex.Detail);
@@ -210,39 +210,39 @@ namespace Steverzag.QueryShaper.Tests.Requests
 		}
 
 		[Fact]
-		public void ABranchsUnknownField_IsReportedBeforeItsColumns()
+		public async Task ABranchsUnknownField_IsReportedBeforeItsColumns()
 		{
-			var ex = Rejected("""{ "dataSource": { "union": [{ "dataSource": { "source": "Products" }, "colums": { "A": "Name" } }] }, "columns": ["A"] }""");
+			var ex = await Rejected("""{ "dataSource": { "union": [{ "dataSource": { "source": "Products" }, "colums": { "A": "Name" } }] }, "columns": ["A"] }""");
 
 			Assert.Equal("dataSource.union[0].colums", ex.Path);
 		}
 
 		[Fact]
-		public void ABranchWithAnEmptyDataSource_IsToldItNeedsASource()
+		public async Task ABranchWithAnEmptyDataSource_IsToldItNeedsASource()
 		{
-			var ex = Rejected("""{ "dataSource": { "union": [{ "dataSource": { }, "columns": { "A": "Name" } }] }, "groupBy": ["A"], "columns": ["Count()"] }""");
+			var ex = await Rejected("""{ "dataSource": { "union": [{ "dataSource": { }, "columns": { "A": "Name" } }] }, "groupBy": ["A"], "columns": ["Count()"] }""");
 
 			Assert.Equal("dataSource.union[0].dataSource.source", ex.Path);
 			Assert.Equal("A branch's data source needs a 'source'.", ex.Detail);
 		}
 
 		[Fact]
-		public void TheClientWritesAliases_NeverSlots_AndErrorsUseTheAliases()
+		public async Task TheClientWritesAliases_NeverSlots_AndErrorsUseTheAliases()
 		{
-			var slot = Rejected($$"""{ {{Kinds}}, "groupBy": ["S0"], "columns": ["Count()"] }""");
+			var slot = await Rejected($$"""{ {{Kinds}}, "groupBy": ["S0"], "columns": ["Count()"] }""");
 			Assert.Equal("groupBy[0]", slot.Path);
 			Assert.Equal("'S0' isn't a column of the union. Use one of the columns its branches fill.", slot.Detail);
 
-			var condition = Rejected($$"""{ {{Kinds}}, "filters": [{ "field": "Kind", "condition": "GreaterThan", "value": 1 }], "groupBy": ["Kind"], "columns": ["Count()"] }""");
+			var condition = await Rejected($$"""{ {{Kinds}}, "filters": [{ "field": "Kind", "condition": "GreaterThan", "value": 1 }], "groupBy": ["Kind"], "columns": ["Count()"] }""");
 			Assert.Equal("filters[0]", condition.Path[..10]);
 			Assert.DoesNotContain("S0", condition.Detail);
 			Assert.DoesNotContain("S1", condition.Detail);
 		}
 
 		[Fact]
-		public void AliasesResolve_InLetAndInsideFunctions_ButNotInStringsOrAfterAPipe()
+		public async Task AliasesResolve_InLetAndInsideFunctions_ButNotInStringsOrAfterAPipe()
 		{
-			var page = Table($$"""
+			var page = await Table($$"""
 				{ {{Kinds}},
 				  "let": { "total": "Count()" },
 				  "filters": [{ "field": "If(Kind == \"Kind\", 0, Name|Length)", "condition": "GreaterThanOrEqual", "value": 0 }],
@@ -253,37 +253,37 @@ namespace Steverzag.QueryShaper.Tests.Requests
 		}
 
 		[Fact]
-		public void BaseSearch_AppliesPerBranch_WithEachSourcesSearch()
+		public async Task BaseSearch_AppliesPerBranch_WithEachSourcesSearch()
 		{
-			var page = Table("""{ "dataSource": { "union": [{ "dataSource": { "source": "Products" }, "columns": { "Name": "Name" } }] }, "search": "ham", "groupBy": ["Name"], "columns": ["Count()"] }""");
+			var page = await Table("""{ "dataSource": { "union": [{ "dataSource": { "source": "Products" }, "columns": { "Name": "Name" } }] }, "search": "ham", "groupBy": ["Name"], "columns": ["Count()"] }""");
 			Assert.Equal([["Hammer", 1]], Rows(page));
 
-			var ex = Rejected($$"""{ {{Kinds}}, "search": "ham", "groupBy": ["Kind"], "columns": ["Count()"] }""");
+			var ex = await Rejected($$"""{ {{Kinds}}, "search": "ham", "groupBy": ["Kind"], "columns": ["Count()"] }""");
 			Assert.Equal("search", ex.Path);
 			Assert.Contains("'Categories' in union[1]", ex.Detail);
 		}
 
 		[Fact]
-		public void APerRowUnion_OverASourceWithNoKey_IsA400AtThatBranch()
+		public async Task APerRowUnion_OverASourceWithNoKey_IsA400AtThatBranch()
 		{
-			var ex = Rejected($$"""{ {{Kinds}}, "columns": ["Kind"] }""");
+			var ex = await RejectedWithoutTheAddOn($$"""{ {{Kinds}}, "columns": ["Kind"] }""");
 
 			Assert.Equal("dataSource.union[1].dataSource.source", ex.Path);
 		}
 
 		[Fact]
-		public void AHiddenMember_IsRejectedInsideABranch_InColumnsAndFilters()
+		public async Task AHiddenMember_IsRejectedInsideABranch_InColumnsAndFilters()
 		{
 			using var context = Database.CreateContext();
 			var shaper = new ServiceCollection().AddQueryShaper<UnionSourcesConfiguration>().BuildServiceProvider()
 				.GetRequiredService<IQueryShaperFactory>()
-				.Create(PropertySelectors.MemberFilter.All.Hide<Product>(p => p.Quantity))
+				.Create(PropertySelectors.SelectorPolicy.All.Hide<Product>(p => p.Quantity))
 				.WithContext(context);
 
-			var column = Assert.Throws<QueryRequestException>(() => shaper.Table(Bind("""
+			var column = await Assert.ThrowsAsync<QueryRequestException>(async () => await shaper.TableAsync(Bind("""
 				{ "dataSource": { "union": [{ "dataSource": { "source": "Products" }, "columns": { "Stock": "Quantity" } }] }, "groupBy": ["Stock"], "columns": ["Count()"] }
 				""")));
-			var filter = Assert.Throws<QueryRequestException>(() => shaper.Table(Bind("""
+			var filter = await Assert.ThrowsAsync<QueryRequestException>(async () => await shaper.TableAsync(Bind("""
 				{ "dataSource": { "union": [{ "dataSource": { "source": "Products" }, "columns": { "Name": "Name" },
 				    "filters": [{ "field": "Quantity", "condition": "GreaterThan", "value": 0 }] }] },
 				  "groupBy": ["Name"], "columns": ["Count()"] }
@@ -304,31 +304,31 @@ namespace Steverzag.QueryShaper.Tests.Requests
 				  "groupBy": ["Kind"], "columns": ["Count()"] }
 				""";
 
-			var ex = Rejected(Literals);
+			var ex = await RejectedWithoutTheAddOn(Literals);
 			Assert.Equal("dataSource.union[1].columns", ex.Path);
 
-			Assert.Equal([["Categories", 2], ["Products", 3]], Rows(await TableAsync(Literals)));
+			Assert.Equal([["Categories", 2], ["Products", 3]], Rows(await Table(Literals)));
 		}
 
 		[Fact]
-		public void SourceAndUnion_AndAUnionWhereTheEndpointPassesItsOwn_AreA400AtTheDataSource()
+		public async Task SourceAndUnion_AndAUnionWhereTheEndpointPassesItsOwn_AreA400AtTheDataSource()
 		{
-			Assert.Equal("dataSource.union", Rejected("""
+			Assert.Equal("dataSource.union", (await Rejected("""
 				{ "dataSource": { "source": "Products", "union": [{ "dataSource": { "source": "Products" }, "columns": { "Kind": "Name" } }] },
 				  "groupBy": ["Kind"], "columns": ["Count()"] }
-				""").Path);
+				""")).Path);
 
 			using var context = Database.CreateContext();
 			var request = Bind($$"""{ {{Kinds}}, "groupBy": ["Kind"], "columns": ["Count()"] }""");
 			Assert.Equal("dataSource", Assert.Throws<QueryRequestException>(() => Shaper().Table(context.Products, request)).Path);
-			Assert.Equal("dataSource", Assert.Throws<QueryRequestException>(() => Shaper().Table(request)).Path);
+			Assert.Equal("dataSource", (await Assert.ThrowsAsync<QueryRequestException>(async () => await Shaper().TableAsync(request))).Path);
 		}
 
 		[Fact]
-		public void TheCaps_AreConfigurable_AndInTheDescription()
+		public async Task TheCaps_AreConfigurable_AndInTheDescription()
 		{
-			Assert.Equal("dataSource.union", Rejected($$"""{ {{Kinds}}, "groupBy": ["Kind"], "columns": ["Count()"] }""", Shaper(o => o.MaxUnionBranches = 2)).Path);
-			Assert.Equal("dataSource.union[0].columns", Rejected($$"""{ {{Kinds}}, "groupBy": ["Kind"], "columns": ["Count()"] }""", Shaper(o => o.MaxUnionColumns = 1)).Path);
+			Assert.Equal("dataSource.union", (await Rejected($$"""{ {{Kinds}}, "groupBy": ["Kind"], "columns": ["Count()"] }""", Shaper(o => o.MaxUnionBranches = 2))).Path);
+			Assert.Equal("dataSource.union[0].columns", (await Rejected($$"""{ {{Kinds}}, "groupBy": ["Kind"], "columns": ["Count()"] }""", Shaper(o => o.MaxUnionColumns = 1))).Path);
 			Assert.Throws<InvalidOperationException>(() => Shaper(o => o.MaxUnionColumns = 21));
 
 			var limits = Shaper(o => o.MaxUnionBranches = 3).DescribeFields<Product>().Limits;
@@ -336,13 +336,13 @@ namespace Steverzag.QueryShaper.Tests.Requests
 		}
 
 		[Fact]
-		public void Validate_ChecksAUnion()
+		public async Task Validate_ChecksAUnion()
 		{
 			using var context = Database.CreateContext();
 			var shaper = Shaper().WithContext(context);
 
-			shaper.Validate(Bind($$"""{ {{Kinds}}, "groupBy": ["Kind"], "columns": ["Count()"] }"""));
-			Assert.Equal("columns[0]", Assert.Throws<QueryRequestException>(() => shaper.Validate(Bind($$"""{ {{Kinds}}, "groupBy": ["Kind"], "columns": ["Nope|Count()"] }"""))).Path);
+			await shaper.ValidateAsync(Bind($$"""{ {{Kinds}}, "groupBy": ["Kind"], "columns": ["Count()"] }"""));
+			Assert.Equal("columns[0]", (await Assert.ThrowsAsync<QueryRequestException>(async () => await shaper.ValidateAsync(Bind($$"""{ {{Kinds}}, "groupBy": ["Kind"], "columns": ["Nope|Count()"] }""")))).Path);
 		}
 	}
 }

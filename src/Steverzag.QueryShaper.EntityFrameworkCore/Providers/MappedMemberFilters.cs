@@ -5,7 +5,7 @@ using Steverzag.PropertySelectors;
 namespace Steverzag.QueryShaper.EntityFrameworkCore
 {
 	/// <summary>
-	/// Narrows a member filter to what an EF Core model maps, so a client can't name a CLR property the database has no
+	/// Narrows a selector policy to what an EF Core model maps, so a client can't name a CLR property the database has no
 	/// column for, such as a domain-event list, a computed getter or a <c>[NotMapped]</c> property. Those parse, then
 	/// fail in EF when the query runs; with this filter they're rejected up front, like a missing member.
 	/// </summary>
@@ -13,7 +13,7 @@ namespace Steverzag.QueryShaper.EntityFrameworkCore
 	/// On a type the model knows (an entity type, an owned type or a complex type), only mapped properties, navigations
 	/// and complex properties are allowed. The members of a property with a value converter (<c>HasConversion</c>) are
 	/// hidden, since EF can't translate them; the property itself stays allowed. Other types, such as
-	/// <see cref="DateTime"/> or <see cref="string"/>, are left to the filter this one narrows: combine it with a
+	/// <see cref="DateTime"/> or <see cref="string"/>, are left to the policy this one narrows: combine it with a
 	/// provider preset for their members. Members the server declares, such as relations between named sources and
 	/// <see cref="SelectorMembers"/>, aren't CLR properties and stay allowed; hide one with <c>Except</c> if needed.
 	/// With several contexts, chain one call per model (<c>.MappedOnly(sales.Model).MappedOnly(events.Model)</c>): each
@@ -25,20 +25,20 @@ namespace Steverzag.QueryShaper.EntityFrameworkCore
 	/// {
 	///     using var scope = scopes.CreateScope();
 	///     var db = scope.ServiceProvider.GetRequiredService&lt;AppDb&gt;();
-	///     o.MemberFilter = ProviderMemberFilters.For(db).MappedOnly(db.Model);
+	///     o.SelectorPolicy = ProviderMemberFilters.For(db).MappedOnly(db.Model);
 	/// });
 	/// </code>
 	/// </example>
 	public static class MappedMemberFilters
 	{
 		/// <summary>Returns a filter that also hides every member <paramref name="model"/> doesn't map.</summary>
-		/// <param name="filter">The filter to narrow, such as a provider preset.</param>
-		/// <param name="model">The model, such as <c>db.Model</c>. It's read once, when the filter is created.</param>
-		/// <returns>A new filter; <paramref name="filter"/> is unchanged.</returns>
-		/// <exception cref="ArgumentNullException"><paramref name="filter"/> or <paramref name="model"/> is <see langword="null"/>.</exception>
-		public static MemberFilter MappedOnly(this MemberFilter filter, IModel model)
+		/// <param name="policy">The filter to narrow, such as a provider preset.</param>
+		/// <param name="model">The model, such as <c>db.Model</c>. It's read once, when the policy is created.</param>
+		/// <returns>A new filter; <paramref name="policy"/> is unchanged.</returns>
+		/// <exception cref="ArgumentNullException"><paramref name="policy"/> or <paramref name="model"/> is <see langword="null"/>.</exception>
+		public static SelectorPolicy MappedOnly(this SelectorPolicy policy, IModel model)
 		{
-			ArgumentNullException.ThrowIfNull(filter);
+			ArgumentNullException.ThrowIfNull(policy);
 			ArgumentNullException.ThrowIfNull(model);
 
 			var mapped = new Dictionary<Type, HashSet<string>>();
@@ -56,7 +56,7 @@ namespace Steverzag.QueryShaper.EntityFrameworkCore
 					names.Add(navigation.Name);
 			}
 
-			return filter.Except(context =>
+			return policy.Except(context =>
 				(mapped.TryGetValue(context.Type, out var names) && !names.Contains(context.Property.Name) && IsClrProperty(context))
 				|| (context.Source is { } source && context.SourceType is { } sourceType && converted.Contains((sourceType, source.Name))));
 		}
@@ -65,14 +65,14 @@ namespace Steverzag.QueryShaper.EntityFrameworkCore
 			=> context.Type.GetProperties(System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Instance).Any(p => p.Name == context.Property.Name);
 
 		/// <summary>Returns a filter that also hides every member the context's model doesn't map.</summary>
-		/// <param name="filter">The filter to narrow, such as <c>ProviderMemberFilters.For(context)</c>.</param>
+		/// <param name="policy">The filter to narrow, such as <c>ProviderMemberFilters.For(context)</c>.</param>
 		/// <param name="context">The context whose <see cref="DbContext.Model"/> to read.</param>
-		/// <returns>A new filter; <paramref name="filter"/> is unchanged.</returns>
-		/// <exception cref="ArgumentNullException"><paramref name="filter"/> or <paramref name="context"/> is <see langword="null"/>.</exception>
-		public static MemberFilter MappedOnly(this MemberFilter filter, DbContext context)
+		/// <returns>A new filter; <paramref name="policy"/> is unchanged.</returns>
+		/// <exception cref="ArgumentNullException"><paramref name="policy"/> or <paramref name="context"/> is <see langword="null"/>.</exception>
+		public static SelectorPolicy MappedOnly(this SelectorPolicy policy, DbContext context)
 		{
 			ArgumentNullException.ThrowIfNull(context);
-			return filter.MappedOnly(context.Model);
+			return policy.MappedOnly(context.Model);
 		}
 
 		private static HashSet<string> AddStructure(ITypeBase type, Dictionary<Type, HashSet<string>> mapped, HashSet<(Type, string)> converted)

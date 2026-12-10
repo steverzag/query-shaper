@@ -16,7 +16,7 @@ namespace Steverzag.QueryShaper.Tests.Requests
 		private static readonly JsonSerializerOptions Web = new(JsonSerializerDefaults.Web);
 
 		// A role that may not see stock quantities.
-		private static readonly MemberFilter Vendor = MemberFilter.All.Hide<Product>(p => p.Quantity);
+		private static readonly SelectorPolicy Vendor = SelectorPolicy.All.Hide<Product>(p => p.Quantity);
 
 		private static ServiceProvider Provider(Action<QueryShaperOptions>? configure = null)
 			=> new ServiceCollection().AddQueryShaper<ProductSearchAndMapConfiguration>(configure).BuildServiceProvider();
@@ -75,7 +75,7 @@ namespace Steverzag.QueryShaper.Tests.Requests
 		public void TheFilter_AddsToTheGlobalOne()
 		{
 			// Global: the portable date rules (no CreatedAt.Ticks). Per request: no Quantity. Both apply.
-			var shaper = Factory(o => o.MemberFilter = MemberFilter.Portable).Create(Vendor);
+			var shaper = Factory(o => o.SelectorPolicy = SelectorPolicy.Portable).Create(Vendor);
 
 			Assert.Equal("order[0].field", Rejected(shaper, OrderByQuantity).Path);
 			Assert.Equal("filters[0].field", Rejected(shaper, FilterOnTicks).Path);
@@ -84,10 +84,10 @@ namespace Steverzag.QueryShaper.Tests.Requests
 		[Fact]
 		public void All_KeepsTheGlobalFilter()
 		{
-			var factory = Factory(o => o.MemberFilter = MemberFilter.Portable);
+			var factory = Factory(o => o.SelectorPolicy = SelectorPolicy.Portable);
 
-			Assert.Equal("filters[0].field", Rejected(factory.Create(MemberFilter.All), FilterOnTicks).Path);
-			Assert.Equal([1, 2, 3, 4], Ids(factory.Create(MemberFilter.All), """{ "order": [ { "field": "Id" } ] }"""));
+			Assert.Equal("filters[0].field", Rejected(factory.Create(SelectorPolicy.All), FilterOnTicks).Path);
+			Assert.Equal([1, 2, 3, 4], Ids(factory.Create(SelectorPolicy.All), """{ "order": [ { "field": "Id" } ] }"""));
 		}
 
 		[Fact]
@@ -95,7 +95,7 @@ namespace Steverzag.QueryShaper.Tests.Requests
 		{
 			using var provider = Provider();
 			var factory = provider.GetRequiredService<IQueryShaperFactory>();
-			var admin = factory.Create(MemberFilter.All);
+			var admin = factory.Create(SelectorPolicy.All);
 			var vendor = factory.Create(Vendor);
 
 			Rejected(vendor, OrderByQuantity);
@@ -124,10 +124,10 @@ namespace Steverzag.QueryShaper.Tests.Requests
 		[Fact]
 		public void InvalidOptions_FailWhenTheFactoryIsResolved()
 		{
-			using var provider = Provider(o => o.MemberFilter = null!);
+			using var provider = Provider(o => o.SelectorPolicy = null!);
 
 			var ex = Assert.Throws<InvalidOperationException>(() => provider.GetRequiredService<IQueryShaperFactory>());
-			Assert.Contains(nameof(QueryShaperOptions.MemberFilter), ex.Message);
+			Assert.Contains(nameof(QueryShaperOptions.SelectorPolicy), ex.Message);
 		}
 
 		[Fact]
@@ -138,7 +138,7 @@ namespace Steverzag.QueryShaper.Tests.Requests
 
 			Parallel.For(0, outcomes.Length, i =>
 			{
-				var shaper = factory.Create(i % 2 == 0 ? Vendor : MemberFilter.All);
+				var shaper = factory.Create(i % 2 == 0 ? Vendor : SelectorPolicy.All);
 				try
 				{
 					shaper.Order(Enumerable.Empty<Product>().AsQueryable(), [new("Quantity")]);

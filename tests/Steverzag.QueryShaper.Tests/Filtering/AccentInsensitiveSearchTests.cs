@@ -209,7 +209,7 @@ namespace Steverzag.QueryShaper.Tests.Filtering
 		public void ALookupHiddenByTheShapersFilter_IsSkipped_AndTheOthersStillIgnoreAccents()
 		{
 			var services = new ServiceCollection().AddQueryShaper<AccentSearchConfiguration>().BuildServiceProvider();
-			var noCity = services.GetRequiredService<IQueryShaperFactory>().Create(MemberFilter.All.Hide<Customer>(c => c.City));
+			var noCity = services.GetRequiredService<IQueryShaperFactory>().Create(SelectorPolicy.All.Hide<Customer>(c => c.City));
 
 			Assert.Empty(Shaped(noCity, "zurich"));
 			Assert.Equal([1, 4], Shaped(noCity, "jose"));

@@ -93,7 +93,7 @@ namespace Steverzag.ProviderTests
 			var memoryRows = new RelationRows(await context.Leads.ToListAsync(), await context.Visits.ToListAsync(), await context.Tours.ToListAsync(), Since);
 
 			var database = await Shaper<DatabaseRelationSources>(context).WithContext(new RelationScope(context, Since)).TableAsync(request);
-			var memory = Shaper<MemoryRelationSources>(context).WithContext(memoryRows).Table(request);
+			var memory = await Shaper<MemoryRelationSources>(context).WithContext(memoryRows).TableAsync(request);
 
 			Assert.Equal(memory.Columns, database.Columns);
 			Assert.Equal(memory.TotalCount, database.TotalCount);
@@ -103,36 +103,36 @@ namespace Steverzag.ProviderTests
 		}
 
 		[Fact]
-		public void TheTargetsRestrictions_ReachTheSql()
+		public async Task TheTargetsRestrictions_ReachTheSql()
 		{
 			using var context = fixture.CreateContext();
 			var request = JsonSerializer.Deserialize<TableRequest>("""{ "dataSource": { "source": "Leads" }, "columns": ["Visits|Count()"] }""", Web)!;
 
-			var sql = Shaper<DatabaseRelationSources>(context).WithContext(new RelationScope(context, Since)).QueryTable(request).Rows.ToQueryString();
+			var sql = (await Shaper<DatabaseRelationSources>(context).WithContext(new RelationScope(context, Since)).QueryTableAsync(request)).Rows.ToQueryString();
 
 			Assert.Contains("Bot", sql);
 			Assert.Contains("LeadId", sql);
 		}
 
 		[Fact]
-		public void ARestrictionValue_DoesNotRecompile()
+		public async Task ARestrictionValue_DoesNotRecompile()
 		{
 			using var compilations = new CompilationCounter();
 			var create = fixture.WithPrivateQueryCache();
 			var request = JsonSerializer.Deserialize<TableRequest>("""{ "dataSource": { "source": "Leads" }, "columns": ["Id", "Visits|Count()", "Tours|Sum(Fee)"], "order": [{ "column": 0 }] }""", Web)!;
 			IQueryShaper? shaper = null;
 
-			(int Compilations, object?[][] Rows) Run(DateTime since)
+			async Task<(int Compilations, object?[][] Rows)> Run(DateTime since)
 			{
 				using var context = create();
 				compilations.Watch(context);
 				shaper ??= Shaper<DatabaseRelationSources>(context);
-				var rows = shaper.WithContext(new RelationScope(context, since)).QueryTable(request).Rows.ToList();
+				var rows = (await shaper.WithContext(new RelationScope(context, since)).QueryTableAsync(request)).Rows.ToList();
 				return (compilations.Count(context), [.. rows]);
 			}
 
-			var first = Run(Lead.Utc(2026, 1, 1));
-			var second = Run(Lead.Utc(2026, 6, 1));
+			var first = await Run(Lead.Utc(2026, 1, 1));
+			var second = await Run(Lead.Utc(2026, 6, 1));
 
 			Assert.True(first.Compilations > 0);
 			Assert.Equal(0, second.Compilations);

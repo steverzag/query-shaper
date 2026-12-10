@@ -104,8 +104,8 @@ namespace Steverzag.QueryShaper.Tests.Requests
 		[Fact]
 		public void TheDefault_IsServerConfiguration_SoTheMemberFilterDoesntApplyToIt()
 		{
-			var hideId = MemberFilter.All.Except((_, p) => p.Name == nameof(Product.Id));
-			var shaper = Shaper(withDefault: true, o => o.MemberFilter = hideId);
+			var hideId = SelectorPolicy.All.Except((_, p) => p.Name == nameof(Product.Id));
+			var shaper = Shaper(withDefault: true, o => o.SelectorPolicy = hideId);
 
 			Assert.Equal([4, 3, 2, 1], Ids(q => shaper.Query(q, NoOrder)));
 			Assert.Throws<QueryRequestException>(() => shaper.Query(Database.CreateContext().Products, Bind("""{ "order": [ { "field": "Id" } ] }""")));
@@ -120,8 +120,8 @@ namespace Steverzag.QueryShaper.Tests.Requests
 			var byNameDescending = context.Products.OrderByDescending(p => p.Name);
 
 			// Wrench, Shovel, Rake, Hammer: the default isn't used
-			Assert.Equal([3, 2, 4, 1], Shaper(withDefault: true).Page(byNameDescending, NoOrder).Select(p => p.Id));
-			Assert.Equal([3, 2, 4, 1], Shaper(withDefault: false).Page(byNameDescending, NoOrder).Select(p => p.Id));
+			Assert.Equal([3, 2, 4, 1], Shaper(withDefault: true).Page(byNameDescending, NoOrder).Items.Select(p => p.Id));
+			Assert.Equal([3, 2, 4, 1], Shaper(withDefault: false).Page(byNameDescending, NoOrder).Items.Select(p => p.Id));
 		}
 
 		[Fact]
@@ -130,7 +130,7 @@ namespace Steverzag.QueryShaper.Tests.Requests
 			using var context = Database.CreateContext();
 			var byNameDescending = context.Products.OrderByDescending(p => p.Name);
 
-			Assert.Equal([4, 2, 3, 1], Shaper(withDefault: true).Page(byNameDescending, ByCategory).Select(p => p.Id));
+			Assert.Equal([4, 2, 3, 1], Shaper(withDefault: true).Page(byNameDescending, ByCategory).Items.Select(p => p.Id));
 		}
 
 		[Fact]
@@ -139,7 +139,7 @@ namespace Steverzag.QueryShaper.Tests.Requests
 			using var context = Database.CreateContext();
 			var request = Bind("""{ "filters": [ { "field": "Quantity", "condition": "GreaterThan", "value": 0 } ] }""");
 
-			Assert.Equal([3, 4, 1], Shaper(withDefault: false).Page(context.Products.OrderByDescending(p => p.Name), request).Select(p => p.Id));
+			Assert.Equal([3, 4, 1], Shaper(withDefault: false).Page(context.Products.OrderByDescending(p => p.Name), request).Items.Select(p => p.Id));
 		}
 
 		// ---- paging needs an order
@@ -163,7 +163,7 @@ namespace Steverzag.QueryShaper.Tests.Requests
 			using var context = Database.CreateContext();
 			var page = Shaper(withDefault: false).Page(context.Products, Bind("""{ "order": [ { "field": "Id", "direction": "Descending" } ] }"""));
 
-			Assert.Equal([4, 3, 2, 1], page.Select(p => p.Id));
+			Assert.Equal([4, 3, 2, 1], page.Items.Select(p => p.Id));
 		}
 
 		[Fact]
@@ -172,7 +172,7 @@ namespace Steverzag.QueryShaper.Tests.Requests
 			using var context = Database.CreateContext();
 			var page = Shaper(withDefault: true).Page<Product, ProductLabel>(context.Products, NoOrder);
 
-			Assert.Equal([4, 3, 2, 1], page.Select(p => p.Id));
+			Assert.Equal([4, 3, 2, 1], page.Items.Select(p => p.Id));
 		}
 
 		[Fact]
@@ -211,7 +211,7 @@ namespace Steverzag.QueryShaper.Tests.Requests
 			using var context = Database.CreateContext();
 			var page = await Shaper(withDefault: false).PageAsync(context.Products, NoOrder);
 
-			Assert.Equal([1, 2, 3, 4], page.Select(p => p.Id));
+			Assert.Equal([1, 2, 3, 4], page.Items.Select(p => p.Id));
 		}
 
 		[Fact]
@@ -220,7 +220,7 @@ namespace Steverzag.QueryShaper.Tests.Requests
 			using var context = Database.CreateContext();
 			var page = await Shaper(withDefault: false).PageAsync<Product, ProductLabel>(context.Products, ByCategory);
 
-			Assert.Equal([2, 4, 1, 3], page.Select(p => p.Id));
+			Assert.Equal([2, 4, 1, 3], page.Items.Select(p => p.Id));
 		}
 
 		[Fact]
@@ -229,7 +229,7 @@ namespace Steverzag.QueryShaper.Tests.Requests
 			using var context = Database.CreateContext();
 			var page = await Shaper(withDefault: true).PageAsync(context.Products.Where(p => p.Quantity > 0), NoOrder);
 
-			Assert.Equal([4, 3, 1], page.Select(p => p.Id));
+			Assert.Equal([4, 3, 1], page.Items.Select(p => p.Id));
 		}
 
 		[Fact]

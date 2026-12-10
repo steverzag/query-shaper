@@ -127,29 +127,6 @@ namespace Steverzag.QueryShaper
 		}
 
 		/// <summary>
-		/// Applies a table request on the source it names, as <see cref="IQueryShaper.QueryTable(TableRequest, Func{IQueryable, IReadOnlyList{OrderParameters}?}?)"/>
-		/// does, then reads one page of it, as <see cref="Table{T}(IQueryShaper, IQueryable{T}, TableRequest)"/> does.
-		/// </summary>
-		/// <remarks>
-		/// Call it on a shaper bound with <see cref="IQueryShaper.WithContext{TContext}(TContext)"/>. On EF Core, the add-on's
-		/// <c>TableAsync</c> also falls back to the source's primary key.
-		/// </remarks>
-		/// <param name="shaper">The shaper, bound to the request's context.</param>
-		/// <param name="request">The request, naming its <c>source</c>.</param>
-		/// <returns>The columns and the page of rows.</returns>
-		/// <exception cref="QueryRequestException">The request is invalid, such as a missing or unknown source (path <c>source</c>).</exception>
-		/// <exception cref="InvalidOperationException">The source is registered for another context type, or a table without <c>groupBy</c> has nothing to order its rows by. Both are server errors.</exception>
-		public static TablePage Table(this IQueryShaper shaper, TableRequest request)
-		{
-			ArgumentNullException.ThrowIfNull(shaper);
-			ArgumentNullException.ThrowIfNull(request);
-			var page = ResolveTablePage(shaper, request);
-			var read = shaper.QueryTable(request).ForPage(page);
-			var total = read.Count.Count();
-			return read.ToPage([.. read.Rows], total);
-		}
-
-		/// <summary>
 		/// Applies a table request without <c>groupBy</c> as <see cref="IQueryShaper.QueryCursorTable{T}"/> does, then reads
 		/// its page: the rows after <c>page.after</c>, or the first ones without it, with no count.
 		/// </summary>
@@ -162,27 +139,10 @@ namespace Steverzag.QueryShaper
 		/// <returns>The columns, the page of rows and the cursor of the next page.</returns>
 		/// <exception cref="QueryRequestException">The request is invalid. A page error's path starts with <c>page</c>, such as <c>page.after</c>.</exception>
 		/// <exception cref="InvalidOperationException">No default order is configured for <typeparamref name="T"/>, which is a server error.</exception>
-		public static TableCursorPage CursorTable<T>(this IQueryShaper shaper, IQueryable<T> source, TableRequest request)
+		public static CursorTablePage CursorTable<T>(this IQueryShaper shaper, IQueryable<T> source, TableRequest request)
 		{
 			ArgumentNullException.ThrowIfNull(shaper);
 			var query = shaper.QueryCursorTable(source, request);
-			return query.ToPage([.. query.Rows]);
-		}
-
-		/// <summary>
-		/// Applies a table request on the named source it names, as <see cref="IQueryShaper.QueryCursorTable(TableRequest, Func{IQueryable, IReadOnlyList{OrderParameters}?}?)"/>
-		/// does, then reads its page as <see cref="CursorTable{T}(IQueryShaper, IQueryable{T}, TableRequest)"/> does.
-		/// </summary>
-		/// <remarks>Call it on a shaper bound with <see cref="IQueryShaper.WithContext{TContext}(TContext)"/>.</remarks>
-		/// <param name="shaper">The shaper, bound to the request's context.</param>
-		/// <param name="request">The request, naming its <c>source</c>.</param>
-		/// <returns>The columns, the page of rows and the cursor of the next page.</returns>
-		/// <exception cref="QueryRequestException">The request is invalid, such as a union, which is paged by number.</exception>
-		/// <exception cref="InvalidOperationException">The source is registered for another context type, or there's no unique field to end the order with. Both are server errors.</exception>
-		public static TableCursorPage CursorTable(this IQueryShaper shaper, TableRequest request)
-		{
-			ArgumentNullException.ThrowIfNull(shaper);
-			var query = shaper.QueryCursorTable(request);
 			return query.ToPage([.. query.Rows]);
 		}
 

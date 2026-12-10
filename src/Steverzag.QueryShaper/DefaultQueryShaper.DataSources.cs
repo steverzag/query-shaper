@@ -10,15 +10,8 @@ namespace Steverzag.QueryShaper
 		private static readonly MethodInfo DescribeFieldsMethod = typeof(DefaultQueryShaper).GetMethods()
 			.Single(m => m.Name == nameof(DescribeFields) && m.IsGenericMethodDefinition);
 
-		public SelectorContinuations Complete(TableDataSource dataSource, string prefix, bool grouped = false) => CompleteOn(dataSource, prefix, grouped, inMemory: false);
-
-		public SelectorContinuations CompleteWithInMemory(TableDataSource dataSource, string prefix, bool grouped = false) => CompleteOn(dataSource, prefix, grouped, inMemory: true);
-
-		public QueryDescription DescribeSource(TableDataSource dataSource, string? from = null, int depth = 2)
+		private QueryDescription DescribeDataSource(TableDataSource dataSource, string from, int depth)
 		{
-			ArgumentNullException.ThrowIfNull(dataSource);
-			from ??= string.Empty;
-			QueryDescriber.CheckDepth(depth, from, _options);
 			var described = DescribeRows(dataSource, from, Math.Max(depth, 1));
 			return depth == 0 ? described.With(from, []) : described;
 		}
@@ -74,16 +67,6 @@ namespace Steverzag.QueryShaper
 
 		private (NamedSource Source, JoinedRows? Joined) RowsOf(TableDataSource dataSource)
 		{
-			if (dataSource.Blend is not null)
-			{
-				CheckBlend(dataSource, null);
-				throw ReadAsync();
-			}
-			if (dataSource.RowSet is not null)
-			{
-				CheckRowSet(dataSource);
-				throw ReadAsync();
-			}
 			var source = FindSource(dataSource, DataSourcePath, "The data source needs a 'source', a 'rowSet' or a 'blend'.");
 			if (dataSource.Join.Count == 0)
 			{
@@ -128,7 +111,7 @@ namespace Steverzag.QueryShaper
 				return inMemory ? CompleteWithInMemory(root, prefix) : Complete(root, prefix);
 			}
 
-			var filter = ForJoins()._memberFilter;
+			var filter = ForJoins()._policy;
 			var rowType = joined.Rows.ElementType;
 			var rootType = grouped ? GroupOf(rowType) : rowType;
 			var aliases = joined.Aliases;

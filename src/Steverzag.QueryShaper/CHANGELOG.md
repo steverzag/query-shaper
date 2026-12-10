@@ -10,6 +10,22 @@ range it depends on. Releases are tagged `queryshaper-v<version>`.
 ## [Unreleased]
 
 ### Breaking
+- What the client chooses is read asynchronously only (decision 107): `QueryTable(TableRequest, …)`,
+  `QueryCursorTable(TableRequest, …)`, `Complete(TableDataSource, …)`, `CompleteWithInMemory(TableDataSource, …)`,
+  `DescribeSource(TableDataSource, …)` and the extensions `Table(shaper, request)`, `CursorTable(shaper, request)`
+  and `Validate(shaper, request)` are removed; use their `…Async` forms. The forms over the app's own
+  `IQueryable<T>` stay. The async members' default bodies throw `NotSupportedException` instead of calling the sync ones.
+- The trusted `OrderBy<T>(query, selector, direction)` takes a `PropertySelector<T>` (decision 108); a string still
+  converts.
+- Renames (decision 109): `QueryShaperOptions.MemberFilter` → `SelectorPolicy`, `IQueryShaperFactory.Create(SelectorPolicy policy)`,
+  `AddScopedQueryShaper` takes a `Func<IServiceProvider, SelectorPolicy>`, `TableCursorPage` → `CursorTablePage`,
+  `TableCursorQuery` → `CursorTableQuery`.
+- `PaginatedList<T>` is no longer a list (decision 112): its rows are in `Items`, and it serializes whole, with the
+  counts. `TablePage` gains `HasPreviousPage` and `HasNextPage`.
+- The request, result and description types carry no engine type (decision 115): `ConditionNode.Field` is a `string`
+  (the selector text, parsed when the filter is built), and `PaginatedList<T>.Create(IQueryable<T>, …)` is removed
+  (use `Paginate`).
+- Upgrade notes for all of these: `docs/upgrading-to-1.0.md`.
 - The obsolete members and types are removed (decision 095), each `[Obsolete]` since `[0.8.0-preview]`, whose upgrade
   notes give the details. Upgrade notes:
 

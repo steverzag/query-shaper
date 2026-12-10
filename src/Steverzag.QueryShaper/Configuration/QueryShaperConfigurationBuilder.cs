@@ -95,7 +95,7 @@ namespace Steverzag.QueryShaper.Configuration
 		/// </summary>
 		/// <remarks>
 		/// End it with a unique key, such as <c>Id</c>, so no two rows tie. It's server configuration: the
-		/// <see cref="QueryShaperOptions.MemberFilter"/> and <see cref="QueryShaperOptions.MaxOrders"/> don't apply to it. An
+		/// <see cref="QueryShaperOptions.SelectorPolicy"/> and <see cref="QueryShaperOptions.MaxOrders"/> don't apply to it. An
 		/// entry the request already orders by isn't repeated.
 		/// </remarks>
 		/// <typeparam name="T">The type to order.</typeparam>
@@ -116,7 +116,7 @@ namespace Steverzag.QueryShaper.Configuration
 		/// </summary>
 		/// <remarks>
 		/// A request never names anything else, and an unknown name is a 400 that lists nothing. The source's type gets its
-		/// search, default order and member filter as when an endpoint passes it. List the catalog for a UI with
+		/// search, default order and selector policy as when an endpoint passes it. List the catalog for a UI with
 		/// <see cref="IQueryShaper.DescribeSources(int)"/>. See "Named sources" in <c>docs/query-shaper.md</c>.
 		/// </remarks>
 		/// <typeparam name="TContext">The type the shaper is bound to, such as the app's <c>DbContext</c>.</typeparam>
@@ -140,10 +140,10 @@ namespace Steverzag.QueryShaper.Configuration
 		/// <remarks>
 		/// The factory runs once per read, before the request is planned, so it's read only through the async entry points
 		/// (<c>TableAsync</c>, <see cref="IQueryShaper.QueryTableAsync"/>, <c>CursorTableAsync</c>,
-		/// <see cref="IQueryShaper.QueryCursorTableAsync"/>, <c>ValidateAsync</c>); the sync ones throw for it, as for a row
-		/// set. A request may name it as its source, a union branch's or a blend side's. A relation can't target it: a
+		/// <see cref="IQueryShaper.QueryCursorTableAsync"/>, <c>ValidateAsync</c>), as every read of what a request names is.
+		/// A request may name it as its source, a union branch's or a blend side's. A relation can't target it: a
 		/// relation reads its target inside the query. Describing and completing need only its type, so they work as for
-		/// any source; with joins, use <see cref="IQueryShaper.DescribeSourceAsync"/> and <see cref="IQueryShaper.CompleteAsync"/>.
+		/// any source; with a data source, use <see cref="IQueryShaper.DescribeSourceAsync"/> and <see cref="IQueryShaper.CompleteAsync"/>.
 		/// </remarks>
 		/// <typeparam name="TContext">The type the shaper is bound to, such as the app's <c>DbContext</c>.</typeparam>
 		/// <typeparam name="T">The source type.</typeparam>
@@ -204,7 +204,7 @@ namespace Steverzag.QueryShaper.Configuration
 		/// Only a shaper bound with <see cref="IQueryShaper.WithContext{TContext}(TContext)"/> offers relations, and the
 		/// related rows keep their source's row restrictions. A selector uses one as a collection: <c>Visits|Count()</c>,
 		/// <c>Visits|Max(CreatedAt)</c>; a row with no match has an empty collection. The relation applies to types derived
-		/// from <typeparamref name="TFrom"/>, and the member filter hides it as any member, by name. Keys may differ only in
+		/// from <typeparamref name="TFrom"/>, and the selector policy hides it as any member, by name. Keys may differ only in
 		/// nullability (<c>int</c> and <c>int?</c>); a <see langword="null"/> key matches nothing. How many relations one
 		/// selector may nest is capped by <see cref="QueryShaperOptions.MaxRelationDepth"/>. See "Relations" in
 		/// <c>docs/query-shaper.md</c>.

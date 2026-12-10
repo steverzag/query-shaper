@@ -20,7 +20,16 @@ namespace Steverzag.QueryShaper.Linq
 		/// <exception cref="ArgumentNullException"><paramref name="source"/> is <see langword="null"/>.</exception>
 		/// <exception cref="ArgumentOutOfRangeException"><paramref name="pageIndex"/> or <paramref name="pageSize"/> is below 1.</exception>
 		public static PaginatedList<T> Paginate<T>(this IQueryable<T> source, int pageIndex, int pageSize)
-			=> PaginatedList<T>.Create(source, pageIndex, pageSize);
+		{
+			ArgumentNullException.ThrowIfNull(source);
+			PaginationGuard.ValidatePage(pageIndex, pageSize);
+
+			var count = source.Count();
+			var items = PaginationGuard.TryGetSkip(pageIndex, pageSize, out var skip)
+				? source.Skip(skip).Take(pageSize).ToList()
+				: [];
+			return new PaginatedList<T>(items, count, pageIndex, pageSize);
+		}
 
 		/// <summary>Counts the query and reads the requested page of it, in two queries.</summary>
 		/// <typeparam name="T">The row type.</typeparam>
@@ -31,6 +40,6 @@ namespace Steverzag.QueryShaper.Linq
 		/// <exception cref="ArgumentException">The page has no size.</exception>
 		/// <exception cref="ArgumentOutOfRangeException">The page's index or size is below 1.</exception>
 		public static PaginatedList<T> Paginate<T>(this IQueryable<T> source, PageRequest page)
-			=> PaginatedList<T>.Create(source, page?.Index ?? throw new ArgumentNullException(nameof(page)), PaginationGuard.RequireSize(page));
+			=> source.Paginate(page?.Index ?? throw new ArgumentNullException(nameof(page)), PaginationGuard.RequireSize(page));
 	}
 }

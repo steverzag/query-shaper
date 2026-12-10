@@ -4,14 +4,14 @@ using Steverzag.PropertySelectors;
 using Steverzag.ProviderTests.Infrastructure;
 using Steverzag.QueryShaper.EntityFrameworkCore;
 using Xunit.Abstractions;
-using MemberFilter = Steverzag.PropertySelectors.MemberFilter;
+using SelectorPolicy = Steverzag.PropertySelectors.SelectorPolicy;
 
 namespace Steverzag.ProviderTests
 {
 	/// <summary>
 	/// The members of the other scalar columns (<see cref="Guid"/>, <see cref="decimal"/>, <see cref="string"/>), filtered
 	/// with <c>member == value</c> like <see cref="MemberProbe"/>. Each provider preset must allow exactly the members that
-	/// pass, and <see cref="MemberFilter.Portable"/> only members that pass. A <c>byte[]</c> is read as a collection, so its
+	/// pass, and <see cref="SelectorPolicy.Portable"/> only members that pass. A <c>byte[]</c> is read as a collection, so its
 	/// members (<c>Blob.Length</c>) don't parse.
 	/// </summary>
 	public abstract class ScalarMemberProviderTests<TFixture>(TFixture fixture, ITestOutputHelper output) : IClassFixture<TFixture>
@@ -76,7 +76,7 @@ namespace Steverzag.ProviderTests
 		public void Portable_AllowsOnlyMembersThatPass()
 		{
 			var failures = Selectors()
-				.Where(s => MemberFilter.Portable.Allows(s.Type, s.Member))
+				.Where(s => SelectorPolicy.Portable.Allows(s.Type, s.Member))
 				.Select(s => (s.Selector, Outcome: Run(s.Selector)))
 				.Where(r => r.Outcome != ProbeOutcome.Ok)
 				.Select(r => $"{r.Selector}: {r.Outcome}")

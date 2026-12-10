@@ -1,4 +1,3 @@
-using System.Diagnostics.CodeAnalysis;
 using System.Text;
 using System.Text.Json.Serialization;
 using Steverzag.QueryShaper.Serialization;
@@ -30,37 +29,39 @@ namespace Steverzag.QueryShaper
 	/// </example>
 	public sealed record ConditionNode : FilterNode
 	{
-		private readonly PropertySelector? _fieldSelector;
-		private readonly string? _unparsedField;
-		private readonly SelectorParseException? _fieldError;
+		private readonly string _field = null!;
 
 		/// <summary>Initializes a condition; set <see cref="Field"/> and <see cref="Condition"/>.</summary>
 		public ConditionNode() { }
 
-#pragma warning disable CS8618 // Field throws the parse error
-		[SetsRequiredMembers]
-		internal ConditionNode(string unparsedField, SelectorParseException fieldError)
-		{
-			_unparsedField = unparsedField;
-			_fieldError = fieldError;
-		}
-#pragma warning restore CS8618
-
 		/// <summary>The selector for the field to test, such as <c>Price</c> or <c>Reviews.Stars|Average()</c>.</summary>
 		/// <remarks>
-		/// A condition bound from JSON whose <c>field</c> isn't a valid selector keeps its text, and <c>IQueryShaper</c>
-		/// reports the error at that condition's <c>field</c>. Reading this property on such a condition throws the error.
+		/// The text is parsed when the filter is built. <c>IQueryShaper</c> reports a selector that isn't valid at this
+		/// condition's <c>field</c>.
 		/// </remarks>
 		/// <exception cref="ArgumentNullException">The value is <see langword="null"/>.</exception>
-		/// <exception cref="SelectorParseException">The condition was bound from JSON and its <c>field</c> isn't a valid selector.</exception>
-		[JsonConverter(typeof(PropertySelectorJsonConverter))]
-		public required PropertySelector Field
+		public required string Field
 		{
-			get => _fieldSelector ?? throw _fieldError!;
-			init => _fieldSelector = value ?? throw new ArgumentNullException(nameof(Field));
+			get => _field;
+			init
+			{
+				_field = value ?? throw new ArgumentNullException(nameof(Field));
+				Selector = null;
+			}
 		}
 
-		internal string FieldText => _fieldSelector?.ToString() ?? _unparsedField!;
+		// Set by the shaper's checks, cleared when Field changes.
+		internal PropertySelector? Selector { get; private init; }
+
+		internal ConditionNode WithSelector(PropertySelector selector) => this with { Selector = selector };
+
+		/// <inheritdoc/>
+		public bool Equals(ConditionNode? other)
+			=> other is not null && base.Equals(other) && _field == other._field && Condition == other.Condition
+			&& EqualityComparer<FilterValue?>.Default.Equals(Value, other.Value);
+
+		/// <inheritdoc/>
+		public override int GetHashCode() => HashCode.Combine(base.GetHashCode(), _field, Condition, Value);
 
 		/// <summary>The test to apply.</summary>
 		public FilterCondition Condition { get; init; }
@@ -76,7 +77,7 @@ namespace Steverzag.QueryShaper
 		{
 			if (base.PrintMembers(builder))
 				builder.Append(", ");
-			builder.Append($"Field = {FieldText}, Condition = {Condition}, Value = {Value}");
+			builder.Append($"Field = {Field},Condition = {Condition}, Value = {Value}");
 			return true;
 		}
 	}

@@ -113,10 +113,10 @@ namespace Steverzag.QueryShaper
 
 		/// <summary>
 		/// The members a request's filters and orders may reach. A field that reaches a hidden member is rejected as if
-		/// the member didn't exist. <see cref="MemberFilter.All"/> by default; consider <see cref="MemberFilter.Portable"/>
+		/// the member didn't exist. <see cref="SelectorPolicy.All"/> by default; consider <see cref="SelectorPolicy.Portable"/>
 		/// or a provider preset from the EF Core add-on.
 		/// </summary>
-		public MemberFilter MemberFilter { get; set; } = MemberFilter.All;
+		public SelectorPolicy SelectorPolicy { get; set; } = SelectorPolicy.All;
 
 		/// <summary>
 		/// Types the database can't sort, such as <see cref="decimal"/> on SQLite. An order on one is rejected as a request
@@ -152,7 +152,7 @@ namespace Steverzag.QueryShaper
 		internal QueryShaperOptions InMemory()
 		{
 			var copy = (QueryShaperOptions)MemberwiseClone();
-			copy.MemberFilter = MemberFilter.All;
+			copy.SelectorPolicy = SelectorPolicy.All;
 			copy.UnsortableTypes = new HashSet<Type>();
 			copy.UnsupportedConditions = new HashSet<UnsupportedCondition>();
 			return copy;

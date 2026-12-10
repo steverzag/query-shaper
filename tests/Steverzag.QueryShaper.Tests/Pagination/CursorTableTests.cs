@@ -28,7 +28,7 @@ namespace Steverzag.QueryShaper.Tests.Pagination
 			return request with { Page = (request.Page ?? new PageRequest()) with { After = after } };
 		}
 
-		private TableCursorPage Cursor(string json, string? after = null)
+		private CursorTablePage Cursor(string json, string? after = null)
 		{
 			using var context = Database.CreateContext();
 			return Shaper<TablesConfiguration>().CursorTable(context.Products, WithAfter(json, after));
@@ -138,7 +138,7 @@ namespace Steverzag.QueryShaper.Tests.Pagination
 			const string json = """{ "dataSource": { "source": "Products" }, "columns": ["Id"], "page": { "size": 2 } }""";
 
 			var first = await shaper.CursorTableAsync(Bind(json));
-			var second = shaper.CursorTable(WithAfter(json, first.NextCursor));
+			var second = await shaper.CursorTableAsync(WithAfter(json, first.NextCursor));
 
 			Assert.Equal([[1], [2]], first.Rows);
 			Assert.Equal([[4]], second.Rows);
@@ -150,12 +150,12 @@ namespace Steverzag.QueryShaper.Tests.Pagination
 		[InlineData("""{ "dataSource": { "rowSet": "sheet" }, "columns": ["A"] }""", "dataSource.rowSet")]
 		[InlineData("""{ "columns": ["Id"] }""", "dataSource")]
 		[InlineData("""{ "dataSource": { "source": "Nowhere" }, "columns": ["Id"] }""", "dataSource.source")]
-		public void ANamedTableThatIsntOneSource_IsRejected(string json, string path)
+		public async Task ANamedTableThatIsntOneSource_IsRejected(string json, string path)
 		{
 			using var context = Database.CreateContext();
 			var shaper = Shaper<NamedSourcesConfiguration>().WithContext(context);
 
-			Assert.Equal(path, Assert.Throws<QueryRequestException>(() => shaper.CursorTable(Bind(json))).Path);
+			Assert.Equal(path, (await Assert.ThrowsAsync<QueryRequestException>(async () => await shaper.CursorTableAsync(Bind(json)))).Path);
 		}
 
 		[Fact]

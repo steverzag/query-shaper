@@ -87,7 +87,7 @@ namespace Steverzag.QueryShaper.Tests.Filtering
 		{
 			using var context = Database.CreateContext();
 			var ids = context.Products
-				.OrderBy((PropertySelector)"Quantity > 60", OrderDirection.Descending)
+				.OrderBy("Quantity > 60", OrderDirection.Descending)
 				.Select(p => p.Id)
 				.ToArray();
 

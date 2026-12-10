@@ -52,11 +52,8 @@ namespace Steverzag.QueryShaper
 		/// <exception cref="InvalidOperationException">Nothing orders the rows, not even a primary key, which is a server error.</exception>
 		/// <example>
 		/// <code>
-		/// app.MapPost("/products/query", async (QueryRequest request, AppDb db, IQueryShaper shaper, CancellationToken ct) =>
-		/// {
-		///     var page = await shaper.PageAsync&lt;Product, ProductDto&gt;(db.Products, request, ct);
-		///     return new { items = page, page.PageIndex, page.PageSize, page.TotalCount, page.TotalPages };
-		/// });
+		/// app.MapPost("/products/query", (QueryRequest request, AppDb db, IQueryShaper shaper, CancellationToken ct) =>
+		///     shaper.PageAsync&lt;Product, ProductDto&gt;(db.Products, request, ct));   // { items, pageIndex, pageSize, totalCount, … }
 		/// </code>
 		/// </example>
 		public static Task<PaginatedList<TOut>> PageAsync<TIn, TOut>(this IQueryShaper shaper, IQueryable<TIn> source, QueryRequest request, CancellationToken cancellationToken = default)
@@ -109,14 +106,14 @@ namespace Steverzag.QueryShaper
 		}
 
 		/// <summary>
-		/// Applies a table request on the named source it names, as <see cref="IQueryShaper.QueryTable(TableRequest, Func{IQueryable, IReadOnlyList{OrderParameters}?}?)"/>
+		/// Applies a table request on the named source it names, as <see cref="IQueryShaper.QueryTableAsync(TableRequest, Func{IQueryable, IReadOnlyList{OrderParameters}?}?, CancellationToken)"/>
 		/// does, with the source's primary key as the fallback order, then counts and reads one page as
 		/// <see cref="TableAsync{T}(IQueryShaper, IQueryable{T}, TableRequest, CancellationToken)"/> does.
 		/// </summary>
 		/// <remarks>
 		/// Call it on a shaper bound with <see cref="IQueryShaper.WithContext{TContext}(TContext)"/>. The primary key is
 		/// found as for the overload with a source: when the named source starts from an entity of its type. A row set
-		/// (<c>"rowSet"</c>) is resolved first, through <see cref="IQueryShaper.QueryTableAsync"/>, and read in memory.
+		/// (<c>"rowSet"</c>) or a blend is read in memory.
 		/// </remarks>
 		/// <param name="shaper">The shaper, bound to the request's context.</param>
 		/// <param name="request">The request, naming its <c>source</c>.</param>
@@ -166,7 +163,7 @@ namespace Steverzag.QueryShaper
 		/// <returns>The columns, the page of rows and the cursor of the next page.</returns>
 		/// <exception cref="QueryRequestException">The request is invalid. A page error's path starts with <c>page</c>, such as <c>page.after</c>.</exception>
 		/// <exception cref="InvalidOperationException">No primary key is found and no default order is configured, which is a server error.</exception>
-		public static async Task<TableCursorPage> CursorTableAsync<T>(this IQueryShaper shaper, IQueryable<T> source, TableRequest request, CancellationToken cancellationToken = default)
+		public static async Task<CursorTablePage> CursorTableAsync<T>(this IQueryShaper shaper, IQueryable<T> source, TableRequest request, CancellationToken cancellationToken = default)
 		{
 			ArgumentNullException.ThrowIfNull(shaper);
 			ArgumentNullException.ThrowIfNull(source);
@@ -176,7 +173,7 @@ namespace Steverzag.QueryShaper
 		}
 
 		/// <summary>
-		/// Applies a table request on the named source it names, as <see cref="IQueryShaper.QueryCursorTable(TableRequest, Func{IQueryable, IReadOnlyList{OrderParameters}?}?)"/>
+		/// Applies a table request on the named source it names, as <see cref="IQueryShaper.QueryCursorTableAsync(TableRequest, Func{IQueryable, IReadOnlyList{OrderParameters}?}?, CancellationToken)"/>
 		/// does, with the source's primary key as the order's last field, and reads its page as
 		/// <see cref="CursorTableAsync{T}(IQueryShaper, IQueryable{T}, TableRequest, CancellationToken)"/> does.
 		/// </summary>
@@ -194,7 +191,7 @@ namespace Steverzag.QueryShaper
 		///     shaper.WithContext(db).CursorTableAsync(request, ct));   // { columns, rows, nextCursor, hasMore, pageSize }
 		/// </code>
 		/// </example>
-		public static async Task<TableCursorPage> CursorTableAsync(this IQueryShaper shaper, TableRequest request, CancellationToken cancellationToken = default)
+		public static async Task<CursorTablePage> CursorTableAsync(this IQueryShaper shaper, TableRequest request, CancellationToken cancellationToken = default)
 		{
 			ArgumentNullException.ThrowIfNull(shaper);
 			ArgumentNullException.ThrowIfNull(request);

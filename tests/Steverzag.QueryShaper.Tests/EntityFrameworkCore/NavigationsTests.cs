@@ -15,13 +15,13 @@ namespace Steverzag.QueryShaper.Tests.EntityFrameworkCore
 	{
 		private static readonly JsonSerializerOptions Web = new(JsonSerializerDefaults.Web);
 
-		private IQueryShaper Bound(bool navigations = true, MemberFilter? filter = null)
+		private IQueryShaper Bound(bool navigations = true, SelectorPolicy? filter = null)
 		{
 			using var model = database.CreateContext();
 			var shaper = new ServiceCollection()
 				.AddQueryShaper<ShopRelationsConfiguration>(o =>
 				{
-					o.MemberFilter = filter ?? MemberFilter.All;
+					o.SelectorPolicy = filter ?? SelectorPolicy.All;
 					if (navigations)
 						o.NavigationsOf(model.Model);
 				})
@@ -51,7 +51,7 @@ namespace Steverzag.QueryShaper.Tests.EntityFrameworkCore
 		[Fact]
 		public async Task TheHint_NamesAMemberTheFilterAllows()
 		{
-			var filter = MemberFilter.All.Except(c => c.Type == typeof(ShopContact) && c.Property.Name == nameof(ShopContact.Email));
+			var filter = SelectorPolicy.All.Except(c => c.Type == typeof(ShopContact) && c.Property.Name == nameof(ShopContact.Email));
 
 			var ex = await Assert.ThrowsAsync<QueryRequestException>(() => Bound(filter: filter).TableAsync(Bind(Join("Contact"))));
 

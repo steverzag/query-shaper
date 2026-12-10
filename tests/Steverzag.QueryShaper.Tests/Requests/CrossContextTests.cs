@@ -132,9 +132,9 @@ namespace Steverzag.QueryShaper.Tests.Requests
 		}
 
 		[Fact]
-		public void ARelationToAnotherContext_IsStillOffered()
+		public async Task ARelationToAnotherContext_IsStillOffered()
 		{
-			var next = Bound().Complete(new TableDataSource { Source = "Products" }, "Rev");
+			var next = await Bound().CompleteAsync(new TableDataSource { Source = "Products" }, "Rev");
 
 			Assert.Contains(next.Members, m => m.Name == "ReviewRows");
 		}

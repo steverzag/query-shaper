@@ -110,8 +110,9 @@ namespace Steverzag.QueryShaper
 
 	/// <summary>
 	/// Where a <see cref="TableRequest"/>'s rows come from: a named <see cref="Source"/> with its <see cref="Join"/> list, or
-	/// a <see cref="Union"/> of named sources. It's also what <see cref="IQueryShaper.Complete(TableDataSource, string, bool)"/>
-	/// and <see cref="IQueryShaper.DescribeSource(TableDataSource, string?, int)"/> read.
+	/// a <see cref="Union"/> of named sources, a <see cref="RowSet"/> or a <see cref="Blend"/>. It's also what
+	/// <see cref="IQueryShaper.CompleteAsync(TableDataSource, string, bool, CancellationToken)"/> and
+	/// <see cref="IQueryShaper.DescribeSourceAsync(TableDataSource, string?, int, CancellationToken)"/> read.
 	/// </summary>
 	/// <example>
 	/// <code>

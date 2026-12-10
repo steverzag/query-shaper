@@ -49,28 +49,28 @@ namespace Microsoft.Extensions.DependencyInjection
 
 		/// <summary>
 		/// Makes the injected <see cref="IQueryShaper"/> one per request, created by <see cref="IQueryShaperFactory"/> with
-		/// the member filter <paramref name="memberFilter"/> returns, such as the caller's role filter.
+		/// the selector policy <paramref name="policy"/> returns, such as the caller's role policy.
 		/// </summary>
 		/// <remarks>
 		/// Call it after <see cref="AddQueryShaper{TConfiguration}"/>. It replaces the singleton registration, so every
-		/// endpoint that injects <see cref="IQueryShaper"/> gets the request's filter, and none can miss it. A singleton
+		/// endpoint that injects <see cref="IQueryShaper"/> gets the request's policy, and none can miss it. A singleton
 		/// that injects <see cref="IQueryShaper"/> then can't be resolved (scope validation reports it).
 		/// <see cref="IQueryShaperFactory"/> stays a singleton, for code that wants another filter.
 		/// </remarks>
 		/// <param name="services">The service collection.</param>
-		/// <param name="memberFilter">The request's filter, from the request's services; <see cref="MemberFilter.All"/> adds nothing.</param>
+		/// <param name="policy">The request's policy, from the request's services; <see cref="SelectorPolicy.All"/> adds nothing.</param>
 		/// <returns>The service collection, to chain more calls.</returns>
 		/// <exception cref="InvalidOperationException"><see cref="AddQueryShaper{TConfiguration}"/> hasn't been called.</exception>
 		/// <example><code>services.AddScopedQueryShaper(sp => RoleFilters.For(sp.GetRequiredService&lt;CurrentUser&gt;()));</code></example>
-		public static IServiceCollection AddScopedQueryShaper(this IServiceCollection services, Func<IServiceProvider, MemberFilter> memberFilter)
+		public static IServiceCollection AddScopedQueryShaper(this IServiceCollection services, Func<IServiceProvider, SelectorPolicy> policy)
 		{
-			ArgumentNullException.ThrowIfNull(memberFilter);
-			return ReplaceShaper(services, sp => sp.GetRequiredService<IQueryShaperFactory>().Create(memberFilter(sp)));
+			ArgumentNullException.ThrowIfNull(policy);
+			return ReplaceShaper(services, sp => sp.GetRequiredService<IQueryShaperFactory>().Create(policy(sp)));
 		}
 
 		/// <summary>
 		/// Makes the injected <see cref="IQueryShaper"/> one per request as
-		/// <see cref="AddScopedQueryShaper(IServiceCollection, Func{IServiceProvider, MemberFilter})"/> does, also bound with
+		/// <see cref="AddScopedQueryShaper(IServiceCollection, Func{IServiceProvider, SelectorPolicy})"/> does, also bound with
 		/// <see cref="IQueryShaper.WithContext{TContext}(TContext)"/> to the request's <typeparamref name="TContext"/>, so
 		/// endpoints read named sources, relations, row sets and blends without binding.
 		/// </summary>
@@ -80,15 +80,15 @@ namespace Microsoft.Extensions.DependencyInjection
 		/// </remarks>
 		/// <typeparam name="TContext">The context the sources are registered for, resolved from the request's services.</typeparam>
 		/// <param name="services">The service collection.</param>
-		/// <param name="memberFilter">The request's filter, from the request's services; <see cref="MemberFilter.All"/> adds nothing.</param>
+		/// <param name="policy">The request's policy, from the request's services; <see cref="SelectorPolicy.All"/> adds nothing.</param>
 		/// <returns>The service collection, to chain more calls.</returns>
 		/// <exception cref="InvalidOperationException"><see cref="AddQueryShaper{TConfiguration}"/> hasn't been called.</exception>
 		/// <example><code>services.AddScopedQueryShaper&lt;ReportContext&gt;(sp => RoleFilters.For(sp.GetRequiredService&lt;CurrentUser&gt;()));</code></example>
-		public static IServiceCollection AddScopedQueryShaper<TContext>(this IServiceCollection services, Func<IServiceProvider, MemberFilter> memberFilter)
+		public static IServiceCollection AddScopedQueryShaper<TContext>(this IServiceCollection services, Func<IServiceProvider, SelectorPolicy> policy)
 			where TContext : notnull
 		{
-			ArgumentNullException.ThrowIfNull(memberFilter);
-			return ReplaceShaper(services, sp => sp.GetRequiredService<IQueryShaperFactory>().Create(memberFilter(sp)).WithContext(sp.GetRequiredService<TContext>()));
+			ArgumentNullException.ThrowIfNull(policy);
+			return ReplaceShaper(services, sp => sp.GetRequiredService<IQueryShaperFactory>().Create(policy(sp)).WithContext(sp.GetRequiredService<TContext>()));
 		}
 
 		private static IServiceCollection ReplaceShaper(IServiceCollection services, Func<IServiceProvider, IQueryShaper> create)

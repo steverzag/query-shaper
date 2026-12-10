@@ -91,7 +91,7 @@ namespace Steverzag.QueryShaper.Tests.Aggregating
 			var page = context.Products.OrderBy(p => p.Id).SelectValues([nameof(Product.Name)]).Paginate(2, 3);
 
 			Assert.Equal(2, page.TotalPages);
-			Assert.Equal(["Rake"], page.Select(r => Value(r, nameof(Product.Name))));
+			Assert.Equal(["Rake"], page.Items.Select(r => Value(r, nameof(Product.Name))));
 		}
 	}
 }

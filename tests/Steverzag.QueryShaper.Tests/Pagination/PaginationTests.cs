@@ -21,7 +21,7 @@ namespace Steverzag.QueryShaper.Tests.Pagination
 
 		private static void AssertPage(PaginatedList<int> page, int[] items, int pageIndex, int totalPages, bool hasPrevious, bool hasNext, int? totalCount = null, int? pageSize = null)
 		{
-			Assert.Equal(items, page);
+			Assert.Equal(items, page.Items);
 			Assert.Equal(pageIndex, page.PageIndex);
 			Assert.Equal(totalPages, page.TotalPages);
 			Assert.Equal(hasPrevious, page.HasPreviousPage);
@@ -97,7 +97,7 @@ namespace Steverzag.QueryShaper.Tests.Pagination
 		{
 			var page = Page(pageIndex, pageSize);
 
-			Assert.Equal(itemsOnPage, page.Count);
+			Assert.Equal(itemsOnPage, page.Items.Count);
 			Assert.Equal(4, page.TotalCount);
 			Assert.Equal(pageSize, page.PageSize);
 		}
@@ -155,25 +155,33 @@ namespace Steverzag.QueryShaper.Tests.Pagination
 		// ---- read-only
 
 		[Fact]
-		public void IsReadOnly_NotAMutableCollection()
+		public void IsAPlainObject_WithReadOnlyItems()
 		{
-			// Guards against the type going back to List<T> (or picking up a mutable interface) later.
-			var interfaces = typeof(PaginatedList<int>).GetInterfaces();
-
-			Assert.Contains(typeof(IReadOnlyList<int>), interfaces);
-			Assert.DoesNotContain(typeof(ICollection<int>), interfaces);
-			Assert.DoesNotContain(typeof(System.Collections.IList), interfaces);
+			// Guards against the type going back to a collection, which System.Text.Json writes as a bare array.
+			Assert.DoesNotContain(typeof(System.Collections.IEnumerable), typeof(PaginatedList<int>).GetInterfaces());
 			Assert.Equal(typeof(object), typeof(PaginatedList<int>).BaseType);
+
+			var items = new PaginatedList<int>([5, 6], count: 7, pageIndex: 3, pageSize: 2).Items;
+			Assert.False(items is ICollection<int> { IsReadOnly: false });
+			Assert.False(items is System.Collections.IList { IsReadOnly: false });
 		}
 
 		[Fact]
-		public void IndexerAndCount_ReadThisPage()
+		public void Serializes_AsAnObject_WithTheItemsAndTheCounts()
+		{
+			var page = new PaginatedList<int>([5, 6], count: 7, pageIndex: 3, pageSize: 2);
+
+			var json = System.Text.Json.JsonSerializer.Serialize(page, new System.Text.Json.JsonSerializerOptions(System.Text.Json.JsonSerializerDefaults.Web));
+
+			Assert.Equal("""{"items":[5,6],"pageIndex":3,"pageSize":2,"totalCount":7,"totalPages":4,"hasPreviousPage":true,"hasNextPage":true}""", json);
+		}
+
+		[Fact]
+		public void Items_HoldThisPage()
 		{
 			var page = Page(2, 3);
 
-			Assert.Equal(4, Assert.Single(page));
-			Assert.Equal(4, page[0]);
-			Assert.Throws<IndexOutOfRangeException>(() => page[1]);
+			Assert.Equal(4, Assert.Single(page.Items));
 		}
 
 		[Fact]
@@ -185,7 +193,7 @@ namespace Steverzag.QueryShaper.Tests.Pagination
 			items.Add(7);
 			items[0] = 99;
 
-			Assert.Equal([5, 6], page);
+			Assert.Equal([5, 6], page.Items);
 		}
 
 		[Fact]
@@ -239,7 +247,7 @@ namespace Steverzag.QueryShaper.Tests.Pagination
 			var expected = Page(pageIndex, pageSize);
 			var actual = await PageAsync(pageIndex, pageSize);
 
-			AssertPage(actual, [.. expected], expected.PageIndex, expected.TotalPages, expected.HasPreviousPage, expected.HasNextPage, expected.TotalCount, expected.PageSize);
+			AssertPage(actual, [.. expected.Items], expected.PageIndex, expected.TotalPages, expected.HasPreviousPage, expected.HasNextPage, expected.TotalCount, expected.PageSize);
 		}
 
 		[Fact]

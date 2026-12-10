@@ -14,14 +14,14 @@ namespace Steverzag.QueryShaper.Tests.Requests
 	{
 		private static readonly JsonSerializerOptions Web = new(JsonSerializerDefaults.Web);
 
-		private static readonly MemberFilter NoDescription = MemberFilter.All.Hide<Product>(p => p.Description);
-		private static readonly MemberFilter NoCategoryName = MemberFilter.All.Hide<Category>(c => c.Name);
-		private static readonly MemberFilter NothingSearchable = NoDescription.Hide<Product>(p => p.Name).Hide<Category>(c => c.Name);
+		private static readonly SelectorPolicy NoDescription = SelectorPolicy.All.Hide<Product>(p => p.Description);
+		private static readonly SelectorPolicy NoCategoryName = SelectorPolicy.All.Hide<Category>(c => c.Name);
+		private static readonly SelectorPolicy NothingSearchable = NoDescription.Hide<Product>(p => p.Name).Hide<Category>(c => c.Name);
 
 		private static ServiceProvider Provider(Action<QueryShaperOptions>? configure = null)
 			=> new ServiceCollection().AddQueryShaper<ProductThreeLookupsConfiguration>(configure).BuildServiceProvider();
 
-		private static IQueryShaper Shaper(MemberFilter filter, Action<QueryShaperOptions>? configure = null)
+		private static IQueryShaper Shaper(SelectorPolicy filter, Action<QueryShaperOptions>? configure = null)
 			=> Provider(configure).GetRequiredService<IQueryShaperFactory>().Create(filter);
 
 		private static QueryRequest Search(string text) => JsonSerializer.Deserialize<QueryRequest>($$"""{ "search": "{{text}}" }""", Web)!;
@@ -35,7 +35,7 @@ namespace Steverzag.QueryShaper.Tests.Requests
 		[Fact]
 		public void AHiddenLookup_IsSkipped_TheOthersStillSearch()
 		{
-			var admin = Shaper(MemberFilter.All);
+			var admin = Shaper(SelectorPolicy.All);
 			var vendor = Shaper(NoDescription);
 
 			Assert.Equal([1], Ids(admin, "steel"));
@@ -47,14 +47,14 @@ namespace Steverzag.QueryShaper.Tests.Requests
 		[Fact]
 		public void ALookupThroughANavigation_IsCheckedOnTheRelatedType()
 		{
-			Assert.Equal([1, 3], Ids(Shaper(MemberFilter.All), "tools"));
+			Assert.Equal([1, 3], Ids(Shaper(SelectorPolicy.All), "tools"));
 			Assert.Empty(Ids(Shaper(NoCategoryName), "tools"));
 		}
 
 		[Fact]
 		public void TheGlobalFilter_AppliesToTheInjectedShaper()
 		{
-			using var provider = Provider(o => o.MemberFilter = NoDescription);
+			using var provider = Provider(o => o.SelectorPolicy = NoDescription);
 			using var context = Database.CreateContext();
 
 			Assert.Empty(provider.GetRequiredService<IQueryShaper>().Query(context.Products, Search("steel")));

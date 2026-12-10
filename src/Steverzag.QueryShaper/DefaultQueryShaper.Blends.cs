@@ -2,7 +2,7 @@ using System.Collections.Concurrent;
 using System.Globalization;
 using System.Linq.Expressions;
 using System.Reflection;
-using MemberFilter = Steverzag.PropertySelectors.MemberFilter;
+using SelectorPolicy = Steverzag.PropertySelectors.SelectorPolicy;
 using System.Text;
 using System.Text.RegularExpressions;
 using Steverzag.PropertySelectors.Metadata;
@@ -70,7 +70,7 @@ namespace Steverzag.QueryShaper
 			var joined = Join(dataSource.Blend!, sides);
 			var rows = BlendRows.Build(sides.Count, joined);
 
-			var shaper = new DefaultQueryShaper(this, MemberFilter.All, null, _options.InMemory());
+			var shaper = new DefaultQueryShaper(this, SelectorPolicy.All, null, _options.InMemory());
 			var rewritten = UnionAliases.Rewrite(request, (text, path) => RewriteBlend(text, path, sides, partialAt: null).Text);
 			TableQuery table;
 			using (InMemoryFunctions.EverythingInMemory())
@@ -593,7 +593,7 @@ namespace Steverzag.QueryShaper
 			var rowType = BlendRows.RowType(sides.Count);
 			var root = grouped ? GroupOf(rowType) : rowType;
 			var set = inMemory ? InMemoryFunctions.Set : InMemoryFunctions.RowFunctions;
-			SelectorContinuations Run(string text) => AtPrefix(() => MemberFilter.All.CompleteWith(root, text, set));
+			SelectorContinuations Run(string text) => AtPrefix(() => SelectorPolicy.All.CompleteWith(root, text, set));
 
 			var trailing = TrailingReference().Match(prefix);
 			var partialAt = trailing.Success && UnionAliases.IsHead(prefix, trailing.Index) ? trailing.Index : (int?)null;
@@ -674,7 +674,7 @@ namespace Steverzag.QueryShaper
 		}
 
 		private QueryDescription DescribeInMemoryOf<T>(string from, int depth) =>
-			QueryDescriber.DescribeFields<T>(MemberFilter.All, _options.InMemory(), searchable: false, from, depth, sets: [InMemoryFunctions.RowFunctions]);
+			QueryDescriber.DescribeFields<T>(SelectorPolicy.All, _options.InMemory(), searchable: false, from, depth, sets: [InMemoryFunctions.RowFunctions]);
 
 		[GeneratedRegex(@"^[A-Za-z_][A-Za-z0-9_]*$")]
 		private static partial Regex Identifier();

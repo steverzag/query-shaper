@@ -426,8 +426,8 @@ namespace Steverzag.QueryShaper.Tests.Mapping
 				.Map<Product, ProductSummary>(SummaryMapper())
 				.Paginate(1, 2);
 
-			Assert.Equal(["Shovel", "Rake"], page.Select(r => r.Name));
-			Assert.Equal(["Garden", "Garden"], page.Select(r => r.CategoryName));
+			Assert.Equal(["Shovel", "Rake"], page.Items.Select(r => r.Name));
+			Assert.Equal(["Garden", "Garden"], page.Items.Select(r => r.CategoryName));
 			Assert.Equal(2, page.TotalPages);
 		}
 	}

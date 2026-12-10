@@ -43,7 +43,7 @@ namespace Steverzag.QueryShaper.Extensibility
 		/// <typeparam name="T">The source type.</typeparam>
 		/// <param name="source">The query.</param>
 		/// <param name="request">The request. Its page has a size and an <c>after</c>, never an index.</param>
-		/// <param name="uniqueKey">A unique key to end the order with, such as the primary key the EF add-on passes. It's trusted: it isn't validated against the member filter.</param>
+		/// <param name="uniqueKey">A unique key to end the order with, such as the primary key the EF add-on passes. It's trusted: it isn't validated against the selector policy.</param>
 		/// <returns>The query to read, and how to build the page from what it reads.</returns>
 		/// <exception cref="QueryRequestException">The request is invalid, such as a page index or a cursor this endpoint didn't return (path <c>page.after</c>).</exception>
 		/// <exception cref="InvalidOperationException">No default order is configured and no <paramref name="uniqueKey"/> is given, which is a server error.</exception>

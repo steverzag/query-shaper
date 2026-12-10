@@ -14,15 +14,15 @@ namespace Steverzag.QueryShaper.Tests.Requests
 	public class ShaperCompleteTests
 	{
 		// The global filter hides Description; a vendor also may not see stock quantities.
-		private static readonly MemberFilter Global = MemberFilter.All.Hide<Product>(p => p.Description);
-		private static readonly MemberFilter Vendor = MemberFilter.All.Hide<Product>(p => p.Quantity);
+		private static readonly SelectorPolicy Global = SelectorPolicy.All.Hide<Product>(p => p.Description);
+		private static readonly SelectorPolicy Vendor = SelectorPolicy.All.Hide<Product>(p => p.Quantity);
 
 		private static IQueryShaperFactory Factory() => new ServiceCollection()
-			.AddQueryShaper<ProductSearchAndMapConfiguration>(o => o.MemberFilter = Global)
+			.AddQueryShaper<ProductSearchAndMapConfiguration>(o => o.SelectorPolicy = Global)
 			.BuildServiceProvider().GetRequiredService<IQueryShaperFactory>();
 
 		private static IQueryShaper Shaper() => new ServiceCollection()
-			.AddQueryShaper<ProductSearchAndMapConfiguration>(o => o.MemberFilter = Global)
+			.AddQueryShaper<ProductSearchAndMapConfiguration>(o => o.SelectorPolicy = Global)
 			.BuildServiceProvider().GetRequiredService<IQueryShaper>();
 
 		private static string[] Names(SelectorContinuations next) => [.. next.Members.Select(m => m.Name)];

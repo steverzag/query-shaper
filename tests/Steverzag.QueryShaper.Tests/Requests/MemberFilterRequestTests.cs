@@ -9,16 +9,16 @@ using Steverzag.QueryShaper.Tests.Infrastructure;
 
 namespace Steverzag.QueryShaper.Tests.Requests
 {
-	/// <summary><see cref="QueryShaperOptions.MemberFilter"/>: client selectors that reach a hidden member are rejected with their path.</summary>
+	/// <summary><see cref="QueryShaperOptions.SelectorPolicy"/>: client selectors that reach a hidden member are rejected with their path.</summary>
 	public class MemberFilterRequestTests(SqliteDatabaseFixture database) : DatabaseTestBase(database)
 	{
 		private static readonly JsonSerializerOptions Web = new(JsonSerializerDefaults.Web);
 
-		private static readonly MemberFilter NoPrice = MemberFilter.Portable.Hide<Product>(p => p.Price);
+		private static readonly SelectorPolicy NoPrice = SelectorPolicy.Portable.Hide<Product>(p => p.Price);
 
-		private static IQueryShaper Shaper(MemberFilter? filter = null)
+		private static IQueryShaper Shaper(SelectorPolicy? filter = null)
 			=> new ServiceCollection()
-				.AddQueryShaper<ProductSearchAndMapConfiguration>(o => { if (filter is not null) o.MemberFilter = filter; })
+				.AddQueryShaper<ProductSearchAndMapConfiguration>(o => { if (filter is not null) o.SelectorPolicy = filter; })
 				.BuildServiceProvider()
 				.GetRequiredService<IQueryShaper>();
 
@@ -33,7 +33,7 @@ namespace Steverzag.QueryShaper.Tests.Requests
 		[Fact]
 		public void TheDefault_IsAll()
 		{
-			Assert.Same(MemberFilter.All, new QueryShaperOptions().MemberFilter);
+			Assert.Same(SelectorPolicy.All, new QueryShaperOptions().SelectorPolicy);
 			using var context = Database.CreateContext();
 			var query = Shaper().Query(context.Products, Bind("""{ "filters": [ { "field": "OpensAt.Ticks", "condition": "GreaterThan", "value": 0 } ] }"""));
 
@@ -104,13 +104,13 @@ namespace Steverzag.QueryShaper.Tests.Requests
 				""";
 
 			Assert.Equal(Sql(Shaper(), json), Sql(Shaper(NoPrice), json));
-			Assert.Equal(Sql(Shaper(), json), Sql(Shaper(MemberFilter.Portable), json));
+			Assert.Equal(Sql(Shaper(), json), Sql(Shaper(SelectorPolicy.Portable), json));
 		}
 
 		[Fact]
 		public void TheConfiguredSearch_SkipsHiddenLookups()
 		{
-			var shaper = Shaper(MemberFilter.All.Hide<Product>(p => p.Name));
+			var shaper = Shaper(SelectorPolicy.All.Hide<Product>(p => p.Name));
 
 			var ex = Assert.Throws<QueryRequestException>(() => Sql(shaper, """{ "search": "a" }"""));
 			Assert.Equal("search", ex.Path);
@@ -120,11 +120,11 @@ namespace Steverzag.QueryShaper.Tests.Requests
 		public void ANullFilter_FailsWhenTheShaperIsResolved()
 		{
 			var provider = new ServiceCollection()
-				.AddQueryShaper<ProductSearchAndMapConfiguration>(o => o.MemberFilter = null!)
+				.AddQueryShaper<ProductSearchAndMapConfiguration>(o => o.SelectorPolicy = null!)
 				.BuildServiceProvider();
 
 			var ex = Assert.Throws<InvalidOperationException>(() => provider.GetRequiredService<IQueryShaper>());
-			Assert.Contains(nameof(QueryShaperOptions.MemberFilter), ex.Message);
+			Assert.Contains(nameof(QueryShaperOptions.SelectorPolicy), ex.Message);
 		}
 	}
 }

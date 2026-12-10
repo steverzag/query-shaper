@@ -21,7 +21,7 @@ namespace Steverzag.ProviderTests
 		{
 			await using var context = fixture.CreateContext();
 			var page = await Shaper.PageAsync(context.Scalars, new QueryRequest { Order = order });
-			return [.. page.Select(s => s.Id)];
+			return [.. page.Items.Select(s => s.Id)];
 		}
 
 		[Fact]

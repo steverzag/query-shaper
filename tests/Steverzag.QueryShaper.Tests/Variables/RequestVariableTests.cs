@@ -123,7 +123,7 @@ namespace Steverzag.QueryShaper.Tests.Variables
 
 			var page = await Shaper().PageAsync(context.Products, request);
 
-			Assert.Equal([3], page.Select(p => p.Id));
+			Assert.Equal([3], page.Items.Select(p => p.Id));
 			Assert.Equal(3, page.TotalCount);
 		}
 
@@ -193,7 +193,7 @@ namespace Steverzag.QueryShaper.Tests.Variables
 		[Fact]
 		public void AVariable_IsCheckedAgainstTheMemberFilter()
 		{
-			var shaper = Shaper(o => o.MemberFilter = MemberFilter.All.Hide<Product>(p => p.Price));
+			var shaper = Shaper(o => o.SelectorPolicy = SelectorPolicy.All.Hide<Product>(p => p.Price));
 
 			Assert.Equal("let.p", Rejected("""{ "let": { "p": "Sum(Price)" } }""", shaper).Path);
 		}

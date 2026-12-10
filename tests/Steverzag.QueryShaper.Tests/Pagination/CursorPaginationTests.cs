@@ -448,7 +448,7 @@ namespace Steverzag.QueryShaper.Tests.Pagination
 		{
 			using var context = Database.CreateContext();
 			var page = Shaper(withDefault: true).Page(context.Products, WithPage(new QueryRequest(), 2, ""));
-			Assert.Equal(2, page.Count);
+			Assert.Equal(2, page.Items.Count);
 		}
 
 		[Fact]
