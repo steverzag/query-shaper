@@ -5051,3 +5051,179 @@ rules.
 **Decision:** the set is public in QueryShaper's root as `QueryShaperFunctions.InMemory` (`f.Set ==
 QueryShaperFunctions.InMemory`). No `IsInMemory()` extension on top (no API for one-liners).
 **Consequence:** additive.
+
+### 115: Contracts kept apart inside one package, ready to split (2026-12-09)
+**Status:** accepted (owner, 2026-12-09). Prerelease sprint, theme 6, non-relational sources. To build.
+**Context:** a non-relational source such as Elasticsearch is another provider, and QueryShaper shouldn't know which
+provider runs a request. QueryShaper holds two layers: the contracts (requests, the filter tree, results,
+descriptions, limits, exceptions), plain data and already source-neutral, and the engine that turns a request into
+an `IQueryable`. A second engine would read the same contracts (grids map to a search DSL; grouped tables to
+aggregations; joins and unions would be refused by its preset; blends would work if they read sides through the
+engine). A `MediatR.Contracts`-style package now means another package to release with no second engine to need it.
+**Decision:**
+1. No `Abstractions` package and no new namespace now. A type moved to another assembly keeps its full name through
+   `[TypeForwardedTo]`, so the namespace needn't change; a new one would break every `using` and undo 082's single
+   `using`.
+2. The contract types move into a `Contracts/` folder of `Steverzag.QueryShaper` (folders needn't match namespaces,
+   082.7).
+3. An architecture test fails if a contract type exposes an engine type (`IQueryable`, `Expression`, anything from
+   EF) in a public member, or depends on a non-contract QueryShaper type. It stands in for the compile-time check a
+   separate package would give.
+4. "Contracts carry no engine types" is part of the 1.0 promise.
+5. When a second engine exists: create `Steverzag.QueryShaper.Abstractions`, move `Contracts/` into it, forward each
+   type from `Steverzag.QueryShaper`, and extract the engine interface from the two real engines (a store, 099, would
+   carry an engine besides its preset). No user code changes.
+**Considered:** the package now (another package to version and release); an `IQueryEngine` interface now (shaped by
+one implementation, likely wrong).
+**Consequence:** none for users.
+
+### 116: The provider recipe: tests assert the preset, probes draft it (2026-12-09)
+**Status:** accepted (owner, 2026-12-09). Prerelease sprint, theme 6, more EF providers. To build.
+**Context:** adding a provider today takes a fixture, one test subclass per test class (about 26), presets in three
+classes (one under 098), reading four probes' failures by hand, and editing 32 expectations that branch on a closed
+`Provider` enum. The enum is what stops a third party from using the test kit (098.6): they can't add their provider
+to it.
+**Decision:**
+1. Provider tests assert the promise against the fixture's preset, not a provider name: the request runs and returns
+   the right rows, or the preset refuses it with a 400. Branches on `Provider` become preset lookups.
+2. Genuine data quirks (SQL Server's datetime precision, for example) are properties the fixture declares. The
+   `Provider` enum goes away.
+3. The probes write a draft preset: what failed, in preset terms ("hide `AddDays` on `DateTimeOffset`", "`TimeSpan`
+   unsortable"), instead of raw test failures.
+4. The recipe is documented: a fixture, the probes, the preset from their draft, one test subclass per test class,
+   the kit.
+5. How the kit is published goes with versioning (theme 6, package layout).
+**Consequence:** internal to the test project; the 32 branches are rewritten.
+
+### 117: The EF family versions in lockstep; the test kit is a package (2026-12-09)
+**Status:** accepted (owner, 2026-12-09). Prerelease sprint, theme 6, package layout. Applies from 1.0.
+**Decision:**
+1. The EF base package and every provider package (`.Sqlite`, `.SqlServer`, `.PostgreSql`) share one version
+   number, its major following EF Core's (037), as EF Core's own provider packages do. A preset fix for one provider
+   releases the family with a patch. Lockstep is the number, not the day: a provider package can ship a major later
+   when its EF provider does (Npgsql's usually follows EF by weeks).
+2. The repository split stays as 039: PropertySelectors in one repository; QueryShaper and the whole EF family in
+   the other.
+3. The provider test kit (116) is published as `Steverzag.QueryShaper.EntityFrameworkCore.Specification.Tests`:
+   the abstract xUnit test classes, the fixture base and the probes, versioned with the EF family, after EF Core's
+   own `…Specification.Tests` packages.
+
+### 118: Provider packages are built on public API only (2026-12-09)
+**Status:** accepted (owner, 2026-12-09). Prerelease sprint, theme 6, extension points. To build with 098.
+**Context:** `InternalsVisibleTo` appears once, for PropertySelectors' own tests; the EF add-on is built on
+QueryShaper's public API (`IQueryShaperPipeline`), so a third party could write it today. After 096–098 a provider
+package also builds a preset, defines provider versions of built-ins, and verifies them.
+**Decision:**
+1. Our provider packages (`.Sqlite`, `.SqlServer`, `.PostgreSql`) use only the EF base's and the core's public API;
+   never `InternalsVisibleTo`. Whatever they need that's internal becomes public, so a third party has it too. The
+   architecture test (115) checks that no library grants `InternalsVisibleTo` to a provider package.
+2. Provider versions of built-ins are defined with the same public registration API apps use (`FunctionSignature`,
+   `FunctionOptions` with `Override`, 109.3), scoped to the preset instead of the global registry: one way to define
+   a function, for an app or a provider.
+3. The preset's building blocks are public (098.3); the published kit (117) verifies the result.
+**Consequence:** additive; it fixes what "public building blocks" has to cover when 098 is built.
+
+### 119: Three kinds of error; failures caused by the data are a 400 (2026-12-09)
+**Status:** accepted (owner, 2026-12-09). Prerelease sprint, theme 7, the error rule. To build with 098.
+**Context:** the checked layer turns every request problem into `QueryRequestException` with a path; app mistakes
+throw `InvalidOperationException` / `ArgumentException`; the trusted layer throws raw exceptions, its caller owning
+its input. What still reaches a 500 depends on the data: only overflow is caught (`ValueOverflow`: SQLSTATE 22003,
+SQL Server 8115 / 232). Division by zero is a 500 on SQL Server and PostgreSQL, `null` on SQLite, a 500 in memory on
+`int` and `null` in in-memory columns; a date out of range (SQL Server 517, PostgreSQL 22008) is a 500.
+**Decision:**
+1. **The request's fault, found before running:** `QueryRequestException`, a 400 at the request's path (as today).
+2. **The app's fault:** `InvalidOperationException` / `ArgumentException`, at startup wherever possible (as today).
+3. **The data's fault while running:** a `QueryRequestException` (400) at the request level that names what failed
+   on the data (overflow, division by zero, a date out of range) and lists the selectors that could cause it, as the
+   overflow hint does. `ValueOverflow` becomes a general data-error guard; each preset's hook (098) recognizes its
+   provider's codes, and in memory the matching .NET exceptions (`OverflowException`, `DivideByZeroException`, an
+   `ArgumentOutOfRangeException` from date math) map the same way.
+4. What's left as a 500 is a server problem (connection, timeout) or a provider without a preset (no promise, 098.3).
+**Consequence:** the known data 500s become 400s; division by zero's own semantics are decided apart (120).
+**Amended by 120 (same day):** division by zero gives `null` everywhere, so it never reaches this guard.
+
+### 120: Division by zero gives `null` everywhere (2026-12-09)
+**Status:** accepted (owner, 2026-12-09). Prerelease sprint, theme 7. To build. Amends 119.3: division by zero is no
+longer a data error.
+**Context:** `x / 0` is `null` on SQLite and in in-memory columns, and fails the whole read on SQL Server,
+PostgreSQL and in memory on `int`.
+**Decision:**
+1. A division (`/`) builds as `b == 0 ? null : a / b`, translated to a `CASE`; one zero row gives one empty
+   cell, as a spreadsheet's `#DIV/0!` marks a cell without failing the sheet.
+2. Its declared type is nullable (`decimal` → `decimal?`), under 102's rules: the value can be missing.
+3. Same in every engine: SQLite, SQL Server, PostgreSQL, in memory and in-memory columns.
+**Considered:** a 400 everywhere (after 119): types unchanged, but one zero row fails the whole report and every
+author writes `If(Orders == 0, null, Revenue / Orders)`.
+**Consequence:** breaking for declared types of divisions; a `CASE` per division in the SQL.
+
+### 121: A client reads only messages the libraries wrote (2026-12-09)
+**Status:** accepted (owner, 2026-12-09). Prerelease sprint, theme 7, message style. To build.
+**Context:** the style is consistent (one or two sentences, what's wrong then what to do, names in single quotes,
+paths like `filters[0].value`). Fifteen sites forward a wrapped exception's `Message`; most wrap our own
+`SelectorParseException`, but some forward .NET's text (`FilteringExtensions`: `InvalidCastException`,
+`FormatException`, `ArgumentException`; `RequestVariables`: also `InvalidOperationException`,
+`ArithmeticException`), which can name an internal type or mean nothing to a client.
+**Decision:**
+1. A wrapped exception's `Message` reaches the client only when it's ours (`SelectorParseException`,
+   `QueryRequestException`, or one of our internal types). Anything else gets a fixed message for its path ("This
+   value can't be read as a date."), and stays in `InnerException` for logs, as a hidden member's reason does.
+2. Our own throws of .NET types in value conversion (`InvalidCastException`, `FormatException` with our messages)
+   become an internal exception type of ours, so the rule is a type check.
+3. A test sends bad values of every kind (filters, `let`, cursors, casts) and checks no message carries a .NET
+   type's full name or a framework phrase.
+4. The style is written into both libraries' error docs: sentences, quoted names, paths.
+**Consequence:** some 400 messages change wording; no shape change.
+
+### 122: Safe defaults for a public endpoint; blends are opt-in (2026-12-09)
+**Status:** accepted (owner, 2026-12-09). Prerelease sprint, theme 8, guard rails. To build.
+**Context:** the limits on what the database does (selector length 2,000 and depth 32, 50 filters, 100 list values,
+10 orders, page 100, 5 group keys, 3 joins, relation depth 3, 10 branches, describe depth 5) are safe for a public
+endpoint. What a request holds in server memory isn't: a blend row is a fixed slot type of about 1 KB, so the
+defaults (4 sides of 50,000 rows, 100,000 blended rows) let one request hold some 250–300 MB.
+**Decision:** these are defaults only; every one is a `QueryShaperOptions` property an app sets to any value, with
+no ceiling (startup checks only that a value makes sense).
+1. Blends are opt-in: `MaxBlendSides` defaults to 0 and a blend is a 400 ("This endpoint doesn't blend.") until the
+   app sets it; 0 is a valid value. Row sets are already opt-in (`AddRowSets`).
+2. When enabled, the in-memory defaults are 10,000 rows per side (`MaxBlendSideRows`) and 20,000 blended rows
+   (`MaxBlendRows`), some 30–50 MB at worst.
+3. The docs give the worst-case memory beside each in-memory limit.
+4. `MaxAggregates` caps every table column, not just aggregates: it becomes `MaxColumns` (and in `QueryLimits`).
+5. Command timeouts, rate limiting and request body size are ASP.NET's and EF's settings, listed in "What the
+   libraries leave to you".
+**Consequence:** breaking for apps that blend (they set `MaxBlendSides`) and for those that rely on the larger
+defaults or on `MaxAggregates`.
+
+### 123: Property-based tests for the parser and the request binder (2026-12-09)
+**Status:** accepted (owner, 2026-12-09). Prerelease sprint, theme 8, fuzzing. To build.
+**Context:** no test project uses property-based or fuzz testing; the parser has some 120 probe selectors (030),
+the binder its example tests.
+**Decision:**
+1. CsCheck property tests (MIT, shrinks a failure to its smallest form), on invariants, not expected outputs.
+2. **The parser:** random strings and grammar-shaped ones (real tokens, then mutated). It parses or throws
+   `SelectorParseException` (never another exception or a stack overflow), within a time budget; what parses
+   round-trips through `ToString()`; the generic and non-generic forms agree on validity.
+3. **The binder and the shaper:** valid sample requests (grid, table, union, blend, cursor) mutated (wrong JSON
+   types, huge or negative numbers, deep nesting, nulls, unknown fields). Binding gives the request or a
+   `JsonException`; shaping gives a result or a `QueryRequestException`; every message passes 121's check; each case
+   ends within its budget.
+4. A few hundred cases per property in the normal run; a `Fuzz` category with many thousands before each release. A
+   failing seed becomes a regular regression test.
+**Considered:** coverage-guided fuzzing (SharpFuzz with libFuzzer) now: a separate harness and long runs; a later
+item if the property tests keep finding bugs.
+
+### 124: The trust model in one place; `MaxValueLength` (2026-12-09)
+**Status:** accepted (owner, 2026-12-09). Prerelease sprint, theme 8, the trust model. To build (docs and one option).
+**Context:** what the libraries promise about client input is spread over `query-shaper.md`'s Security section, the
+"two layers" section, PropertySelectors' "What's left to you", and decisions 047, 060, 108, 119 and 121. The
+Security section also says no option limits the length of a single filter value.
+**Decision:**
+1. A "Trust model" section opens Security in `query-shaper.md`; PropertySelectors' docs link to it and keep a short
+   version for apps that use it alone. Four parts: who is trusted (app code and configuration, not anything in a
+   request); what the libraries promise for client input (only what the policy allows is reachable on every path
+   client input takes, a hidden member reads as missing, the guard rails hold, only the libraries' messages reach a
+   client, with a preset a request runs right or is a 400); where the promise stops on purpose (the trusted layer
+   and plain parses, row-level access and navigations, query cost, custom functions and `ConfigureSearch`
+   expressions, HTTP); and a checklist for a public endpoint.
+2. `QueryShaperOptions.MaxValueLength` (default 1,000 characters, configurable like every limit, 122) caps a single
+   filter value, as `MaxSearchLength` caps `search`; it's in `QueryLimits` too.
+**Consequence:** a filter value longer than 1,000 characters becomes a 400 unless the app raises the limit.

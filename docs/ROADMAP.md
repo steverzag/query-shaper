@@ -1963,30 +1963,46 @@ Make the common cases short without adding API for one-liners.
 
 **6. Future scaling.**
 How the projects grow without redesign: more providers, more data sources.
-- [ ] A non-relational source such as Elasticsearch: does it go through `IQueryable` (a LINQ provider), through its
+- [x] A non-relational source such as Elasticsearch: does it go through `IQueryable` (a LINQ provider), through its
   own package that reads the same `QueryRequest`, or not at all (decision 006: the core uses only `IQueryable`)? What
   in the request model would have to be source-neutral (the filter tree, conditions, selectors) and what stays
-  `IQueryable`-only?
-- [ ] More EF Core providers (MySQL, Oracle, Cosmos): what adding one costs today (presets, probes, provider tests)
-  and how to make that a recipe.
-- [ ] Package layout: one EF add-on vs. per-provider packages; the repository split (decision 039) and the versioning
+  `IQueryable`-only? **Decided 2026-12-09 (decision 115):** its own package, someday; the contracts stay in
+  a `Contracts/` folder guarded by an architecture test, ready to move to an `Abstractions` package by type forwarding.
+- [x] More EF Core providers (MySQL, Oracle, Cosmos): what adding one costs today (presets, probes, provider tests)
+  and how to make that a recipe. **Decided 2026-12-09 (decision 116):** tests assert against the preset, data
+  quirks are fixture properties, probes draft the preset; the recipe is documented.
+- [x] Package layout: one EF add-on vs. per-provider packages; the repository split (decision 039) and the versioning
   model (037). **The layout is decided by 098 (theme 2):** a provider-neutral EF add-on plus a package per EF
   provider. Open here: versioning those packages and the repository split. Also from 098: publish the probe and the
-  provider test kit, so a third party can build and verify a preset.
-- [ ] Extension points for third parties: custom functions, function sets, `IQueryShaperPipeline`. Are they enough
-  to build a provider package outside this repository?
+  provider test kit, so a third party can build and verify a preset. **Decided 2026-12-09 (decision 117):** the EF family
+  versions in lockstep (major follows EF Core); the split stays as 039; the kit is published as
+  `Steverzag.QueryShaper.EntityFrameworkCore.Specification.Tests`.
+- [x] Extension points for third parties: custom functions, function sets, `IQueryShaperPipeline`. Are they enough
+  to build a provider package outside this repository? **Decided 2026-12-09 (decision 118):** yes today; our
+  provider packages are built on public API only, and provider versions use the apps' registration API.
+
+**Theme 6 closed 2026-12-09:** decisions 115–118.
 
 **7. Errors (added for consideration).**
-- [ ] One rule for what's a 400 (the request's fault), what throws (the app's fault) and what can still reach the
+- [x] One rule for what's a 400 (the request's fault), what throws (the app's fault) and what can still reach the
   database as a 500. List the known 500s left (provider gaps such as the SQLite overflow found in the Shapely Shop
-  section) and the exception types each library throws.
-- [ ] Message style and error paths across both libraries: one format, and no hidden member or type name leaked.
+  section) and the exception types each library throws. **Decided 2026-12-09 (decisions 119, 120):** request,
+  app and data errors; data errors are a 400 through the preset's hook; division by zero is `null` everywhere.
+- [x] Message style and error paths across both libraries: one format, and no hidden member or type name leaked. **Decided
+  2026-12-09 (decision 121):** only the libraries' own messages reach a client; the style is documented.
+
+**Theme 7 closed 2026-12-09:** decisions 119–121.
 
 **8. Security and limits (added for consideration).**
-- [ ] The guard rails as a whole: selector length and depth, request size, aggregates, joins, row sets, blends. Are
-  the defaults safe for a public endpoint?
-- [ ] A fuzzing or property-based pass over the parser and the request binder (no crash, no unbounded work).
-- [ ] What the member filter promises, written down as the trust model in one place.
+- [x] The guard rails as a whole: selector length and depth, request size, aggregates, joins, row sets, blends. Are
+  the defaults safe for a public endpoint? **Decided 2026-12-09 (decision 122):** blends opt-in, smaller in-memory
+  defaults, `MaxColumns`; every limit stays configurable.
+- [x] A fuzzing or property-based pass over the parser and the request binder (no crash, no unbounded work). **Decided
+  2026-12-09 (decision 123):** CsCheck property tests on both, a `Fuzz` category before releases.
+- [x] What the member filter promises, written down as the trust model in one place. **Decided 2026-12-09 (decision
+  124):** a "Trust model" section opening Security; `MaxValueLength` closes the one hole.
+
+**Theme 8 closed 2026-12-09:** decisions 122–124.
 
 **9. Grammar freeze (added for consideration).**
 - [ ] The selector grammar (0.8 at the `[Unreleased]` work) becomes 1.0's contract (decision 032): review it whole,
