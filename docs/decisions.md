@@ -5534,6 +5534,15 @@ values go in as parameters (`ParameterHolder`, 079) and not as constants.
 **Considered:** a bounded LRU cache of parsed selectors and plans (eviction policy, memory, invalidation when the
 configuration changes; no measured need yet).
 **Consequence:** every request is parsed and bound again; EF's cache does the expensive part.
+**Settled in the build (2026-12-10, step 5a):**
+4. 2 is `ParameterProviderTests` in the kit, run on every provider: a request with two values gives the same SQL once
+   the parameter declarations are taken out, and neither value appears in it. It covers grid requests (number,
+   decimal, string, `Guid` and `In` filters, dates and times, nested groups, the search, a condition's literals, a
+   literal variable), table requests (filters, columns and `having` with literals), table pages and cursors. A request
+   the preset refuses (SQLite's `DateTimeOffset` comparisons) passes, since it sends no SQL.
+5. Shapes that change with the value, on purpose: page 1 (no offset) and page 2 (offset equal to the size, one
+   parameter in EF) are shapes of their own, from page 3 on one shape; literals outside a condition and function
+   arguments stay constants (079.7), date literals (`DateTime("…")`) included, even inside a condition.
 
 ### 128: No AOT promise for 1.0; the limits are annotated (2026-12-10)
 **Status:** accepted (owner, 2026-12-10). Prerelease sprint, theme 10, performance. To build.

@@ -2153,6 +2153,13 @@ reflection where possible, and go through every trick in the book.
     (working name); clearer 400s for in-memory functions in union branches and neighbors in blend sides. Cursors on
     unions are a Phase 6 item. PropertySelectors (3058), QueryShaper (1962) and provider tests (1373) pass.
 - [ ] 5. Hardening: CsCheck property tests (123), the EF parameter test (127), AOT annotations (128).
+  Built in four parts (agreed 2026-12-10), each reviewed before the next:
+  - [x] 5a. The EF parameter test (127.2). **Done 2026-12-10** (127.4–5 settled in the build):
+    `ParameterProviderTests` in the kit, 26 cases per provider; provider tests (1451) pass. Open for the owner: date
+    literals in a condition (`At > DateTime("…")`) stay constants, by 079.7's rule on function arguments.
+  - [ ] 5b. CsCheck parser properties (123.2).
+  - [ ] 5c. Binder and shaper properties, the `Fuzz` category, failing seeds as regression tests (123.3–4).
+  - [ ] 5d. AOT annotations and a trimming-analyzer check (128.2).
 - [ ] 6. Performance inventories (theme 10), each measured against the baseline.
 - [ ] 7. Docs (129–131), last, so they describe the final API.
 - [ ] 8. Demo updates through the shapely-shop and shapely-lens sessions.

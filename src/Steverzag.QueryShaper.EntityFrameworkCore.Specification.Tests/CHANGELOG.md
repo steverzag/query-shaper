@@ -20,3 +20,5 @@ the EF family's tag, `queryshaper-entityframeworkcore-v<version>`.
   `null`). `CastProviderTests` runs its shapers with the fixture's preset.
 - Grouped tables and joins walked by cursor in the numbered table's order (`JoinRequestProviderTests`, decision 104),
   and `CursorPaginateAsync` in the database's order (`CursorPaginationProviderTests`, decision 105).
+- `ParameterProviderTests`: the same request with other values gives the same SQL, with the values as parameters
+  (decision 127), for grid and table requests, table pages and cursors.
