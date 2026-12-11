@@ -18,7 +18,7 @@ namespace Steverzag.QueryShaper
 			IQueryable<UnionRow>? rows = null;
 			for (var i = 0; i < plans.Count; i++)
 			{
-				var projected = plans[i].Project(slots, keySlots[i], usedKeySlots, perRow);
+				var projected = WithValues(() => plans[i].Project(slots, keySlots[i], usedKeySlots, perRow));
 				rows = rows is null ? projected : rows.Concat(projected);
 			}
 

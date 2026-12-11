@@ -47,6 +47,7 @@ namespace Steverzag.ProviderTests
 	public sealed class SqliteConditionalSelectorTests(SqliteFixture fixture) : ConditionalSelectorProviderTests<SqliteFixture>(fixture);
 	public sealed class SqliteDivisionTests(SqliteFixture fixture) : DivisionProviderTests<SqliteFixture>(fixture);
 	public sealed class SqliteParameterTests(SqliteFixture fixture) : ParameterProviderTests<SqliteFixture>(fixture);
+	public sealed class SqliteDecimalLiteralTests(SqliteFixture fixture) : DecimalLiteralProviderTests<SqliteFixture>(fixture);
 	public sealed class SqliteDataErrorTests(SqliteFixture fixture) : DataErrorProviderTests<SqliteFixture>(fixture);
 
 	public sealed class SqliteCursorPaginationTests(SqliteFixture fixture) : CursorPaginationProviderTests<SqliteFixture>(fixture);

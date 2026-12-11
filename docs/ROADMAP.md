@@ -2200,7 +2200,7 @@ reflection where possible, and go through every trick in the book.
   - [ ] **Revisit describing and completion (owner, 2026-12-11).** The owner wants to look again at what they're for
     and how much belongs in the library: member completion (057, 069, 075, 086) reads as a UI concern. To discuss
     after step 6.
-  - [ ] 6d. Expression trees: constants vs. parameters outside conditions, closures that make EF compile per call.
+  - [x] 6d. Expression trees: constants vs. parameters outside conditions, closures that make EF compile per call. Done 2026-12-11: no closure makes EF compile per call (provider test `AnotherValue_CompilesNoNewQuery`, counted with `QueryCompilationStarting`); the five literals that stay constants under 079.7 are pinned in `AConstant_CompilesPerValue`. Found a SQL Server bug: a client decimal was sent as a `decimal(18,2)` parameter and rounded (`Amount < 10.504` missed rows). Fix (decision 132): `SelectorPolicy.InlineValuesOf(params Type[])` with an allowlist (`InlinableTypes`, `decimal` only), `SqlServerPresets.Default` inlines `decimal` (`DecimalLiteralProviderTests`). The kit's `WithPrivateQueryCache` now shares one uncapped cache per fixture type (one EF service provider per provider; a cache shared across providers leaked the model between them). Later: widen the kit probe to SQL Server `datetime`/`datetime2(n)` and `real` (132 consequence).
   - [ ] 6e. Text and per-row allocations: frozen lookup tables, spans over substrings, boxing in row sets and blends.
   - [ ] 6f. JSON and async: `JsonDocument` steps, STJ source generation, `ConfigureAwait(false)`.
   - [ ] 6g. Database side: the SQL per feature (paging counts, cursor predicates, unions, joins), against the

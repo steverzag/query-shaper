@@ -7,6 +7,10 @@ the EF family's tag, `queryshaper-entityframeworkcore-v<version>`.
 ## [Unreleased]
 
 ### Added
+- `DecimalLiteralProviderTests`: a decimal with more digits than the column's scale reads the rows memory reads
+  (decision 132). `ParameterProviderTests` counts EF's compilations: another value compiles no new query, and the
+  literals 079.7 keeps as constants compile per value. `WithPrivateQueryCache` shares one uncapped cache per fixture
+  type, so counting tests add one EF service provider per provider.
 - The provider test kit (decisions 116, 117.3): `ProviderFixture`, the seed model (`MomentContext`), the probes and the
   abstract xUnit test classes the repository's own provider tests run, after EF Core's `…Specification.Tests`
   packages. A provider subclasses the fixture and each test class; the tests hold it to its preset.

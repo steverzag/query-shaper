@@ -7,6 +7,9 @@ the EF family's tag, `queryshaper-entityframeworkcore-v<version>`.
 ## [Unreleased]
 
 ### Added
+- The preset writes client decimals into the query as constants (decision 132): a decimal parameter is
+  `decimal(18,2)` on SQL Server, so `Amount < 10.504` ran as `Amount < 10.50`. Each distinct decimal value compiles
+  its own query.
 - `SqlServerPresets.Default`, the SQL Server preset for `QueryShaperOptions.QueryPreset` (decisions 098, 109.5, 109.6). It holds
   what `ProviderMemberFilters.SqlServer`, `ProviderUnsortableTypes.SqlServer` and `ProviderUnsupportedConditions.SqlServer` held in
   Steverzag.QueryShaper.EntityFrameworkCore.

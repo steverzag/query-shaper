@@ -28,6 +28,7 @@ namespace Steverzag.QueryShaper.EntityFrameworkCore
 
 		// One date or time member deep; the members of Guid and decimal, which no provider translates, hidden.
 		private static SelectorPolicy OneDateTimeMemberDeep { get; } = SelectorPolicy.All
+			.InlineValuesOf(typeof(decimal))
 			.Except(context => context.SourceType is { } source && DateTimeTypes.Contains(source) && DateTimeTypes.Contains(context.Type))
 			.Except((type, _) => type == typeof(Guid) || type == typeof(decimal));
 
@@ -35,7 +36,9 @@ namespace Steverzag.QueryShaper.EntityFrameworkCore
 		/// The SQL Server preset. Members: one date or time member deep, members of all five date and time types. It sorts
 		/// every type and runs every condition. <c>Diff…</c> runs through <c>DATEDIFF</c> (whole minutes, then the rest in
 		/// microseconds), and on a <see cref="DateTimeOffset"/> <c>DiffMonths</c> / <c>DiffYears</c> read its parts
-		/// <c>AT TIME ZONE 'UTC'</c>. Accents are folded with the <see cref="AccentInsensitiveCollation"/> collation.
+		/// <c>AT TIME ZONE 'UTC'</c>. Accents are folded with the <see cref="AccentInsensitiveCollation"/> collation. Decimal
+		/// values are written into the query (<see cref="SelectorPolicy.InlineValuesOf"/>): SQL Server would round a decimal
+		/// parameter to the scale EF gives it, such as <c>decimal(18,2)</c>.
 		/// </summary>
 		public static QueryPreset Default { get; } = new()
 		{

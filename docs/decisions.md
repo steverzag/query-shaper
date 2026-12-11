@@ -5657,3 +5657,35 @@ large break across three packages; a preview user going to 1.0 would piece it to
 **Considered:** upgrade notes only in the changelogs (scattered for a jump of several previews); one changelog for
 the family (the packages version apart outside the EF family, 117).
 **Consequence:** the sprint's builds collect their old → new rows into the guide as they land.
+
+### 132: A preset can write client values of some types as constants; SQL Server does for decimal (2026-12-11)
+**Status:** accepted (owner, 2026-12-11). Prerelease sprint, step 6d (expression trees). Amends 079.7 and 127 for the
+types a policy names.
+**Context:** a client value is an EF parameter (079.7, 127) and EF gives the parameter the store type of what it's
+compared with. On SQL Server a decimal parameter is `decimal(18,2)`, from the column or EF's default for a computed
+expression, so `Amount < 10.504` ran as `Amount < 10.50` and missed rows that memory, SQLite and PostgreSQL return.
+The same holds for a filter value, a decimal `In` list, a cursor value, a union slot value and a double variable
+compared with a decimal (converted in the SQL). The provider kit's new `DecimalLiteralProviderTests` showed it.
+**Decision:**
+1. `SelectorPolicy.InlineValuesOf(params Type[])` returns a policy that writes the client values of those types into
+   the expression as constants, not parameters: literals in a condition, filter and having values, `In` lists, cursor
+   values, union slot values and request variables. `InlinedTypes` reads them; `And` and every other policy method keep
+   them. A nullable type counts as its underlying type.
+2. Only the types in `SelectorPolicy.InlinableTypes` can be named; another is an `ArgumentException` when the policy is
+   built. The list is `decimal` alone. A type joins it only with a provider probe in the kit that shows a parameter of
+   that type changes the answer, and a line here. This keeps an app from inlining a common type such as `int` and losing
+   query caching everywhere.
+3. `SqlServerPresets.Default` inlines `decimal`. SQLite and PostgreSQL keep parameters (PostgreSQL's `numeric` has no
+   default scale).
+4. A numeric literal in a comparison takes the other side's type at parse, as in arithmetic (103.4): `Amount < 10.504`
+   compares two decimals. Under the policy, a client double converted to an inlined decimal (`Amount < :d`) is
+   converted before the query is built.
+5. The trusted Linq APIs, which take no policy, keep parameters.
+6. Cost: on SQL Server each distinct decimal value compiles its own query. The provider parameter tests skip the
+   decimal cases where the preset inlines decimals.
+**Considered:** a bool switch for decimals only (a second method per type later); a set with no allowlist (an app could
+inline `int`); a flags enum of the allowed types (compile-time check, but the other policy methods take types);
+leaving it to the app (each SQL Server app would hit the rounding first).
+**Consequence:** other types whose parameters have a fixed precision (`datetime`/`datetime2(n)` and `real` on SQL
+Server) aren't inlined; widening the kit's probe to them is the way to find out whether one should be. A `varchar`
+column losing Unicode characters isn't fixed by a constant and stays out of this decision.

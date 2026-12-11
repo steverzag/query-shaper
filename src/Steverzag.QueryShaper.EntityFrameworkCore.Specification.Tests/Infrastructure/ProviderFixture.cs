@@ -66,6 +66,8 @@ namespace Steverzag.QueryShaper.EntityFrameworkCore.Specification.Tests.Infrastr
 
 		private IQueryShaper? _shaper;
 
+		private static readonly System.Collections.Concurrent.ConcurrentDictionary<Type, MemoryCache> CountingCaches = new();
+
 		public List<Moment> Rows { get; private set; } = [];
 
 		public MomentContext CreateContext()
@@ -76,14 +78,16 @@ namespace Steverzag.QueryShaper.EntityFrameworkCore.Specification.Tests.Infrastr
 		}
 
 		/// <summary>
-		/// Contexts with a compiled-query cache of their own, shared by every context the returned function creates, with no
-		/// size limit. For tests that count compilations: the default cache is shared by every test class on the provider
-		/// and capped, and a full cache drops a new entry, so a query compiled once may compile again.
+		/// Contexts with a compiled-query cache apart from the default one, with no size limit. For tests that count
+		/// compilations: the default cache is shared by every test class on the provider and capped, and a full cache drops
+		/// entries, so a query compiled once may compile again. The cache is one per fixture type for the whole run (EF keeps
+		/// the model in it too, so providers can't share one), which adds a single EF service provider per provider (EF allows
+		/// twenty); the tests that use it must count queries no other test compiles.
 		/// </summary>
 		public Func<MomentContext> WithPrivateQueryCache()
 		{
 			var options = new DbContextOptionsBuilder<MomentContext>(_options ?? throw new InvalidOperationException("The database isn't started."))
-				.UseMemoryCache(new MemoryCache(new MemoryCacheOptions()))
+				.UseMemoryCache(CountingCaches.GetOrAdd(GetType(), _ => new MemoryCache(new MemoryCacheOptions())))
 				.Options;
 			return () =>
 			{

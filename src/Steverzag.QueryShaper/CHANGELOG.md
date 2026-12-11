@@ -98,6 +98,8 @@ range it depends on. Releases are tagged `queryshaper-v<version>`.
 
 ### Fixed
 
+- A preset's `InlineValuesOf` types are honored for filter and having values, `In` lists, cursor values and union slot
+  values (decision 132).
 - A joined table applies the function rules and the preset's versions of built-ins; it checked the member rules only.
 - An order the client sent as text is applied as the shaper checked it, with the policy's rewrites; it was parsed
   again without the policy.

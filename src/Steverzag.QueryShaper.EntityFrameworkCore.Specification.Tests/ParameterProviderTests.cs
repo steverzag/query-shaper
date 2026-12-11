@@ -67,7 +67,8 @@ namespace Steverzag.QueryShaper.EntityFrameworkCore.Specification.Tests
 		[MemberData(nameof(ScalarRequests))]
 		public void AQueryRequest_IsOneShape(string what, string template, string first, string second)
 		{
-			Assert.NotNull(what);
+			if (WrittenInline(what))
+				return;
 			var shaper = Shaper();
 			using var context = fixture.CreateContext();
 
@@ -129,6 +130,73 @@ namespace Steverzag.QueryShaper.EntityFrameworkCore.Specification.Tests
 				first, second);
 		}
 
+		// A decimal value is written into the SQL where the preset asks for it (SQL Server: decision 132), so its shape
+		// changes with the value there.
+		private bool WrittenInline(string what) => fixture.Preset.Policy.InlinedTypes.Contains(typeof(decimal)) && what.Contains("decimal", StringComparison.Ordinal);
+
+		// The same request with another value reuses EF Core's compiled query (decision 127.2): ToQueryString can match while
+		// the cache misses, when a value sits in the expression tree but not in the SQL.
+		public static TheoryData<string, string, string, string, string> CachedRequests()
+		{
+			var data = new TheoryData<string, string, string, string, string>();
+			foreach (var row in ScalarRequests)
+				data.Add((string)row[0], "query", (string)row[1], (string)row[2], (string)row[3]);
+			foreach (var row in TableRequests)
+				data.Add("a table", "table", (string)row[0], (string)row[1], (string)row[2]);
+			data.Add("a page", "table", """{ "columns": ["Id", "Number"], "page": { "index": $v, "size": 2 } }""", "3", "4");
+			data.Add("a group page", "table", """{ "groupBy": ["Level"], "columns": ["Count()"], "page": { "index": $v, "size": 1 } }""", "3", "4");
+			data.Add("a neighbor offset", "table", """{ "columns": ["Id", "Number|Previous($v)"] }""", "3", "4");
+			return data;
+		}
+
+		// Literals that stay constants (decision 079.7): function arguments, plain arithmetic and a literal column. Each value
+		// compiles its own query; a change here is a change to 079.7.
+		public static TheoryData<string, string, string, string, string> ConstantRequests => new()
+		{
+			{ "plain arithmetic", "table", """{ "columns": ["Id", "Number + $v"] }""", "987654", "876543" },
+			{ "plain arithmetic on groups", "table", """{ "groupBy": ["Level"], "columns": ["Number|Sum() * $v"] }""", "987654", "876543" },
+			{ "a function argument", "table", """{ "columns": ["Id", "Text|Contains(\"$v\")"] }""", "zq-first", "zq-second" },
+			{ "a function's digits", "table", """{ "columns": ["Id", "Amount|Round($v)"] }""", "3", "4" },
+			{ "a literal column", "table", """{ "columns": ["Id", "$v"] }""", "987654", "876543" },
+		};
+
+		private int CompilationsForAnotherValue(string kind, string template, string first, string second)
+		{
+			var shaper = Shaper();
+			var createContext = fixture.WithPrivateQueryCache();
+			using var compilations = new CompilationCounter();
+			int Run(string value)
+			{
+				using var context = createContext();
+				compilations.Watch(context);
+				if (kind == "query")
+					_ = shaper.Query(context.Scalars, Bind<QueryRequest>(template, value)).ToList();
+				else
+					_ = shaper.Table(context.Scalars, Bind<TableRequest>(template, value));
+				return compilations.Count(context);
+			}
+
+			Run(first);
+			return Run(second);
+		}
+
+		[Theory]
+		[MemberData(nameof(CachedRequests))]
+		public void AnotherValue_CompilesNoNewQuery(string what, string kind, string template, string first, string second)
+		{
+			if (WrittenInline(what))
+				return;
+			Assert.Equal(0, CompilationsForAnotherValue(kind, template, first, second));
+		}
+
+		[Theory]
+		[MemberData(nameof(ConstantRequests))]
+		public void AConstant_CompilesPerValue(string what, string kind, string template, string first, string second)
+		{
+			Assert.NotNull(what);
+			Assert.NotEqual(0, CompilationsForAnotherValue(kind, template, first, second));
+		}
+
 		[Fact]
 		public void ATablePage_IsOneShape()
 		{
@@ -154,6 +222,8 @@ namespace Steverzag.QueryShaper.EntityFrameworkCore.Specification.Tests
 		[InlineData("Code")]
 		public async Task ACursor_IsOneShape(string field)
 		{
+			if (WrittenInline(field == nameof(Scalar.Amount) ? "decimal" : field))
+				return;
 			var shaper = Shaper();
 			var request = new TableRequest { Columns = ["Id", field], Order = [new TableOrder { Field = field }] };
 			string? second, third;

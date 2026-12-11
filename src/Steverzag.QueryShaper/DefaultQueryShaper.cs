@@ -96,6 +96,8 @@ namespace Steverzag.QueryShaper
 
 		public SelectorPolicy Policy => _policy;
 
+		private TResult WithValues<TResult>(Func<TResult> build) => ParameterHolder.Using(_policy.InlinedTypes, build);
+
 		public IReadOnlyList<SourceDescription> DescribeSources(int depth = 2)
 		{
 			QueryDescriber.CheckDepth(depth, from: null, _options);
@@ -394,7 +396,7 @@ namespace Steverzag.QueryShaper
 
 			EnsureWithinFilterLimit(filters, _options.MaxFilters);
 			var nodes = ValidateNodes<T>(filters, "", _policy, _options.MaxListValues, variables?.ForFilters, variables is null ? null : variables.Explain);
-			return source.Where(FilteringExtensions.CreateFilterLambda<T>(nodes, path: ""));
+			return source.Where(WithValues(() => FilteringExtensions.CreateFilterLambda<T>(nodes, path: "")));
 		}
 
 		public TableQuery QueryTable<T>(IQueryable<T> source, TableRequest request, IReadOnlyList<OrderParameters>? fallbackOrder = null)
@@ -455,7 +457,7 @@ namespace Steverzag.QueryShaper
 				EnsureWithinFilterLimit(having, _options.MaxFilters);
 				GroupedRequests.RejectKeysInHaving<T>(having, "", plan.GroupPolicy, _policy, names);
 				var nodes = ValidateNodes<IGrouping<GroupByKeys, T>>(having, "", plan.GroupPolicy, _options.MaxListValues, names);
-				return groups.Where(FilteringExtensions.CreateFilterLambda<IGrouping<GroupByKeys, T>>(nodes, path: ""));
+				return groups.Where(WithValues(() => FilteringExtensions.CreateFilterLambda<IGrouping<GroupByKeys, T>>(nodes, path: "")));
 			});
 		}
 
@@ -587,7 +589,7 @@ namespace Steverzag.QueryShaper
 			if (after is not null)
 			{
 				var values = Within("page.after", () => keyset.Read(after));
-				rows = rows.Where(keyset.After(values));
+				rows = rows.Where(WithValues(() => keyset.After(values)));
 			}
 
 			var parameter = Expression.Parameter(typeof(TIn), "p");

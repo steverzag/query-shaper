@@ -14,6 +14,25 @@ namespace Steverzag.QueryShaper
 
 		private static readonly HashSet<Type> ScalarParameterListElementTypes = [typeof(TimeSpan)];
 
+		[ThreadStatic]
+		private static IReadOnlySet<Type>? _inlined;
+
+		internal static T Using<T>(IReadOnlySet<Type> inlined, Func<T> build)
+		{
+			var previous = _inlined;
+			_inlined = inlined.Count == 0 ? null : inlined;
+			try
+			{
+				return build();
+			}
+			finally
+			{
+				_inlined = previous;
+			}
+		}
+
+		private static bool Inlined(Type type) => _inlined is { } inlined && inlined.Contains(Nullable.GetUnderlyingType(type) ?? type);
+
 		public static bool UsesScalarParameters(Type elementType)
 			=> ScalarParameterListElementTypes.Contains(Nullable.GetUnderlyingType(elementType) ?? elementType);
 
@@ -31,6 +50,9 @@ namespace Steverzag.QueryShaper
 
 		public static Expression Parameter(object? value, Type type)
 		{
+			if (Inlined(type))
+				return Expression.Constant(value, type);
+
 			var holder = Activator.CreateInstance(typeof(ParameterHolder<>).MakeGenericType(type), [value])!;
 			return Expression.Property(Expression.Constant(holder), nameof(ParameterHolder<object>.Value));
 		}
@@ -41,7 +63,7 @@ namespace Steverzag.QueryShaper
 			var elementType = listType.GetGenericArguments()[0];
 			var underlyingType = Nullable.GetUnderlyingType(elementType) ?? elementType;
 
-			return InlinedListElementTypes.Contains(underlyingType)
+			return InlinedListElementTypes.Contains(underlyingType) || Inlined(underlyingType)
 				? Expression.Constant(list, listType)
 				: Parameter(list, listType);
 		}

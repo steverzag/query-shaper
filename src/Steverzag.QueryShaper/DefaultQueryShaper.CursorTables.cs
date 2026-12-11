@@ -139,7 +139,7 @@ namespace Steverzag.QueryShaper
 			if (after is not null)
 			{
 				var values = Within("page.after", () => keyset.Read(after));
-				rows = rows.Where(keyset.After(values));
+				rows = rows.Where(WithValues(() => keyset.After(values)));
 			}
 
 			var read = (plan.Hidden ?? plan.Values).Concat(keyset.Keys(plan.Row).Select(k => k.Key)).Select(v => (Expression)Expression.Convert(v, typeof(object)));
@@ -175,7 +175,7 @@ namespace Steverzag.QueryShaper
 			if (after is not null)
 			{
 				var values = Within("page.after", () => keyset.Read(after));
-				groups = groups.Where(keyset.After(values));
+				groups = groups.Where(WithValues(() => keyset.After(values)));
 			}
 
 			var read = plan.Values.Concat(keyset.Keys(plan.Group).Select(k => k.Key)).Select(v => (Expression)Expression.Convert(v, typeof(object)));
