@@ -2160,7 +2160,10 @@ reflection where possible, and go through every trick in the book.
   - [x] 5b. CsCheck parser properties (123.2). **Done 2026-12-10** (123.5–6 settled in the build): `ParserPropertyTests`,
     with sweeps of 100,000 cases a property that found six parser bugs, fixed and kept as regular tests.
     PropertySelectors (3087), QueryShaper (1962) and provider tests (1451) pass.
-  - [ ] 5c. Binder and shaper properties, the `Fuzz` category, failing seeds as regression tests (123.3–4).
+  - [x] 5c. Binder and shaper properties, the `Fuzz` category, failing seeds as regression tests (123.3–4).
+    **Done 2026-12-10** (123.7–9 settled in the build): `RequestPropertyTests`, `[FuzzFact]` and the `Fuzz` category
+    (`$env:FUZZ=1; dotnet test --filter Category=Fuzz`); one bug found and fixed (an empty filter field). PropertySelectors
+    (3087, 6 fuzz skipped), QueryShaper (1967, 1 fuzz skipped) and provider tests (1451) pass.
   - [ ] 5d. AOT annotations and a trimming-analyzer check (128.2).
 - [ ] 6. Performance inventories (theme 10), each measured against the baseline.
 - [ ] 7. Docs (129–131), last, so they describe the final API.

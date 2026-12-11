@@ -5474,6 +5474,22 @@ item if the property tests keep finding bugs.
    folds into it as one without parentheses does; a grouped literal piped in a condition was a parameter, not a
    constant (079.7); `(null)` piped in a condition threw `ArgumentNullException` (generic) or parsed (non-generic), and
    is refused; a division by a literal past `decimal` overflowed in the division-by-zero check (120).
+**Settled in the build (2026-12-10, step 5c):**
+7. 3 is `RequestPropertyTests` (QueryShaper tests): twelve valid requests (grid, cursor, table, grouped table, a named
+   source, a union, a blend, cursor tables) mutated one to three times at the JSON level (a value replaced by one of
+   the wrong types, extremes, long text, deep nesting, nulls; a property removed, renamed or added; an array item
+   repeated; the text cut short), then bound and run on the SQLite test database through `SqlitePresets.Default`, as
+   124's promise holds with a preset. Binding gives a request or a `JsonException`; running gives a result or a
+   `QueryRequestException` that passes 121's check (`MessageLeakTests`' pattern), within five seconds. A test checks
+   that each unmutated sample runs. About 45% of mutated requests bind.
+8. The `Fuzz` category is a `[FuzzFact]` in each test project, skipped unless `FUZZ` is set:
+   `$env:FUZZ=1; dotnet test --filter Category=Fuzz`. It runs the same properties with 100,000 cases (parser; 10,000
+   for deep text) and 20,000 (requests). A failure becomes a regular test of the shrunk input, named for what it
+   checks, rather than a replayed seed: the seed depends on the generators, which change.
+9. The request sweeps found one bug, fixed: a filter or `having` condition with an empty `field` threw a
+   `NullReferenceException`; it's a 400 ("The field can't be empty.", as a table order already said). The empty
+   selector stays the root itself (the grammar's `empty` rule, frozen by 126); QueryShaper refuses it where a field
+   is needed.
 
 ### 124: The trust model in one place; `MaxValueLength` (2026-12-09)
 **Status:** accepted (owner, 2026-12-09). Prerelease sprint, theme 8, the trust model. To build (docs and one option).

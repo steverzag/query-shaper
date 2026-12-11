@@ -842,6 +842,8 @@ namespace Steverzag.QueryShaper
 						resolved.Add(group with { Filters = filters });
 						break;
 					case ConditionNode condition:
+						if (string.IsNullOrEmpty(condition.Field))
+							throw new QueryRequestException(nodePath + ".field", "The field can't be empty.");
 						PropertySelector<T> field;
 						try
 						{

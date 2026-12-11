@@ -101,6 +101,8 @@ range it depends on. Releases are tagged `queryshaper-v<version>`.
 - A joined table applies the function rules and the preset's versions of built-ins; it checked the member rules only.
 - An order the client sent as text is applied as the shaper checked it, with the policy's rewrites; it was parsed
   again without the policy.
+- A filter or `having` condition with an empty `field` is a 400 ("The field can't be empty.", at `filters[0].field`);
+  it threw a `NullReferenceException`. Found by the request property tests (decision 123).
 
 ### Added
 
