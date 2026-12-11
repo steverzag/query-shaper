@@ -5593,6 +5593,22 @@ to the interpreter under AOT and isn't the blocker.
 **Considered:** `IsAotCompatible` with every warning fixed (not reachable without the generator); saying nothing
 (apps find out at run time).
 **Consequence:** trimming and AOT users see warnings up front; nothing changes for JIT apps.
+**Settled in the build (2026-12-11, step 5d):**
+4. An entry point is what an app can call before reaching any other annotated one. Class-level (constructors and static
+   members): `SelectorExpressions`, `PropertySelectorExtensions`, `MemberExplorer<T>`, `FunctionCatalog`,
+   `OperatorCatalog`, `SelectorRegistry`; `AddQueryShaper`'s class, `FilteringExtensions`, `OrderingExtensions`,
+   `QueryableExtensions`, `Mapper`. Method-level: both `string` → selector conversions,
+   `SelectorPolicy.WithRulesFromAssembly`, `CursorPaginate`, `ForCursor`, `CursorPaginateAsync`. Not annotated: the
+   extensions on `IQueryShaper` (a shaper comes from `AddQueryShaper`, which warns) and `Paginate` (plain `Skip` /
+   `Take`). `[DynamicallyAccessedMembers(PublicProperties | PublicFields)]` on the `T` of `PropertySelector<T>` and
+   `MemberExplorer<T>`: an app's generic code that passes its own type parameter is asked to annotate it too.
+5. The libraries keep the trim analyzer off (128's "considered": every internal warning fixed isn't reachable); the
+   messages name decision 128. `TrimmingAnnotationTests` in both test suites hold the inventory, and `lab/TrimCheck`,
+   an app with the trim and AOT analyzers on, shows IL2026 and IL3050 on each call. It stays out of the lab solution,
+   so a solution build has no warnings.
+6. The analyzer doesn't report a user-defined conversion, so `PropertySelector<Row> s = "Name"` doesn't warn though
+   the operator is annotated. A selector does nothing until it's built, through `SelectorExpressions` or the shaper,
+   which warn.
 
 ### 129: The shape of the docs for 1.0 (2026-12-10)
 **Status:** accepted (owner, 2026-12-10). Prerelease sprint, theme 11, docs as a product. To build.

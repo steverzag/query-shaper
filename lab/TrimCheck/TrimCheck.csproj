@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- An app with the trim and AOT analyzers on (decision 128): each call to an annotated entry point must warn. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <EnableTrimAnalyzer>true</EnableTrimAnalyzer>
+    <EnableAotAnalyzer>true</EnableAotAnalyzer>
+    <PublishAot>true</PublishAot>
+    <EnableSingleFileAnalyzer>true</EnableSingleFileAnalyzer>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\Steverzag.QueryShaper.EntityFrameworkCore.Sqlite\Steverzag.QueryShaper.EntityFrameworkCore.Sqlite.csproj" />
+  </ItemGroup>
+
+</Project>

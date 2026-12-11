@@ -2164,7 +2164,11 @@ reflection where possible, and go through every trick in the book.
     **Done 2026-12-10** (123.7–9 settled in the build): `RequestPropertyTests`, `[FuzzFact]` and the `Fuzz` category
     (`$env:FUZZ=1; dotnet test --filter Category=Fuzz`); one bug found and fixed (an empty filter field). PropertySelectors
     (3087, 6 fuzz skipped), QueryShaper (1967, 1 fuzz skipped) and provider tests (1451) pass.
-  - [ ] 5d. AOT annotations and a trimming-analyzer check (128.2).
+  - [x] 5d. AOT annotations and a trimming-analyzer check (128.2). Done 2026-12-11: 19
+    annotations on the entry points (class-level on static entry classes, method-level on the conversions,
+    `WithRulesFromAssembly`, `CursorPaginate`, `ForCursor`, `CursorPaginateAsync`; `[DynamicallyAccessedMembers]` on
+    `PropertySelector<T>` and `MemberExplorer<T>`), `TrimmingAnnotationTests` in both suites, `lab/TrimCheck`; 128.4–6 record it.
+    PropertySelectors (3098), QueryShaper (1976) and provider tests (1451) pass.
 - [ ] 6. Performance inventories (theme 10), each measured against the baseline.
 - [ ] 7. Docs (129–131), last, so they describe the final API.
 - [ ] 8. Demo updates through the shapely-shop and shapely-lens sessions.

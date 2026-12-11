@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using Steverzag.PropertySelectors.Metadata;
 using System.Linq.Expressions;
 
@@ -7,6 +8,7 @@ namespace Steverzag.QueryShaper.Configuration;
 /// The maps registered for each pair of types. <c>AddQueryShaper</c> registers one, filled from <c>AddMap</c>, as
 /// <see cref="IMapper"/>.
 /// </summary>
+[RequiresUnreferencedCode(TrimmingMessages.Unreferenced), RequiresDynamicCode(TrimmingMessages.Dynamic)]
 public sealed class Mapper : IMapper
 {
 	private readonly Dictionary<(Type In, Type Out), (Expression Expression, MapDescription Description)> _maps = [];

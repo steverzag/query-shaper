@@ -106,6 +106,11 @@ range it depends on. Releases are tagged `queryshaper-v<version>`.
 
 ### Added
 
+- Trimming and native AOT annotations (decision 128): `AddQueryShaper`, the LINQ extensions (`Where`, `WhereSearch`,
+  `OrderBy`, `GroupBy`, `SelectValues`, `CursorPaginate`, `ForCursor`) and `Mapper` carry `[RequiresUnreferencedCode]`
+  and `[RequiresDynamicCode]`, so a trimmed or AOT app gets IL2026 / IL3050 at its call. Trimmed and native AOT apps
+  aren't supported.
+
 - A table orders by any value (decision 100): `TableOrder.Field` (`{ "field": "CreatedAt" }`, with `groupBy` a key or
   a value on the group such as `Count()`), shown or not, beside `column`; on a union by its names, on a blend by
   `alias.Column`. `new TableOrder("Quantity", OrderDirection.Descending)`.

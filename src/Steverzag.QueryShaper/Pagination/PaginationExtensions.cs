@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 namespace Steverzag.QueryShaper.Linq
 {
 	/// <summary>Pages a query.</summary>
@@ -69,6 +70,7 @@ namespace Steverzag.QueryShaper.Linq
 		///     .CursorPaginate([new("PlacedAt", OrderDirection.Descending), new("Id")], 20, after);
 		/// </code>
 		/// </example>
+		[RequiresUnreferencedCode(TrimmingMessages.Unreferenced), RequiresDynamicCode(TrimmingMessages.Dynamic)]
 		public static CursorPage<T> CursorPaginate<T>(this IQueryable<T> source, IEnumerable<OrderParameters> order, int pageSize, string? after = null)
 		{
 			var query = source.ForCursor(order, pageSize, after);
@@ -90,6 +92,7 @@ namespace Steverzag.QueryShaper.Linq
 		/// <exception cref="ArgumentOutOfRangeException"><paramref name="pageSize"/> is below 1.</exception>
 		/// <exception cref="PropertySelectors.SelectorParseException">A field isn't a valid selector for <typeparamref name="T"/>.</exception>
 		/// <exception cref="QueryRequestException"><paramref name="after"/> isn't a cursor this order made.</exception>
+		[RequiresUnreferencedCode(TrimmingMessages.Unreferenced), RequiresDynamicCode(TrimmingMessages.Dynamic)]
 		public static CursorQuery<T> ForCursor<T>(this IQueryable<T> source, IEnumerable<OrderParameters> order, int pageSize, string? after = null)
 		{
 			ArgumentNullException.ThrowIfNull(source);

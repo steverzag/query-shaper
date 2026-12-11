@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 ﻿using Steverzag.PropertySelectors;
 using Steverzag.PropertySelectors.Metadata;
 using Steverzag.QueryShaper.Configuration;
@@ -11,6 +12,7 @@ namespace Steverzag.QueryShaper.Linq
 	/// For trusted input built in code: these methods have no options and no guard rails. Pass client requests
 	/// through <see cref="IQueryShaper"/>, which validates them first.
 	/// </remarks>
+	[RequiresUnreferencedCode(TrimmingMessages.Unreferenced), RequiresDynamicCode(TrimmingMessages.Dynamic)]
 	public static class QueryableExtensions
 	{
 		private const string GroupByKeyPrefix = "GroupKey";

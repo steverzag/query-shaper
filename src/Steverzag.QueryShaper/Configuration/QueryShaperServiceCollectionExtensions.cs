@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using Steverzag.PropertySelectors;
 using Steverzag.QueryShaper;
 using Steverzag.QueryShaper.Configuration;
@@ -7,6 +8,7 @@ using Microsoft.Extensions.Options;
 namespace Microsoft.Extensions.DependencyInjection
 {
 	/// <summary>Registers QueryShaper with dependency injection.</summary>
+	[RequiresUnreferencedCode(TrimmingMessages.Unreferenced), RequiresDynamicCode(TrimmingMessages.Dynamic)]
 	public static class QueryShaperServiceCollectionExtensions
 	{
 		/// <summary>

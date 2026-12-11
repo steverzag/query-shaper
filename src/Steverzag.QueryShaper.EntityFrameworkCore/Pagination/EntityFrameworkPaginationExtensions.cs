@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using Microsoft.EntityFrameworkCore;
 using Steverzag.QueryShaper.EntityFrameworkCore;
 
@@ -61,6 +62,7 @@ namespace Steverzag.QueryShaper.Linq
 		/// <exception cref="ArgumentOutOfRangeException"><paramref name="pageSize"/> is below 1.</exception>
 		/// <exception cref="PropertySelectors.SelectorParseException">A field isn't a valid selector for <typeparamref name="T"/>.</exception>
 		/// <exception cref="QueryRequestException"><paramref name="after"/> isn't a cursor this order made; a client sent it, so it's a 400.</exception>
+		[RequiresUnreferencedCode(TrimmingMessages.Unreferenced), RequiresDynamicCode(TrimmingMessages.Dynamic)]
 		public static async Task<CursorPage<T>> CursorPaginateAsync<T>(this IQueryable<T> source, IEnumerable<OrderParameters> order, int pageSize, string? after = null,
 			CancellationToken cancellationToken = default)
 		{

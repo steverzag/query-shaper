@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 ﻿using Steverzag.PropertySelectors;
 using System.Collections.Generic;
 using System.Linq;
@@ -10,6 +11,7 @@ namespace Steverzag.QueryShaper.Linq
 	/// For trusted input built in code: these methods have no options and no guard rails. Pass client requests
 	/// through <see cref="IQueryShaper"/>, which validates them first.
 	/// </remarks>
+	[RequiresUnreferencedCode(TrimmingMessages.Unreferenced), RequiresDynamicCode(TrimmingMessages.Dynamic)]
 	public static class OrderingExtensions
 	{
 		/// <summary>Orders a query by one selector, replacing any earlier order.</summary>

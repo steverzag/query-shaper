@@ -41,6 +41,7 @@ against and the Steverzag.QueryShaper range it depends on. Releases are tagged
   shaper on SQL Server without that preset gets a 500 where it got a 400 for an overflow; with the preset, as before.
 
 ### Added
+- `CursorPaginateAsync` carries `[RequiresUnreferencedCode]` and `[RequiresDynamicCode]` (decision 128).
 - `CursorPaginateAsync(order, pageSize, after)` on `IQueryable<T>` (decision 105), the trusted keyset paging in one
   async query, beside `PaginateAsync`. The cursor readers page grouped tables and joins (decision 104).
 
