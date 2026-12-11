@@ -80,6 +80,36 @@ namespace Steverzag.QueryShaper.Tests.Requests
 		}
 
 		[Fact]
+		public async Task ASide_RefusesNeighbors_ButRunsTheOtherInMemoryFunctions()
+		{
+			var ex = await Rejected(Request("""
+				"columns": ["p.Category"]
+				""", """{ "as": "p", "dataSource": { "source": "Products" }, "columns": { "Category": "Category.Name", "Before": "Quantity|Previous()" } }""", Budget("left")));
+			Assert.Equal("dataSource.blend[0].columns.Before", ex.Path);
+			Assert.Equal("'Quantity|Previous()' reads neighbor rows (Previous or Next), and a side has no order of its own. Use it in the blend's columns, which follow the request's order.", ex.Detail);
+
+			var page = await Table(Request("""
+				"columns": ["p.Category", "p.Padded", "p.Padded|Previous()"], "order": [{ "column": 1 }]
+				""", """{ "as": "p", "dataSource": { "source": "Products" }, "columns": { "Category": "Category.Name", "Padded": "Quantity|Format(\"0000\")" } }""", Budget("left")));
+			Assert.Equal([["Garden", "0000", null], ["Tools", "0100", "0000"], ["Garden", "0200", "0100"]], Rows(page));
+		}
+
+		[Fact]
+		public async Task TheTopLayer_OrdersByAField_WrittenAsAliasDotColumn()
+		{
+			var page = await Table(Request("""
+				"filters": [{ "field": "b.Budget", "condition": "GreaterThan", "value": 6 }],
+				"columns": ["b.Category"], "order": [{ "field": "b.Budget", "direction": "Descending" }]
+				""", Stock, Budget()));
+			Assert.Equal([["Tools"], ["Kitchen"]], Rows(page));
+
+			var ex = await Assert.ThrowsAsync<QueryRequestException>(() => Table(Request("""
+				"columns": ["b.Category"], "order": [{ "field": "Budget" }]
+				""", Stock, Budget())));
+			Assert.Equal("order[0].field", ex.Path);
+		}
+
+		[Fact]
 		public async Task TheTopLayer_Filters_Orders_Groups_AndPages_InMemory()
 		{
 			var filtered = await Table(Request("""

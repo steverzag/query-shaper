@@ -86,6 +86,33 @@ namespace Steverzag.QueryShaper.Tests.Requests
 		}
 
 		[Fact]
+		public void WithoutGroupBy_AnOrderByField_NeedntBeAColumn()
+		{
+			var page = Page("""{ "columns": ["Name"], "order": [{ "field": "Quantity", "direction": "Descending" }] }""");
+
+			Assert.Equal([["Rake"], ["Hammer"], ["Wrench"], ["Shovel"]], Rows(page));
+			Assert.Single(page.Columns);
+		}
+
+		[Fact]
+		public void WithGroupBy_AnOrderByField_IsAValueReadOnTheGroup_OrAKey()
+		{
+			Assert.Equal([["Tools"], ["Garden"]],
+				Rows(Page("""{ "groupBy": ["Category.Name"], "order": [{ "field": "Sum(Quantity)" }] }""")));
+			Assert.Equal([["Tools", 2], ["Garden", 2]],
+				Rows(Page("""{ "groupBy": ["Category.Name"], "columns": ["Count()"], "order": [{ "field": "Category.Name", "direction": "Descending" }] }""")));
+		}
+
+		[Fact]
+		public void AnOrderByField_CanBeBuiltInCode()
+		{
+			var request = new TableRequest { Columns = ["Name"], Order = [new TableOrder("Quantity", OrderDirection.Descending), new TableOrder(0)] };
+			using var context = Database.CreateContext();
+
+			Assert.Equal([["Rake"], ["Hammer"], ["Wrench"], ["Shovel"]], Rows(Shaper().Table(context.Products, request)));
+		}
+
+		[Fact]
 		public void WithoutGroupBy_TheOrderIsByColumn_AndTheDefaultOrderBreaksTies()
 		{
 			var page = Page("""{ "columns": ["Category.Name", "Name"], "order": [{ "column": 0, "direction": "Descending" }] }""");
@@ -195,6 +222,15 @@ namespace Steverzag.QueryShaper.Tests.Requests
 		[InlineData("""{ "groupBy": ["Name"], "order": [{ "column": 1 }] }""", "order[0].column", "The column must be one of the keys or columns, from 0 to 0, not 1.")]
 		[InlineData("""{ "groupBy": ["Tags"] }""", "groupBy[0]", "'Tags' can't be a key: it's a collection of string values. Group by one value per row.")]
 		[InlineData("""{ "groupBy": ["Id", "Name", "Rating", "Stock", "Quantity", "Views"] }""", "groupBy", "A table can group by at most 5 keys, not 6.")]
+		[InlineData("""{ "columns": ["Name"], "order": [{ "direction": "Descending" }] }""", "order[0]", "An order needs a 'column' (its index) or a 'field' (a selector).")]
+		[InlineData("""{ "columns": ["Name"], "order": [{ "column": 0, "field": "Name" }] }""", "order[0]", "An order takes a 'column' or a 'field', not both.")]
+		[InlineData("""{ "columns": ["Name"], "order": [{ "field": " " }] }""", "order[0].field", "The field can't be empty.")]
+		[InlineData("""{ "columns": ["Name"], "order": [{ "field": "Nme" }] }""", "order[0].field", "Property 'Nme' was not found on type 'Product'. Position 0 in 'Nme'.")]
+		[InlineData("""{ "columns": ["Name"], "order": [{ "field": "Tags" }] }""", "order[0].field", "'Tags' can't be ordered: it's a collection of string values. Order by one value per row, such as 'Tags|Count()'.")]
+		[InlineData("""{ "columns": ["Name"], "order": [{ "field": "Quantity|Previous()" }] }""", "order[0].field", "'Quantity|Previous()' is computed after the rows are read, so it can't be ordered. Order by a value it's computed from.")]
+		[InlineData("""{ "groupBy": ["Name"], "order": [{ "field": "Quantity" }] }""", "order[0].field", "'Quantity' gives one value per row (IEnumerable<int>), not one per group. Aggregate it, for example 'Quantity|Sum()'.")]
+		[InlineData("""{ "groupBy": ["Name"], "order": [{ "field": "Key.GroupKey0" }] }""", "order[0].field", "'Key.GroupKey0' reads the group's key. Order by the key as 'groupBy' writes it, or by a value read on the group's rows, such as 'Count()'.")]
+		[InlineData("""{ "groupBy": ["Name"], "order": [{ "column": 0 }, { "field": "Name" }] }""", "order[1].field", "Column 0 is already ordered by order[0].")]
 		public void AnInvalidRequest_IsReportedAtItsPath(string json, string path, string detail)
 		{
 			var ex = Rejected(json);
@@ -327,12 +363,6 @@ namespace Steverzag.QueryShaper.Tests.Requests
 			var page = Shaper().Table(SeedData.Products().AsQueryable(), request);
 
 			Assert.Equal([["Rake", 57], ["Hammer", 28], ["Wrench", 14], ["Shovel", 0]], Rows(page));
-		}
-
-		[Fact]
-		public void AnOrderWithoutAColumn_FailsToBind()
-		{
-			Assert.Throws<JsonException>(() => Bind("""{ "columns": ["Name"], "order": [{ "direction": "Descending" }] }"""));
 		}
 
 		[Fact]

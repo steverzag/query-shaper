@@ -52,6 +52,7 @@ their sync versions.
 | `shaper.Table(request)` | `await shaper.TableAsync(request, ct)` (EF add-on) | `Table<T>(source, request)` stays. Without the EF add-on: `QueryTableAsync` then `ForPage`. |
 | `shaper.CursorTable(request)` | `await shaper.CursorTableAsync(request, ct)` (EF add-on) | `CursorTable<T>(source, request)` stays. |
 | `shaper.Validate(request)` | `await shaper.ValidateAsync(request, ct)` | `Validate<T>(source, request)` stays. |
+| `new TableOrder { Column = 2 }`, `order.Column` as `int` | `TableOrder.Column` is `int?`; `Field` beside it | Decision 100: an order is a `column` or a `field`. Read `order.Column.Value`, or `order.Field` for a field order. An order with neither is a 400 at `order[i]`, no longer a `JsonException`. |
 | `query.OrderBy(PropertySelector selector, direction)` (`Steverzag.QueryShaper.Linq`) | `query.OrderBy(PropertySelector<T> selector, direction)` | A string still converts: `query.OrderBy("Customer.Name", OrderDirection.Ascending)`. An already-parsed non-generic selector: `selector.ToGeneric<T>()`. |
 | `ConditionNode.Field` as a `PropertySelector` | `ConditionNode.Field` as a `string` | `Field = "Price"` compiles as before. Code that read the parsed selector (`node.Field.Type`, `node.Field.ChildSelector`) parses the text itself: `policy.Parse<T>(node.Field)`. A condition bound from JSON keeps its text whether or not it's a valid selector; the shaper reports an invalid one at the condition's `field`, as before. |
 

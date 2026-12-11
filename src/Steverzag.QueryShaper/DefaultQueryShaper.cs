@@ -439,8 +439,7 @@ namespace Steverzag.QueryShaper
 				return new TableQuery(rowPlan.Columns, rowPlan.Project(OrderTableRows(rows, rowPlan.Order, tieBreaker, stableOrder)), rowPlan.InMemory);
 			}
 
-			var order = request.Order.Select(o => o is null ? ((int, OrderDirection)?)null : (o.Column, o.Direction)).ToList();
-			var plan = GroupedRequests.Plan<T>(request.GroupBy, request.Columns, order, _policy, _options, names, inMemory: true);
+			var plan = GroupedRequests.Plan<T>(request.GroupBy, request.Columns, request.Order, _policy, _options, names, inMemory: true);
 			var groups = Having(rows.GroupBy(plan.Keys), request.Having, plan, names);
 			return new TableQuery(plan.Columns, plan.Project(plan.Order(groups)), plan.InMemory);
 		}

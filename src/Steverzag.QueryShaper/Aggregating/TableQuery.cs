@@ -29,6 +29,8 @@ namespace Steverzag.QueryShaper
 
 		internal TableQuery WithColumns(IReadOnlyList<TableColumn> columns) => new(columns, _rows, _inMemory);
 
+		internal int? NeighborColumn => _inMemory?.NeighborColumns.Count > 0 ? _inMemory.NeighborColumns[0] : null;
+
 		internal TableQuery ForInMemoryRead() => new(Columns, _rows.Provider.CreateQuery<object?[]>(
 			CheckedCasts.Wrap(OrdinalText.Instance.Visit(_rows.Expression), Columns, exactColumns: _inMemory is null)), _inMemory);
 

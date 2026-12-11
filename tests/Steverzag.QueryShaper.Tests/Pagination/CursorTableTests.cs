@@ -77,10 +77,35 @@ namespace Steverzag.QueryShaper.Tests.Pagination
 		[InlineData("""{ "columns": ["Name"], "order": [{ "column": 0 }], "page": { "size": 1 } }""")]
 		[InlineData("""{ "columns": ["Category.Name", "Id"], "order": [{ "column": 0, "direction": "Descending" }], "page": { "size": 1 } }""")]
 		[InlineData("""{ "columns": ["NullableQuantity", "Id"], "order": [{ "column": 0 }], "page": { "size": 2 } }""")]
+		[InlineData("""{ "columns": ["Name"], "order": [{ "field": "Quantity", "direction": "Descending" }], "page": { "size": 1 } }""")]
+		[InlineData("""{ "columns": ["Id"], "order": [{ "field": "NullableQuantity" }], "page": { "size": 2 } }""")]
 		[InlineData("""{ "columns": ["Id"], "filters": [{ "field": "IsActive", "condition": "Equals", "value": true }], "page": { "size": 2 } }""")]
 		[InlineData("""{ "let": { "least": "Min(Quantity)" }, "columns": ["Id", "Quantity - :least"], "order": [{ "column": 1, "direction": "Descending" }], "page": { "size": 1 } }""")]
 		public void WalkingThePages_GivesTheNumberedTablesRows(string json)
 			=> Assert.Equal(Numbered(json), Walk(json));
+
+		[Theory]
+		[InlineData("""{ "groupBy": ["Category.Name"], "columns": ["Count()"], "page": { "size": 1 } }""")]
+		[InlineData("""{ "groupBy": ["Category.Name", "IsActive"], "columns": ["Sum(Quantity)"], "order": [{ "column": 2, "direction": "Descending" }], "page": { "size": 1 } }""")]
+		[InlineData("""{ "groupBy": ["NullableQuantity"], "columns": ["Count()"], "page": { "size": 2 } }""")]
+		[InlineData("""{ "groupBy": ["Category.Name"], "order": [{ "field": "Sum(Quantity)" }], "having": [{ "field": "Count()", "condition": "GreaterThan", "value": 0 }], "page": { "size": 1 } }""")]
+		public void AGroupedTable_IsWalkedInTheNumberedTablesOrder(string json)
+		{
+			var walked = Walk(json);
+
+			Assert.Equal(Numbered(json), walked);
+			Assert.NotEmpty(walked);
+		}
+
+		[Fact]
+		public void AGroupedTablesCursor_IsntACursorForItsRows()
+		{
+			var grouped = Cursor("""{ "groupBy": ["Name"], "page": { "size": 1 } }""");
+
+			var ex = Assert.Throws<QueryRequestException>(() => Cursor("""{ "columns": ["Name"], "order": [{ "column": 0 }], "page": { "size": 1 } }""", grouped.NextCursor));
+
+			Assert.Equal("page.after", ex.Path);
+		}
 
 		[Fact]
 		public void AnInMemoryColumn_IsComputed()
@@ -100,7 +125,7 @@ namespace Steverzag.QueryShaper.Tests.Pagination
 		[Theory]
 		[InlineData("""{ "columns": ["Id"] }""", "not-a-cursor", "page.after")]
 		[InlineData("""{ "columns": ["Id"], "page": { "index": 2 } }""", null, "page.index")]
-		[InlineData("""{ "groupBy": ["Category.Name"], "columns": ["Count()"] }""", null, "groupBy")]
+		[InlineData("""{ "groupBy": ["Category.Name"], "columns": ["Count()"], "order": [{ "column": 5 }] }""", null, "order[0].column")]
 		[InlineData("""{ "columns": ["Id", "Quantity|Previous()"] }""", null, "columns")]
 		[InlineData("""{ "columns": ["Id"], "order": [{ "column": 3 }] }""", null, "order[0].column")]
 		public void AnInvalidRequest_IsReportedAtItsPath(string json, string? after, string path)

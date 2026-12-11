@@ -4816,6 +4816,18 @@ since a table's columns are selectors with no names.
 **Consequence:** two ways to order by a shown column (`column: 1` or `field: "Quantity"`). Saved reports that order by
 `field` survive reordered columns. Theme 4's "generic vs. table methods" check notes that orders are aligned.
 
+**Settled in the build (2026-12-10, step 4g):**
+6. `TableOrder.Column` becomes `int?` (no longer `required`), with `Field` beside it and a `TableOrder(string field,
+   direction)` constructor. An order with neither is a 400 at `order[i]` where it was a `JsonException`: a source
+   break for code that reads `Column` as `int`, noted in the upgrade guide.
+7. A field isn't a hidden column: it's an order on its own value (SQL `ORDER BY` on the expression), so it's never
+   read unless a cursor needs it. In a cursor table it's one of the keyset's values, which is 5's hidden value.
+8. With `groupBy`, a field written as a `groupBy` key is that key (so ordering it twice is a 400); anything else is
+   read on the group, and a key in another form is the "reads the group's key" 400 with an order's advice. A
+   collection gets the per-group message ("not one per group").
+9. A field that's computed after reading (an in-memory function, `Previous`) is a 400, as an order on such a column
+   is. Union, row set and blend rewrites, and join aliases, rewrite `order[i].field` like the other selectors.
+
 ### 101: The numeric promise, and `Round` rounds half away from zero everywhere (2026-12-09)
 **Status:** accepted (owner, 2026-12-09). Prerelease sprint, theme 3, item 5. Complements 098.2's promise; changes
 the in-memory result of 024's `Round` at midpoints.
@@ -4951,6 +4963,19 @@ row sets and blends are a 400 that says "page by number", with no reason given b
 **Consequence:** additive. Cursors issued today keep working (the fingerprint covers the order, which is unchanged
 for per-row tables without joins).
 
+**Settled in the build (2026-12-10, step 4g):**
+7. A grouped cursor orders by the request's orders and then every key, through the keyset (so the order and the
+   `after` condition place empty values the same way), and applies `after` to the groups after `having`. A key that
+   can't be ordered (`UnsortableTypes`) is a 400 at `groupBy[i]`; a key filled in after reading is constant and left
+   out.
+8. `Keyset<T>` is built from order expressions as well as selectors, and sorts by its own keys; a selector order's
+   fingerprint is unchanged, so cursors issued before still work.
+9. A joined cursor reads the sides' keys (`ConfigureDefaultOrder`, or the primary key through the reader's
+   `uniqueKey`), as a number-paged join does; a side with none is the lone source's `InvalidOperationException`,
+   naming its type. Grouped joins need no side keys.
+10. The 400s: a row set or blend says it's read whole and paging by number is already stable; a union says "not yet"
+   (a Phase 6 item in the ROADMAP).
+
 ### 105: Trusted keyset paging; no trusted `let` or `Previous` / `Next` (2026-12-09)
 **Status:** accepted (owner, 2026-12-09). Prerelease sprint, theme 4, feature matrix, trusted-layer gap. To build.
 **Context:** the trusted extensions on `IQueryable` (`Where`, `WhereSearch`, `OrderBy`, `Paginate`, `GroupBy`,
@@ -4965,6 +4990,17 @@ for per-row tables without joins).
 3. No trusted `Previous` / `Next`: comparing a read row with its neighbor is a few lines of C# (no API for
    one-liners).
 **Consequence:** additive. The query-shaper docs' trusted-layer section lists what has no trusted form and why.
+
+**Settled in the build (2026-12-10, step 4g):**
+4. `CursorPaginate(order, pageSize, after = null)` in `Steverzag.QueryShaper.Linq`, and `CursorPaginateAsync` in the
+   EF add-on's same class as `PaginateAsync`. No `PageRequest` overload: a client's page is `page.Size` and
+   `page.After`, one line.
+5. The add-on can't see the core's internals, so the shared building block is public: `ForCursor(order, pageSize,
+   after)` returns the existing `CursorQuery<T>`, as `TableQuery.ForPage` does for tables (working name).
+6. Empty values sort last, fixed: the order and the cursor's comparison must agree, and there are no options here.
+   The cursor's fingerprint is the shaper's for the same order, so the two read each other's cursors.
+7. A wrong call is an argument error (an empty order, a page below 1, binary values); a cursor that isn't this
+   order's is a `QueryRequestException` (path empty), since a client sent it.
 
 ### 106: Neighbors and in-memory functions in union branches and blend sides (2026-12-09)
 **Status:** accepted (owner, 2026-12-09). Prerelease sprint, theme 4, feature matrix, the cells the docs left open.
@@ -4985,6 +5021,13 @@ order it was read in.
    instead.
 **Consequence:** a side column using `Previous` / `Next` becomes a 400 (it ran before, in an order nobody chose).
 Branch errors change wording only.
+
+**Settled in the build (2026-12-10, step 4g):**
+4. A branch column that parses only with the in-memory functions is a 400 at it: "'Previous' is computed after the
+   rows are read, and a branch's rows are read in the database. Use it in the union's columns, which are computed
+   after the branches are stacked and ordered." The function named is the first in-memory one the column uses.
+5. A side's neighbor column is found from the side's read plan (which columns read neighbor rows), so the 400 is at
+   `dataSource.blend[i].columns.Name`, naming the column's text. `Format` and the parse family run in a side.
 
 ### 107: What the client chooses is read asynchronously (2026-12-09)
 **Status:** accepted (owner, 2026-12-09). Prerelease sprint, theme 4, sync vs. async. To build.

@@ -80,6 +80,14 @@ namespace Steverzag.QueryShaper.Tests.Requests
 		}
 
 		[Fact]
+		public async Task AnOrderByField_UsesTheRowSetsColumns()
+		{
+			var page = await Table("""{ "dataSource": { "rowSet": "spends" }, "columns": ["Month"], "order": [{ "field": "Spend|ParseDecimal()", "direction": "Descending" }] }""");
+
+			Assert.Equal([["Apr 2026"], ["Jan 2026"], ["Feb 2026"], ["Mar 2026"]], Rows(page));
+		}
+
+		[Fact]
 		public async Task Paging_AndOrderingByAText()
 		{
 			var page = await Table("""{ "dataSource": { "rowSet": "spends" }, "columns": ["Month"], "order": [{ "column": 0, "direction": "Descending" }], "page": { "index": 2, "size": 2 } }""");

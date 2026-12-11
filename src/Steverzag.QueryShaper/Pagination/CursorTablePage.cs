@@ -10,6 +10,8 @@ namespace Steverzag.QueryShaper
 		private readonly Func<IReadOnlyList<object?>, string> _encode;
 		private readonly InMemoryTable? _inMemory;
 
+		internal CursorTableQuery WithColumns(IReadOnlyList<TableColumn> columns) => new(columns, Rows, PageSize, _valueCount, _encode, _inMemory);
+
 		internal CursorTableQuery(IReadOnlyList<TableColumn> columns, IQueryable<object?[]> rows, int pageSize, int valueCount,
 			Func<IReadOnlyList<object?>, string> encode, InMemoryTable? inMemory)
 		{

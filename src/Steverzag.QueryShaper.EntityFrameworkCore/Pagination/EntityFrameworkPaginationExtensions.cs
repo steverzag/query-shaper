@@ -44,5 +44,28 @@ namespace Steverzag.QueryShaper.Linq
 			ArgumentNullException.ThrowIfNull(page);
 			return source.PaginateAsync(page.Index, PaginationGuard.RequireSize(page), cancellationToken);
 		}
+
+		/// <summary>
+		/// Reads one page of the query by cursor (keyset paging) in one async query, as <see cref="PaginationExtensions.CursorPaginate{T}"/>
+		/// does: the order must end in a unique field, and checking that is the caller's part.
+		/// </summary>
+		/// <typeparam name="T">The row type.</typeparam>
+		/// <param name="source">The query, not ordered: the order is applied here. It must come from EF Core.</param>
+		/// <param name="order">The order, the first as the primary sort, ending in a unique field.</param>
+		/// <param name="pageSize">The page size.</param>
+		/// <param name="after">The <see cref="CursorPage{T}.NextCursor"/> of the page before, or <see langword="null"/> for the first page.</param>
+		/// <param name="cancellationToken">Cancels the query.</param>
+		/// <returns>The page, with the cursor of the next one when more rows follow.</returns>
+		/// <exception cref="ArgumentNullException"><paramref name="source"/> or <paramref name="order"/> is <see langword="null"/>.</exception>
+		/// <exception cref="ArgumentException"><paramref name="order"/> is empty, or orders by binary values.</exception>
+		/// <exception cref="ArgumentOutOfRangeException"><paramref name="pageSize"/> is below 1.</exception>
+		/// <exception cref="PropertySelectors.SelectorParseException">A field isn't a valid selector for <typeparamref name="T"/>.</exception>
+		/// <exception cref="QueryRequestException"><paramref name="after"/> isn't a cursor this order made; a client sent it, so it's a 400.</exception>
+		public static async Task<CursorPage<T>> CursorPaginateAsync<T>(this IQueryable<T> source, IEnumerable<OrderParameters> order, int pageSize, string? after = null,
+			CancellationToken cancellationToken = default)
+		{
+			var query = source.ForCursor(order, pageSize, after);
+			return query.ToPage(await query.Rows.ToListAsync(cancellationToken));
+		}
 	}
 }

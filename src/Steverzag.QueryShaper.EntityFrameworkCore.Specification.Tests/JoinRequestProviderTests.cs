@@ -130,6 +130,35 @@ namespace Steverzag.QueryShaper.EntityFrameworkCore.Specification.Tests
 			Assert.Contains("Bot", sql);
 		}
 
+		public static readonly TheoryData<string> CursorRequests =
+		[
+			"""{ "dataSource": { "source": "Leads", "join": [{ "relation": "Visits", "as": "v" }] }, "columns": ["Id", "v.Page"], "order": [{ "field": "v.At", "direction": "Descending" }], "page": { "size": 2 } }""",
+			"""{ "dataSource": { "source": "Leads", "join": [{ "relation": "Visits", "as": "v", "kind": "left" }] }, "groupBy": ["RepId"], "columns": ["Count()"], "order": [{ "field": "Max(v.At)" }], "page": { "size": 1 } }""",
+			"""{ "dataSource": { "source": "Visits" }, "groupBy": ["Page"], "columns": ["Count()"], "page": { "size": 2 } }""",
+		];
+
+		[Theory]
+		[MemberData(nameof(CursorRequests))]
+		public async Task ACursor_WalksGroupsAndJoins_InTheNumberedTablesOrder(string json)
+		{
+			await using var context = fixture.CreateContext();
+			var shaper = Shaper<DatabaseJoinSources>(context).WithContext(new RelationScope(context, Since));
+			var walked = new List<object?[]>();
+			string? after = null;
+			do
+			{
+				var request = JsonSerializer.Deserialize<TableRequest>(json, Web)!;
+				var page = await shaper.CursorTableAsync(request with { Page = request.Page! with { After = after } });
+				walked.AddRange(page.Rows);
+				after = page.NextCursor;
+			}
+			while (after is not null);
+
+			var numbered = await shaper.TableAsync(JsonSerializer.Deserialize<TableRequest>(json, Web)! with { Page = new PageRequest(1, 100) });
+			Assert.NotEmpty(walked);
+			Assert.Equal(Normalize(numbered.Rows, unordered: false), Normalize(walked, unordered: false));
+		}
+
 		private IQueryShaper Shaper<TConfiguration>(MomentContext context)
 			where TConfiguration : QueryShaperConfiguration, new()
 		{

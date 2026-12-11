@@ -33,10 +33,21 @@ namespace Steverzag.QueryShaper
 
 			internal void AddAggregate(Expression value) => _aggregates.Add(value);
 
+			internal List<(Expression Value, OrderDirection Direction, string Name)> Orders { get; } = [];
+
+			internal void AddOrder(Expression value, OrderDirection direction, NullsPosition? nulls, string name)
+			{
+				_order.AddRange(OrderKeys.For(value, direction, nulls));
+				Orders.Add((value, direction, name));
+			}
+
 			internal void AddOrder(int column, OrderDirection direction, NullsPosition? nulls)
 			{
 				if (!FilledKeys.ContainsKey(column))
+				{
 					_order.AddRange(OrderKeys.For(Column(column), direction, nulls));
+					Orders.Add((Column(column), direction, $"{Columns[column].Kind}:{Columns[column].Selector}"));
+				}
 			}
 
 			public IQueryable<IGrouping<GroupByKeys, T>> Order(IQueryable<IGrouping<GroupByKeys, T>> groups)
@@ -53,6 +64,9 @@ namespace Steverzag.QueryShaper
 				return query;
 			}
 
+			internal IReadOnlyList<Expression> Values => Hidden
+				?? [.. Enumerable.Range(0, Keys.Count).Select(KeyValue), .. _aggregates];
+
 			public IQueryable<object?[]> Project(IQueryable<IGrouping<GroupByKeys, T>> groups)
 			{
 				var values = Hidden?.Select(h => (Expression)Expression.Convert(h, typeof(object)))
@@ -63,7 +77,7 @@ namespace Steverzag.QueryShaper
 			}
 		}
 
-		public static GroupPlan<T> Plan<T>(IReadOnlyList<string> groupBy, IReadOnlyList<string> aggregates, IReadOnlyList<(int Column, OrderDirection Direction)?> order,
+		public static GroupPlan<T> Plan<T>(IReadOnlyList<string> groupBy, IReadOnlyList<string> aggregates, IReadOnlyList<TableOrder?> order,
 			SelectorPolicy policy, QueryShaperOptions options, SelectorNames? names = null, bool inMemory = false)
 		{
 			if (groupBy.Count == 0 || groupBy.Count > options.MaxGroupKeys)
@@ -131,7 +145,7 @@ namespace Steverzag.QueryShaper
 				plan.InMemory = split.Build();
 			}
 
-			AddOrders(plan, order, options, computed);
+			AddOrders(plan, order, options, computed, policy, names);
 			if (plan.InMemory is { Before: > 0 } or { After: > 0 } && !plan.HasOrder)
 			{
 				throw new QueryRequestException("order",
@@ -217,14 +231,24 @@ namespace Steverzag.QueryShaper
 			}
 		}
 
-		private static void AddOrders<T>(GroupPlan<T> plan, IReadOnlyList<(int Column, OrderDirection Direction)?> order, QueryShaperOptions options, IReadOnlyList<bool> computed)
+		private static void AddOrders<T>(GroupPlan<T> plan, IReadOnlyList<TableOrder?> order, QueryShaperOptions options, IReadOnlyList<bool> computed,
+			SelectorPolicy policy, SelectorNames? names)
 		{
-			var ordered = CheckOrder(order, plan.Columns, options, last => $"The column must be one of the keys or columns, from 0 to {last}");
+			var ordered = CheckOrder(order, plan.Columns, options, last => $"The column must be one of the keys or columns, from 0 to {last}",
+				field => plan.Columns.Take(plan.Keys.Count).ToList().FindIndex(c => c.Selector == field) is var key and >= 0 ? key : null);
 			for (var i = 0; i < ordered.Count; i++)
 			{
-				var (column, direction) = ordered[i];
-				RejectComputedOrder(computed[column], plan.Columns[column], i);
-				plan.AddOrder(column, direction, options.OrderNulls);
+				var (column, field, direction) = ordered[i];
+				if (field is null)
+				{
+					RejectComputedOrder(computed[column], plan.Columns[column], i);
+					plan.AddOrder(column, direction, options.OrderNulls);
+					continue;
+				}
+				var path = $"order[{i}].field";
+				var selector = ParseOnGroup<T>(field, path, plan.GroupPolicy, policy,
+					"Order by the key as 'groupBy' writes it, or by a value read on the group's rows, such as 'Count()'.", names, inMemory: true);
+				plan.AddOrder(OrderValue(plan.Group, selector, field, path, options, perGroup: true), direction, options.OrderNulls, "Field:" + field);
 			}
 
 			for (var key = 0; key < plan.Keys.Count; key++)
@@ -236,8 +260,34 @@ namespace Steverzag.QueryShaper
 			}
 		}
 
-		internal static List<(int Column, OrderDirection Direction)> CheckOrder(IReadOnlyList<(int Column, OrderDirection Direction)?> order,
-			IReadOnlyList<TableColumn> columns, QueryShaperOptions options, Func<int, string> range)
+		internal static Expression OrderValue<TRoot>(ParameterExpression root, PropertySelector<TRoot> selector, string field, string path, QueryShaperOptions options, bool perGroup = false)
+		{
+			Expression value;
+			try
+			{
+				value = SelectorExpressions.CreateMemberAccess(root, selector);
+			}
+			catch (InMemoryColumnException ex)
+			{
+				throw new QueryRequestException(path, $"'{field}' can't be ordered: {ex.Message}", ex);
+			}
+			if (InMemoryFunctions.HasMarker(value))
+			{
+				throw new QueryRequestException(path, $"'{field}' is computed after the rows are read, so it can't be ordered. Order by a value it's computed from.");
+			}
+			if (perGroup && value.Type != typeof(byte[]) && SelectorExpressions.TryGetEnumerableElementType(value.Type, out var element) && element is not null)
+			{
+				throw new QueryRequestException(path, QueryableExtensions.NotOneValuePerGroupMessage(field, value.Type, element));
+			}
+			if (Sortability.Problem(value.Type, options.UnsortableTypes, field) is { } problem)
+			{
+				throw new QueryRequestException(path, $"'{field}' can't be ordered: {problem}");
+			}
+			return value;
+		}
+
+		internal static List<(int Column, string? Field, OrderDirection Direction)> CheckOrder(IReadOnlyList<TableOrder?> order,
+			IReadOnlyList<TableColumn> columns, QueryShaperOptions options, Func<int, string> range, Func<string, int?>? columnOf = null)
 		{
 			if (order.Count > options.MaxOrders)
 			{
@@ -245,24 +295,40 @@ namespace Steverzag.QueryShaper
 			}
 
 			var ordered = new Dictionary<int, int>();
-			var result = new List<(int Column, OrderDirection Direction)>(order.Count);
+			var result = new List<(int Column, string? Field, OrderDirection Direction)>(order.Count);
 			for (var i = 0; i < order.Count; i++)
 			{
-				var (index, direction) = order[i] ?? throw new QueryRequestException($"order[{i}]", "An order can't be null.");
+				var item = order[i] ?? throw new QueryRequestException($"order[{i}]", "An order can't be null.");
+				if (item.Column is not null && item.Field is not null)
+				{
+					throw new QueryRequestException($"order[{i}]", "An order takes a 'column' or a 'field', not both.");
+				}
+				if (item.Field is { } field && columnOf?.Invoke(field) is null)
+				{
+					if (string.IsNullOrWhiteSpace(field))
+					{
+						throw new QueryRequestException($"order[{i}].field", "The field can't be empty.");
+					}
+					result.Add((-1, field, item.Direction));
+					continue;
+				}
+				var index = item.Column ?? columnOf?.Invoke(item.Field!)
+					?? throw new QueryRequestException($"order[{i}]", "An order needs a 'column' (its index) or a 'field' (a selector).");
+				var at = item.Column is null ? $"order[{i}].field" : $"order[{i}].column";
 				if (index < 0 || index >= columns.Count)
 				{
-					throw new QueryRequestException($"order[{i}].column", $"{range(columns.Count - 1)}, not {index}.");
+					throw new QueryRequestException(at, $"{range(columns.Count - 1)}, not {index}.");
 				}
 				if (!ordered.TryAdd(index, i))
 				{
-					throw new QueryRequestException($"order[{i}].column", $"Column {index} is already ordered by order[{ordered[index]}].");
+					throw new QueryRequestException(at, $"Column {index} is already ordered by order[{ordered[index]}].");
 				}
 				var column = columns[index];
 				if (Sortability.Problem(column.Type, options.UnsortableTypes, column.Selector) is { } problem)
 				{
-					throw new QueryRequestException($"order[{i}].column", $"'{column.Selector}' can't be ordered: {problem}");
+					throw new QueryRequestException(at, $"'{column.Selector}' can't be ordered: {problem}");
 				}
-				result.Add((index, direction));
+				result.Add((index, null, item.Direction));
 			}
 			return result;
 		}

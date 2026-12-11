@@ -2,6 +2,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Steverzag.QueryShaper.EntityFrameworkCore.Specification.Tests.Infrastructure;
 using Steverzag.QueryShaper;
+using Steverzag.QueryShaper.Linq;
 
 namespace Steverzag.QueryShaper.EntityFrameworkCore.Specification.Tests
 {
@@ -108,6 +109,43 @@ namespace Steverzag.QueryShaper.EntityFrameworkCore.Specification.Tests
 			};
 			var expected = await Sorted(c => c.Scalars, s => s.Id, request, NullsPosition.Last);
 			Assert.Equal(expected, await Walk(c => c.Scalars, s => s.Id, request, NullsPosition.Last));
+		}
+
+		[Theory]
+		[InlineData(nameof(Scalar.MaybeAmount))]
+		[InlineData(nameof(Moment.MaybeAt))]
+		public async Task TheTrustedMethod_WalksInTheDatabasesOrder(string field)
+		{
+			foreach (var direction in new[] { OrderDirection.Ascending, OrderDirection.Descending })
+			{
+				OrderParameters[] order = [new(field, direction), new("Id")];
+				var request = new QueryRequest { Order = [order[0]] };
+				var expected = field == nameof(Moment.MaybeAt)
+					? await Sorted(c => c.Moments, m => m.Id, request, NullsPosition.Last)
+					: await Sorted(c => c.Scalars, s => s.Id, request, NullsPosition.Last);
+
+				var ids = new List<int>();
+				string? after = null;
+				do
+				{
+					await using var context = fixture.CreateContext();
+					if (field == nameof(Moment.MaybeAt))
+					{
+						var page = await context.Moments.CursorPaginateAsync(order, 1, after);
+						ids.AddRange(page.Items.Select(m => m.Id));
+						after = page.NextCursor;
+					}
+					else
+					{
+						var page = await context.Scalars.CursorPaginateAsync(order, 1, after);
+						ids.AddRange(page.Items.Select(s => s.Id));
+						after = page.NextCursor;
+					}
+				}
+				while (after is not null && ids.Count <= expected.Count);
+
+				Assert.Equal(expected, ids);
+			}
 		}
 
 		[Fact]

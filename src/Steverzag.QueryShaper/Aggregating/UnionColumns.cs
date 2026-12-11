@@ -297,6 +297,7 @@ namespace Steverzag.QueryShaper
 				GroupBy = [.. request.GroupBy.Select((g, i) => g is null ? null! : rewrite(g, $"groupBy[{i}]"))],
 				Filters = Rewrite(request.Filters, "filters", rewrite),
 				Having = Rewrite(request.Having, "having", rewrite),
+				Order = [.. request.Order.Select((o, i) => o?.Field is { } field ? o with { Field = rewrite(field, $"order[{i}].field") } : o!)],
 				Let = request.Let.ToDictionary(
 					v => v.Key,
 					v => v.Value is null || v.Value.Selector is null ? v.Value! : v.Value with { Selector = rewrite(v.Value.Selector, $"let.{v.Key}") },

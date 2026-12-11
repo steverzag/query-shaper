@@ -301,7 +301,7 @@ namespace Steverzag.QueryShaper
 					}
 					catch (SelectorParseException ex)
 					{
-						throw new QueryRequestException(columnPath, ex.Message, ex);
+						throw new QueryRequestException(columnPath, InMemoryInBranch<T>(shaper._policy, rewritten) ?? ex.Message, ex);
 					}
 					values[alias] = GroupedRequests.BuildColumn(row, selector, rewritten, columnPath);
 				}
@@ -313,6 +313,21 @@ namespace Steverzag.QueryShaper
 						$"Every column of this branch is a literal or empty, and the source '{sourceName}' has no key, so the database can't append its rows. Fill a column from the source.");
 				}
 				return new UnionBranchPlan<T>(index, sourceName, rows, row, values, texts, key);
+			}
+
+			private static string? InMemoryInBranch<T>(SelectorPolicy policy, string text)
+			{
+				try
+				{
+					var selector = GroupedRequests.ParseColumn<T>(policy, text, null);
+					return InMemoryFunctions.FirstStep(SelectorExpressions.CreateMemberAccess(Expression.Parameter(typeof(T), "x"), selector)) is { } step
+						? $"'{step.Name}' is computed after the rows are read, and a branch's rows are read in the database. Use it in the union's columns, which are computed after the branches are stacked and ordered."
+						: null;
+				}
+				catch (Exception ex) when (ex is SelectorParseException or InMemoryColumnException)
+				{
+					return null;
+				}
 			}
 
 			private static bool ReadsRow(Expression value, ParameterExpression row)

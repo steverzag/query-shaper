@@ -18,3 +18,5 @@ the EF family's tag, `queryshaper-entityframeworkcore-v<version>`.
 - `DataErrorProviderTests`: a date past its type's range is a 400 that lists the request's date functions, recognized
   by the fixture's preset (decision 119); `ProviderFixture.FailsOnDateOutOfRange` (`false` on SQLite, which gives
   `null`). `CastProviderTests` runs its shapers with the fixture's preset.
+- Grouped tables and joins walked by cursor in the numbered table's order (`JoinRequestProviderTests`, decision 104),
+  and `CursorPaginateAsync` in the database's order (`CursorPaginationProviderTests`, decision 105).

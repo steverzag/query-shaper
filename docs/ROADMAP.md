@@ -1919,11 +1919,11 @@ The same feature should look the same wherever it's reachable.
   | in-memory functions | ✗ | columns | columns | ✓ | ✗ use the union's (106) | columns | ✓ (106) | ✓ everywhere | ✓ everywhere | – |
   | sync form | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✗ async only | ✗ async only | ✗ async only | ✓ |
 
-  **Cursor gap decided 2026-12-09 (decision 104), to build:** grouped tables and joins get cursors (stable paging);
+  **Cursor gap decided 2026-12-09 (decision 104), built 2026-12-10 (4g):** grouped tables and joins get cursors (stable paging);
   row sets and blends refused on purpose; cursors on unions are later work (a branch tag plus each branch's key).
-  **Trusted-layer gap decided 2026-12-09 (decision 105), to build:** a trusted keyset method; no trusted `let` or
+  **Trusted-layer gap decided 2026-12-09 (decision 105), built 2026-12-10 (4g):** a trusted keyset method; no trusted `let` or
   `Previous` / `Next`, on purpose.
-  **Open cells decided 2026-12-09 (decision 106), to build:** union branches refuse neighbors and in-memory functions
+  **Open cells decided 2026-12-09 (decision 106), built 2026-12-10 (4g):** union branches refuse neighbors and in-memory functions
   with a clear 400; blend sides refuse neighbors, allow in-memory functions; neighbors stay columns-only (106.3).
   **Matrix closed 2026-12-09:** no gaps left; the async-only cells go to the sync vs. async item.
 - [x] Sync vs. async: every core entry point that reads has an EF add-on async form (and the reverse). **Decided
@@ -2146,8 +2146,12 @@ reflection where possible, and go through every trick in the book.
     **Done 2026-12-10** (122.6–9, 124 settled in the build): blends off until `MaxBlendSides` is set, 10,000 rows a
     side and 20,000 joined; `MaxAggregates` → `MaxColumns`; `MaxValueLength` (1,000). PropertySelectors (3058),
     QueryShaper (1923) and provider tests (1358) pass.
-  - [ ] 4g. Tables and paging: table order by `field`, cursors on grouped tables and joins, trusted `CursorPaginate`,
+  - [x] 4g. Tables and paging: table order by `field`, cursors on grouped tables and joins, trusted `CursorPaginate`,
     neighbors and in-memory functions in union branches and blend sides (100, 104–106).
+    **Done 2026-12-10** (100.6–9, 104.7–10, 105.4–7, 106.4–5 settled in the build): `TableOrder.Field` (`Column` now
+    `int?`); cursors on grouped tables and joins; `CursorPaginate` / `CursorPaginateAsync` with `ForCursor`
+    (working name); clearer 400s for in-memory functions in union branches and neighbors in blend sides. Cursors on
+    unions are a Phase 6 item. PropertySelectors (3058), QueryShaper (1962) and provider tests (1373) pass.
 - [ ] 5. Hardening: CsCheck property tests (123), the EF parameter test (127), AOT annotations (128).
 - [ ] 6. Performance inventories (theme 10), each measured against the baseline.
 - [ ] 7. Docs (129–131), last, so they describe the final API.
@@ -2336,6 +2340,8 @@ points below are the recommendations from the discussion, not yet accepted.
 - Source generator for selector discovery (trimming/AOT).
 - **Move to the 1.0 versioning model** (decision 037): align `Steverzag.QueryShaper.EntityFrameworkCore`'s major with EF Core's, multi-target PropertySelectors and QueryShaper core on every supported .NET, and record in the add-on's CHANGELOG which core versions each add-on major pins.
 - Additional providers (beyond EF Core), and a projection/`Select` DSL.
+- **Cursors on unions** (decision 104.5): a branch tag plus each branch's key as the unique key. Until then a union
+  read by cursor is a 400 at `dataSource.union` ("not yet").
 - **Joins and unions between database sources (QueryShaper).** Moved here from "Before 1.0" on 2026-12-03: the
   direction isn't clear yet. What stands:
   - **Works today:** QueryShaper takes any `IQueryable<T>`, so the server can build a join into a row type (`from o in

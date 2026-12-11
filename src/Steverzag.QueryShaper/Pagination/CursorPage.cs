@@ -1,3 +1,5 @@
+using System.Linq.Expressions;
+
 namespace Steverzag.QueryShaper
 {
 	/// <summary>
@@ -18,6 +20,19 @@ namespace Steverzag.QueryShaper
 			Rows = rows;
 			PageSize = pageSize;
 			_encode = encode;
+		}
+
+		internal static CursorQuery<T> Over(IQueryable<T> sorted, Keyset<T> keyset, int pageSize)
+		{
+			var parameter = Expression.Parameter(typeof(T), "p");
+			var keys = Expression.NewArrayInit(typeof(object),
+				keyset.Keys(parameter).Select(k => Expression.Convert(k.Key, typeof(object))));
+			var row = Expression.MemberInit(
+				Expression.New(typeof(CursorRow<T>)),
+				Expression.Bind(typeof(CursorRow<T>).GetProperty(nameof(CursorRow<T>.Item))!, parameter),
+				Expression.Bind(typeof(CursorRow<T>).GetProperty(nameof(CursorRow<T>.Keys))!, keys));
+			var select = Expression.Lambda<Func<T, CursorRow<T>>>(row, parameter);
+			return new CursorQuery<T>(sorted.Take(pageSize + 1).Select(select), pageSize, keyset.Write);
 		}
 
 		/// <summary>The rows after the cursor, in order, each with its order values: at most one more than <see cref="PageSize"/>.</summary>

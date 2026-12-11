@@ -79,6 +79,35 @@ namespace Steverzag.QueryShaper.Tests.Requests
 		}
 
 		[Fact]
+		public async Task AnOrderByField_UsesTheUnionsColumns()
+		{
+			var page = await Table($$"""{ {{Kinds}}, "filters": [{ "field": "Name", "condition": "IsNotEmpty" }], "columns": ["Kind"], "order": [{ "field": "Name", "direction": "Descending" }] }""");
+
+			Assert.Equal([["Categories"], ["Products"], ["Products"], ["Products"], ["Categories"]], Rows(page));
+		}
+
+		[Theory]
+		[InlineData("Quantity|Previous()", "Previous")]
+		[InlineData("Quantity|Format(\"0000\")", "Format")]
+		public async Task ABranch_RefusesInMemoryFunctions_AndPointsToTheUnionsColumns(string column, string function)
+		{
+			var json = $$"""{ "dataSource": { "union": [ { "dataSource": { "source": "Products" }, "columns": { "N": {{JsonSerializer.Serialize(column)}} } } ] }, "columns": ["N"] }""";
+
+			var ex = await Assert.ThrowsAsync<QueryRequestException>(() => Table(json));
+
+			Assert.Equal("dataSource.union[0].columns.N", ex.Path);
+			Assert.Equal($"'{function}' is computed after the rows are read, and a branch's rows are read in the database. Use it in the union's columns, which are computed after the branches are stacked and ordered.", ex.Detail);
+		}
+
+		[Fact]
+		public async Task TheUnionsColumns_RunTheInMemoryFunctions()
+		{
+			var page = await Table("""{ "dataSource": { "union": [ { "dataSource": { "source": "Products" }, "columns": { "N": "Quantity" } } ] }, "columns": ["N", "N|Previous()"], "order": [{ "column": 0 }] }""");
+
+			Assert.Equal([[0L, null], [100L, 0L], [200L, 100L]], Rows(page));
+		}
+
+		[Fact]
 		public async Task TheRequestsOrder_ComesFirst_AndPagesAreStable()
 		{
 			var page = await Table($$"""{ {{Kinds}}, "filters": [{ "field": "Name", "condition": "IsNotEmpty" }], "columns": ["Name", "Kind"], "order": [{ "column": 0 }], "page": { "index": 2, "size": 2 } }""");

@@ -95,8 +95,9 @@ namespace Steverzag.QueryShaper
 		}
 
 		/// <summary>
-		/// The orders, the first as the primary sort, by 0-based column: the keys first, then <see cref="Columns"/>. Empty by
-		/// default. With <see cref="GroupBy"/> the keys not ordered break ties; without it the type's default order does.
+		/// The orders, the first as the primary sort, each by 0-based column (the keys first, then <see cref="Columns"/>) or by
+		/// a field the columns needn't show. Empty by default. With <see cref="GroupBy"/> the keys not ordered break ties;
+		/// without it the type's default order does.
 		/// </summary>
 		public IReadOnlyList<TableOrder> Order
 		{
@@ -348,24 +349,41 @@ namespace Steverzag.QueryShaper
 		Full,
 	}
 
-	/// <summary>One order of a <see cref="TableRequest"/>: a column and a direction.</summary>
+	/// <summary>
+	/// One order of a <see cref="TableRequest"/>: a <see cref="Column"/> or a <see cref="Field"/>, exactly one, and a
+	/// direction.
+	/// </summary>
 	public sealed record TableOrder
 	{
-		/// <summary>Creates an order; set <see cref="Column"/>.</summary>
+		/// <summary>Creates an order; set <see cref="Column"/> or <see cref="Field"/>.</summary>
 		public TableOrder() { }
 
 		/// <summary>Creates an order on a column.</summary>
 		/// <param name="column">The 0-based column: the keys first, then the columns.</param>
 		/// <param name="direction">The direction. Ascending by default.</param>
-		[SetsRequiredMembers]
 		public TableOrder(int column, OrderDirection direction = OrderDirection.Ascending)
 		{
 			Column = column;
 			Direction = direction;
 		}
 
+		/// <summary>Creates an order on a field, shown or not.</summary>
+		/// <param name="field">A selector, read as a column would be: on each row, or with <c>groupBy</c> a key or a value read on the group's rows.</param>
+		/// <param name="direction">The direction. Ascending by default.</param>
+		public TableOrder(string field, OrderDirection direction = OrderDirection.Ascending)
+		{
+			Field = field;
+			Direction = direction;
+		}
+
 		/// <summary>The 0-based column to order by: the keys first, then the columns.</summary>
-		public required int Column { get; init; }
+		public int? Column { get; init; }
+
+		/// <summary>
+		/// A selector to order by, read as a column would be (<c>CreatedAt</c>, or with <c>groupBy</c> <c>Count()</c>): it
+		/// needn't be one of the columns, and the result doesn't show it.
+		/// </summary>
+		public string? Field { get; init; }
 
 		/// <summary>The direction. Ascending by default.</summary>
 		public OrderDirection Direction { get; init; }

@@ -40,6 +40,10 @@ against and the Steverzag.QueryShaper range it depends on. Releases are tagged
   overflow lists the casts. SQL Server's error numbers are recognized by its preset (`SqlServerPresets.Default`), so a
   shaper on SQL Server without that preset gets a 500 where it got a 400 for an overflow; with the preset, as before.
 
+### Added
+- `CursorPaginateAsync(order, pageSize, after)` on `IQueryable<T>` (decision 105), the trusted keyset paging in one
+  async query, beside `PaginateAsync`. The cursor readers page grouped tables and joins (decision 104).
+
 ## [0.15.0-preview] - 2026-12-09
 
 Built against EF Core 10 (`Microsoft.EntityFrameworkCore` 10.0.15) on `net10.0`.

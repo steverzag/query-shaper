@@ -17,11 +17,15 @@ QueryShaper has two public layers (decision 041.6):
 
 - **`IQueryShaper`** is for **client requests**. It validates its input, reports where a request is wrong, and
   applies the options and the guard rails (see [Security](#security)). Register it with `AddQueryShaper` and inject it.
-- **The extension methods** (`Where`, `WhereSearch`, `OrderBy`, `GroupBy`, `Having`, `SelectValues`, `Paginate`) are
+- **The extension methods** (`Where`, `WhereSearch`, `OrderBy`, `GroupBy`, `Having`, `SelectValues`, `Paginate`, `CursorPaginate`) are
   for **trusted input built in code**. They need no dependency injection, and they have no options and no guard
   rails. **Don't pass client input to them directly**: that bypasses what `IQueryShaper` checks.
 
 `IQueryShaper` is a thin layer over the extensions, so both build the same queries.
+
+Two request features have no trusted form, on purpose (decision 105): `let`, since trusted code has C# variables and
+`let` exists because a client can't send them; and `Previous` / `Next`, since comparing a row you read with the one
+before it is a few lines of C#.
 
 ### Namespaces
 
@@ -31,7 +35,7 @@ The namespaces follow the two layers (decision 082):
 |---|---|---|
 | `Steverzag.QueryShaper` | `IQueryShaper`, the requests, the filter tree, orders, pages (`PaginatedList`, `CursorPage`, `TablePage`), `Validate`, descriptions, exceptions, `QueryShaperOptions`; with the EF add-on, also `PageAsync`, `CursorPageAsync` and `TableAsync` | endpoints: usually the only `using` they need |
 | `Steverzag.QueryShaper.Configuration` | `QueryShaperConfiguration` and its builder, `Mapper` / `IMapper`, search configuration | the configuration class |
-| `Steverzag.QueryShaper.Linq` | the trusted extension methods above, `PaginateAsync` from the EF add-on, and `GroupByKeys`, `SelectResult`, `SelectValue` | trusted code only |
+| `Steverzag.QueryShaper.Linq` | the trusted extension methods above, `PaginateAsync` and `CursorPaginateAsync` from the EF add-on, and `GroupByKeys`, `SelectResult`, `SelectValue` | trusted code only |
 | `Microsoft.Extensions.DependencyInjection` | `AddQueryShaper` | nothing extra, as with other libraries |
 | `Microsoft.EntityFrameworkCore` | the EF add-on's `UseDoubleRoundingAsDecimal`, `UseDecimalMathAsDouble`, `UseDateDifferenceTranslation`, `UseAccentInsensitiveSearch` | nothing extra, next to `UseSqlServer` |
 | `Steverzag.QueryShaper.EntityFrameworkCore` | the EF add-on's member filters (`MappedOnly`, `ProviderUnsortableTypes`, …) | the configuration class |
@@ -361,7 +365,7 @@ The parts apply in this order, and all of it runs in the database:
 | `groupBy` | the rows | optional, up to `MaxGroupKeys` selectors, each one value per row: a collection (`Tags`, `Reviews.Stars`) or an object (`Category`) is rejected |
 | `columns` | a row, or a group's rows | without `groupBy`, 1 to `MaxColumns` selectors, each one value per row: `Product.Name`, `Quantity * 100 / :total`, `Reviews\|Count()`. If no column reads the row (`2.7m`, `:total`), the database reads only the first default-order field (the primary key in `TableAsync`) to give one row per source row; with neither it's a 400 at `columns`. With `groupBy`, 0 to `MaxColumns`, each one value per group: `Count()`, `Price\|Average()`, `Sum(Quantity * UnitPrice)` |
 | `having` | a group's rows | only with `groupBy`: filters on the groups, in the `filters` format (SQL `HAVING`). They needn't be columns, and they can use any variable. `MaxFilters` counts them on their own |
-| `order` | the columns | by column number: the keys first, then `columns`. With `groupBy`, the keys not ordered already follow, ascending. Without it, the default order (`ConfigureDefaultOrder`; the primary key in `TableAsync`) breaks ties, so pages are stable |
+| `order` | the columns, or any value | each a `column` (its number: the keys first, then `columns`) or a `field` (a selector read as a column would be, shown or not: `{ "field": "CreatedAt" }`, with `groupBy` a key as `groupBy` writes it or a value on the group like `Count()`; decision 100). Exactly one; the result shows only the columns. With `groupBy`, the keys not ordered already follow, ascending. Without it, the default order (`ConfigureDefaultOrder`; the primary key in `TableAsync`) breaks ties, so pages are stable |
 | `page` | the rows or groups | as in a `QueryRequest`. With `groupBy`, the group caps when set: `DefaultGroupPageSize`, `MaxGroupPageSize` |
 
 The result is a `TablePage`:
@@ -420,15 +424,17 @@ column is filled in after reading. Ordering by it changes nothing, so it's skipp
 | a key in `having` | `having[0].field` | "'Key.GroupKey0' reads the group's key. Filter the keys in 'filters', before grouping." |
 | `"order": [{ "column": 3 }]` with 3 columns | `order[0].column` | "The column must be one of the keys or columns, from 0 to 2, not 3." (without `groupBy`: "one of the columns") |
 | the same column twice | `order[1].column` | "Column 0 is already ordered by order[0]." |
+| an order with neither, or both | `order[0]` | "An order needs a 'column' (its index) or a 'field' (a selector)." / "An order takes a 'column' or a 'field', not both." |
+| `"order": [{ "field": "Tags" }]` | `order[0].field` | "'Tags' can't be ordered: it's a collection of string values. Order by one value per row, such as 'Tags\|Count()'." |
 | an unsortable column (a type in `UnsortableTypes`) | `order[0].column` | "'Price\|Sum()' can't be ordered: the database can't sort decimal values." |
 | a filtered variable in `filters` | `filters[0].field` | "':total' is computed over the filtered rows, so a filter can't use it. …" |
 
 A hidden member is "not found" in every part, as in a grid request, and a factory-created shaper checks against its
-own filter. An order without `column` fails to bind (`JsonException`), since `column` is required.
+own filter.
 
 A key whose type is in `UnsortableTypes` is grouped by, but left out of the tie-breakers. If every key is unsortable
 and the request has no order, the pages have no stable order. SQLite also can't compute `MIN` / `MAX` on a `decimal`
-(EF's `NotSupportedException` when the query runs). Tables page by number for now; by cursor later.
+(EF's `NotSupportedException` when the query runs).
 
 #### Values from neighbor rows: `Previous(n)` and `Next(n)`
 
@@ -623,7 +629,9 @@ runs on, unchanged:
   date or time, or a `Guid`.
 - **Each branch is checked as its source:** its columns and `filters` use the source's own fields, under the member
   filter, with the usual caps. A branch's `filters` apply before its rows are appended ("won leads and all tours");
-  the request's `filters` apply to the union.
+  the request's `filters` apply to the union. A branch is read in the database, so an in-memory function there
+  (`Previous`, `Next`, `Format`, an app's own) is a 400 at its column that names the function and points to the
+  union's columns, which are computed after the branches are stacked and ordered (decision 106).
 - **A branch has only `dataSource`, `columns` and `filters`.** Any other field is a 400 at it
   (`dataSource.union[i].having`), a misspelled one included. The request's own fields get advice: `groupBy`, `having`,
   `order` and `page` belong to the request, which runs them on the union; `search` is the request's, applied in each
@@ -752,8 +760,8 @@ alias the rest of the request uses as a prefix:
 - **Order and pages.** Rows read row by row are ordered by the request's order, then by each side's key in join order
   (the source's, then each join's): the primary key on EF Core (`TableAsync`), otherwise the type's default order. A
   `left` join's unmatched row has a `null` key, placed by `OrderNulls`. A side with no key is a 400 at
-  `dataSource.join[i].relation` there (the source's at `dataSource.source`); a grouped table is ordered by its keys and needs none. A table
-  doesn't page by cursor, joined or not.
+  `dataSource.join[i].relation` there (the source's at `dataSource.source`); a grouped table is ordered by its keys and needs none. A joined
+  table pages by cursor too (see [Tables by cursor](#cursor-paging)), each side's key ending the order.
 - **Unions.** A union branch may join, with aliases of its own, and fill the union's columns from any side
   (`"Detail": "c.Name"`); its rows are keyed by every side's key. A `join` next to `union` is a 400 at `dataSource.join`: join
   inside each branch instead.
@@ -872,7 +880,9 @@ with an uploaded sheet, or with a report from another database.
   `page`). Any other field a side doesn't have is a 400 at it too, a misspelled one included; a `let` is told to write
   the value in the side's columns or the request's `let`. `groupBy` lists the names of the columns
   that are its keys: those are read on each row, the others on each group. A key on a database side can't use an
-  in-memory function (the database groups); on a row-set side it can. A side can't be a blend.
+  in-memory function (the database groups); on a row-set side it can. A side's columns run the in-memory functions,
+  but not `Previous` or `Next`: a side has no order of its own, so a neighbor is a 400 at its column; use it in the
+  blend's columns, which follow the request's order (decision 106). A side can't be a blend.
 - **The join.** From the second side on, `on` lists pairs of an earlier side's column and this side's, all of which
   must be equal; `kind` is `inner` (the default), `left`, `right` or `full`, and a side with no match has empty
   columns. The pair's types must match (integers of any width match; a date and text don't, so convert on a side with
@@ -1594,20 +1604,41 @@ The response is a `CursorPage<T>`, written as `{ "items": [ … ], "nextCursor":
   more than over a column. Binary values (`byte[]`) can't be compared, so ordering by one is a 400.
 - Not yet: a previous page (`before`).
 
-**Tables by cursor.** A per-row table (no `groupBy`) pages by cursor through `CursorTable` (core) or, on EF Core,
-`CursorTableAsync`, with a source or on a named source:
+**Tables by cursor.** A table pages by cursor through `CursorTable` (core) or, on EF Core, `CursorTableAsync`, with a
+source or on a named source (decision 104):
 
 ```csharp
 app.MapPost("/reports/scroll", (TableRequest request, AppDb db, IQueryShaper shaper, CancellationToken ct) =>
     shaper.WithContext(db).CursorTableAsync(request, ct));   // { columns, rows, nextCursor, hasMore, pageSize }
 ```
 
-The rules above apply: the order is the request's columns, then the default order, then (on EF Core) the primary
-key, and the cursor carries those values, not the columns'. Paths are the table's: an order column that can't be
-compared is a 400 at `order[i].column`. Page by number (`Table`, `TableAsync`) what a cursor can't follow, each a 400:
-`groupBy` (at `groupBy`), a union, row set or blend (at `dataSource.union`, `.rowSet`, `.blend`), joins (at
-`dataSource.join`), and a column that reads neighbor rows, `Previous` or `Next` (at `columns`), since the rows before
-the page aren't read. Other in-memory functions work.
+A cursor is for stable paging: no row repeated or skipped when data changes between pages, and one paging style for
+an infinite scroll, grouped or not. The cursor carries the order's values, a `field` order's too, not the columns'.
+
+- **Per row:** the request's order, then the default order, then (on EF Core) the primary key.
+- **Grouped:** the request's order, then the keys together, which are the unique key. The cursor's condition applies
+  to the groups, after `having`. A key that can't be ordered (`UnsortableTypes`) is a 400 at `groupBy[i]`.
+- **Joined:** the request's order, then each side's key in join order (its default order, or the primary key on EF
+  Core). A side with no key is the same `InvalidOperationException` as a source with none.
+
+An order that can't be compared (binary values) is a 400 at its `order[i]`. Page by number (`Table`, `TableAsync`)
+what a cursor doesn't follow, each a 400: a row set or blend (at `dataSource.rowSet`, `.blend`), read whole in memory
+and unchanged between pages, so paging by number is already stable; a union, not yet (at `dataSource.union`); and a
+column that reads neighbor rows, `Previous` or `Next` (at `columns`), since the rows before the page aren't read.
+Other in-memory functions work.
+
+**Trusted code by cursor.** `CursorPaginate` (and `CursorPaginateAsync` in the EF add-on), in
+`Steverzag.QueryShaper.Linq`, page a query you built by cursor (decision 105). They take the order themselves, as
+`Paginate` takes the page, and apply it; empty values sort last:
+
+```csharp
+var page = await db.Orders.Where(o => o.CustomerId == id)
+    .CursorPaginateAsync([new("PlacedAt", OrderDirection.Descending), new("Id")], 20, after, ct);
+```
+
+The order must end in a unique field, and checking that is your part: no default order is added. A cursor made for
+another order is a `QueryRequestException`, since a client sent it. `ForCursor` gives what to read without reading
+it, for another provider.
 
 ## Empty values in an order
 

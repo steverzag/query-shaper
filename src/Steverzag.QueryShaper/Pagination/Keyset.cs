@@ -14,14 +14,31 @@ namespace Steverzag.QueryShaper
 
 		private static readonly System.Reflection.MethodInfo StringCompare = typeof(string).GetMethod(nameof(string.Compare), [typeof(string), typeof(string)])!;
 
-		private readonly IReadOnlyList<OrderParameters<T>> _order;
+		private readonly ParameterExpression _parameter = Expression.Parameter(typeof(T), "p");
+		private readonly IReadOnlyList<(Expression Value, OrderDirection Direction)> _order;
 
 		public Keyset(IReadOnlyList<OrderParameters<T>> order, NullsPosition nulls, string? variables = null)
+			: this(null, order.Select(o => (o.Field.ToString(), o.Direction)).ToList(), nulls, variables)
 		{
-			_order = order;
+			var parameter = _parameter;
+			_order = [.. order.Select(o => (SelectorExpressions.CreateMemberAccess(parameter, o.Field), o.Direction))];
+			Types = [.. Keys(_parameter).Select(k => k.Key.Type)];
+		}
+
+		public Keyset(ParameterExpression parameter, IReadOnlyList<(Expression Value, OrderDirection Direction, string Name)> order, NullsPosition nulls, string? variables = null)
+			: this(parameter, order.Select(o => (o.Name, o.Direction)).ToList(), nulls, variables)
+		{
+			_order = [.. order.Select(o => (o.Value, o.Direction))];
+			Types = [.. Keys(_parameter).Select(k => k.Key.Type)];
+		}
+
+		private Keyset(ParameterExpression? parameter, IReadOnlyList<(string Name, OrderDirection Direction)> names, NullsPosition nulls, string? variables)
+		{
+			_parameter = parameter ?? _parameter;
+			_order = [];
+			Types = [];
 			Nulls = nulls;
-			Types = [.. Keys(Expression.Parameter(typeof(T), "p")).Select(k => k.Key.Type)];
-			Fingerprint = Hash(string.Join("\n", order.Select(o => $"{o.Field}:{o.Direction}")) + "\n" + nulls + (variables is null ? "" : "\n" + variables));
+			Fingerprint = Hash(string.Join("\n", names.Select(o => $"{o.Name}:{o.Direction}")) + "\n" + nulls + (variables is null ? "" : "\n" + variables));
 		}
 
 		public NullsPosition Nulls { get; }
@@ -30,10 +47,24 @@ namespace Steverzag.QueryShaper
 
 		public string Fingerprint { get; }
 
-		public IReadOnlyList<OrderParameters<T>> Order => _order;
-
 		public List<(Expression Key, bool Descending)> Keys(ParameterExpression parameter)
-			=> [.. _order.SelectMany(o => OrderKeys.For(SelectorExpressions.CreateMemberAccess(parameter, o.Field), o.Direction, Nulls))];
+		{
+			var swap = new InMemorySplit.Replacer(new Dictionary<ParameterExpression, Expression> { [_parameter] = parameter });
+			return [.. _order.SelectMany(o => OrderKeys.For(swap.Visit(o.Value), o.Direction, Nulls))];
+		}
+
+		public IQueryable<T> Sort(IQueryable<T> query)
+		{
+			var keys = Keys(_parameter);
+			for (var i = 0; i < keys.Count; i++)
+			{
+				var (key, descending) = keys[i];
+				var method = (i == 0 ? "OrderBy" : "ThenBy") + (descending ? "Descending" : "");
+				var call = Expression.Call(typeof(Queryable), method, [typeof(T), key.Type], query.Expression, Expression.Quote(Expression.Lambda(key, _parameter)));
+				query = query.Provider.CreateQuery<T>(call);
+			}
+			return query;
+		}
 
 		public Expression<Func<T, bool>> After(IReadOnlyList<object?> values)
 		{

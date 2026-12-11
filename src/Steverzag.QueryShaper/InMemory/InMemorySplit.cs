@@ -10,6 +10,7 @@ namespace Steverzag.QueryShaper
 		public Func<object?[][], int, object?[]> Compute { get; } = compute;
 		public int Before { get; } = before;
 		public int After { get; } = after;
+		public IReadOnlyList<int> NeighborColumns { get; init; } = [];
 	}
 
 	internal sealed class InMemorySplit(ParameterExpression row)
@@ -19,6 +20,7 @@ namespace Steverzag.QueryShaper
 		private readonly List<Expression> _hidden = [];
 		private readonly Dictionary<string, int> _hiddenByText = new(StringComparer.Ordinal);
 		private readonly List<Expression> _columns = [];
+		private readonly List<int> _neighbors = [];
 		private int _before;
 		private int _after;
 
@@ -40,6 +42,10 @@ namespace Steverzag.QueryShaper
 			{
 				throw new InMemoryColumnException("its parts don't fit together once they're read. Compute it in a simpler way.");
 			}
+			if (rewriter.Before > 0 || rewriter.After > 0)
+			{
+				_neighbors.Add(_columns.Count);
+			}
 			_columns.Add(computed);
 			_before = Math.Max(_before, rewriter.Before);
 			_after = Math.Max(_after, rewriter.After);
@@ -50,7 +56,7 @@ namespace Steverzag.QueryShaper
 		{
 			var values = Expression.NewArrayInit(typeof(object), _columns.Select(c => Expression.Convert(c, typeof(object))));
 			var compute = Expression.Lambda<Func<object?[][], int, object?[]>>(values, _rows, _index).Compile();
-			return new InMemoryTable(compute, _before, _after);
+			return new InMemoryTable(compute, _before, _after) { NeighborColumns = _neighbors };
 		}
 
 		private Expression Hide(Expression expression, Expression index)

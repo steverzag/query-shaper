@@ -141,6 +141,11 @@ namespace Steverzag.QueryShaper
 				{
 					throw SidePath(ex, path, names, side.GroupBy.Count);
 				}
+				if (query.NeighborColumn is { } neighbor)
+				{
+					throw new QueryRequestException($"{path}.columns.{names[neighbor]}",
+						$"'{side.Columns[names[neighbor]]}' reads neighbor rows (Previous or Next), and a side has no order of its own. Use it in the blend's columns, which follow the request's order.");
+				}
 				var plan = new BlendSidePlan(side.As, side.Kind, Columns(names, query.Columns, path), string.Empty);
 				if (readRows)
 				{

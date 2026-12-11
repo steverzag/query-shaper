@@ -10,6 +10,14 @@ range it depends on. Releases are tagged `queryshaper-v<version>`.
 ## [Unreleased]
 
 ### Breaking
+- `TableOrder.Column` is `int?`, no longer `required` (decision 100): an order is a `column` or a `field`. An order
+  with neither is a 400 at `order[i]` ("An order needs a 'column' (its index) or a 'field' (a selector).") where it
+  failed to bind (`JsonException`); code that reads `Column` as an `int` reads `.Value` or checks it.
+- A union branch column with an in-memory function (`Previous`, `Next`, `Format`, an app's own) still is a 400, now
+  naming the function and pointing to the union's columns (decision 106); a blend side's column that reads neighbor
+  rows (`Previous`, `Next`) becomes a 400 at its column, where it ran in an order nobody chose.
+- Cursor tables: a row set's or blend's 400 says why paging by number is enough there; a union's says "not yet"
+  (decision 104).
 - Blends are off by default (decision 122): `MaxBlendSides` defaults to 0, so a blend is a 400 at `dataSource.blend`
   ("This endpoint doesn't blend data sources.") until the app sets it (`o.MaxBlendSides = 4`, the former default).
   When on, the in-memory caps are smaller: `MaxBlendSideRows` 10,000 (was 50,000) and `MaxBlendRows` 20,000 (was
@@ -96,6 +104,14 @@ range it depends on. Releases are tagged `queryshaper-v<version>`.
 
 ### Added
 
+- A table orders by any value (decision 100): `TableOrder.Field` (`{ "field": "CreatedAt" }`, with `groupBy` a key or
+  a value on the group such as `Count()`), shown or not, beside `column`; on a union by its names, on a blend by
+  `alias.Column`. `new TableOrder("Quantity", OrderDirection.Descending)`.
+- Cursors page grouped tables and tables with joins (decision 104): a grouped table's keys together end the order, a
+  join's sides' keys in join order; `CursorTable`, `CursorTableAsync` and `QueryCursorTable` take them.
+- Trusted keyset paging (decision 105): `CursorPaginate(order, pageSize, after)` on `IQueryable<T>`, in
+  `Steverzag.QueryShaper.Linq`, takes the order itself and returns a `CursorPage<T>`; `ForCursor` gives the
+  `CursorQuery<T>` to read with another provider.
 - `QueryShaperOptions.MaxValueLength` and `QueryLimits.MaxValueLength` (decision 124.2): the longest text a filter value
   may have, 1,000 characters by default.
 - Data errors (decision 119): `DataError` (`Overflow`, `DateOutOfRange`), `QueryPreset.RecognizeDataError`, a hook

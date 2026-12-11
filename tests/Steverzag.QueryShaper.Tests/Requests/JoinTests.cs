@@ -177,6 +177,40 @@ namespace Steverzag.QueryShaper.Tests.Requests
 		}
 
 		[Fact]
+		public async Task AnOrderByField_ReadsAJoinedSide()
+		{
+			var page = await Table("""
+				{ "dataSource": { "source": "Products", "join": [{ "relation": "ReviewRows", "as": "r" }] },
+				  "columns": ["r.Id"], "order": [{ "field": "r.Stars", "direction": "Descending" }] }
+				""");
+
+			Assert.Equal([1, 2, 4, 5, 3, 6], Rows(page).Select(r => (int)r[0]!));
+		}
+
+		[Theory]
+		[InlineData("""{ "dataSource": { "source": "Products", "join": [{ "relation": "ReviewRows", "as": "r" }] }, "columns": ["Name", "r.Id"], "order": [{ "field": "r.Stars", "direction": "Descending" }], "page": { "size": 2 } }""")]
+		[InlineData("""{ "dataSource": { "source": "Products", "join": [{ "relation": "ReviewRows", "as": "r" }] }, "groupBy": ["r.Stars"], "columns": ["Count()"], "page": { "size": 1 } }""")]
+		public async Task ACursor_WalksAJoin_InTheNumberedTablesOrder(string json)
+		{
+			using var context = Database.CreateContext();
+			var shaper = Shaper().WithContext(context);
+			var walked = new List<object?[]>();
+			string? after = null;
+			do
+			{
+				var request = Bind(json);
+				var page = await shaper.CursorTableAsync(request with { Page = request.Page! with { After = after } });
+				walked.AddRange(page.Rows);
+				after = page.NextCursor;
+			}
+			while (after is not null);
+
+			var numbered = await shaper.TableAsync(Bind(json) with { Page = new PageRequest(1, 100) });
+			Assert.Equal(Rows(numbered), walked);
+			Assert.NotEmpty(walked);
+		}
+
+		[Fact]
 		public async Task TheOrder_ComesBeforeTheSidesKeys()
 		{
 			var page = await Table("""

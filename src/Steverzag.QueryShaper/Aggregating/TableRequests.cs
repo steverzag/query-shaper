@@ -13,6 +13,7 @@ namespace Steverzag.QueryShaper
 			public List<Expression> Values { get; } = [];
 			public List<TableColumn> Columns { get; } = [];
 			public List<OrderParameters<T>> Order { get; } = [];
+			public List<(string Text, string Path)> OrderNames { get; } = [];
 			public List<bool> Computed { get; } = [];
 			public IReadOnlyList<Expression>? Hidden { get; set; }
 			public InMemoryTable? InMemory { get; set; }
@@ -108,13 +109,30 @@ namespace Steverzag.QueryShaper
 				plan.InMemory = split.Build();
 			}
 
-			var order = request.Order.Select(o => o is null ? ((int, OrderDirection)?)null : (o.Column, o.Direction)).ToList();
-			var ordered = GroupedRequests.CheckOrder(order, plan.Columns, options, last => $"The column must be one of the columns, from 0 to {last}");
+			var ordered = GroupedRequests.CheckOrder(request.Order, plan.Columns, options, last => $"The column must be one of the columns, from 0 to {last}");
 			for (var i = 0; i < ordered.Count; i++)
 			{
-				var (column, direction) = ordered[i];
-				GroupedRequests.RejectComputedOrder(plan.Computed[column], plan.Columns[column], i);
-				plan.Order.Add(new OrderParameters<T>(plan.Selectors[column], direction));
+				var (column, field, direction) = ordered[i];
+				if (field is null)
+				{
+					GroupedRequests.RejectComputedOrder(plan.Computed[column], plan.Columns[column], i);
+					plan.Order.Add(new OrderParameters<T>(plan.Selectors[column], direction));
+					plan.OrderNames.Add((plan.Columns[column].Selector, $"order[{i}].column"));
+					continue;
+				}
+				var path = $"order[{i}].field";
+				PropertySelector<T> selector;
+				try
+				{
+					selector = GroupedRequests.ParseColumn<T>(policy, field, names);
+				}
+				catch (SelectorParseException ex)
+				{
+					throw new QueryRequestException(path, ex.Message, ex);
+				}
+				GroupedRequests.OrderValue(plan.Row, selector, field, path, options);
+				plan.Order.Add(new OrderParameters<T>(selector, direction));
+				plan.OrderNames.Add((field, path));
 			}
 			return plan;
 		}

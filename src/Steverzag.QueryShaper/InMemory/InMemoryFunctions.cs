@@ -141,7 +141,9 @@ namespace Steverzag.QueryShaper
 			return false;
 		}
 
-		internal static bool HasMarker(Expression expression) => new MarkerFinder().Finds(expression);
+		internal static bool HasMarker(Expression expression) => FirstStep(expression) is not null;
+
+		internal static InMemoryStep? FirstStep(Expression expression) => new MarkerFinder().Find(expression);
 
 		private static T Marker<T>(InMemoryStep step, object?[] parts)
 			=> throw new NotSupportedException($"'{step.Name}' runs after the rows are read. Read the table with Table or TableAsync.");
@@ -225,9 +227,9 @@ namespace Steverzag.QueryShaper
 
 		private sealed class MarkerFinder : ExpressionVisitor
 		{
-			private bool _found;
+			private InMemoryStep? _found;
 
-			public bool Finds(Expression expression)
+			public InMemoryStep? Find(Expression expression)
 			{
 				Visit(expression);
 				return _found;
@@ -235,13 +237,13 @@ namespace Steverzag.QueryShaper
 
 			public override Expression? Visit(Expression? node)
 			{
-				if (_found || node is null)
+				if (_found is not null || node is null)
 				{
 					return node;
 				}
-				if (TryGetMarker(node, out _, out _))
+				if (TryGetMarker(node, out var step, out _))
 				{
-					_found = true;
+					_found = step;
 					return node;
 				}
 				return base.Visit(node);

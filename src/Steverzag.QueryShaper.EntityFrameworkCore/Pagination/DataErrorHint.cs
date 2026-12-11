@@ -27,6 +27,8 @@ namespace Steverzag.QueryShaper.EntityFrameworkCore
 			for (var i = 0; i < request.Columns.Count; i++)
 				Add(request.Columns[i], $"columns[{i}]", found);
 			Filters(request.Having, "having", found);
+			for (var i = 0; i < request.Order.Count; i++)
+				Add(request.Order[i]?.Field, $"order[{i}].field", found);
 
 			var dataSource = request.DataSource;
 			for (var i = 0; i < (dataSource?.Union?.Count ?? 0); i++)
