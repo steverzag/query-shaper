@@ -50,6 +50,35 @@ namespace Steverzag.QueryShaper.Tests.Requests
 		}
 
 		[Fact]
+		public void Describing_ThrowsNoExceptions_OnTheNormalPath()
+		{
+			var shaper = Shaper();
+			shaper.DescribeFields<Product>(depth: 3);
+
+			var thread = Environment.CurrentManagedThreadId;
+			var thrown = new List<string>();
+			void Count(object? sender, System.Runtime.ExceptionServices.FirstChanceExceptionEventArgs e)
+			{
+				if (Environment.CurrentManagedThreadId == thread)
+					thrown.Add(e.Exception.Message);
+			}
+
+			AppDomain.CurrentDomain.FirstChanceException += Count;
+			try
+			{
+				shaper.DescribeFields<Product>(depth: 3);
+				shaper.Complete<Product>("Category.");
+				shaper.Complete<Product>("Price|");
+			}
+			finally
+			{
+				AppDomain.CurrentDomain.FirstChanceException -= Count;
+			}
+
+			Assert.Empty(thrown);
+		}
+
+		[Fact]
 		public void EachField_ListsTheOperatorsACondition_CanUseAfterIt()
 		{
 			var fields = Shaper().DescribeFields<Product>().Fields;

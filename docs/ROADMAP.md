@@ -2152,7 +2152,7 @@ reflection where possible, and go through every trick in the book.
     `int?`); cursors on grouped tables and joins; `CursorPaginate` / `CursorPaginateAsync` with `ForCursor`
     (working name); clearer 400s for in-memory functions in union branches and neighbors in blend sides. Cursors on
     unions are a Phase 6 item. PropertySelectors (3058), QueryShaper (1962) and provider tests (1373) pass.
-- [ ] 5. Hardening: CsCheck property tests (123), the EF parameter test (127), AOT annotations (128).
+- [x] 5. Hardening: CsCheck property tests (123), the EF parameter test (127), AOT annotations (128).
   Built in four parts (agreed 2026-12-10), each reviewed before the next:
   - [x] 5a. The EF parameter test (127.2). **Done 2026-12-10** (127.4–5 settled in the build):
     `ParameterProviderTests` in the kit, 26 cases per provider; provider tests (1451) pass. Date literals in a
@@ -2170,6 +2170,23 @@ reflection where possible, and go through every trick in the book.
     `PropertySelector<T>` and `MemberExplorer<T>`), `TrimmingAnnotationTests` in both suites, `lab/TrimCheck`; 128.4–6 record it.
     PropertySelectors (3098), QueryShaper (1976) and provider tests (1451) pass.
 - [ ] 6. Performance inventories (theme 10), each measured against the baseline.
+  Built in seven parts (agreed 2026-12-11), each reviewed before the next; `--filter "*Baseline*"` rerun after each:
+  - [x] 6a. Exceptions as control flow: describing and completion stop throwing on the normal path.
+    **Done 2026-12-11:** describing threw 128 per call, now 0 (completion parsed operands ending in `.`/`|`;
+    `Coalesce`'s resolver threw in the catalog, now an internal `OfferedAfter` check, parse messages unchanged).
+    DescribeFields 1.53 ms → 1.10 ms, 1.86 MB → 1.76 MB against the commit before (the 2026-12-10 baseline: 2.64 ms,
+    1.53 MB; steps 2–5 made describing faster but heavier). Test `Describing_ThrowsNoExceptions_OnTheNormalPath`.
+    Left: completing a half-typed name (`Customer.Co`) still throws once (needs a non-throwing parse; 9–24 µs a call).
+    For later parts: the rest of describing's cost is per-field catalog work (`FunctionCatalog.After`, member parses).
+    PropertySelectors (3098) and QueryShaper (1977) pass; provider tests not run on SQL Server/PostgreSQL (Docker down).
+  - [ ] 6b. In-memory compilation: no compile on every in-memory read (`Compile(preferInterpretation)` or a cache
+    keyed by what the app defines, 127); a behavior change comes back as a decision.
+  - [ ] 6c. Reflection: per-call lookups moved to static `MethodInfo` fields or per-type caches.
+  - [ ] 6d. Expression trees: constants vs. parameters outside conditions, closures that make EF compile per call.
+  - [ ] 6e. Text and per-row allocations: frozen lookup tables, spans over substrings, boxing in row sets and blends.
+  - [ ] 6f. JSON and async: `JsonDocument` steps, STJ source generation, `ConfigureAwait(false)`.
+  - [ ] 6g. Database side: the SQL per feature (paging counts, cursor predicates, unions, joins), against the
+    provider tests.
 - [ ] 7. Docs (129–131), last, so they describe the final API.
 - [ ] 8. Demo updates through the shapely-shop and shapely-lens sessions.
 
