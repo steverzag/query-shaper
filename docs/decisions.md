@@ -5689,3 +5689,28 @@ leaving it to the app (each SQL Server app would hit the rounding first).
 **Consequence:** other types whose parameters have a fixed precision (`datetime`/`datetime2(n)` and `real` on SQL
 Server) aren't inlined; widening the kit's probe to them is the way to find out whether one should be. A `varchar`
 column losing Unicode characters isn't fixed by a constant and stays out of this decision.
+
+### 133: A condition field compared with true or false is the condition itself (2026-12-11)
+**Status:** accepted (owner, 2026-12-11). Prerelease sprint, step 6g (database side). An exception to 127.2 for
+condition fields.
+**Context:** a filter on a condition field (`{ "field": "Fee > 50", "condition": "Equals", "value": true }`) compared
+the condition with a bool parameter: `WHERE CASE WHEN [Fee] > @v THEN 1 ELSE 0 END = @p` on SQL Server,
+`WHERE (Fee > @v) = @p` on PostgreSQL and SQLite. No database can use an index on `Fee` for that, so each such filter
+scanned the table. The rest of the SQL read in 6g was already lean: counts without order or values, paging, cursor
+predicates an index can seek, joins as joins, `UNION ALL`.
+**Decision:**
+1. When a filter's or a having's field is a non-nullable `bool` computed from an expression (a condition, a logical
+   operator, a function such as `Text|Contains("x")`), and its condition is `Equals` or `NotEquals`, the predicate
+   is the field itself (`Equals true`, `NotEquals false`) or its negation (`Equals false`, `NotEquals true`).
+2. The true/false value is then part of the query's shape, not a parameter: a condition field compiles at most two
+   queries. The values inside the condition (`50`) stay parameters (079.7).
+3. A plain bool member (`Flag`) keeps its parameter: `[Flag] = @p` can already use an index. A nullable condition
+   keeps it too: `NotEquals true` keeps the null rows, which `NOT (…)` would drop.
+4. The provider kit's `AConditionField_IsThePredicateItself` checks the SQL equals the bare condition's (or its
+   negation's) and the rows equal memory's.
+**Considered:** keeping the parameter (every condition-field filter scans); a sargable form that keeps it
+(`(cond AND @p = 1) OR (NOT cond AND @p = 0)`, which planners don't reliably split).
+**Consequence:** found in 6g and left as is: group keys read back through a same-type cast (`CAST(RepId AS int)`, from
+`GroupByKeys`' object slots, kept in 6e); a grouped cursor's position in `HAVING`, which the planners move to
+`WHERE` (not checked against plans); a case-insensitive search's second `LIKE` on the lowered text, which a preset
+could replace (`ILIKE` on PostgreSQL, nothing on a case-insensitive SQL Server collation).

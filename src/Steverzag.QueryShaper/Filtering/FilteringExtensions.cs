@@ -178,6 +178,12 @@ namespace Steverzag.QueryShaper.Linq
 					_ => throw new FilterNotSupportedException(filter.Condition, propertyExpression.Type)
 				};
 			}
+			else if (propertyType == typeof(bool) && !isNullableType && propertyExpression is not MemberExpression
+				&& filter.Condition is FilterCondition.Equals or FilterCondition.NotEquals)
+			{
+				var holds = (bool)RequireValue(filter, propertyType) == (filter.Condition is FilterCondition.Equals);
+				return holds ? propertyExpression : Expression.Not(propertyExpression);
+			}
 			else if (propertyType == typeof(bool) && !isInOrNotInCondition)
 			{
 				var constantType = isNullableType ? typeof(bool?) : typeof(bool);

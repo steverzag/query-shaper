@@ -98,6 +98,9 @@ range it depends on. Releases are tagged `queryshaper-v<version>`.
 
 ### Fixed
 
+- A filter or having on a condition field compared with `true` or `false` is the condition itself in the query, or
+  its negation, not a comparison with a bool parameter, so the database can use an index (decision 133). Such a
+  field compiles at most two queries.
 - Every await uses `ConfigureAwait(false)`: the shaper's async methods no longer return to the caller's synchronization
   context between steps.
 - In memory, a table's count no longer sorts and computes every row (`TablePageQuery.Count` reads neither the order

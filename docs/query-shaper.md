@@ -96,6 +96,10 @@ runs this endpoint end to end.
   (`… (at 'filters[0].condition' in this filter)`). An order works the same way: `$.order[1]`, with
   `… (at 'direction' in this order)`. A custom converter can't see the path above it, so this is as
   precise as System.Text.Json allows.
+- The request types bind through reflection-based System.Text.Json metadata. Don't list `QueryRequest`, `TableRequest`
+  or their parts in your app's source-generated `JsonSerializerContext`: their converters are internal, so the
+  generated code doesn't compile. Keep the reflection resolver in the chain, as ASP.NET does by default. This is also
+  why native AOT isn't supported (decision 128).
 - A `field` is checked by `IQueryShaper`, not at binding, in filters and orders alike (decision 062). Binding only
   requires a string; anything wrong with the selector itself (its syntax, an unknown function or property, a hidden
   member, the selector limits) is a `QueryRequestException` at that field, such as `filters[1].filters[0].field`. So

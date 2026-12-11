@@ -1,4 +1,7 @@
 using System.Linq.Expressions;
+using System.Text.Json;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
 using Steverzag.PropertySelectors;
 using Steverzag.QueryShaper.EntityFrameworkCore.Specification.Tests.Infrastructure;
 
@@ -86,6 +89,41 @@ namespace Steverzag.QueryShaper.EntityFrameworkCore.Specification.Tests
 			}
 
 			AssertSameRows(context.Moments, fixture.Rows, m => m.Id, condition);
+		}
+
+		// Decision 133: a condition field compared with true or false is the condition itself (or its negation) in the SQL,
+		// so an index on the column it compares can serve it; a bool parameter compared with the condition can't be.
+		[Theory]
+		[InlineData("Number * 2 > Amount", "Equals", true)]
+		[InlineData("Number * 2 > Amount", "Equals", false)]
+		[InlineData("Number * 2 > Amount", "NotEquals", true)]
+		[InlineData("Number * 2 > Amount", "NotEquals", false)]
+		[InlineData("MaybeAmount > 10", "Equals", false)]
+		[InlineData("MaybeAmount > 10", "NotEquals", true)]
+		[InlineData("Flag && Number > 0", "Equals", false)]
+		public void AConditionField_IsThePredicateItself(string field, string condition, bool value)
+		{
+			var request = JsonSerializer.Deserialize<QueryRequest>(
+				$$"""{ "filters": [{ "field": "{{field}}", "condition": "{{condition}}", "value": {{(value ? "true" : "false")}} }] }""",
+				new JsonSerializerOptions(JsonSerializerDefaults.Web))!;
+			var shaper = new ServiceCollection()
+				.AddQueryShaper<NoConfiguration>(o => o.QueryPreset = fixture.Preset)
+				.BuildServiceProvider()
+				.GetRequiredService<IQueryShaper>();
+			using var context = fixture.CreateContext();
+
+			var database = shaper.Query(context.Scalars, request);
+			var sql = database.ToQueryString();
+
+			Assert.Equal(
+				shaper.Query(fixture.Scalars.AsQueryable(), request).Select(s => s.Id).Order().ToList(),
+				database.Select(s => s.Id).AsEnumerable().Order().ToList());
+			var parameter = Expression.Parameter(typeof(Scalar), "x");
+			var predicate = Expression.Lambda<Func<Scalar, bool>>(
+				SelectorExpressions.CreateMemberAccess(parameter, fixture.Preset.Policy.Parse<Scalar>(field)), parameter);
+			var holds = value == (condition == "Equals");
+			var alone = holds ? predicate : Expression.Lambda<Func<Scalar, bool>>(Expression.Not(predicate.Body), predicate.Parameters);
+			Assert.Equal(context.Scalars.Where(alone).ToQueryString(), sql);
 		}
 	}
 }

@@ -7,6 +7,8 @@ the EF family's tag, `queryshaper-entityframeworkcore-v<version>`.
 ## [Unreleased]
 
 ### Added
+- `ConditionSelectorProviderTests.AConditionField_IsThePredicateItself`: a condition field compared with true or false
+  sends the bare condition's SQL and reads the rows memory reads (decision 133).
 - `DecimalLiteralProviderTests`: a decimal with more digits than the column's scale reads the rows memory reads
   (decision 132). `ParameterProviderTests` counts EF's compilations: another value compiles no new query, and the
   literals 079.7 keeps as constants compile per value. `WithPrivateQueryCache` shares one uncapped cache per fixture
