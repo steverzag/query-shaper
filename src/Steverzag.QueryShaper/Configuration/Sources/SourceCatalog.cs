@@ -287,7 +287,7 @@ namespace Steverzag.QueryShaper.Configuration
 			{
 				throw WrongContext(context, typeof(TContext));
 			}
-			return await factory(typed, cancellationToken) ?? throw ReturnedNull();
+			return await factory(typed, cancellationToken).ConfigureAwait(false) ?? throw ReturnedNull();
 		}
 
 		private UnreachableException NotResolved() => new($"The source '{Name}' has an asynchronous factory and wasn't awaited before it was read.");

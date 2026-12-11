@@ -45,6 +45,10 @@ against and the Steverzag.QueryShaper range it depends on. Releases are tagged
 - `CursorPaginateAsync(order, pageSize, after)` on `IQueryable<T>` (decision 105), the trusted keyset paging in one
   async query, beside `PaginateAsync`. The cursor readers page grouped tables and joins (decision 104).
 
+### Fixed
+
+- Every await uses `ConfigureAwait(false)` (`TableAsync`, `PaginateAsync` and the other async readers).
+
 ## [0.15.0-preview] - 2026-12-09
 
 Built against EF Core 10 (`Microsoft.EntityFrameworkCore` 10.0.15) on `net10.0`.

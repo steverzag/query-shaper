@@ -65,7 +65,7 @@ namespace Steverzag.QueryShaper
 		private async ValueTask<TableQuery> QueryBlendAsync(TableRequest request, TableDataSource dataSource, Func<IQueryable, IReadOnlyList<OrderParameters>?>? fallbackOrder, bool readRows, CancellationToken cancellationToken)
 		{
 			CheckBlend(dataSource, request);
-			var sides = await PlanBlend(dataSource.Blend!, fallbackOrder, readRows, cancellationToken);
+			var sides = await PlanBlend(dataSource.Blend!, fallbackOrder, readRows, cancellationToken).ConfigureAwait(false);
 			var joined = Join(dataSource.Blend!, sides);
 			var rows = BlendRows.Build(sides.Count, joined);
 
@@ -135,7 +135,7 @@ namespace Steverzag.QueryShaper
 				TableQuery query;
 				try
 				{
-					query = await QueryDataSourceAsync(request, fallbackOrder, readRows, cancellationToken);
+					query = await QueryDataSourceAsync(request, fallbackOrder, readRows, cancellationToken).ConfigureAwait(false);
 				}
 				catch (QueryRequestException ex)
 				{
@@ -151,7 +151,7 @@ namespace Steverzag.QueryShaper
 				{
 					try
 					{
-						await ReadSide(query, plan, path, cancellationToken);
+						await ReadSide(query, plan, path, cancellationToken).ConfigureAwait(false);
 					}
 					catch (QueryRequestException ex) when (!ex.Path.StartsWith(path, StringComparison.Ordinal))
 					{
@@ -258,7 +258,7 @@ namespace Steverzag.QueryShaper
 			var rows = new List<object?[]>();
 			if (read.Rows is IAsyncEnumerable<object?[]> stream)
 			{
-				await foreach (var row in stream.WithCancellation(cancellationToken))
+				await foreach (var row in stream.WithCancellation(cancellationToken).ConfigureAwait(false))
 				{
 					rows.Add(row);
 				}
@@ -593,7 +593,7 @@ namespace Steverzag.QueryShaper
 		private async ValueTask<SelectorContinuations> CompleteBlend(TableDataSource dataSource, string prefix, bool grouped, bool inMemory, CancellationToken cancellationToken)
 		{
 			CheckBlend(dataSource, null);
-			var sides = await PlanBlend(dataSource.Blend!, null, readRows: false, cancellationToken);
+			var sides = await PlanBlend(dataSource.Blend!, null, readRows: false, cancellationToken).ConfigureAwait(false);
 			var rowType = BlendRows.RowType(sides.Count);
 			var root = grouped ? GroupOf(rowType) : rowType;
 			var set = inMemory ? InMemoryFunctions.Set : InMemoryFunctions.RowFunctions;
@@ -640,7 +640,7 @@ namespace Steverzag.QueryShaper
 		private async ValueTask<QueryDescription> DescribeBlend(TableDataSource dataSource, string from, int depth, CancellationToken cancellationToken)
 		{
 			CheckBlend(dataSource, null);
-			var sides = await PlanBlend(dataSource.Blend!, null, readRows: false, cancellationToken);
+			var sides = await PlanBlend(dataSource.Blend!, null, readRows: false, cancellationToken).ConfigureAwait(false);
 			var described = sides.Select(s => (s.Alias, s.Kind, (IReadOnlyList<(string, Type)>)[.. s.Columns.Select(c => (c.Name, c.Type))])).ToList();
 			var dot = from.IndexOf('.');
 			var side = sides.FirstOrDefault(s => s.Alias == (dot < 0 ? from : from[..dot]));

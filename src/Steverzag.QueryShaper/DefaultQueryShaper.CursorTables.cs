@@ -21,7 +21,7 @@ namespace Steverzag.QueryShaper
 		public async ValueTask<CursorTableQuery> QueryCursorTableAsync(TableRequest request, Func<IQueryable, IReadOnlyList<OrderParameters>?>? uniqueKey = null, CancellationToken cancellationToken = default)
 		{
 			ArgumentNullException.ThrowIfNull(request);
-			var resolved = request.DataSource is { Union: null, Blend: null } ? await ResolveAsync(request.DataSource, cancellationToken) : this;
+			var resolved = request.DataSource is { Union: null, Blend: null } ? await ResolveAsync(request.DataSource, cancellationToken).ConfigureAwait(false) : this;
 			return resolved.QueryNamedCursorTable(request, uniqueKey);
 		}
 

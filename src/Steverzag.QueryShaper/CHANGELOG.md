@@ -98,6 +98,8 @@ range it depends on. Releases are tagged `queryshaper-v<version>`.
 
 ### Fixed
 
+- Every await uses `ConfigureAwait(false)`: the shaper's async methods no longer return to the caller's synchronization
+  context between steps.
 - In memory, a table's count no longer sorts and computes every row (`TablePageQuery.Count` reads neither the order
   nor the columns), order keys aren't boxed, a case-insensitive search lowers its text once, and `SearchText.FoldAccents`
   returns ASCII text as it is.

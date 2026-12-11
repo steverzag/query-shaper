@@ -35,4 +35,8 @@
   <ItemGroup>
     <None Include="README.md" Pack="true" PackagePath="\" />
   </ItemGroup>
+
+  <ItemGroup Condition="!$(MSBuildProjectName.EndsWith('.Tests'))">
+    <GlobalAnalyzerConfigFiles Include="$(MSBuildThisFileDirectory)libraries.globalconfig" />
+  </ItemGroup>
 </Project>

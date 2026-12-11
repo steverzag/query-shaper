@@ -99,11 +99,11 @@ namespace Steverzag.QueryShaper
 			QueryShaperPagingExtensions.ResolveTablePage(shaper, request);
 			if (shaper is DefaultQueryShaper known)
 			{
-				await known.CheckTableAsync(request, cancellationToken);
+				await known.CheckTableAsync(request, cancellationToken).ConfigureAwait(false);
 			}
 			else
 			{
-				_ = await shaper.QueryTableAsync(request, cancellationToken: cancellationToken);
+				_ = await shaper.QueryTableAsync(request, cancellationToken: cancellationToken).ConfigureAwait(false);
 			}
 		}
 	}

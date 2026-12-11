@@ -24,9 +24,9 @@ namespace Steverzag.QueryShaper.Linq
 			ArgumentNullException.ThrowIfNull(source);
 			PaginationGuard.ValidatePage(pageIndex, pageSize);
 
-			var count = await source.CountAsync(cancellationToken);
+			var count = await source.CountAsync(cancellationToken).ConfigureAwait(false);
 			var items = PaginationGuard.TryGetSkip(pageIndex, pageSize, out var skip)
-				? await source.Skip(skip).Take(pageSize).ToListAsync(cancellationToken)
+				? await source.Skip(skip).Take(pageSize).ToListAsync(cancellationToken).ConfigureAwait(false)
 				: [];
 			return new PaginatedList<T>(items, count, pageIndex, pageSize);
 		}
@@ -67,7 +67,7 @@ namespace Steverzag.QueryShaper.Linq
 			CancellationToken cancellationToken = default)
 		{
 			var query = source.ForCursor(order, pageSize, after);
-			return query.ToPage(await query.Rows.ToListAsync(cancellationToken));
+			return query.ToPage(await query.Rows.ToListAsync(cancellationToken).ConfigureAwait(false));
 		}
 	}
 }

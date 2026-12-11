@@ -14,7 +14,7 @@ namespace Steverzag.QueryShaper.EntityFrameworkCore
 		{
 			try
 			{
-				return await read();
+				return await read().ConfigureAwait(false);
 			}
 			catch (Exception ex) when (ex is not QueryRequestException && QueryShaperPipeline.For(shaper).DataErrorOf(ex) is { } error)
 			{

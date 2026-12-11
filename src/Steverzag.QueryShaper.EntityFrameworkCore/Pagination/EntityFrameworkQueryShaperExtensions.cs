@@ -99,10 +99,10 @@ namespace Steverzag.QueryShaper
 			var read = shaper.QueryTable(source, request, request.GroupBy.Count > 0 ? null : PrimaryKeyOrder.For(source)).ForPage(page);
 			return await DataErrorGuard.Guard(shaper, error => DataErrorHint.Hint(request, error), async () =>
 			{
-				var total = await read.Count.CountAsync(cancellationToken);
-				var rows = await read.Rows.ToListAsync(cancellationToken);
+				var total = await read.Count.CountAsync(cancellationToken).ConfigureAwait(false);
+				var rows = await read.Rows.ToListAsync(cancellationToken).ConfigureAwait(false);
 				return read.ToPage(rows, total);
-			});
+			}).ConfigureAwait(false);
 		}
 
 		/// <summary>
@@ -132,17 +132,17 @@ namespace Steverzag.QueryShaper
 			ArgumentNullException.ThrowIfNull(shaper);
 			ArgumentNullException.ThrowIfNull(request);
 			var page = ResolvePage(() => request.GroupBy.Count > 0 ? QueryShaperPipeline.For(shaper).ResolveGroupPage(request.Page) : QueryShaperPipeline.For(shaper).ResolvePage(request.Page));
-			var read = (await DataErrorGuard.Guard(shaper, error => DataErrorHint.Hint(request, error), () => shaper.QueryTableAsync(request, PrimaryKeyOrder.For, cancellationToken).AsTask())).ForPage(page);
+			var read = (await DataErrorGuard.Guard(shaper, error => DataErrorHint.Hint(request, error), () => shaper.QueryTableAsync(request, PrimaryKeyOrder.For, cancellationToken).AsTask()).ConfigureAwait(false)).ForPage(page);
 			if (read.Rows.Provider is not IAsyncQueryProvider)
 			{
 				return read.ToPage([.. read.Rows], read.Count.Count());
 			}
 			return await DataErrorGuard.Guard(shaper, error => DataErrorHint.Hint(request, error), async () =>
 			{
-				var total = await read.Count.CountAsync(cancellationToken);
-				var rows = await read.Rows.ToListAsync(cancellationToken);
+				var total = await read.Count.CountAsync(cancellationToken).ConfigureAwait(false);
+				var rows = await read.Rows.ToListAsync(cancellationToken).ConfigureAwait(false);
 				return read.ToPage(rows, total);
-			});
+			}).ConfigureAwait(false);
 		}
 
 		/// <summary>
@@ -169,7 +169,7 @@ namespace Steverzag.QueryShaper
 			ArgumentNullException.ThrowIfNull(source);
 			ArgumentNullException.ThrowIfNull(request);
 			var query = shaper.QueryCursorTable(source, request, PrimaryKeyOrder.For(source));
-			return query.ToPage(await DataErrorGuard.Guard(shaper, error => DataErrorHint.Hint(request, error), () => query.Rows.ToListAsync(cancellationToken)));
+			return query.ToPage(await DataErrorGuard.Guard(shaper, error => DataErrorHint.Hint(request, error), () => query.Rows.ToListAsync(cancellationToken)).ConfigureAwait(false));
 		}
 
 		/// <summary>
@@ -195,12 +195,12 @@ namespace Steverzag.QueryShaper
 		{
 			ArgumentNullException.ThrowIfNull(shaper);
 			ArgumentNullException.ThrowIfNull(request);
-			var query = await shaper.QueryCursorTableAsync(request, PrimaryKeyOrder.For, cancellationToken);
+			var query = await shaper.QueryCursorTableAsync(request, PrimaryKeyOrder.For, cancellationToken).ConfigureAwait(false);
 			if (query.Rows.Provider is not IAsyncQueryProvider)
 			{
 				return query.ToPage([.. query.Rows]);
 			}
-			return query.ToPage(await DataErrorGuard.Guard(shaper, error => DataErrorHint.Hint(request, error), () => query.Rows.ToListAsync(cancellationToken)));
+			return query.ToPage(await DataErrorGuard.Guard(shaper, error => DataErrorHint.Hint(request, error), () => query.Rows.ToListAsync(cancellationToken)).ConfigureAwait(false));
 		}
 
 		/// <summary>
@@ -232,7 +232,7 @@ namespace Steverzag.QueryShaper
 			ArgumentNullException.ThrowIfNull(shaper);
 			ArgumentNullException.ThrowIfNull(source);
 			var query = QueryShaperPipeline.For(shaper).ForCursor(source, request, PrimaryKeyOrder.For(source));
-			return query.ToPage(await DataErrorGuard.Guard(shaper, error => DataErrorHint.Hint(request, error), () => query.Rows.ToListAsync(cancellationToken)));
+			return query.ToPage(await DataErrorGuard.Guard(shaper, error => DataErrorHint.Hint(request, error), () => query.Rows.ToListAsync(cancellationToken)).ConfigureAwait(false));
 		}
 
 		/// <summary>
@@ -253,7 +253,7 @@ namespace Steverzag.QueryShaper
 			ArgumentNullException.ThrowIfNull(shaper);
 			ArgumentNullException.ThrowIfNull(source);
 			var query = QueryShaperPipeline.For(shaper).ForCursor<TIn, TOut>(source, request, PrimaryKeyOrder.For(source));
-			return query.ToPage(await DataErrorGuard.Guard(shaper, error => DataErrorHint.Hint(request, error), () => query.Rows.ToListAsync(cancellationToken)));
+			return query.ToPage(await DataErrorGuard.Guard(shaper, error => DataErrorHint.Hint(request, error), () => query.Rows.ToListAsync(cancellationToken)).ConfigureAwait(false));
 		}
 
 		private static PageRequest ResolvePage(IQueryShaper shaper, QueryRequest request) => ResolvePage(() => QueryShaperPipeline.For(shaper).ResolvePage(request.Page));

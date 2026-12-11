@@ -1,0 +1,4 @@
+is_global = true
+
+# Library code awaits without the caller's context (6f). Not for the test kit: xUnit wants the context kept.
+dotnet_diagnostic.CA2007.severity = error

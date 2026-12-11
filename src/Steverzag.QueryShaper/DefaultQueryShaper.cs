@@ -59,7 +59,7 @@ namespace Steverzag.QueryShaper
 			var resolved = _resolved is null ? new Dictionary<NamedSource, IQueryable>() : new Dictionary<NamedSource, IQueryable>(_resolved);
 			foreach (var source in named.Where(s => !resolved.ContainsKey(s)))
 			{
-				resolved[source] = await source.CreateAsync(_context, cancellationToken);
+				resolved[source] = await source.CreateAsync(_context, cancellationToken).ConfigureAwait(false);
 			}
 			return new DefaultQueryShaper(this, _unboundPolicy, _context, resolved: resolved);
 		}

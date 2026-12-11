@@ -18,10 +18,10 @@ namespace Steverzag.QueryShaper
 
 		private async ValueTask<TableQuery> QueryDataSourceAsync(TableRequest request, Func<IQueryable, IReadOnlyList<OrderParameters>?>? fallbackOrder, bool readRows, CancellationToken cancellationToken)
 		{
-			var resolved = await ResolveAsync(request.DataSource, cancellationToken);
+			var resolved = await ResolveAsync(request.DataSource, cancellationToken).ConfigureAwait(false);
 			if (!ReferenceEquals(resolved, this))
 			{
-				return await resolved.QueryDataSourceAsync(request, fallbackOrder, readRows, cancellationToken);
+				return await resolved.QueryDataSourceAsync(request, fallbackOrder, readRows, cancellationToken).ConfigureAwait(false);
 			}
 			if (request.DataSource is not { } dataSource || _context is null)
 			{
@@ -29,44 +29,44 @@ namespace Steverzag.QueryShaper
 			}
 			if (dataSource.Blend is not null)
 			{
-				return await QueryBlendAsync(request, dataSource, fallbackOrder, readRows, cancellationToken);
+				return await QueryBlendAsync(request, dataSource, fallbackOrder, readRows, cancellationToken).ConfigureAwait(false);
 			}
 			if (dataSource.RowSet is null)
 			{
 				return QueryNamedTable(request, fallbackOrder, stableOrder: readRows);
 			}
 			var key = CheckRowSet(dataSource);
-			var rowSet = await LoadRowSet(key, cancellationToken);
+			var rowSet = await LoadRowSet(key, cancellationToken).ConfigureAwait(false);
 			return QueryRowSet(request, rowSet.Columns, readRows ? ReadRows(rowSet, key) : []);
 		}
 
 		internal async ValueTask CheckTableAsync(TableRequest request, CancellationToken cancellationToken)
 		{
 			ArgumentNullException.ThrowIfNull(request);
-			_ = await QueryDataSourceAsync(request, fallbackOrder: null, readRows: false, cancellationToken);
+			_ = await QueryDataSourceAsync(request, fallbackOrder: null, readRows: false, cancellationToken).ConfigureAwait(false);
 		}
 
 		public async ValueTask<SelectorContinuations> CompleteAsync(TableDataSource dataSource, string prefix, bool grouped = false, CancellationToken cancellationToken = default)
-			=> await CompleteOnAsync(dataSource, prefix, grouped, inMemory: false, cancellationToken);
+			=> await CompleteOnAsync(dataSource, prefix, grouped, inMemory: false, cancellationToken).ConfigureAwait(false);
 
 		public async ValueTask<SelectorContinuations> CompleteWithInMemoryAsync(TableDataSource dataSource, string prefix, bool grouped = false, CancellationToken cancellationToken = default)
-			=> await CompleteOnAsync(dataSource, prefix, grouped, inMemory: true, cancellationToken);
+			=> await CompleteOnAsync(dataSource, prefix, grouped, inMemory: true, cancellationToken).ConfigureAwait(false);
 
 		public async ValueTask<QueryDescription> DescribeSourceAsync(TableDataSource dataSource, string? from = null, int depth = 2, CancellationToken cancellationToken = default)
 		{
 			ArgumentNullException.ThrowIfNull(dataSource);
 			from ??= string.Empty;
 			QueryDescriber.CheckDepth(depth, from, _options);
-			var resolved = await ResolveAsync(dataSource, cancellationToken);
+			var resolved = await ResolveAsync(dataSource, cancellationToken).ConfigureAwait(false);
 			if (!ReferenceEquals(resolved, this))
 			{
-				return await resolved.DescribeSourceAsync(dataSource, from, depth, cancellationToken);
+				return await resolved.DescribeSourceAsync(dataSource, from, depth, cancellationToken).ConfigureAwait(false);
 			}
 			if (dataSource.Blend is null && dataSource.RowSet is null)
 			{
 				return DescribeDataSource(dataSource, from, depth);
 			}
-			var described = (await DescribeInMemoryRows(dataSource, from, Math.Max(depth, 1), cancellationToken))
+			var described = (await DescribeInMemoryRows(dataSource, from, Math.Max(depth, 1), cancellationToken).ConfigureAwait(false))
 				.Of(dataSource.Blend is null ? DataSourceKind.RowSet : DataSourceKind.Blend);
 			return depth == 0 ? described.With(from, []) : described;
 		}
@@ -76,11 +76,11 @@ namespace Steverzag.QueryShaper
 			if (dataSource.Blend is not null)
 			{
 				RequireRowSetContext();
-				return await DescribeBlend(dataSource, from, depth, cancellationToken);
+				return await DescribeBlend(dataSource, from, depth, cancellationToken).ConfigureAwait(false);
 			}
 			var key = CheckRowSet(dataSource);
 			RequireRowSetContext();
-			var columns = (await LoadRowSet(key, cancellationToken)).Columns;
+			var columns = (await LoadRowSet(key, cancellationToken).ConfigureAwait(false)).Columns;
 			return from.Length == 0
 				? QueryDescriber.OfRowSet(columns, from, _options.InMemory(_appPolicy))
 				: DescribeRowSetSelector(columns, from, depth);
@@ -109,15 +109,15 @@ namespace Steverzag.QueryShaper
 		{
 			ArgumentNullException.ThrowIfNull(dataSource);
 			ArgumentNullException.ThrowIfNull(prefix);
-			var resolved = await ResolveAsync(dataSource, cancellationToken);
+			var resolved = await ResolveAsync(dataSource, cancellationToken).ConfigureAwait(false);
 			if (!ReferenceEquals(resolved, this))
 			{
-				return await resolved.CompleteOnAsync(dataSource, prefix, grouped, inMemory, cancellationToken);
+				return await resolved.CompleteOnAsync(dataSource, prefix, grouped, inMemory, cancellationToken).ConfigureAwait(false);
 			}
 			if (dataSource.Blend is not null)
 			{
 				RequireRowSetContext();
-				return await CompleteBlend(dataSource, prefix, grouped, inMemory, cancellationToken);
+				return await CompleteBlend(dataSource, prefix, grouped, inMemory, cancellationToken).ConfigureAwait(false);
 			}
 			if (dataSource.RowSet is null)
 			{
@@ -125,7 +125,7 @@ namespace Steverzag.QueryShaper
 			}
 			var key = CheckRowSet(dataSource);
 			RequireRowSetContext();
-			var columns = (await LoadRowSet(key, cancellationToken)).Columns;
+			var columns = (await LoadRowSet(key, cancellationToken).ConfigureAwait(false)).Columns;
 			return CompleteRowSet(columns, prefix, grouped, inMemory);
 		}
 
@@ -154,7 +154,7 @@ namespace Steverzag.QueryShaper
 		private async ValueTask<RowSet> LoadRowSet(string key, CancellationToken cancellationToken)
 		{
 			var resolver = _sources.RowSets ?? throw new QueryRequestException(RowSetPath, NoRowSet(key));
-			var rowSet = await resolver.Resolve(_context!, key, cancellationToken) ?? throw new QueryRequestException(RowSetPath, NoRowSet(key));
+			var rowSet = await resolver.Resolve(_context!, key, cancellationToken).ConfigureAwait(false) ?? throw new QueryRequestException(RowSetPath, NoRowSet(key));
 			CheckColumns(rowSet, key);
 			return rowSet;
 		}
