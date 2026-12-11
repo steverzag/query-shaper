@@ -2179,9 +2179,27 @@ reflection where possible, and go through every trick in the book.
     Left: completing a half-typed name (`Customer.Co`) still throws once (needs a non-throwing parse; 9–24 µs a call).
     For later parts: the rest of describing's cost is per-field catalog work (`FunctionCatalog.After`, member parses).
     PropertySelectors (3098) and QueryShaper (1977) pass; provider tests not run on SQL Server/PostgreSQL (Docker down).
-  - [ ] 6b. In-memory compilation: no compile on every in-memory read (`Compile(preferInterpretation)` or a cache
-    keyed by what the app defines, 127); a behavior change comes back as a decision.
-  - [ ] 6c. Reflection: per-call lookups moved to static `MethodInfo` fields or per-type caches.
+  - [x] ~~6b. In-memory compilation: no compile on every in-memory read (`Compile(preferInterpretation)` or a cache
+    keyed by what the app defines, 127); a behavior change comes back as a decision.~~ **Skipped 2026-12-11 (owner):**
+    not worth the friction for 1.0. Measured: each new `EnumerableQuery` costs ~3–5 ms to compile and JIT (work over
+    1,000 rows is 0.3–0.6 ms), and a page compiles twice (count + rows). Only in-memory reads pay it (row sets, blends'
+    in-memory step, in-memory sources); EF reads don't. Options left for after 1.0, none breaking: read once in
+    `ForPage` for in-memory sources (count from the list; EF readers would still pay ~0.3 ms for `Count()` on it), or
+    interpret below ~2,000 rows (needs an own Queryable→Enumerable rewriter). Revisit if a demo shows the latency.
+  - [x] 6c. Reflection: per-call lookups moved to static `MethodInfo` fields or per-type caches.
+    **Done 2026-12-11:** profiled with `dotnet-trace` over the CPU benchmarks (describe dominated). Built, no behavior
+    change: `SelectorRegistry`'s sorted snapshot cached behind a version bumped on every registration (it copied and
+    sorted the registry per call, under the dictionaries' locks); `TypeLookups` caches keyed by type only (nullable
+    underlying type, `Nullable<T>`, `IEnumerable<T>`, a name → property table per type, so never keyed by client
+    text). Allocations: DescribeFields 1,760 → 1,158 KB, CompleteFunction 38.6 → 28.3 KB, QueryFull 26.0 → 22.7 KB,
+    parsing `Total` 1,104 → 688 B (times noisy on the short job; full run when step 6 closes). Test
+    `After_ListsAFunctionRegistered_AfterTheCatalogWasRead`. The remaining `MakeGenericMethod` calls are on cached
+    definitions, which the runtime caches; left. **Not done (owner, option b):** caching `FunctionCatalog.After` per
+    (policy, type), which would freeze function rules that read ambient state; describing stays ~1.1–1.6 ms.
+    PropertySelectors (3099) and QueryShaper (1977) pass; provider tests not run (Docker down).
+  - [ ] **Revisit describing and completion (owner, 2026-12-11).** The owner wants to look again at what they're for
+    and how much belongs in the library: member completion (057, 069, 075, 086) reads as a UI concern. To discuss
+    after step 6.
   - [ ] 6d. Expression trees: constants vs. parameters outside conditions, closures that make EF compile per call.
   - [ ] 6e. Text and per-row allocations: frozen lookup tables, spans over substrings, boxing in row sets and blends.
   - [ ] 6f. JSON and async: `JsonDocument` steps, STJ source generation, `ConfigureAwait(false)`.
