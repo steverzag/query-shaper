@@ -5460,6 +5460,20 @@ the binder its example tests.
    failing seed becomes a regular regression test.
 **Considered:** coverage-guided fuzzing (SharpFuzz with libFuzzer) now: a separate harness and long runs; a later
 item if the property tests keep finding bugs.
+**Settled in the build (2026-12-10, step 5b):**
+5. 2 is `ParserPropertyTests` (PropertySelectors tests, CsCheck 5.0.2) over a model with every scalar kind, a
+   navigation and collections. Text comes from five generators: grammar-shaped (paths, literals, functions, operators,
+   groups, nested to depth 3), the same with one edit (a token put in, a piece taken out or repeated, cut short), token
+   soup, random characters, and deep text past the limits (3,000 parentheses, minus signs, pipes, operands). The time
+   budget is one second a parse. A round trip compares `ToString()` written twice and the expressions built from both;
+   a guard test checks that at least 15% of grammar-shaped text parses, so the round trips aren't empty. 300 cases a
+   property in the normal run; the `Fuzz` category comes with 5c.
+6. Sweeps of 100,000 cases a property found six bugs, fixed in the build, each now a regular test (4): a piped number
+   with a signed exponent (`1E+30|Sign()`) recursed to the depth limit; a piped negative literal lost its parentheses
+   in `ToString()`; `-(0)` was written `-0`, which reads back as `0`, so a minus before a number in parentheses now
+   folds into it as one without parentheses does; a grouped literal piped in a condition was a parameter, not a
+   constant (079.7); `(null)` piped in a condition threw `ArgumentNullException` (generic) or parsed (non-generic), and
+   is refused; a division by a literal past `decimal` overflowed in the division-by-zero check (120).
 
 ### 124: The trust model in one place; `MaxValueLength` (2026-12-09)
 **Status:** accepted (owner, 2026-12-09). Prerelease sprint, theme 8, the trust model. To build (docs and one option).
@@ -5542,7 +5556,8 @@ configuration changes; no measured need yet).
    the preset refuses (SQLite's `DateTimeOffset` comparisons) passes, since it sends no SQL.
 5. Shapes that change with the value, on purpose: page 1 (no offset) and page 2 (offset equal to the size, one
    parameter in EF) are shapes of their own, from page 3 on one shape; literals outside a condition and function
-   arguments stay constants (079.7), date literals (`DateTime("…")`) included, even inside a condition.
+   arguments stay constants (079.7), date literals (`DateTime("…")`) included, even inside a condition (kept by the
+   owner, 2026-12-10: EF bounds its cache, and the rule stays one rule).
 
 ### 128: No AOT promise for 1.0; the limits are annotated (2026-12-10)
 **Status:** accepted (owner, 2026-12-10). Prerelease sprint, theme 10, performance. To build.
