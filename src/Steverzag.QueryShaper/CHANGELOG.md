@@ -9,8 +9,14 @@ range it depends on. Releases are tagged `queryshaper-v<version>`.
 
 ## [Unreleased]
 
-The 1.0 release. Moving from a preview: [Upgrading to 1.0](../../docs/upgrading-to-1.0.md), one guide for every package, with
-the old and new names side by side.
+## [0.16.0-preview] - 2026-12-11
+
+The last preview before 1.0, with every change planned for it (the prerelease sprint). Depends on Steverzag.PropertySelectors
+`[0.12.0-preview, 0.13.0-a)` (grammar 1.0). Targets `net10.0` only. A minor release under decision 032 (it breaks);
+package validation passes against `0.15.0-preview`, with the removals listed in `CompatibilitySuppressions.xml`.
+
+Moving from an earlier preview: [Upgrading to 1.0](../../docs/upgrading-to-1.0.md), one guide for every package,
+with the old and new names side by side.
 
 ### Breaking
 - `TableOrder.Column` is `int?`, no longer `required` (decision 100): an order is a `column` or a `field`. An order

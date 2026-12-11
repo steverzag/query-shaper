@@ -2,6 +2,69 @@
 <!-- https://learn.microsoft.com/dotnet/fundamentals/package-validation/diagnostic-ids -->
 <Suppressions xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns:xsd="http://www.w3.org/2001/XMLSchema">
   <Suppression>
+    <DiagnosticId>CP0001</DiagnosticId>
+    <Target>T:Microsoft.EntityFrameworkCore.AccentInsensitiveSearchDbContextOptionsExtensions</Target>
+    <Left>lib/net10.0/Steverzag.QueryShaper.EntityFrameworkCore.dll</Left>
+    <Right>lib/net10.0/Steverzag.QueryShaper.EntityFrameworkCore.dll</Right>
+    <IsBaselineSuppression>true</IsBaselineSuppression>
+  </Suppression>
+  <Suppression>
+    <DiagnosticId>CP0001</DiagnosticId>
+    <Target>T:Microsoft.EntityFrameworkCore.DateDifferenceDbContextOptionsExtensions</Target>
+    <Left>lib/net10.0/Steverzag.QueryShaper.EntityFrameworkCore.dll</Left>
+    <Right>lib/net10.0/Steverzag.QueryShaper.EntityFrameworkCore.dll</Right>
+    <IsBaselineSuppression>true</IsBaselineSuppression>
+  </Suppression>
+  <Suppression>
+    <DiagnosticId>CP0001</DiagnosticId>
+    <Target>T:Microsoft.EntityFrameworkCore.DecimalMathDbContextOptionsExtensions</Target>
+    <Left>lib/net10.0/Steverzag.QueryShaper.EntityFrameworkCore.dll</Left>
+    <Right>lib/net10.0/Steverzag.QueryShaper.EntityFrameworkCore.dll</Right>
+    <IsBaselineSuppression>true</IsBaselineSuppression>
+  </Suppression>
+  <Suppression>
+    <DiagnosticId>CP0001</DiagnosticId>
+    <Target>T:Steverzag.QueryShaper.EntityFrameworkCore.MappedMemberFilters</Target>
+    <Left>lib/net10.0/Steverzag.QueryShaper.EntityFrameworkCore.dll</Left>
+    <Right>lib/net10.0/Steverzag.QueryShaper.EntityFrameworkCore.dll</Right>
+    <IsBaselineSuppression>true</IsBaselineSuppression>
+  </Suppression>
+  <Suppression>
+    <DiagnosticId>CP0001</DiagnosticId>
+    <Target>T:Steverzag.QueryShaper.EntityFrameworkCore.ModelNavigations</Target>
+    <Left>lib/net10.0/Steverzag.QueryShaper.EntityFrameworkCore.dll</Left>
+    <Right>lib/net10.0/Steverzag.QueryShaper.EntityFrameworkCore.dll</Right>
+    <IsBaselineSuppression>true</IsBaselineSuppression>
+  </Suppression>
+  <Suppression>
+    <DiagnosticId>CP0001</DiagnosticId>
+    <Target>T:Steverzag.QueryShaper.EntityFrameworkCore.ProviderMemberFilters</Target>
+    <Left>lib/net10.0/Steverzag.QueryShaper.EntityFrameworkCore.dll</Left>
+    <Right>lib/net10.0/Steverzag.QueryShaper.EntityFrameworkCore.dll</Right>
+    <IsBaselineSuppression>true</IsBaselineSuppression>
+  </Suppression>
+  <Suppression>
+    <DiagnosticId>CP0001</DiagnosticId>
+    <Target>T:Steverzag.QueryShaper.EntityFrameworkCore.ProviderNames</Target>
+    <Left>lib/net10.0/Steverzag.QueryShaper.EntityFrameworkCore.dll</Left>
+    <Right>lib/net10.0/Steverzag.QueryShaper.EntityFrameworkCore.dll</Right>
+    <IsBaselineSuppression>true</IsBaselineSuppression>
+  </Suppression>
+  <Suppression>
+    <DiagnosticId>CP0001</DiagnosticId>
+    <Target>T:Steverzag.QueryShaper.EntityFrameworkCore.ProviderUnsortableTypes</Target>
+    <Left>lib/net10.0/Steverzag.QueryShaper.EntityFrameworkCore.dll</Left>
+    <Right>lib/net10.0/Steverzag.QueryShaper.EntityFrameworkCore.dll</Right>
+    <IsBaselineSuppression>true</IsBaselineSuppression>
+  </Suppression>
+  <Suppression>
+    <DiagnosticId>CP0001</DiagnosticId>
+    <Target>T:Steverzag.QueryShaper.EntityFrameworkCore.ProviderUnsupportedConditions</Target>
+    <Left>lib/net10.0/Steverzag.QueryShaper.EntityFrameworkCore.dll</Left>
+    <Right>lib/net10.0/Steverzag.QueryShaper.EntityFrameworkCore.dll</Right>
+    <IsBaselineSuppression>true</IsBaselineSuppression>
+  </Suppression>
+  <Suppression>
     <DiagnosticId>CP0002</DiagnosticId>
     <Target>M:Steverzag.QueryShaper.EntityFrameworkQueryShaperExtensions.ApplyCursorPagedAsync``1(Steverzag.QueryShaper.IQueryShaper,System.Linq.IQueryable{``0},Steverzag.QueryShaper.QueryRequest,System.Threading.CancellationToken)</Target>
     <Left>lib/net10.0/Steverzag.QueryShaper.EntityFrameworkCore.dll</Left>
@@ -32,6 +95,20 @@
   <Suppression>
     <DiagnosticId>CP0002</DiagnosticId>
     <Target>M:Steverzag.QueryShaper.EntityFrameworkQueryShaperExtensions.ApplyPagedAsync``2(Steverzag.QueryShaper.IQueryShaper,System.Linq.IQueryable{``0},Steverzag.QueryShaper.QueryRequest,System.Threading.CancellationToken)</Target>
+    <Left>lib/net10.0/Steverzag.QueryShaper.EntityFrameworkCore.dll</Left>
+    <Right>lib/net10.0/Steverzag.QueryShaper.EntityFrameworkCore.dll</Right>
+    <IsBaselineSuppression>true</IsBaselineSuppression>
+  </Suppression>
+  <Suppression>
+    <DiagnosticId>CP0002</DiagnosticId>
+    <Target>M:Steverzag.QueryShaper.EntityFrameworkQueryShaperExtensions.CursorTableAsync(Steverzag.QueryShaper.IQueryShaper,Steverzag.QueryShaper.TableRequest,System.Threading.CancellationToken)</Target>
+    <Left>lib/net10.0/Steverzag.QueryShaper.EntityFrameworkCore.dll</Left>
+    <Right>lib/net10.0/Steverzag.QueryShaper.EntityFrameworkCore.dll</Right>
+    <IsBaselineSuppression>true</IsBaselineSuppression>
+  </Suppression>
+  <Suppression>
+    <DiagnosticId>CP0002</DiagnosticId>
+    <Target>M:Steverzag.QueryShaper.EntityFrameworkQueryShaperExtensions.CursorTableAsync``1(Steverzag.QueryShaper.IQueryShaper,System.Linq.IQueryable{``0},Steverzag.QueryShaper.TableRequest,System.Threading.CancellationToken)</Target>
     <Left>lib/net10.0/Steverzag.QueryShaper.EntityFrameworkCore.dll</Left>
     <Right>lib/net10.0/Steverzag.QueryShaper.EntityFrameworkCore.dll</Right>
     <IsBaselineSuppression>true</IsBaselineSuppression>

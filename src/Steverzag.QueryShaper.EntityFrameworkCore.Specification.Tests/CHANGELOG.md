@@ -6,8 +6,14 @@ the EF family's tag, `queryshaper-entityframeworkcore-v<version>`.
 
 ## [Unreleased]
 
-The 1.0 release. Moving from a preview: [Upgrading to 1.0](../../docs/upgrading-to-1.0.md), one guide for every package, with
-the old and new names side by side.
+## [0.16.0-preview] - 2026-12-11
+
+The package's first release, with the EF family's last preview before 1.0. Built on `net10.0` against
+xUnit 2.9.2 (`xunit.assert`, `xunit.extensibility.core`); depends on Steverzag.QueryShaper.EntityFrameworkCore
+`0.16.0-preview`.
+
+Moving from an earlier preview: [Upgrading to 1.0](../../docs/upgrading-to-1.0.md), one guide for every package,
+with the old and new names side by side.
 
 ### Added
 - `ConditionSelectorProviderTests.AConditionField_IsThePredicateItself`: a condition field compared with true or false

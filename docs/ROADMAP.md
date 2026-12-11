@@ -2105,7 +2105,7 @@ reflection where possible, and go through every trick in the book.
     with the recipe in its README (116.4); `tests/Steverzag.ProviderTests` is a fixture and subclasses per provider plus
     `PresetConsistencyTests`. Core (1834), PropertySelectors (2960) and provider tests (1472) pass. Left to step 4:
     the probes' draft preset (116.3), and turning the gap properties into preset content (097).
-- [ ] 4. Behavior: errors and leak test (119–121), safe defaults and limits (122, 124), shadowing (125), division by
+- [x] 4. Behavior: errors and leak test (119–121), safe defaults and limits (122, 124), shadowing (125), division by
   zero (120), cursor tables and trusted cursor (104–106), catalog and policy (113–114), the 096–103 items.
   Built in seven parts (agreed 2026-12-10), each reviewed before the next:
   - [x] 4a. Function and operator rules on `SelectorPolicy` (`ExceptFunctions` / `OnlyFunctions` over
@@ -2169,7 +2169,7 @@ reflection where possible, and go through every trick in the book.
     `WithRulesFromAssembly`, `CursorPaginate`, `ForCursor`, `CursorPaginateAsync`; `[DynamicallyAccessedMembers]` on
     `PropertySelector<T>` and `MemberExplorer<T>`), `TrimmingAnnotationTests` in both suites, `lab/TrimCheck`; 128.4–6 record it.
     PropertySelectors (3098), QueryShaper (1976) and provider tests (1451) pass.
-- [ ] 6. Performance inventories (theme 10), each measured against the baseline.
+- [x] 6. Performance inventories (theme 10), each measured against the baseline.
   Built in seven parts (agreed 2026-12-11), each reviewed before the next; `--filter "*Baseline*"` rerun after each:
   - [x] 6a. Exceptions as control flow: describing and completion stop throwing on the normal path.
     **Done 2026-12-11:** describing threw 128 per call, now 0 (completion parsed operands ending in `.`/`|`;
@@ -2197,23 +2197,23 @@ reflection where possible, and go through every trick in the book.
     definitions, which the runtime caches; left. **Not done (owner, option b):** caching `FunctionCatalog.After` per
     (policy, type), which would freeze function rules that read ambient state; describing stays ~1.1–1.6 ms.
     PropertySelectors (3099) and QueryShaper (1977) pass; provider tests not run (Docker down).
-  - [ ] **Revisit describing and completion (owner, 2026-12-11).** The owner wants to look again at what they're for
+  - [x] **Revisit describing and completion (owner, 2026-12-11).** The owner wants to look again at what they're for
     and how much belongs in the library: member completion (057, 069, 075, 086) reads as a UI concern. To discuss
     after step 6.
   - [x] 6d. Expression trees: constants vs. parameters outside conditions, closures that make EF compile per call. Done 2026-12-11: no closure makes EF compile per call (provider test `AnotherValue_CompilesNoNewQuery`, counted with `QueryCompilationStarting`); the five literals that stay constants under 079.7 are pinned in `AConstant_CompilesPerValue`. Found a SQL Server bug: a client decimal was sent as a `decimal(18,2)` parameter and rounded (`Amount < 10.504` missed rows). Fix (decision 132): `SelectorPolicy.InlineValuesOf(params Type[])` with an allowlist (`InlinableTypes`, `decimal` only), `SqlServerPresets.Default` inlines `decimal` (`DecimalLiteralProviderTests`). The kit's `WithPrivateQueryCache` now shares one uncapped cache per fixture type (one EF service provider per provider; a cache shared across providers leaked the model between them). Later: widen the kit probe to SQL Server `datetime`/`datetime2(n)` and `real` (132 consequence).
   - [x] 6e. Text and per-row allocations: frozen lookup tables, spans over substrings, boxing in row sets and blends. Done 2026-12-11: a table's count no longer reads the order or the row values (in memory it sorted and projected every row: 10k-row computed table 2,752 → 241 KB, in-memory table 2,773 → 343 KB per call); order keys typed, not boxed to `object`; the search term lowered once per request, not per row; `FoldAccents` returns ASCII text as is and folds the rest in a stack buffer (frozen table); row-set list presized. Not done: parser spans (allocations spread thin, ~5 KB per parse, no type over 8%); frozen tables elsewhere (read per parse, not per row). `GroupByKeys` (public, 21 object slots, 62–77% of grouped, row-set and blend allocations in memory, ~260 B per row) kept as is (owner, 2026-12-11): in-memory only, EF translates it to plain SQL.
   - [x] 6f. JSON and async: `JsonDocument` steps, STJ source generation, `ConfigureAwait(false)`. Done 2026-12-11: every await in QueryShaper and the EF package (44, plus one `await foreach`) uses `ConfigureAwait(false)`, kept by CA2007 as an error in the packaged libraries (`src/libraries.globalconfig`, not the test kit); no sync-over-async found. JSON: binding is ~9 µs / 8.7 KB for the full benchmark request and the cursor's `JsonDocument` is read once per request and disposed: nothing to change. Documented, converters kept (owner, 2026-12-11): an app can't list `QueryRequest`/`TableRequest` in its own source-generated `JsonSerializerContext` (the converters are internal, so the generated code doesn't compile; at run time they read internal shapes through the app's options); binding needs the reflection resolver.
-  - [ ] 6g. Database side: the SQL per feature (paging counts, cursor predicates, unions, joins), against the
-    provider tests. Built 2026-12-11, awaiting review: read the SQL of paging, counts, filters, `In`, grouped/having, neighbor columns, relations, joins, unions and cursors on all three providers. One fix (decision 133): a condition field compared with true/false is the bare condition, not `CASE … END = @p` / `(cond) = @p`, so an index can serve it. Left as is (133 consequence): group-key casts, grouped cursor in `HAVING`, the second `LIKE` of a case-insensitive search.
+  - [x] 6g. Database side: the SQL per feature (paging counts, cursor predicates, unions, joins), against the
+    provider tests. Built 2026-12-11, approved 2026-12-11 (owner): read the SQL of paging, counts, filters, `In`, grouped/having, neighbor columns, relations, joins, unions and cursors on all three providers. One fix (decision 133): a condition field compared with true/false is the bare condition, not `CASE … END = @p` / `(cond) = @p`, so an index can serve it. Left as is (133 consequence): group-key casts, grouped cursor in `HAVING`, the second `LIKE` of a case-insensitive search.
   - Step 6 benchmark run 2026-12-11 (`lab/Benchmarks/Results/2026-12-11-step6`, full job, vs `2026-12-10-baseline`): describe about 3× faster; in-memory computed/in-memory tables 72–91% less allocated; binding up to 31% less. The run caught two step-6 regressions, fixed: reflection lookup of `Queryable.OrderBy` per order key (6e, now cached) and literal adaptation of comparisons with nothing to adapt (6d, now skipped). Building and selector classes rerun after the fixes. Condition-selector parsing still allocates about 11% more than baseline: the decimal adaptation of 6d, kept.
   - Describing and completion scope revisited 2026-12-11: kept as is (owner). `Complete` lists what can follow the text up to its last `.` or `|` (or inside a function argument); a half word comes back as `Partial` for the UI to match, the library doesn't narrow by it (057).
-- [ ] 7. Docs (129–131), last, so they describe the final API.
+- [x] 7. Docs (129–131), last, so they describe the final API.
   Built in four parts (agreed 2026-12-11), each reviewed before the next. Layout: one folder per product,
   `docs/property-selectors/` and `docs/query-shaper/`, each with `getting-started.md`, `guides/`, `reference/` and
   `concepts/`; the old guides are deleted once their content has moved. Done now, not after the repository split
   (039): the folders move with their product at the split, and `docs/upgrading-to-1.0.md` goes with QueryShaper.
-  **Built 2026-12-11 (owner asked for 7a–7d in one go), awaiting review.**
-  - [ ] 7a. Generated functions reference (130): `docs/property-selectors/reference/functions.md`, written from
+  **Built 2026-12-11 (owner asked for 7a–7d in one go); approved 2026-12-11 (owner).**
+  - [x] 7a. Generated functions reference (130): `docs/property-selectors/reference/functions.md`, written from
     `FunctionCatalog.All` (one table per category); the generator and the staleness test live in the PropertySelectors
     test project, not `lab/`, so they move with the library (amends 130.1, owner 2026-12-11). Provider notes
     hand-written beside it. **Built, awaiting review:** `tests/Steverzag.PropertySelectors.Tests/Docs/FunctionReference.cs` and
@@ -2221,12 +2221,12 @@ reflection where possible, and go through every trick in the book.
     failure names the first differing line). Fixed on the way: the page listed the test-only built-ins other tests
     register through `RegisterAsBuiltIn` when the suite ran in a certain order; it now lists `BuiltInFunctions.All`'s
     names only. Provider notes in `reference/function-notes.md`.
-  - [ ] 7b. PropertySelectors pages from `property-selectors.md`: getting started; guides (custom functions and
+  - [x] 7b. PropertySelectors pages from `property-selectors.md`: getting started; guides (custom functions and
     function sets, metadata and completion for UIs, member filters); reference (grammar, constructs, casts, null
     propagation, limits, errors); concepts (dot and pipe resolution). **Built, awaiting review:** README, getting-started; guides
     `selector-policies`, `custom-functions`, `names-and-members`, `ui-metadata`; reference `grammar`, `functions`,
     `function-notes`, `errors-and-limits`; concepts `how-selectors-resolve`, `null-propagation`.
-  - [ ] 7c. QueryShaper pages from `query-shaper.md`: getting started (ASP.NET + EF); guides (report builder, cursor
+  - [x] 7c. QueryShaper pages from `query-shaper.md`: getting started (ASP.NET + EF); guides (report builder, cursor
     paging, public endpoint checklist, adding a provider); reference (request JSON, options and limits with defaults,
     provider notes); concepts (trust model 124, kinds of error 119, what is cached 127). Includes the leftovers sent
     to step 7 (4f's trust model section, 108.1's non-generic note). **Built, awaiting review:** README (with `IQueryShaper` at a glance),
@@ -2235,7 +2235,7 @@ reflection where possible, and go through every trick in the book.
     `options-and-limits`, `providers`; concepts `trust-model`, `errors`, `ordering-and-paging`, `caching`. 108.1's note
     is in `property-selectors/concepts/how-selectors-resolve.md` ("The two forms"). The old page's "Possible settings"
     idea (field access) moved to Phase 6.
-  - [ ] 7d. The seven package READMEs in the short form (129.1); a 1.0 entry in each changelog linking to
+  - [x] 7d. The seven package READMEs in the short form (129.1); a 1.0 entry in each changelog linking to
     `docs/upgrading-to-1.0.md` (131); the guide checked against steps 2–6; links into the old anchors fixed (ROADMAP,
     decisions, `docs/demos`). **Built, awaiting review:** READMEs rewritten (absolute links to the new pages); each `[Unreleased]` opens
     with a line linking the guide; the guide gains a "Behavior" table (121 messages, 132 SQL Server decimals, 106
@@ -2256,6 +2256,28 @@ reflection where possible, and go through every trick in the book.
     - `docs/property-selectors/` → `query-shaper/`: `README.md`, `getting-started.md`.
     - `docs/upgrading-to-1.0.md` (goes with QueryShaper) → `property-selectors/README.md`.
 - [ ] 8. Demo updates through the shapely-shop and shapely-lens sessions.
+  The demos read the published packages, so the sprint ships first as a last preview (owner, 2026-12-11; 1.0 waits
+  for the demos' findings).
+  - [x] 8a. Release PropertySelectors `0.12.0-preview`, QueryShaper and the EF family `0.16.0-preview` (the four new
+    packages `.Sqlite`, `.SqlServer`, `.PostgreSql` and `.Specification.Tests` start there). Shared `VersionPrefix`
+    `0.16.0`, PropertySelectors' override `0.12.0`; QueryShaper pins PropertySelectors `[0.12.0-preview, 0.13.0-a)`,
+    the EF add-on pins QueryShaper `[0.16.0-preview, 0.17.0-a)`, the provider packages and the kit depend on the EF
+    add-on's own version (117). Changelogs dated 2026-12-11; `grammar.md` names the release that first ships grammar
+    1.0. Package validation against `0.11.0-preview` / `0.15.0-preview` passes once `CompatibilitySuppressions.xml` is
+    regenerated with the sprint's removals and renames (55 entries: CP0001/CP0002, plus CP0006 for
+    `IQueryShaperFactory.Create(SelectorPolicy)` and CP0008 for `PaginatedList<T>` no longer a list, 112). Packed
+    (Release) into `artifacts/`, ranges checked in the nuspecs. Tests in Release: PropertySelectors 3114 (6 fuzz
+    skipped), QueryShaper 1982 (1 skipped), provider tests 1568 on SQLite, SQL Server and PostgreSQL. One
+    PropertySelectors run failed one test on a cold build (11 s against the usual 1 s) and five reruns passed;
+    suspect: `ParserPropertyTests`' 1-second budget per parse.
+  - [ ] 8b. Commit, then publish PropertySelectors, QueryShaper, the EF add-on, then the four new packages, and tag
+    `propertyselectors-v0.12.0-preview`, `queryshaper-v0.16.0-preview` and
+    `queryshaper-entityframeworkcore-v0.16.0-preview` (the provider packages and the kit share the EF family's tag).
+  - [ ] 8c. Once nuget.org serves them, raise the baselines (PropertySelectors to `0.12.0-preview`, the shared one to
+    `0.16.0-preview`, the four new packages to `0.16.0-preview`), empty the suppression files, repack clean.
+  - [ ] 8d. Brief `shapely-lens` and `shapely-shop` (both on PropertySelectors `0.11.0-preview` / QueryShaper
+    `0.15.0-preview`): the upgrade guide `docs/upgrading-to-1.0.md` covers every change since; Lens must set
+    `MaxBlendSides` for its blends (122). Findings logged in their ROADMAP sections.
 
 ### Before 1.0 (wanted for the production release)
 
