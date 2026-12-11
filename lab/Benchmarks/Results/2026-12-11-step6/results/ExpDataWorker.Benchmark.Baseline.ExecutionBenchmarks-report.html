@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<html lang='en'>
+<head>
+<meta charset='utf-8' />
+<title>ExpDataWorker.Benchmark.Baseline.ExecutionBenchmarks-20261211-123113</title>
+
+<style type="text/css">
+	table { border-collapse: collapse; display: block; width: 100%; overflow: auto; }
+	td, th { padding: 6px 13px; border: 1px solid #ddd; text-align: right; }
+	tr { background-color: #fff; border-top: 1px solid #ccc; }
+	tr:nth-child(even) { background: #f8f8f8; }
+</style>
+</head>
+<body>
+<pre><code>
+BenchmarkDotNet v0.14.0, Windows 11 (10.0.26300.10251)
+Unknown processor
+.NET SDK 10.0.401
+  [Host]     : .NET 10.0.16 (10.0.1626.57010), X64 RyuJIT AVX2
+  DefaultJob : .NET 10.0.16 (10.0.1626.57010), X64 RyuJIT AVX2
+</code></pre>
+<pre><code></code></pre>
+
+<table>
+<thead><tr><th>Method </th><th>Rows</th><th>Mean</th><th>Error</th><th>StdDev</th><th>Gen0</th><th>Gen1</th><th>Allocated</th>
+</tr>
+</thead><tbody><tr><td>PageFull</td><td>1000</td><td>9.426 ms</td><td>0.4685 ms</td><td>1.2177 ms</td><td>-</td><td>-</td><td>229.6 KB</td>
+</tr><tr><td>TableGrouped</td><td>1000</td><td>4.167 ms</td><td>0.0828 ms</td><td>0.1967 ms</td><td>39.0625</td><td>15.6250</td><td>482.22 KB</td>
+</tr><tr><td>TableComputed</td><td>1000</td><td>2.103 ms</td><td>0.0414 ms</td><td>0.0845 ms</td><td>7.8125</td><td>3.9063</td><td>100.55 KB</td>
+</tr><tr><td>TableInMemory</td><td>1000</td><td>6.065 ms</td><td>0.1133 ms</td><td>0.1060 ms</td><td>15.6250</td><td>7.8125</td><td>200.98 KB</td>
+</tr><tr><td>TableRowSet</td><td>1000</td><td>6.760 ms</td><td>0.5605 ms</td><td>1.5248 ms</td><td>39.0625</td><td>15.6250</td><td>555.66 KB</td>
+</tr><tr><td>TableBlend</td><td>1000</td><td>12.123 ms</td><td>0.2599 ms</td><td>0.6891 ms</td><td>-</td><td>-</td><td>840.45 KB</td>
+</tr><tr><td>PageFull</td><td>10000</td><td>14.161 ms</td><td>0.1593 ms</td><td>0.1331 ms</td><td>66.6667</td><td>-</td><td>1291.5 KB</td>
+</tr><tr><td>TableGrouped</td><td>10000</td><td>10.699 ms</td><td>0.2136 ms</td><td>0.5359 ms</td><td>281.2500</td><td>93.7500</td><td>3529.14 KB</td>
+</tr><tr><td>TableComputed</td><td>10000</td><td>3.575 ms</td><td>0.0706 ms</td><td>0.1693 ms</td><td>15.6250</td><td>7.8125</td><td>241.5 KB</td>
+</tr><tr><td>TableInMemory</td><td>10000</td><td>9.785 ms</td><td>0.1917 ms</td><td>0.1600 ms</td><td>15.6250</td><td>-</td><td>341.29 KB</td>
+</tr><tr><td>TableRowSet</td><td>10000</td><td>11.677 ms</td><td>0.6513 ms</td><td>1.7158 ms</td><td>359.3750</td><td>171.8750</td><td>4481.31 KB</td>
+</tr><tr><td>TableBlend</td><td>10000</td><td>18.322 ms</td><td>0.5288 ms</td><td>1.3649 ms</td><td>437.5000</td><td>156.2500</td><td>5527.09 KB</td>
+</tr></tbody></table>
+</body>
+</html>

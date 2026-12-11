@@ -1,0 +1,34 @@
+<!DOCTYPE html>
+<html lang='en'>
+<head>
+<meta charset='utf-8' />
+<title>ExpDataWorker.Benchmark.Baseline.DescribeBenchmarks-20261211-122634</title>
+
+<style type="text/css">
+	table { border-collapse: collapse; display: block; width: 100%; overflow: auto; }
+	td, th { padding: 6px 13px; border: 1px solid #ddd; text-align: right; }
+	tr { background-color: #fff; border-top: 1px solid #ccc; }
+	tr:nth-child(even) { background: #f8f8f8; }
+</style>
+</head>
+<body>
+<pre><code>
+BenchmarkDotNet v0.14.0, Windows 11 (10.0.26300.10251)
+Unknown processor
+.NET SDK 10.0.401
+  [Host]     : .NET 10.0.16 (10.0.1626.57010), X64 RyuJIT AVX2
+  DefaultJob : .NET 10.0.16 (10.0.1626.57010), X64 RyuJIT AVX2
+</code></pre>
+<pre><code></code></pre>
+
+<table>
+<thead><tr><th>Method    </th><th>Mean</th><th>Error</th><th>StdDev</th><th>Median</th><th>Gen0</th><th>Gen1</th><th>Allocated</th>
+</tr>
+</thead><tbody><tr><td>DescribeFields</td><td>835.062 &mu;s</td><td>16.2885 &mu;s</td><td>15.9975 &mu;s</td><td>830.415 &mu;s</td><td>94.7266</td><td>40.0391</td><td>1168.55 KB</td>
+</tr><tr><td>DescribeSources</td><td>829.461 &mu;s</td><td>9.6691 &mu;s</td><td>8.5714 &mu;s</td><td>831.695 &mu;s</td><td>93.7500</td><td>39.0625</td><td>1168.91 KB</td>
+</tr><tr><td>CompleteMember</td><td>9.984 &mu;s</td><td>0.1435 &mu;s</td><td>0.1120 &mu;s</td><td>9.971 &mu;s</td><td>0.6714</td><td>-</td><td>8.27 KB</td>
+</tr><tr><td>CompleteFunction</td><td>43.951 &mu;s</td><td>3.1024 &mu;s</td><td>8.3343 &mu;s</td><td>40.117 &mu;s</td><td>2.3193</td><td>0.0305</td><td>28.5 KB</td>
+</tr><tr><td>CompleteAll</td><td>8.299 &mu;s</td><td>0.1646 &mu;s</td><td>0.3051 &mu;s</td><td>8.344 &mu;s</td><td>1.0681</td><td>-</td><td>13.41 KB</td>
+</tr></tbody></table>
+</body>
+</html>

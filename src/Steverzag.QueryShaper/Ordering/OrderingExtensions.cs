@@ -30,8 +30,13 @@ namespace Steverzag.QueryShaper.Linq
 			return Order(query, key, direction == OrderDirection.Ascending ? nameof(Queryable.OrderBy) : nameof(Queryable.OrderByDescending));
 		}
 
+		private static readonly Dictionary<string, System.Reflection.MethodInfo> OrderMethods = typeof(Queryable).GetMethods()
+			.Where(m => m.Name is nameof(Queryable.OrderBy) or nameof(Queryable.OrderByDescending) or nameof(Queryable.ThenBy) or nameof(Queryable.ThenByDescending)
+				&& m.GetParameters().Length == 2)
+			.ToDictionary(m => m.Name);
+
 		private static IQueryable<T> Order<T>(IQueryable<T> query, LambdaExpression key, string method)
-			=> query.Provider.CreateQuery<T>(Expression.Call(typeof(Queryable), method, [typeof(T), key.ReturnType], query.Expression, Expression.Quote(key)));
+			=> query.Provider.CreateQuery<T>(Expression.Call(OrderMethods[method].MakeGenericMethod(typeof(T), key.ReturnType), query.Expression, Expression.Quote(key)));
 
 		/// <summary>Orders a query by several selectors: the first as the primary sort, each next one as a tie-breaker.</summary>
 		/// <typeparam name="T">The source type.</typeparam>
