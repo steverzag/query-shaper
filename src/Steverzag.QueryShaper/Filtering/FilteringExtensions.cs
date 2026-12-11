@@ -765,7 +765,7 @@ namespace Steverzag.QueryShaper.Linq
 				{
 					containingExpression = Expression.OrElse(
 						containingExpression,
-						CreateContainsExpression(Expression.Call(lookupValue, StringToLowerMethodInfo), Expression.Call(searchedValue, StringToLowerInvariantMethodInfo)));
+						CreateContainsExpression(Expression.Call(lookupValue, StringToLowerMethodInfo), ignoreAccents ? Expression.Call(searchedValue, StringToLowerInvariantMethodInfo) : ParameterHolder.Lowered(searchedValue, StringToLowerInvariantMethodInfo)));
 				}
 
 				containingExpression = NotNullAnd(propertyExpression, containingExpression);

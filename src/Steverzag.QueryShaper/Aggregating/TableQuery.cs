@@ -1,3 +1,4 @@
+using System.Linq.Expressions;
 namespace Steverzag.QueryShaper
 {
 	/// <summary>
@@ -78,13 +79,33 @@ namespace Steverzag.QueryShaper
 
 			if (!PaginationGuard.TryGetSkip(page.Index, size, out var skip))
 			{
-				return new TablePageQuery(this, _rows, _rows.Take(0), page.Index, size, 0, _inMemory);
+				return new TablePageQuery(this, Countable(_rows), _rows.Take(0), page.Index, size, 0, _inMemory);
 			}
 			var from = Math.Max(0, skip - (_inMemory?.Before ?? 0));
 			var lead = skip - from;
 			var take = size + lead + (_inMemory?.After ?? 0);
 			var window = from == 0 ? _rows.Take(take) : _rows.Skip(from).Take(take);
-			return new TablePageQuery(this, _rows, window, page.Index, size, lead, _inMemory);
+			return new TablePageQuery(this, Countable(_rows), window, page.Index, size, lead, _inMemory);
+		}
+
+		private static IQueryable<object?[]> Countable(IQueryable<object?[]> rows)
+		{
+			if (rows.Expression is not MethodCallExpression { Method: { Name: nameof(Queryable.Select) } select } call
+				|| select.DeclaringType != typeof(Queryable) || call.Arguments[1] is not UnaryExpression { Operand: LambdaExpression { Parameters.Count: 1 } })
+			{
+				return rows;
+			}
+
+			var source = call.Arguments[0];
+			while (source is MethodCallExpression order && order.Method.DeclaringType == typeof(Queryable)
+				&& order.Method.Name is nameof(Queryable.OrderBy) or nameof(Queryable.OrderByDescending) or nameof(Queryable.ThenBy) or nameof(Queryable.ThenByDescending))
+			{
+				source = order.Arguments[0];
+			}
+
+			var element = select.GetGenericArguments()[0];
+			var nothing = Expression.Lambda(Expression.Constant(null, typeof(object?[])), Expression.Parameter(element, "x"));
+			return rows.Provider.CreateQuery<object?[]>(Expression.Call(typeof(Queryable), nameof(Queryable.Select), [element, typeof(object?[])], source, Expression.Quote(nothing)));
 		}
 	}
 

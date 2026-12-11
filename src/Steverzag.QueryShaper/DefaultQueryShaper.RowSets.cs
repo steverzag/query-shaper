@@ -190,7 +190,7 @@ namespace Steverzag.QueryShaper
 
 		private List<TextRow> ReadRows(RowSet rowSet, string key)
 		{
-			var rows = new List<TextRow>();
+			var rows = new List<TextRow>(rowSet.Rows is ICollection<string?[]> known ? Math.Min(known.Count, _options.MaxRowSetRows) : 0);
 			var width = rowSet.Columns.Count;
 			foreach (var values in rowSet.Rows ?? throw new InvalidOperationException($"The row set '{key}' has no rows list."))
 			{

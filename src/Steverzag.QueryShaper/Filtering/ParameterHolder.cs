@@ -10,6 +10,11 @@ namespace Steverzag.QueryShaper
 
 	internal static class ParameterHolder
 	{
+		internal static Expression Lowered(Expression text, System.Reflection.MethodInfo toLowerInvariant)
+			=> text is MemberExpression { Expression: ConstantExpression { Value: ParameterHolder<string> holder } }
+				? Parameter(holder.Value?.ToLowerInvariant(), typeof(string))
+				: Expression.Call(text, toLowerInvariant);
+
 		private static readonly HashSet<Type> InlinedListElementTypes = [typeof(TimeOnly), typeof(DateTimeOffset)];
 
 		private static readonly HashSet<Type> ScalarParameterListElementTypes = [typeof(TimeSpan)];

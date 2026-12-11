@@ -98,6 +98,9 @@ range it depends on. Releases are tagged `queryshaper-v<version>`.
 
 ### Fixed
 
+- In memory, a table's count no longer sorts and computes every row (`TablePageQuery.Count` reads neither the order
+  nor the columns), order keys aren't boxed, a case-insensitive search lowers its text once, and `SearchText.FoldAccents`
+  returns ASCII text as it is.
 - A preset's `InlineValuesOf` types are honored for filter and having values, `In` lists, cursor values and union slot
   values (decision 132).
 - A joined table applies the function rules and the preset's versions of built-ins; it checked the member rules only.

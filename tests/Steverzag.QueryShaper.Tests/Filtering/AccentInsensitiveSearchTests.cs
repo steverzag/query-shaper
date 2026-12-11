@@ -70,6 +70,20 @@ namespace Steverzag.QueryShaper.Tests.Filtering
 		}
 
 		[Fact]
+		public void FoldAccents_GivesAsciiTextBackAsItIs()
+		{
+			var text = "Plain ASCII, 123";
+			Assert.Same(text, SearchText.FoldAccents(text));
+		}
+
+		[Fact]
+		public void FoldAccents_FoldsLongText()
+		{
+			var text = string.Concat(Enumerable.Repeat("Straße Łódź José ", 40));
+			Assert.Equal(string.Concat(Enumerable.Repeat("Strasse Lodz Jose ", 40)), SearchText.FoldAccents(text));
+		}
+
+		[Fact]
 		public void FoldAccents_OfNull_IsNull()
 		{
 			Assert.Null(SearchText.FoldAccents(null));

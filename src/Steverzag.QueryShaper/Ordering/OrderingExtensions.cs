@@ -26,18 +26,12 @@ namespace Steverzag.QueryShaper.Linq
 				return query;
 
 			var paramExp = Expression.Parameter(typeof(T), name: "p");
-			var propertyToOrderByExp = Expression.Convert(
-				SelectorExpressions.CreateMemberAccess(paramExp, selector)
-				, typeof(object));
-
-			var orderByLambdaExp = Expression.Lambda<Func<T, object>>(propertyToOrderByExp, paramExp);
-
-			query = direction == OrderDirection.Ascending
-				? query.OrderBy(orderByLambdaExp)
-				: query.OrderByDescending(orderByLambdaExp);
-
-			return query;
+			var key = Expression.Lambda(SelectorExpressions.CreateMemberAccess(paramExp, selector), paramExp);
+			return Order(query, key, direction == OrderDirection.Ascending ? nameof(Queryable.OrderBy) : nameof(Queryable.OrderByDescending));
 		}
+
+		private static IQueryable<T> Order<T>(IQueryable<T> query, LambdaExpression key, string method)
+			=> query.Provider.CreateQuery<T>(Expression.Call(typeof(Queryable), method, [typeof(T), key.ReturnType], query.Expression, Expression.Quote(key)));
 
 		/// <summary>Orders a query by several selectors: the first as the primary sort, each next one as a tie-breaker.</summary>
 		/// <typeparam name="T">The source type.</typeparam>
@@ -66,22 +60,9 @@ namespace Steverzag.QueryShaper.Linq
 
 				foreach (var (key, descending) in OrderKeys.For(value, orderParam.Direction, nulls))
 				{
-					var orderByLambdaExp = Expression.Lambda<Func<T, object>>(Expression.Convert(key, typeof(object)), paramExp);
-
-					if (isFirstIteration)
-					{
-						query = descending
-							? query.OrderByDescending(orderByLambdaExp)
-							: query.OrderBy(orderByLambdaExp);
-						isFirstIteration = false;
-					}
-					else
-					{
-						var orderedQuery = query as IOrderedQueryable<T>;
-						query = descending
-							? orderedQuery!.ThenByDescending(orderByLambdaExp)
-							: orderedQuery!.ThenBy(orderByLambdaExp);
-					}
+					var method = (isFirstIteration ? nameof(Queryable.OrderBy) : nameof(Queryable.ThenBy)) + (descending ? "Descending" : "");
+					query = Order(query, Expression.Lambda(key, paramExp), method);
+					isFirstIteration = false;
 				}
 			}
 

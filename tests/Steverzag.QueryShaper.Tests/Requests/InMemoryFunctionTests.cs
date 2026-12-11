@@ -281,6 +281,23 @@ namespace Steverzag.QueryShaper.Tests.Requests
 			Assert.Equal([[3, 110m], [4, 0m]], page.Rows);
 		}
 
+		// The count reads neither the order nor the row's values: in memory, Count() over them would sort every row and
+		// compute every column.
+		[Theory]
+		[InlineData("""{ "columns": ["Id", "Amount * 2"], "order": [{ "column": 1 }] }""")]
+		[InlineData("""{ "columns": ["Id", "Amount|Previous()"] }""")]
+		[InlineData("""{ "groupBy": ["Id"], "columns": ["Amount|Sum()"], "order": [{ "column": 1, "direction": "Descending" }] }""")]
+		public void ForPage_CountsWithoutTheOrderOrTheValues(string json)
+		{
+			var table = Shaper().QueryTable(Sales.AsQueryable(), Bind(json));
+			var read = table.ForPage(new PageRequest { Index = 1, Size = 2 });
+
+			var count = read.Count.Expression.ToString();
+			Assert.DoesNotContain("OrderBy", count);
+			Assert.DoesNotContain("new [] {", count);
+			Assert.Equal(Sales.Length, read.Count.Count());
+		}
+
 		[Fact]
 		public void CompleteWithInMemory_OffersThem_AndComplete_DoesNot()
 		{

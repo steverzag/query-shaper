@@ -1,3 +1,4 @@
+using System.Collections.Frozen;
 using System.Globalization;
 using System.Linq.Expressions;
 using System.Text;
@@ -7,7 +8,7 @@ namespace Steverzag.QueryShaper
 	/// <summary>Text functions an accent-insensitive search is built from.</summary>
 	public static class SearchText
 	{
-		private static readonly Dictionary<char, string> BaseLetters = new()
+		private static readonly FrozenDictionary<char, string> BaseLetters = new Dictionary<char, string>
 		{
 			['ß'] = "ss", ['ẞ'] = "SS",
 			['æ'] = "ae", ['Æ'] = "AE",
@@ -20,7 +21,7 @@ namespace Steverzag.QueryShaper
 			['ħ'] = "h", ['Ħ'] = "H",
 			['ŧ'] = "t", ['Ŧ'] = "T",
 			['ı'] = "i",
-		};
+		}.ToFrozenDictionary();
 
 		/// <summary>
 		/// The text without its accents (<c>José</c> → <c>Jose</c>, <c>Müller</c> → <c>Muller</c>, <c>Łódź</c> → <c>Lodz</c>,
@@ -39,17 +40,27 @@ namespace Steverzag.QueryShaper
 			if (text is null)
 				return null;
 
+			if (Ascii.IsValid(text))
+				return text;
+
 			var decomposed = text.Normalize(NormalizationForm.FormD);
-			var builder = new StringBuilder(decomposed.Length);
+			var length = 2 * decomposed.Length;
+			var folded = length <= 512 ? stackalloc char[length] : new char[length];
+			var written = 0;
 			foreach (var c in decomposed)
 			{
 				if (BaseLetters.TryGetValue(c, out var replacement))
-					builder.Append(replacement);
+				{
+					replacement.CopyTo(folded[written..]);
+					written += replacement.Length;
+				}
 				else if (CharUnicodeInfo.GetUnicodeCategory(c) != UnicodeCategory.NonSpacingMark)
-					builder.Append(c);
+				{
+					folded[written++] = c;
+				}
 			}
 
-			return builder.ToString().Normalize(NormalizationForm.FormC);
+			return new string(folded[..written]).Normalize(NormalizationForm.FormC);
 		}
 
 		private static readonly System.Reflection.MethodInfo FoldAccentsMethod = typeof(SearchText).GetMethod(nameof(FoldAccents))!;
