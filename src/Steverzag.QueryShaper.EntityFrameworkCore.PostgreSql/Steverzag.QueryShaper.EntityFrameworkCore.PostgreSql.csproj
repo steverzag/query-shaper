@@ -4,8 +4,6 @@
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
     <Description>PostgreSQL presets for Steverzag.QueryShaper.EntityFrameworkCore: the members, sort types and filter conditions PostgreSQL can't run, so a request that needs one is a 400 instead of a failure when the query runs.</Description>
     <PackageTags>linq;iqueryable;filtering;sorting;pagination;entity-framework-core;efcore;postgresql</PackageTags>
-    <!-- Not released yet: no baseline to validate against. -->
-    <PackageValidationBaselineVersion></PackageValidationBaselineVersion>
   </PropertyGroup>
 
   <ItemGroup>

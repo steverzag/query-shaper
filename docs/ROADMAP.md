@@ -1069,6 +1069,30 @@ compiled unchanged; tests 124/124, `.http` 148/148 on PostgreSQL. No break appli
 API adopted. Noted: every shop timestamp is a `DateTimeOffset`, so `ToDateOnly()` (a `DateTime` only) is a clear 400
 there and gives the shop nothing; see the sprint's theme 2. No regressions, no new findings.
 
+**Against `0.16.0-preview` (2026-12-11).** The last preview before 1.0 (brief `docs/demos/shapely-shop-0.16-brief.md`):
+PropertySelectors `0.12.0-preview`, QueryShaper + EF + `.PostgreSql` `0.16.0-preview`. Tests 124/124, `.http`
+148/148. The 0.15 and 0.16 builds ran side by side on one seeded database: 126 of 148 bodies identical, the other 22
+differ only as the guide predicts (`TablePage` paging flags, nullable division types, library-only 400 details,
+limits renamed and resized); no row value changed, no rounding midpoint came up. Changes made: the preset
+(`MappedOnly<AppDbContext>()`), `SelectorPolicy` / `WithRules`, interceptors removed (Infrastructure no longer
+references the EF add-on), `QueryPage<T>` removed (endpoints return `PaginatedList<T>`, same JSON). Not in the brief:
+Npgsql EF 10.0.3 → 10.0.4 (the `.PostgreSql` package's floor; central pinning makes it NU1109), `o.MaxBlendSides = 4`
+(6 table tests failed until set), and two saved-view tests that expected the `$FN_` hint (removed by 095).
+- [ ] **N22. A map's `ForMember` selector is built without the preset** (bug; confirmed in code). `AddMap` builds
+  the map at registration (`Mapper.Register` → `MappingConfiguration.Build()`), before any preset or store exists,
+  so `Round` in a map member (`ProductRow.AverageStars`, `ShipmentRow.DaysToShip`, …) is .NET's `Math.Round` and EF
+  runs it on the client in the grid projection, while a filter or sort on the same field rounds in SQL. On 0.15 the
+  interceptor translated it. Repro: `POST /shipments/query {"page":{"size":3}}`, compare the SQL. Same gap as 097.11
+  (an app's default orders and tiebreakers parsed without the policy). Needs a decision: build maps (and default
+  orders) per store's preset, lazily, or something else.
+- [ ] **N23. Upgrade docs gaps** (docs). Blends off by default missing from the brief (it's in the guide's Setup table);
+  the `$FN_` hint's removal (095) missing from the guide's Behavior table; the Npgsql ≥ 10.0.4 floor in neither (the
+  provider packages' dependency floors aren't listed anywhere).
+- 1.0 wishes (FINDINGS has the detail), each to discuss: one translation path for every selector the shaper builds
+  (N22); a startup log or development hint when `MaxBlendSides` is 0; docs on how `o.SelectorPolicy`,
+  `Create(policy)` and `QueryPreset.Policy` combine; rename `PaginatedList<T>` to `Page<T>` now that it isn't a list;
+  a short "coming from 0.15" checklist at the top of `upgrading-to-1.0.md`.
+
 ### Feedback from the Shapely Lens demo (2026-12-07)
 
 A second demo app (Shapely Lens: a mini BI report builder, .NET 10, EF Core 10.0.15, SQL Server 2022 under Aspire,
@@ -1310,6 +1334,26 @@ saved reports weren't switched to `ToDateOnly()`, since that would reset the sui
   `ShippedAt|Coalesce(DateTimeOffset("9999-12-31T00:00:00Z"))`, written at `Z`.
 - Minor, not filed by the demo: a constant column in a grouped table reports kind `Aggregate` (predates 0.15; for the
   sprint's theme 4); the PropertySelectors changelog's "Targets `net9.0`" is correct and runs on `net10.0`.
+
+**Against `0.16.0-preview` (2026-12-11).** The last preview before 1.0 (brief `docs/demos/shapely-lens-0.16-brief.md`):
+PropertySelectors `0.12.0-preview`, QueryShaper + EF + `.SqlServer` `0.16.0-preview`, two stores (Sales, Events).
+20 of the 22 saved reports identical; the 2 region-share reports changed checksum only because a division is now
+nullable (`double` → `double?` in `typeName`), same rows and values (the brief didn't list that kind; re-recorded).
+Tests 257/257 after adapting (6 intended failures before), `.http` 30/30. No regressions. R20 confirmed closed; R19
+unchanged.
+- [ ] **R21. A `Round` with no column in it rounds half to even on SQL Server** (bug; cause confirmed in code).
+  `Round(2.5)`, a rounded `let` value, or the filter `Round(2.5) == 3` give 2; on a column or in memory, 3. The SQL
+  Server preset's version (`PlainRound`) drops `MidpointRounding.AwayFromZero` so EF translates `Math.Round(x)` to
+  `ROUND`; but EF evaluates a column-free subtree in .NET before translating, where `Math.Round(2.5)` is 2.
+  PostgreSQL's `RoundInNumeric` drops the argument the same way, so probably the same there (untested). Possible fix:
+  rewrite only an operand that reads a column, and leave column-free calls with `AwayFromZero`; a kit test per
+  provider. Pinned by a Lens test.
+- [ ] **R22. Stores are missing from the upgrade guide** (docs). `upgrading-to-1.0.md` never mentions stores, and
+  `providers.md` offers both "chain `MappedOnly` in one preset" and "a store each" without saying when each fits.
+- 1.0 wishes, each to discuss: startup refuses a source registered outside every store when stores exist and
+  `QueryPreset` is null; `IQueryShaper.Policy` includes no store's preset in a stores-only app; the guide's Behavior
+  table could list the cursor 400s that are now 200s (104); the brief's list of expected differences missed nullable
+  division types.
 
 Worked well (batch 5): one `Create(filter)` per request hid `Employee.Salary` and the complex `Customer.Contact`
 everywhere a selector goes (columns, filters, condition fields, keys, having, let, navigations, aggregates, relations,
@@ -2270,14 +2314,22 @@ reflection where possible, and go through every trick in the book.
     skipped), QueryShaper 1982 (1 skipped), provider tests 1568 on SQLite, SQL Server and PostgreSQL. One
     PropertySelectors run failed one test on a cold build (11 s against the usual 1 s) and five reruns passed;
     suspect: `ParserPropertyTests`' 1-second budget per parse.
-  - [ ] 8b. Commit, then publish PropertySelectors, QueryShaper, the EF add-on, then the four new packages, and tag
-    `propertyselectors-v0.12.0-preview`, `queryshaper-v0.16.0-preview` and
-    `queryshaper-entityframeworkcore-v0.16.0-preview` (the provider packages and the kit share the EF family's tag).
-  - [ ] 8c. Once nuget.org serves them, raise the baselines (PropertySelectors to `0.12.0-preview`, the shared one to
-    `0.16.0-preview`, the four new packages to `0.16.0-preview`), empty the suppression files, repack clean.
+  - [x] 8b. Commit, then publish PropertySelectors, QueryShaper, the EF add-on, then the three provider packages, and
+    tag `propertyselectors-v0.12.0-preview`, `queryshaper-v0.16.0-preview` and
+    `queryshaper-entityframeworkcore-v0.16.0-preview` (the provider packages share the EF family's tag). **Done
+    2026-12-11** (release commit `a619f93`). The `.Specification.Tests` kit is held back (owner, 2026-12-11): nobody
+    uses it yet, and holding it keeps its API free to change; it ships with 1.0, in lockstep (117).
+  - [x] 8c. Once nuget.org serves them, raise the baselines (PropertySelectors to `0.12.0-preview`, the shared one to
+    `0.16.0-preview`, which the three provider packages now inherit), drop the suppression files, repack clean.
+    **Done 2026-12-11:** all seven pack with no errors or warnings; the kit still has no baseline.
+  - [ ] Publish the `.Specification.Tests` kit with 1.0 (the `adding-a-provider` guide and its README point to it).
   - [ ] 8d. Brief `shapely-lens` and `shapely-shop` (both on PropertySelectors `0.11.0-preview` / QueryShaper
     `0.15.0-preview`): the upgrade guide `docs/upgrading-to-1.0.md` covers every change since; Lens must set
     `MaxBlendSides` for its blends (122). Findings logged in their ROADMAP sections.
+    **Sent 2026-12-11** (`docs/demos/shapely-lens-0.16-brief.md`, `docs/demos/shapely-shop-0.16-brief.md`), tailored from a
+    read of each demo: Lens moves to two stores (Sales, Events) and sets `MaxBlendSides`; the shop to
+    `PostgreSqlPresets.Default.MappedOnly<AppDbContext>()` and `page.Items`. Awaiting their reports (shop from N22, Lens
+    from R21; R19 still open).
 
 ### Before 1.0 (wanted for the production release)
 
