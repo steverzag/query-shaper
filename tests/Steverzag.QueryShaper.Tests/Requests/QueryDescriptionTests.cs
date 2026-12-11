@@ -189,7 +189,7 @@ namespace Steverzag.QueryShaper.Tests.Requests
 		[Fact]
 		public void Limits_AndSearchable_ComeFromTheOptions()
 		{
-			var shaper = Shaper(o => { o.MaxFilters = 7; o.MaxOrders = 3; o.MaxListValues = 9; o.MaxSearchLength = 20; o.MaxPageSize = 40; o.DefaultPageSize = 5; o.MaxGroupKeys = 2; o.MaxAggregates = 4; });
+			var shaper = Shaper(o => { o.MaxFilters = 7; o.MaxOrders = 3; o.MaxListValues = 9; o.MaxSearchLength = 20; o.MaxPageSize = 40; o.DefaultPageSize = 5; o.MaxGroupKeys = 2; o.MaxColumns = 4; });
 
 			var product = shaper.DescribeFields<Product>(depth: 1);
 

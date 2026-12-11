@@ -45,6 +45,9 @@ namespace Steverzag.QueryShaper.Tests.Requests
 			Assert.Equal(10, options.MaxOrders);
 			Assert.Equal(200, options.MaxSearchLength);
 			Assert.Equal(100, options.MaxListValues);
+			Assert.Equal(1_000, options.MaxValueLength);
+			Assert.Equal(20, options.MaxColumns);
+			Assert.Equal((0, 10_000, 20_000), (options.MaxBlendSides, options.MaxBlendSideRows, options.MaxBlendRows));
 		}
 
 		// Orders
@@ -204,12 +207,58 @@ namespace Steverzag.QueryShaper.Tests.Requests
 			Assert.Equal([1, 2, 3, 4], Ids(q => q.Where(Bind(InList(500)).Filters).OrderBy(p => p.Id)));
 		}
 
+		// Value length
+
+		private static string EqualTo(string field, string value)
+			=> $$"""{ "filters": [ { "field": "{{field}}", "condition": "Equals", "value": "{{value}}" } ] }""";
+
+		[Fact]
+		public void AValue_AtTheLimit_Runs()
+		{
+			var shaper = Shaper(o => o.MaxValueLength = 6);
+			Assert.Equal([1], Ids(q => shaper.Query(q, Bind(EqualTo("Name", "Hammer")))));
+		}
+
+		[Fact]
+		public void AValue_OverTheLimit_IsReportedAtItsValue()
+		{
+			var ex = Rejects(Shaper(o => o.MaxValueLength = 5), EqualTo("Name", "Hammer"));
+
+			Assert.Equal("filters[0].value", ex.Path);
+			Assert.Equal("A value can be at most 5 characters long, not 6.", ex.Detail);
+		}
+
+		[Fact]
+		public void AValue_TheDefaultLimit_Applies()
+		{
+			var ex = Rejects(Shaper(), EqualTo("Name", new string('a', 1_001)));
+			Assert.Equal("A value can be at most 1000 characters long, not 1001.", ex.Detail);
+		}
+
+		[Fact]
+		public void AValue_InAList_IsCheckedOnItsOwn()
+		{
+			var json = """{ "filters": [ { "field": "Name", "condition": "In", "value": [ "Rake", "Hammer" ] } ] }""";
+
+			Assert.Equal([1, 4], Ids(q => Shaper(o => o.MaxValueLength = 6).Query(q, Bind(json)).OrderBy(p => p.Id)));
+			Assert.Equal("A value can be at most 5 characters long, not 6.", Rejects(Shaper(o => o.MaxValueLength = 5), json).Detail);
+		}
+
+		[Fact]
+		public void AValue_InAGroup_IsReportedAtItsPath()
+		{
+			var json = """{ "filters": [ { "filters": [ { "field": "Name", "condition": "Equals", "value": "Hammer" } ] } ] }""";
+
+			Assert.Equal("filters[0].filters[0].value", Rejects(Shaper(o => o.MaxValueLength = 5), json).Path);
+		}
+
 		// Options
 
 		[Theory]
 		[InlineData(nameof(QueryShaperOptions.MaxOrders))]
 		[InlineData(nameof(QueryShaperOptions.MaxSearchLength))]
 		[InlineData(nameof(QueryShaperOptions.MaxListValues))]
+		[InlineData(nameof(QueryShaperOptions.MaxValueLength))]
 		public void AMaximumBelowOne_FailsWhenTheShaperIsResolved(string option)
 		{
 			using var provider = Provider(o =>
@@ -218,6 +267,7 @@ namespace Steverzag.QueryShaper.Tests.Requests
 				{
 					case nameof(QueryShaperOptions.MaxOrders): o.MaxOrders = 0; break;
 					case nameof(QueryShaperOptions.MaxSearchLength): o.MaxSearchLength = 0; break;
+					case nameof(QueryShaperOptions.MaxValueLength): o.MaxValueLength = 0; break;
 					default: o.MaxListValues = 0; break;
 				}
 			});

@@ -12,6 +12,9 @@ release-by-release record; this page collects the old → new names in one place
 |---|---|---|
 | `MemberFilter` | `SelectorPolicy` | Same members: `All`, `Except`, `Only`, `Hide<T>`, `Only<T>`, `For<T>`, `WithMembers`, `Parse<T>`, `Complete`. Namespace unchanged (`Steverzag.PropertySelectors`). |
 | `MemberFilter.Apply(rules)` | `SelectorPolicy.WithRules(rules)` | |
+| `QueryShaperOptions.MaxAggregates`, `QueryLimits.MaxAggregates` | `MaxColumns` | Same default (20); it capped every table column already (decision 122.4). |
+| Blends on by default (`MaxBlendSides` 4, 50,000 rows a side, 100,000 joined) | Off: set `o.MaxBlendSides = 4`; 10,000 rows a side, 20,000 joined | Decision 122. Raise `MaxBlendSideRows` and `MaxBlendRows` if your blends need the old sizes, at about 1 KB a row. |
+| Any length of filter value | `MaxValueLength`, 1,000 characters | Decision 124.2. Raise it if clients filter on longer text. |
 | `MemberFilter.ApplyFromAssembly(assembly)` | `SelectorPolicy.WithRulesFromAssembly(assembly)` | |
 | `QueryShaperOptions.MemberFilter` | `QueryShaperOptions.SelectorPolicy` | `o.SelectorPolicy = SelectorPolicy.All.Hide<User>(u => u.PasswordHash);` |
 | `IQueryShaperFactory.Create(MemberFilter memberFilter)` | `IQueryShaperFactory.Create(SelectorPolicy policy)` | |

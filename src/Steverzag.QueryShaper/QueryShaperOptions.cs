@@ -44,11 +44,17 @@ namespace Steverzag.QueryShaper
 		/// <summary>The longest search a request may have, in characters, white space included. 200 by default.</summary>
 		public int MaxSearchLength { get; set; } = 200;
 
+		/// <summary>
+		/// The longest text a filter value may have, in characters, each text in a list on its own: a longer one is a 400 at the
+		/// filter's <c>value</c>. 1,000 by default.
+		/// </summary>
+		public int MaxValueLength { get; set; } = 1_000;
+
 		/// <summary>The most keys a grouped request may group by, at most <see cref="Linq.GroupByKeys.MaxKeys"/>. 5 by default.</summary>
 		public int MaxGroupKeys { get; set; } = 5;
 
-		/// <summary>The most aggregates a grouped request may compute. 20 by default.</summary>
-		public int MaxAggregates { get; set; } = 20;
+		/// <summary>The most columns a table may have, with or without <c>groupBy</c> (the group keys are capped by <see cref="MaxGroupKeys"/>). 20 by default.</summary>
+		public int MaxColumns { get; set; } = 20;
 
 		/// <summary>The most variables a request's <c>let</c> may have. 10 by default.</summary>
 		public int MaxVariables { get; set; } = 10;
@@ -91,20 +97,24 @@ namespace Steverzag.QueryShaper
 		/// </summary>
 		public int MaxRowSetRows { get; set; } = 50_000;
 
-		/// <summary>The most sides a blend may have; a request past it is a 400 at the first side over it. 0 turns blends off. 4 by default.</summary>
-		public int MaxBlendSides { get; set; } = 4;
+		/// <summary>
+		/// The most sides a blend may have; a request past it is a 400 at the first side over it. 0, the default, turns blends
+		/// off: a blend holds its sides in server memory, so an endpoint opts in by setting it (4 is a usual value).
+		/// </summary>
+		public int MaxBlendSides { get; set; }
 
 		/// <summary>
 		/// The most rows one side of a blend may have; a side past it is a 400 at the side, so the client groups or filters
-		/// it. A row-set side is also under <see cref="MaxRowSetRows"/>. 50,000 by default.
+		/// it. A row-set side is also under <see cref="MaxRowSetRows"/>. A blend row takes about 1 KB, so a full side holds
+		/// some 10 MB. 10,000 by default.
 		/// </summary>
-		public int MaxBlendSideRows { get; set; } = 50_000;
+		public int MaxBlendSideRows { get; set; } = 10_000;
 
 		/// <summary>
 		/// The most rows a blend's join may give; the join stops past it, a 400 at the side's <c>on</c>, which usually means
-		/// its keys aren't unique. 100,000 by default.
+		/// its keys aren't unique. At about 1 KB a row, some 20 MB. 20,000 by default.
 		/// </summary>
-		public int MaxBlendRows { get; set; } = 100_000;
+		public int MaxBlendRows { get; set; } = 20_000;
 
 		/// <summary>
 		/// The largest <c>depth</c> a describe call takes (<c>DescribeFields</c>, <c>DescribeSource</c>,

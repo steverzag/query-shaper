@@ -65,9 +65,9 @@ namespace Steverzag.QueryShaper
 			{
 				throw new QueryRequestException("having", "'having' filters groups, and this table has no 'groupBy'. Filter the rows in 'filters'.");
 			}
-			if (request.Columns.Count == 0 || request.Columns.Count > options.MaxAggregates)
+			if (request.Columns.Count == 0 || request.Columns.Count > options.MaxColumns)
 			{
-				throw new QueryRequestException("columns", $"A table without 'groupBy' needs between 1 and {options.MaxAggregates} columns, not {request.Columns.Count}.");
+				throw new QueryRequestException("columns", $"A table without 'groupBy' needs between 1 and {options.MaxColumns} columns, not {request.Columns.Count}.");
 			}
 
 			var plan = new RowPlan<T> { Row = Expression.Parameter(typeof(T), "x") };

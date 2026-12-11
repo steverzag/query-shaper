@@ -32,7 +32,7 @@ namespace Steverzag.QueryShaper.Tests.Requests
 		private static TableRequest Bind(string json) => JsonSerializer.Deserialize<TableRequest>(json, Web)!;
 
 		private IQueryShaper Bound()
-			=> new ServiceCollection().AddQueryShaper<SplitConfiguration>().BuildServiceProvider().GetRequiredService<IQueryShaper>()
+			=> new ServiceCollection().AddQueryShaper<SplitConfiguration>(o => o.MaxBlendSides = 4).BuildServiceProvider().GetRequiredService<IQueryShaper>()
 				.WithContext(new SplitContext(Database.CreateContext(), Database.CreateContext()));
 
 		private async Task<QueryRequestException> Rejected(string json)

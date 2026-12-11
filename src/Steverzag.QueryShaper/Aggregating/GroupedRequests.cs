@@ -70,9 +70,9 @@ namespace Steverzag.QueryShaper
 			{
 				throw new QueryRequestException("groupBy", $"A table can group by at most {options.MaxGroupKeys} keys, not {groupBy.Count}.");
 			}
-			if (aggregates.Count > options.MaxAggregates)
+			if (aggregates.Count > options.MaxColumns)
 			{
-				throw new QueryRequestException("columns", $"A table can have at most {options.MaxAggregates} columns, not {aggregates.Count}.");
+				throw new QueryRequestException("columns", $"A table can have at most {options.MaxColumns} columns, not {aggregates.Count}.");
 			}
 
 			var row = Expression.Parameter(typeof(T), "x");

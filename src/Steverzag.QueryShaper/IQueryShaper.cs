@@ -254,7 +254,7 @@ namespace Steverzag.QueryShaper
 		/// </summary>
 		/// <remarks>
 		/// Every selector is checked against the selector policy, and the columns are capped by
-		/// <see cref="QueryShaperOptions.MaxAggregates"/>. Without <c>groupBy</c>, a column is one value per row, and the
+		/// <see cref="QueryShaperOptions.MaxColumns"/>. Without <c>groupBy</c>, a column is one value per row, and the
 		/// order is tie-broken by the default order, then <paramref name="fallbackOrder"/>, so pages are stable. With it, a
 		/// key is one value per row, a column one value per group, and the keys break ties. The order, the filters on the
 		/// groups and the page run in the database.

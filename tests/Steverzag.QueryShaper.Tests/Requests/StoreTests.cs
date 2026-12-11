@@ -81,7 +81,7 @@ namespace Steverzag.QueryShaper.Tests.Requests
 		private static readonly JsonSerializerOptions Web = new(JsonSerializerDefaults.Web);
 
 		private static IQueryShaper Shaper(Action<QueryShaperOptions>? configure = null)
-			=> new ServiceCollection().AddQueryShaper<StoresConfiguration>(configure).BuildServiceProvider().GetRequiredService<IQueryShaper>();
+			=> new ServiceCollection().AddQueryShaper<StoresConfiguration>(o => { o.MaxBlendSides = 4; configure?.Invoke(o); }).BuildServiceProvider().GetRequiredService<IQueryShaper>();
 
 		private static TableRequest Bind(string json) => JsonSerializer.Deserialize<TableRequest>(json, Web)!;
 

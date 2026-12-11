@@ -10,6 +10,14 @@ range it depends on. Releases are tagged `queryshaper-v<version>`.
 ## [Unreleased]
 
 ### Breaking
+- Blends are off by default (decision 122): `MaxBlendSides` defaults to 0, so a blend is a 400 at `dataSource.blend`
+  ("This endpoint doesn't blend data sources.") until the app sets it (`o.MaxBlendSides = 4`, the former default).
+  When on, the in-memory caps are smaller: `MaxBlendSideRows` 10,000 (was 50,000) and `MaxBlendRows` 20,000 (was
+  100,000), some 30–50 MB a request at worst. `QueryLimits` gives the new values.
+- `MaxAggregates` is `MaxColumns`, in `QueryShaperOptions` and `QueryLimits` (decision 122.4): it always capped every
+  table column, grouped or not. Same default (20).
+- A filter value is capped by `MaxValueLength` (decision 124.2): a text longer than 1,000 characters, or a list's
+  text, is a 400 at the filter's `value` unless the app raises it.
 - What the client chooses is read asynchronously only (decision 107): `QueryTable(TableRequest, …)`,
   `QueryCursorTable(TableRequest, …)`, `Complete(TableDataSource, …)`, `CompleteWithInMemory(TableDataSource, …)`,
   `DescribeSource(TableDataSource, …)` and the extensions `Table(shaper, request)`, `CursorTable(shaper, request)`
@@ -88,6 +96,8 @@ range it depends on. Releases are tagged `queryshaper-v<version>`.
 
 ### Added
 
+- `QueryShaperOptions.MaxValueLength` and `QueryLimits.MaxValueLength` (decision 124.2): the longest text a filter value
+  may have, 1,000 characters by default.
 - Data errors (decision 119): `DataError` (`Overflow`, `DateOutOfRange`), `QueryPreset.RecognizeDataError`, a hook
   that recognizes the engine's own errors for a failure caused by the data, and `IQueryShaperPipeline.DataErrorOf`
   (with a default implementation), which the EF add-on's readers ask. The SQL standard's codes (SQLSTATE `22003`,

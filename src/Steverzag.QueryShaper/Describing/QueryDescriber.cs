@@ -131,10 +131,11 @@ namespace Steverzag.QueryShaper
 		}
 
 		internal static QueryLimits Limits(QueryShaperOptions options) =>
-			new(options.MaxFilters, options.MaxOrders, options.MaxListValues, options.MaxSearchLength, options.MaxPageSize, options.DefaultPageSize, options.MaxGroupKeys, options.MaxAggregates)
+			new(options.MaxFilters, options.MaxOrders, options.MaxListValues, options.MaxSearchLength, options.MaxPageSize, options.DefaultPageSize, options.MaxGroupKeys, options.MaxColumns)
 			{
 				MaxGroupPageSize = options.EffectiveMaxGroupPageSize,
 				DefaultGroupPageSize = options.EffectiveDefaultGroupPageSize,
+				MaxValueLength = options.MaxValueLength,
 				MaxVariables = options.MaxVariables,
 				MaxNeighborOffset = options.MaxNeighborOffset,
 				MaxUnionColumns = options.MaxUnionColumns,

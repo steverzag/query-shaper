@@ -5390,6 +5390,16 @@ no ceiling (startup checks only that a value makes sense).
 **Consequence:** breaking for apps that blend (they set `MaxBlendSides`) and for those that rely on the larger
 defaults or on `MaxAggregates`.
 
+**Settled in the build (2026-12-10, step 4f):**
+6. Only the three blend options changed defaults; the row-set caps (`MaxRowSetRows` 50,000) stay, since a row set
+   is already opt-in and a table reads it through one source. 4 is named as the usual `MaxBlendSides` in its docs.
+7. The worst-case memory sits in the XML docs of `MaxBlendSideRows` (about 10 MB) and `MaxBlendRows` (about 20 MB),
+   and in the blend section of `query-shaper.md`.
+8. "Time, rate and size" is a row of "What the libraries leave to you": EF's `CommandTimeout`, ASP.NET's
+   `AddRateLimiter`, Kestrel's `MaxRequestBodySize`.
+9. The test helpers that blend opt in with `MaxBlendSides = 4`, as an app would. Shapely Lens blends, so it sets
+   `MaxBlendSides` when it moves to this release (its own session).
+
 ### 123: Property-based tests for the parser and the request binder (2026-12-09)
 **Status:** accepted (owner, 2026-12-09). Prerelease sprint, theme 8, fuzzing. To build.
 **Context:** no test project uses property-based or fuzz testing; the parser has some 120 probe selectors (030),
@@ -5424,6 +5434,11 @@ Security section also says no option limits the length of a single filter value.
 2. `QueryShaperOptions.MaxValueLength` (default 1,000 characters, configurable like every limit, 122) caps a single
    filter value, as `MaxSearchLength` caps `search`; it's in `QueryLimits` too.
 **Consequence:** a filter value longer than 1,000 characters becomes a 400 unless the app raises the limit.
+
+**Settled in the build (2026-12-10, step 4f):** 2 is built: a text value, and each text in a list on its own, is
+checked where the list count is (`filters`, `having`, groups, union branches and blend sides alike), a 400 at the
+`value`: "A value can be at most 1000 characters long, not 1001.". Numbers, dates and the rest aren't text, so they
+aren't measured. The startup check wants at least 1. Part 1, the trust model section, goes with step 7.
 
 ### 125: An app's function shadows a built-in of the same name; no `Override` flag (2026-12-09)
 **Status:** accepted (owner, 2026-12-09). Prerelease sprint, theme 9, grammar freeze. To build with 096. **Amends

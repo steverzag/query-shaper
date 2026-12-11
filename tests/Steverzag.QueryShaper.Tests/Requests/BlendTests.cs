@@ -35,7 +35,7 @@ namespace Steverzag.QueryShaper.Tests.Requests
 		private static readonly JsonSerializerOptions Web = new(JsonSerializerDefaults.Web);
 
 		private static IQueryShaper Shaper(Action<QueryShaperOptions>? configure = null)
-			=> new ServiceCollection().AddQueryShaper<BlendsConfiguration>(configure).BuildServiceProvider().GetRequiredService<IQueryShaper>();
+			=> new ServiceCollection().AddQueryShaper<BlendsConfiguration>(o => { o.MaxBlendSides = 4; configure?.Invoke(o); }).BuildServiceProvider().GetRequiredService<IQueryShaper>();
 
 		private static TableRequest Bind(string json) => JsonSerializer.Deserialize<TableRequest>(json, Web)!;
 
@@ -328,8 +328,8 @@ namespace Steverzag.QueryShaper.Tests.Requests
 		[Fact]
 		public void TheRowSetAndBlendLimits_AreInTheDescription()
 		{
-			var defaults = Shaper().DescribeFields<Product>().Limits;
-			Assert.Equal((64, 50_000, 4, 50_000, 100_000),
+			var defaults = new ServiceCollection().AddQueryShaper<BlendsConfiguration>().BuildServiceProvider().GetRequiredService<IQueryShaper>().DescribeFields<Product>().Limits;
+			Assert.Equal((64, 50_000, 0, 10_000, 20_000),
 				(defaults.MaxRowSetColumns, defaults.MaxRowSetRows, defaults.MaxBlendSides, defaults.MaxBlendSideRows, defaults.MaxBlendRows));
 
 			var limits = Shaper(o =>

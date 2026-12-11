@@ -204,9 +204,9 @@ namespace Steverzag.QueryShaper.Tests.Requests
 		}
 
 		[Fact]
-		public void MaxAggregates_CapsTheColumnsInBothModes()
+		public void MaxColumns_CapsTheColumnsInBothModes()
 		{
-			var shaper = Shaper(o => o.MaxAggregates = 1);
+			var shaper = Shaper(o => o.MaxColumns = 1);
 
 			Assert.Equal(("columns", "A table without 'groupBy' needs between 1 and 1 columns, not 2."),
 				Detail(Rejected("""{ "columns": ["Name", "Id"] }""", shaper)));

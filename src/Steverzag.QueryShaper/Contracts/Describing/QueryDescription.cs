@@ -241,14 +241,17 @@ namespace Steverzag.QueryShaper
 	/// <param name="MaxPageSize">See <see cref="QueryShaperOptions.MaxPageSize"/>.</param>
 	/// <param name="DefaultPageSize">See <see cref="QueryShaperOptions.DefaultPageSize"/>.</param>
 	/// <param name="MaxGroupKeys">See <see cref="QueryShaperOptions.MaxGroupKeys"/>.</param>
-	/// <param name="MaxAggregates">See <see cref="QueryShaperOptions.MaxAggregates"/>.</param>
-	public sealed record QueryLimits(int MaxFilters, int MaxOrders, int MaxListValues, int MaxSearchLength, int MaxPageSize, int DefaultPageSize, int MaxGroupKeys, int MaxAggregates)
+	/// <param name="MaxColumns">See <see cref="QueryShaperOptions.MaxColumns"/>.</param>
+	public sealed record QueryLimits(int MaxFilters, int MaxOrders, int MaxListValues, int MaxSearchLength, int MaxPageSize, int DefaultPageSize, int MaxGroupKeys, int MaxColumns)
 	{
 		/// <summary>The largest page of a grouped request: <see cref="QueryShaperOptions.MaxGroupPageSize"/>, or <see cref="MaxPageSize"/> when it isn't set.</summary>
 		public int MaxGroupPageSize { get; init; } = MaxPageSize;
 
 		/// <summary>The page size of a grouped request that doesn't give one, worked out as <see cref="QueryShaperOptions.DefaultGroupPageSize"/> describes.</summary>
 		public int DefaultGroupPageSize { get; init; } = Math.Min(DefaultPageSize, MaxPageSize);
+
+		/// <summary>See <see cref="QueryShaperOptions.MaxValueLength"/>.</summary>
+		public int MaxValueLength { get; init; } = 1_000;
 
 		/// <summary>See <see cref="QueryShaperOptions.MaxVariables"/>.</summary>
 		public int MaxVariables { get; init; } = 10;
@@ -275,13 +278,13 @@ namespace Steverzag.QueryShaper
 		public int MaxRowSetRows { get; init; } = 50_000;
 
 		/// <summary>See <see cref="QueryShaperOptions.MaxBlendSides"/>.</summary>
-		public int MaxBlendSides { get; init; } = 4;
+		public int MaxBlendSides { get; init; }
 
 		/// <summary>See <see cref="QueryShaperOptions.MaxBlendSideRows"/>.</summary>
-		public int MaxBlendSideRows { get; init; } = 50_000;
+		public int MaxBlendSideRows { get; init; } = 10_000;
 
 		/// <summary>See <see cref="QueryShaperOptions.MaxBlendRows"/>.</summary>
-		public int MaxBlendRows { get; init; } = 100_000;
+		public int MaxBlendRows { get; init; } = 20_000;
 
 		/// <summary>See <see cref="QueryShaperOptions.MaxDescribeDepth"/>.</summary>
 		public int MaxDescribeDepth { get; init; } = 5;

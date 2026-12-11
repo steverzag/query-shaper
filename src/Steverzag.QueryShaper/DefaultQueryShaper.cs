@@ -301,8 +301,9 @@ namespace Steverzag.QueryShaper
 			RequireAtLeastOne(_options.MaxListValues, nameof(QueryShaperOptions.MaxListValues));
 			RequireAtLeastOne(_options.MaxOrders, nameof(QueryShaperOptions.MaxOrders));
 			RequireAtLeastOne(_options.MaxSearchLength, nameof(QueryShaperOptions.MaxSearchLength));
+			RequireAtLeastOne(_options.MaxValueLength, nameof(QueryShaperOptions.MaxValueLength));
 			RequireAtLeastOne(_options.MaxGroupKeys, nameof(QueryShaperOptions.MaxGroupKeys));
-			RequireAtLeastOne(_options.MaxAggregates, nameof(QueryShaperOptions.MaxAggregates));
+			RequireAtLeastOne(_options.MaxColumns, nameof(QueryShaperOptions.MaxColumns));
 			RequireAtLeastOne(_options.MaxNeighborOffset, nameof(QueryShaperOptions.MaxNeighborOffset));
 			RequireAtLeastOne(_options.MaxUnionColumns, nameof(QueryShaperOptions.MaxUnionColumns));
 			RequireAtLeastOne(_options.MaxUnionBranches, nameof(QueryShaperOptions.MaxUnionBranches));
@@ -864,10 +865,21 @@ namespace Steverzag.QueryShaper
 						{
 							throw new QueryRequestException(nodePath + ".value", $"A list can have at most {maxListValues} values, not {count}.");
 						}
+						if (LongestText(condition.Value) is var length && length > _options.MaxValueLength)
+						{
+							throw new QueryRequestException(nodePath + ".value", $"A value can be at most {_options.MaxValueLength} characters long, not {length}.");
+						}
 						break;
 				}
 			}
 			return resolved;
 		}
+
+		private static int LongestText(FilterValue? value) => value?.ToObject() switch
+		{
+			string text => text.Length,
+			List<object> list => list.Select(item => item is string text ? text.Length : 0).DefaultIfEmpty(0).Max(),
+			_ => 0,
+		};
 	}
 }

@@ -55,7 +55,7 @@ namespace Steverzag.QueryShaper.Tests.Requests
 		private static TableRequest Bind(string json) => JsonSerializer.Deserialize<TableRequest>(json, Web)!;
 
 		private static IQueryShaper Shaper<TConfiguration>() where TConfiguration : QueryShaperConfiguration, new()
-			=> new ServiceCollection().AddQueryShaper<TConfiguration>().BuildServiceProvider().GetRequiredService<IQueryShaper>();
+			=> new ServiceCollection().AddQueryShaper<TConfiguration>(o => o.MaxBlendSides = 4).BuildServiceProvider().GetRequiredService<IQueryShaper>();
 
 		private IQueryShaper Bound() => Shaper<AsyncSourcesConfiguration>().WithContext(Database.CreateContext());
 

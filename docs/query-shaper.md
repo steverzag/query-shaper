@@ -156,8 +156,9 @@ wrong and then what to do, names and values in single quotes, paths as the reque
 | `MaxListValues` | 100. The most values in one `In`, `NotIn`, `ContainsAny` or `ContainsAll` list; each list is counted on its own. One more is a `QueryRequestException` at that condition's value (`filters[1].filters[0].value`): "A list can have at most 100 values, not 101." |
 | `MaxOrders` | 10. One more is a `QueryRequestException` at `order`: "A request can have at most 10 orders, not 11." Checked before any field is parsed. |
 | `MaxSearchLength` | 200 characters. A longer `search`, whitespace included, is a `QueryRequestException` at `search`: "The search can be at most 200 characters long, not 201." |
+| `MaxValueLength` | 1,000 characters. A longer text in a filter's `value`, each text of a list on its own, is a `QueryRequestException` at that `value`: "A value can be at most 1000 characters long, not 1001." |
 | `MaxGroupKeys` | 5, and at most 21 (`GroupByKeys.MaxKeys`). The most `groupBy` keys in a [table](#tables-custom-reports). |
-| `MaxAggregates` | 20. The most `columns` in a [table](#tables-custom-reports), with or without `groupBy`. One more is a `QueryRequestException` at `columns`. |
+| `MaxColumns` | 20. The most `columns` in a [table](#tables-custom-reports), with or without `groupBy`. One more is a `QueryRequestException` at `columns`. |
 | `MaxVariables` | 10. The most variables in a request's `let` (see [Request variables](#request-variables-let)). One more is a `QueryRequestException` at `let`: "A request can have at most 10 variables, not 11." |
 | `MemberFilter` | `MemberFilter.All`. Every `field` in `filters` and `order` is parsed through it, so a selector that reaches a hidden member is a `QueryRequestException` at that field's path. Use `MemberFilter.Portable` to accept only date and time members that translate on SQLite, SQL Server and PostgreSQL, or the EF add-on's preset for your provider (below), and `Hide<T>`, `For<T>` or per-entity `MemberRules<T>` classes to hide your own members (see PropertySelectors → "Member filters"). A search configured from lookups skips the lookups it hides; a search written as an expression and the mapper are server configuration and aren't filtered (see [Security](#security)). For a filter per role or tenant, see [A member filter per request](#a-member-filter-per-request). |
 | `UnsortableTypes` | Empty. An `order` field whose built type (nullable unwrapped) is in the set is a `QueryRequestException` at `order[i].field`: "'Price' can't be ordered: the database can't sort decimal values." Without it, the database throws when the query runs, which a server reports as a 500. Fill it from the EF add-on: `o.UnsortableTypes.UnionWith(ProviderUnsortableTypes.Sqlite)`. Filters on those types aren't affected. Whatever the set, an order on a collection (`Tags`, `Reviews.Stars`) or an object (`Category`) is rejected the same way, with a hint: "'Tags' can't be ordered: it's a collection of string values. Order by one value per row, such as 'Tags\|Count()'." A `byte[]` counts as one value. |
@@ -358,7 +359,7 @@ The parts apply in this order, and all of it runs in the database:
 | `let` | the rows as a whole | variables, as in a `QueryRequest` (see [Request variables](#request-variables-let)), usable in `filters`, `columns`, `groupBy` and `having` |
 | `search`, `filters` | the rows (`T`) | as in a `QueryRequest` (SQL `WHERE`) |
 | `groupBy` | the rows | optional, up to `MaxGroupKeys` selectors, each one value per row: a collection (`Tags`, `Reviews.Stars`) or an object (`Category`) is rejected |
-| `columns` | a row, or a group's rows | without `groupBy`, 1 to `MaxAggregates` selectors, each one value per row: `Product.Name`, `Quantity * 100 / :total`, `Reviews\|Count()`. If no column reads the row (`2.7m`, `:total`), the database reads only the first default-order field (the primary key in `TableAsync`) to give one row per source row; with neither it's a 400 at `columns`. With `groupBy`, 0 to `MaxAggregates`, each one value per group: `Count()`, `Price\|Average()`, `Sum(Quantity * UnitPrice)` |
+| `columns` | a row, or a group's rows | without `groupBy`, 1 to `MaxColumns` selectors, each one value per row: `Product.Name`, `Quantity * 100 / :total`, `Reviews\|Count()`. If no column reads the row (`2.7m`, `:total`), the database reads only the first default-order field (the primary key in `TableAsync`) to give one row per source row; with neither it's a 400 at `columns`. With `groupBy`, 0 to `MaxColumns`, each one value per group: `Count()`, `Price\|Average()`, `Sum(Quantity * UnitPrice)` |
 | `having` | a group's rows | only with `groupBy`: filters on the groups, in the `filters` format (SQL `HAVING`). They needn't be columns, and they can use any variable. `MaxFilters` counts them on their own |
 | `order` | the columns | by column number: the keys first, then `columns`. With `groupBy`, the keys not ordered already follow, ascending. Without it, the default order (`ConfigureDefaultOrder`; the primary key in `TableAsync`) breaks ties, so pages are stable |
 | `page` | the rows or groups | as in a `QueryRequest`. With `groupBy`, the group caps when set: `DefaultGroupPageSize`, `MaxGroupPageSize` |
@@ -888,9 +889,14 @@ with an uploaded sheet, or with a report from another database.
   each side), and so is a cursor.
 - **Errors** point into the side: a side's column is `dataSource.blend[0].columns.Sales`, its source
   `dataSource.blend[0].dataSource.source`.
-- **Limits:** `MaxBlendSides` (4; 0 turns blends off), `MaxBlendSideRows` (50,000 per side: a 400 at the side, "group
-  or filter it"), `MaxBlendRows` (100,000 joined rows: a 400 at the side's `on`, usually keys that aren't unique), all
-  three also in `QueryLimits`. Each side holds at most `MaxUnionColumns` columns of one type.
+- **Blends are off by default** (decision 122): a blend holds its sides in server memory, so until the app sets
+  `MaxBlendSides` (`o.MaxBlendSides = 4`) one is a 400 at `dataSource.blend`, "This endpoint doesn't blend data
+  sources."
+- **Limits:** `MaxBlendSides` (0, off), `MaxBlendSideRows` (10,000 per side: a 400 at the side, "group or filter
+  it"), `MaxBlendRows` (20,000 joined rows: a 400 at the side's `on`, usually keys that aren't unique), all three also
+  in `QueryLimits`. Each side holds at most `MaxUnionColumns` columns of one type. A blend row takes about 1 KB, so
+  at the defaults one request holds some 30–50 MB at worst (four full sides and a full join); raising a limit raises
+  that in proportion.
 - **Text is compared ordinally** in the top layer, as in a row set (order, `Min`/`Max`, `Compare`, `StartsWith`,
   `EndsWith`, `IndexOf`): by character code, so uppercase before lowercase ("Tools" before "apple"), the same on every
   server. A side read from a database compares text as the database does.
@@ -1061,7 +1067,7 @@ app.MapGet("/products/fields", (string? from, IQueryShaperFactory shapers, Claim
 - **`Sortable`** is a single value (not a collection or an object; a `byte[]` counts as one value) whose type isn't in `UnsortableTypes`: exactly what `Order` accepts.
 - **`Groupable`** is a single value, whatever `UnsortableTypes` holds: exactly what a [table](#tables-custom-reports)
   accepts in `groupBy`. A `decimal` on SQLite is a key but not `Sortable`.
-- **`Limits`** has the caps a request is checked against, a table's `MaxGroupKeys`, `MaxAggregates`,
+- **`Limits`** has the caps a request is checked against, a table's `MaxGroupKeys`, `MaxColumns`,
   `MaxGroupPageSize` and `DefaultGroupPageSize` included (the grid values when those aren't set), and `MaxVariables`.
   The same limits are on the shaper as `shaper.Limits`, for a client that needs them before describing anything
   (`app.MapGet("/reports/limits", (IQueryShaper shaper) => shaper.Limits)`).
@@ -1143,9 +1149,9 @@ still yours to do.
 | Breaking out of your own filters | `Filter` adds its own `Where`, which the database ANDs with any `Where` already on the source. An `Or` in the request can't widen a scope you applied first. |
 | A selector that crashes the process | `SelectorLimits.MaxLength` (2,000 characters) and `MaxDepth` (32) are checked on every parse (PropertySelectors → "Limits"). |
 | Huge or deeply nested filter trees | `MaxFilters` (50 nodes, groups included). Checked before any selector is parsed. |
-| Long lists, searches and orders | `MaxListValues` (100 per list condition), `MaxSearchLength` (200 characters), `MaxOrders` (10). |
+| Long lists, values, searches and orders | `MaxListValues` (100 per list condition), `MaxValueLength` (1,000 characters per value), `MaxSearchLength` (200 characters), `MaxOrders` (10). |
 | Returning every row | `MaxPageSize` (100). `Page` always pages, at `DefaultPageSize` when the request has no page. |
-| Reports that read whole tables | A table pages its rows or groups like a grid, caps `MaxGroupKeys` (5) and `MaxAggregates` (20), and rejects a column that isn't one value per row or per group. |
+| Reports that read whole tables | A table pages its rows or groups like a grid, caps `MaxGroupKeys` (5) and `MaxColumns` (20), and rejects a column that isn't one value per row or per group. |
 | Reading members a client shouldn't see | `MemberFilter`. Off by default: see below. |
 | A 500 from an order the database can't run | `UnsortableTypes`. Empty by default: fill it from `ProviderUnsortableTypes`. |
 | A 500 or wrong rows from a filter the database can't run | `UnsupportedConditions`. Empty by default: fill it from `ProviderUnsupportedConditions`. |
@@ -1208,8 +1214,8 @@ These guards apply only through `IQueryShaper`. The extension methods have none 
 - **Error messages name your model.** `QueryRequestException` messages are written to be sent to the client, and
   they name types, properties and functions (`Property 'Missing' was not found on type 'Product'.`). If your
   entity names are sensitive, return `Path` and a generic message instead of `Detail`.
-- **Bound what isn't capped.** No option limits the length of a single filter value (a `Contains` string, for
-  example). It is bounded only by the size of the request body, so set the server's request size limit (Kestrel's
+- **Bound the request body.** A filter value is capped by `MaxValueLength` (1,000 characters) and a list by
+  `MaxListValues`, but the body as a whole only by the server: set its request size limit (Kestrel's
   `MaxRequestBodySize`, 30 MB by default) to what your endpoints need.
 - **Limit query cost.** A valid request can still be expensive. Examples are a string condition on an unindexed
   column, an aggregate over a collection navigation (`Orders.Total|Sum()`, a correlated subquery) or a
@@ -1236,6 +1242,7 @@ authorization system. What it leaves to the app, beyond the security list above:
 | **Export and caching.** CSV or Excel output, caching descriptions or results. | Output and hosting. |
 | **Endpoint contracts.** "This endpoint needs a `groupBy`", "this one never pages past 10": one `if` before calling the shaper. | A one-line check isn't worth an option (decision 087). |
 | **Client types.** TypeScript (or other) types for the request and the result. | The libraries are plain C#; the JSON shape is documented here. |
+| **Time, rate and size.** A command timeout on the database (EF's `CommandTimeout`), rate limiting (ASP.NET's `AddRateLimiter`), and a request body limit (Kestrel's `MaxRequestBodySize`). | They're the host's and EF's settings; the libraries cap what one request asks for, not how long it runs or how often it comes. |
 
 ## Building blocks
 

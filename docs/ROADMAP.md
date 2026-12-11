@@ -2141,8 +2141,11 @@ reflection where possible, and go through every trick in the book.
     preset; only the libraries' messages reach a client, with `MessageLeakTests`. Kit: `DataErrorProviderTests`.
     Fixed on the way: a list value printed its .NET type name. PropertySelectors (3058), QueryShaper (1917) and
     provider tests (1358) pass.
-  - [ ] 4f. Limits: blends opt-in, smaller in-memory caps, `MaxColumns`, `MaxValueLength` (122, 124.2; the trust
+  - [x] 4f. Limits: blends opt-in, smaller in-memory caps, `MaxColumns`, `MaxValueLength` (122, 124.2; the trust
     model section goes with step 7).
+    **Done 2026-12-10** (122.6–9, 124 settled in the build): blends off until `MaxBlendSides` is set, 10,000 rows a
+    side and 20,000 joined; `MaxAggregates` → `MaxColumns`; `MaxValueLength` (1,000). PropertySelectors (3058),
+    QueryShaper (1923) and provider tests (1358) pass.
   - [ ] 4g. Tables and paging: table order by `field`, cursors on grouped tables and joins, trusted `CursorPaginate`,
     neighbors and in-memory functions in union branches and blend sides (100, 104–106).
 - [ ] 5. Hardening: CsCheck property tests (123), the EF parameter test (127), AOT annotations (128).
