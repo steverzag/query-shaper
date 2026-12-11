@@ -17,7 +17,7 @@
 **The dependency rule:** QueryShaper depends on PropertySelectors, never the other way round.
 PropertySelectors knows nothing about filtering, EF Core or DI.
 
-More detail is in [property-selectors.md](property-selectors.md) and [query-shaper.md](query-shaper.md).
+More detail is in [property-selectors/](property-selectors/README.md) and [query-shaper/](query-shaper/README.md).
 
 ## 2. Where we are (snapshot)
 
@@ -139,7 +139,7 @@ Each phase ends in a state where everything compiles, all tests are green, and t
 - [x] Fix the grouping/select bugs the tests found (2026-11-22). **Grouped `ApplySelect` could not run at all:** it parsed selectors as `PropertySelector<T>` (against the element), so `"Key.GroupKey0"` and `"$FN_AGGR_COUNT"` failed. It now uses the non-generic `PropertySelector`, which resolves against the group (`PropertySelector<IGrouping<K,T>>` can't, see Phase 3). **Both `ApplySelect` overloads labelled values with `PlainValue`** (the first segment), so `"Quantity|$FN_AGGR_SUM"` and `"Quantity|$FN_AGGR_AVG"` both came back as `"Quantity"`. Labels are now the caller's selector text.
 - [x] Decide what grouping with **no keys** means (2026-11-22, **decision 009**): reject it with `ArgumentException`. "Aggregate the whole table" may come later as an explicit feature. Still open, for Phase 4: `SelectResult` doesn't include the group keys unless `Key.GroupKeyN` is selected, and `GroupedByProperty` / `AggregateParameters` (incl. `NTop`) are unused.
 - [x] Decide on pagination validation (2026-11-22, **decision 009**): page < 1 or size < 1 throws `ArgumentOutOfRangeException`, and `PaginatedList` gains `TotalCount` and `PageSize`.
-- [x] And/Or evaluation order: strictly left to right, no AND-before-OR precedence (decision 007, documented in [query-shaper.md](query-shaper.md#combining-filters)).
+- [x] And/Or evaluation order: strictly left to right, no AND-before-OR precedence (decision 007, documented in [the request reference](query-shaper/reference/requests.md#combining)).
 - [x] Decide whether a group node that also has its own condition should be rejected (2026-11-22, **decision 009**): yes, with a validation error.
 - [x] Fix the validation gaps the mapper/base-search tests found (2026-11-22). `ForMember` accepted any property access, so `d => d.Details.Category` or `d => d.Name.Length` were accepted and then silently never applied; it now requires a property directly on the destination. `Configure<T>([])` (no lookups) crashed with `ArgumentNullException`; it now throws a descriptive `ArgumentException`.
 - [x] Decide on the mapper/search behaviour the tests pinned down (2026-11-22, **decision 010**). A non-blank search on an unconfigured type throws, and `int?` → `int` maps are rejected when registered. The same-name rule stays case-sensitive.
@@ -2208,6 +2208,53 @@ reflection where possible, and go through every trick in the book.
   - Step 6 benchmark run 2026-12-11 (`lab/Benchmarks/Results/2026-12-11-step6`, full job, vs `2026-12-10-baseline`): describe about 3× faster; in-memory computed/in-memory tables 72–91% less allocated; binding up to 31% less. The run caught two step-6 regressions, fixed: reflection lookup of `Queryable.OrderBy` per order key (6e, now cached) and literal adaptation of comparisons with nothing to adapt (6d, now skipped). Building and selector classes rerun after the fixes. Condition-selector parsing still allocates about 11% more than baseline: the decimal adaptation of 6d, kept.
   - Describing and completion scope revisited 2026-12-11: kept as is (owner). `Complete` lists what can follow the text up to its last `.` or `|` (or inside a function argument); a half word comes back as `Partial` for the UI to match, the library doesn't narrow by it (057).
 - [ ] 7. Docs (129–131), last, so they describe the final API.
+  Built in four parts (agreed 2026-12-11), each reviewed before the next. Layout: one folder per product,
+  `docs/property-selectors/` and `docs/query-shaper/`, each with `getting-started.md`, `guides/`, `reference/` and
+  `concepts/`; the old guides are deleted once their content has moved. Done now, not after the repository split
+  (039): the folders move with their product at the split, and `docs/upgrading-to-1.0.md` goes with QueryShaper.
+  **Built 2026-12-11 (owner asked for 7a–7d in one go), awaiting review.**
+  - [ ] 7a. Generated functions reference (130): `docs/property-selectors/reference/functions.md`, written from
+    `FunctionCatalog.All` (one table per category); the generator and the staleness test live in the PropertySelectors
+    test project, not `lab/`, so they move with the library (amends 130.1, owner 2026-12-11). Provider notes
+    hand-written beside it. **Built, awaiting review:** `tests/Steverzag.PropertySelectors.Tests/Docs/FunctionReference.cs` and
+    `FunctionReferenceTests` (`$env:UPDATE_DOCS=1; dotnet test --filter FunctionReferenceTests` rewrites the page; the
+    failure names the first differing line). Fixed on the way: the page listed the test-only built-ins other tests
+    register through `RegisterAsBuiltIn` when the suite ran in a certain order; it now lists `BuiltInFunctions.All`'s
+    names only. Provider notes in `reference/function-notes.md`.
+  - [ ] 7b. PropertySelectors pages from `property-selectors.md`: getting started; guides (custom functions and
+    function sets, metadata and completion for UIs, member filters); reference (grammar, constructs, casts, null
+    propagation, limits, errors); concepts (dot and pipe resolution). **Built, awaiting review:** README, getting-started; guides
+    `selector-policies`, `custom-functions`, `names-and-members`, `ui-metadata`; reference `grammar`, `functions`,
+    `function-notes`, `errors-and-limits`; concepts `how-selectors-resolve`, `null-propagation`.
+  - [ ] 7c. QueryShaper pages from `query-shaper.md`: getting started (ASP.NET + EF); guides (report builder, cursor
+    paging, public endpoint checklist, adding a provider); reference (request JSON, options and limits with defaults,
+    provider notes); concepts (trust model 124, kinds of error 119, what is cached 127). Includes the leftovers sent
+    to step 7 (4f's trust model section, 108.1's non-generic note). **Built, awaiting review:** README (with `IQueryShaper` at a glance),
+    getting-started; guides `configuration`, `describing-fields`, `rules-per-caller`, `cursor-paging`,
+    `report-builder`, `trusted-code`, `adding-a-provider`, `public-endpoint-checklist`; reference `requests`,
+    `options-and-limits`, `providers`; concepts `trust-model`, `errors`, `ordering-and-paging`, `caching`. 108.1's note
+    is in `property-selectors/concepts/how-selectors-resolve.md` ("The two forms"). The old page's "Possible settings"
+    idea (field access) moved to Phase 6.
+  - [ ] 7d. The seven package READMEs in the short form (129.1); a 1.0 entry in each changelog linking to
+    `docs/upgrading-to-1.0.md` (131); the guide checked against steps 2–6; links into the old anchors fixed (ROADMAP,
+    decisions, `docs/demos`). **Built, awaiting review:** READMEs rewritten (absolute links to the new pages); each `[Unreleased]` opens
+    with a line linking the guide; the guide gains a "Behavior" table (121 messages, 132 SQL Server decimals, 106
+    blend-side neighbors, 133 bare condition fields, `ConfigureAwait(false)`, 128 trimming annotations) and drops its
+    "incomplete" banner; XML docs that named the old pages point at the new ones; the root README, the sample README
+    (.NET 10, preset, no response wrapper), ROADMAP's two clickable links and the report-builder kickoff brief point at
+    the new pages. Left as history on purpose: the plain-text mentions of `query-shaper.md` / `property-selectors.md`
+    in ticked ROADMAP items, decisions, released changelog entries and the 0.14/0.15 demo briefs. Deleted
+    `docs/property-selectors.md` and `docs/query-shaper.md`. A link check over the new pages, anchors included, finds
+    nothing broken. PropertySelectors (3114), QueryShaper (1982) pass; the solution builds with no warnings; provider
+    tests not rerun (only XML doc text changed there).
+  - At the split: links between the two products' pages (QueryShaper → grammar, functions reference) become absolute
+    URLs. Keep the list here as the pages are written:
+    - `docs/query-shaper/` → `property-selectors/`: `README.md`, `concepts/trust-model.md`, `guides/configuration.md`,
+      `guides/describing-fields.md`, `guides/public-endpoint-checklist.md`, `guides/report-builder.md`,
+      `guides/rules-per-caller.md`, `reference/options-and-limits.md`, `reference/providers.md`,
+      `reference/requests.md`.
+    - `docs/property-selectors/` → `query-shaper/`: `README.md`, `getting-started.md`.
+    - `docs/upgrading-to-1.0.md` (goes with QueryShaper) → `property-selectors/README.md`.
 - [ ] 8. Demo updates through the shapely-shop and shapely-lens sessions.
 
 ### Before 1.0 (wanted for the production release)
@@ -2395,6 +2442,13 @@ points below are the recommendations from the discussion, not yet accepted.
 - Additional providers (beyond EF Core), and a projection/`Select` DSL.
 - **Cursors on unions** (decision 104.5): a branch tag plus each branch's key as the unique key. Until then a union
   read by cursor is a 400 at `dataSource.union` ("not yet").
+- **Field access in selectors (idea, not decided).** Moved here 2026-12-11 from `query-shaper.md`'s "Possible settings"
+  when that page was split (step 7). Selectors read only public properties: a public field, a `ValueTuple`'s `Item1`
+  or a struct's public field is "not found" (decided 2026-11-25). A setting, off by default, would let both forms read
+  public fields too, with the declared type taken from the field, the same way in both forms. It would belong to
+  PropertySelectors (a global setting like `SelectorLimits`), exposed through QueryShaper's configuration. Off by
+  default: EF Core translates mapped properties, so a field mostly helps in-memory queries, and it widens what a
+  client can reach.
 - **Joins and unions between database sources (QueryShaper).** Moved here from "Before 1.0" on 2026-12-03: the
   direction isn't clear yet. What stands:
   - **Works today:** QueryShaper takes any `IQueryable<T>`, so the server can build a join into a row type (`from o in

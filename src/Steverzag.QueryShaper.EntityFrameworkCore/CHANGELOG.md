@@ -11,6 +11,9 @@ against and the Steverzag.QueryShaper range it depends on. Releases are tagged
 
 ## [Unreleased]
 
+The 1.0 release. Moving from a preview: [Upgrading to 1.0](../../docs/upgrading-to-1.0.md), one guide for every package, with
+the old and new names side by side.
+
 ### Breaking
 - The provider presets move to a package per database (decisions 098, 109.5, 109.6):
   `Steverzag.QueryShaper.EntityFrameworkCore.Sqlite`, `.SqlServer` and `.PostgreSql`, each with a presets class

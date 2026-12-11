@@ -11,7 +11,7 @@ namespace Steverzag.QueryShaper
 	/// <remarks>
 	/// Build one from a .NET value with an implicit conversion (<c>Value = 10</c>, <c>Value = "2026-11-27"</c>). From JSON
 	/// it binds from a string, a number, a boolean, <c>null</c> or a list of those. How each kind is converted to the
-	/// property's type is described in "Filter values" in <c>docs/query-shaper.md</c>.
+	/// property's type is described in "Filter values" in <c>docs/query-shaper/reference/requests.md</c>.
 	/// </remarks>
 	[JsonConverter(typeof(FilterValueJsonConverter))]
 	public readonly struct FilterValue

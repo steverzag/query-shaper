@@ -6,7 +6,7 @@ using Steverzag.PropertySelectors;
 namespace Steverzag.QueryShaper.EntityFrameworkCore
 {
 	/// <summary>The presets for Npgsql's PostgreSQL provider, for <see cref="QueryShaperOptions.QueryPreset"/>.</summary>
-	/// <remarks>Measured on EF Core 10 with PostgreSQL 17; the table is in <c>docs/query-shaper.md</c>.</remarks>
+	/// <remarks>Measured on EF Core 10 with PostgreSQL 17; the tables are in <c>docs/query-shaper/reference/providers.md</c>.</remarks>
 	public static class PostgreSqlPresets
 	{
 		private static readonly HashSet<Type> DateTimeTypes = [typeof(DateTime), typeof(DateTimeOffset), typeof(DateOnly), typeof(TimeOnly), typeof(TimeSpan)];

@@ -9,7 +9,7 @@ namespace Steverzag.QueryShaper
 	/// unique ignoring case, and there can be at most <see cref="QueryShaperOptions.MaxRowSetColumns"/>. Each row has one
 	/// value per column, in the same order; <see langword="null"/> is an empty cell. A row set that breaks these rules is
 	/// an app bug, an <see cref="InvalidOperationException"/>, not a 400. Every column is usable: leave out a column a
-	/// client shouldn't see. See "Row sets" in <c>docs/query-shaper.md</c>.
+	/// client shouldn't see. See "Row sets" in <c>docs/query-shaper/guides/report-builder.md</c>.
 	/// </remarks>
 	/// <param name="Columns">The column names.</param>
 	/// <param name="Rows">

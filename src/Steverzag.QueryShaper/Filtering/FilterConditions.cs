@@ -10,7 +10,7 @@ namespace Steverzag.QueryShaper
 	/// is rejected with <see cref="FilterNotSupportedException"/> or
 	/// <see cref="FilterConditionAndValueNotSupportedException"/>. It says what the library builds, not what
 	/// every database translates: on SQLite, for example, a <see cref="DateTimeOffset"/> comparison builds but fails when
-	/// the query runs (see "Filter values" in <c>docs/query-shaper.md</c>).
+	/// the query runs (see "Filter values" in <c>docs/query-shaper/reference/requests.md</c>).
 	/// </remarks>
 	public static class FilterConditions
 	{

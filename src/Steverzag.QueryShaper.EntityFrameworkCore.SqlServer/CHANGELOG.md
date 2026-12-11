@@ -6,6 +6,9 @@ the EF family's tag, `queryshaper-entityframeworkcore-v<version>`.
 
 ## [Unreleased]
 
+The 1.0 release. Moving from a preview: [Upgrading to 1.0](../../docs/upgrading-to-1.0.md), one guide for every package, with
+the old and new names side by side.
+
 ### Added
 - The preset writes client decimals into the query as constants (decision 132): a decimal parameter is
   `decimal(18,2)` on SQL Server, so `Amount < 10.504` ran as `Amount < 10.50`. Each distinct decimal value compiles

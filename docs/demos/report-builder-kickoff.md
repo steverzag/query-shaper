@@ -54,7 +54,7 @@ docs/
 compose.yaml
 ```
 
-The endpoint shape follows `docs/query-shaper.md` in the lab: a singleton `IQueryShaper` bound per request with
+The endpoint shape follows `docs/query-shaper/guides/report-builder.md` in the lab: a singleton `IQueryShaper` bound per request with
 `WithContext(reportContext)`, where `ReportContext` is the app's own composite:
 `record ReportContext(SalesDb Sales, EventsDb Events, UploadStore Uploads, CurrentUser User)`.
 
@@ -90,8 +90,8 @@ Fake login with a user switcher, no real auth:
 - **Analyst:** no `Salary`, no `Contact` (a member filter per request, through `IQueryShaperFactory`).
 - **Regional manager:** only their region's rows (restriction in the source factories through `ReportContext.User`).
 
-Check that a hidden field can't leak through `search`, `Complete`, descriptions, relations or a blend side (see the
-Security section of `query-shaper.md`).
+Check that a hidden field can't leak through `search`, `Complete`, descriptions, relations or a blend side (see
+`docs/query-shaper/concepts/trust-model.md`).
 
 ## 6. Screens and the features each must exercise
 

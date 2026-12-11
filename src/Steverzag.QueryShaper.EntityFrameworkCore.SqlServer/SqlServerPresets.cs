@@ -7,7 +7,7 @@ using Steverzag.PropertySelectors;
 namespace Steverzag.QueryShaper.EntityFrameworkCore
 {
 	/// <summary>The presets for EF Core's SQL Server provider, for <see cref="QueryShaperOptions.QueryPreset"/>.</summary>
-	/// <remarks>Measured on EF Core 10 with SQL Server 2022; the table is in <c>docs/query-shaper.md</c>.</remarks>
+	/// <remarks>Measured on EF Core 10 with SQL Server 2022; the tables are in <c>docs/query-shaper/reference/providers.md</c>.</remarks>
 	public static class SqlServerPresets
 	{
 		/// <summary>The collation <see cref="Default"/> folds accents with: <c>Latin1_General_100_CS_AI</c>.</summary>

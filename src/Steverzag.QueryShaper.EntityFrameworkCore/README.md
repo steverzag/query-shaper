@@ -1,43 +1,22 @@
 # Steverzag.QueryShaper.EntityFrameworkCore
 
-The EF Core add-on for [Steverzag.QueryShaper](https://www.nuget.org/packages/Steverzag.QueryShaper). The core
-works on any `IQueryable`; this package adds what needs EF Core.
+The EF Core add-on for [Steverzag.QueryShaper](https://www.nuget.org/packages/Steverzag.QueryShaper): async readers
+(`PageAsync`, `CursorPageAsync`, `TableAsync`, `CursorTableAsync`), the primary key as the tie-breaker so pages
+are stable with no setup, and `MappedOnly`, which narrows a preset to what your model maps.
 
-- **Async paging:** `shaper.PageAsync<TIn, TOut>(source, request, ct)` for client requests, and
-  `PaginateAsync` for queries built in code. When no default order is configured, `PageAsync` breaks ties with
-  the entity's primary key, so pages are stable with no setup.
-  ```csharp
-  app.MapPost("/products/query", async (QueryRequest request, AppDb db, IQueryShaper shaper, CancellationToken ct) =>
-  {
-      var page = await shaper.PageAsync<Product, ProductDto>(db.Products, request, ct);
-      // A PaginatedList serializes as a plain array, so send the counts alongside it.
-      return new { items = page, page.PageIndex, page.PageSize, page.TotalCount, page.TotalPages };
-  });
-  ```
-- **Provider presets** are in a package per database: `Steverzag.QueryShaper.EntityFrameworkCore.Sqlite`,
-  `.SqlServer` and `.PostgreSql`, with `SqlitePresets.Default` and so on for `QueryShaperOptions.QueryPreset`. For
-  another database, `Steverzag.QueryShaper.EntityFrameworkCore.Specification.Tests` is the test kit those three are
-  checked with; its README is the recipe.
-- **Only what the model maps, joins along its navigations:** `SqlitePresets.Default.MappedOnly<AppDb>()` reads
-  `AppDb`'s model once at startup. It hides every CLR property the model doesn't map (domain events, computed
-  getters, `[NotMapped]`), so a request naming one is a 400, not a 500, and a join of a complex or owned member
-  (`Customer.Contact`) is a 400 that says to read its members; descriptions mark exactly the navigations and relations
-  `Joinable`. With a model at hand: `preset.MappedOnly(model)`.
-- **Decimal math on SQLite:** `options.UseSqlite(connection).UseDecimalMathAsDouble()` lets `ROUND`, `CEILING`,
-  `FLOOR` and `TRUNCATE` over a `decimal` translate on SQLite, in `double` precision. Register it on SQLite only.
-- **Rounding doubles on PostgreSQL:** `options.UseNpgsql(cs).UseDoubleRoundingAsDecimal()` lets `ROUND` with digits
-  on a `double` (a rounded average) translate on PostgreSQL, through `numeric`. It does nothing on other providers.
-- **Date differences on SQL Server and SQLite:** `options.UseSqlServer(cs).UseDateDifferenceTranslation()` lets
-  `DiffDays()` and the other differences, complete months and years included, translate (through `DATEDIFF`
-  and `AT TIME ZONE` on SQL Server, `julianday()` on SQLite, `DateTime` only there). It does nothing on PostgreSQL,
-  which translates them already.
+Install the package for your database, which brings this one: `Steverzag.QueryShaper.EntityFrameworkCore.Sqlite`,
+`.SqlServer` or `.PostgreSql`. Install this one alone for another provider, with a preset of your own.
+
+```csharp
+builder.Services.AddQueryShaper<AppQueryShaperConfig>(o => o.QueryPreset = SqlServerPresets.Default.MappedOnly<AppDb>());
+
+app.MapPost("/products/query", (QueryRequest request, AppDb db, IQueryShaper shaper, CancellationToken ct) =>
+    shaper.PageAsync<Product, ProductDto>(db.Products, request, ct));
+```
 
 ## Documentation
 
-[docs/query-shaper.md](https://github.com/steverzag/steverzag-dotnet-querying/blob/main/docs/query-shaper.md).
-
-## Status
-
-`0.1.0-preview`. From `0.14.0-preview` it is built against EF Core 10 on `net10.0` (decision 094); `0.13.0-preview` is the
-last release for EF Core 9. The API may still change before 1.0, when the add-on's major starts
-following EF Core's.
+- [Getting started](https://github.com/steverzag/steverzag-dotnet-querying/blob/main/docs/query-shaper/getting-started.md)
+- [Providers and presets](https://github.com/steverzag/steverzag-dotnet-querying/blob/main/docs/query-shaper/reference/providers.md)
+- [Adding a provider](https://github.com/steverzag/steverzag-dotnet-querying/blob/main/docs/query-shaper/guides/adding-a-provider.md)
+- [All the docs](https://github.com/steverzag/steverzag-dotnet-querying/blob/main/docs/query-shaper/README.md)

@@ -6,6 +6,9 @@ the EF family's tag, `queryshaper-entityframeworkcore-v<version>`.
 
 ## [Unreleased]
 
+The 1.0 release. Moving from a preview: [Upgrading to 1.0](../../docs/upgrading-to-1.0.md), one guide for every package, with
+the old and new names side by side.
+
 ### Added
 - `ConditionSelectorProviderTests.AConditionField_IsThePredicateItself`: a condition field compared with true or false
   sends the bare condition's SQL and reads the rows memory reads (decision 133).

@@ -1,0 +1,93 @@
+# Configuring your types
+
+Everything the server decides about a type goes in a configuration class: how a request searches it, its default
+order, the DTO maps, and for a report builder its named sources, relations, row sets and in-memory functions.
+
+```csharp
+public class AppQueryShaperConfig : QueryShaperConfiguration
+{
+    protected override void OnConfiguring(QueryShaperConfigurationBuilder b) => b
+        .AddMap<Person, PersonDto>(m => m.ForMember(d => d.PhoneCount, "Phones|Count()"))
+        .ConfigureSearch<Person>(["Name", "Email", "Address.State"])
+        .ConfigureDefaultOrder<Person>([new("Name"), new("Id")]);
+}
+
+builder.Services.AddQueryShaper<AppQueryShaperConfig>(o => o.QueryPreset = SqlitePresets.Default.MappedOnly<AppDb>());
+```
+
+Several configurations merge into one: call `AddQueryShaper<T>` once per class. Everything here is checked when the
+configuration is built, so a mistake fails at startup, not on the first request that hits it.
+
+## Maps
+
+A map turns a row into the DTO you return, in the query, so only the columns the DTO needs are read.
+
+- Each public property of the DTO is filled from its `ForMember` selector, or from the source property with the
+  **same name** (case-sensitive), or left at its default. Only properties directly on the DTO can be mapped
+  (`d => d.X`, not `d => d.Inner.X`).
+- Values are converted when the types differ (`int` → `long`). A conversion that doesn't exist (`int` → `string`)
+  throws at startup, and so does a nullable value into a non-nullable one (`int?` → `int`): make the DTO property
+  nullable. `Min`, `Max` and `Average` are nullable, since over an empty collection they're `NULL` in SQL.
+- A `ForMember` selector is any [selector](../../property-selectors/reference/grammar.md): `"Reviews|Count()"`,
+  `"FirstName + \" \" + LastName"`, `"Reviews.Stars|Average()|Round(1)"`.
+- A map is server configuration, so the policy doesn't filter it: map each role to its own DTO to drop a member from
+  the output.
+- Filters and orders name **source** selectors, not DTO properties. `IMapper.Describe<TIn, TOut>()` and
+  `DescribeColumns` give a UI the selector behind each column; see [describing fields](describing-fields.md).
+
+Code that maps a query it built itself injects `IMapper`, which `AddQueryShaper` registers:
+
+```csharp
+app.MapGet("/people", (AppDb db, IMapper mapper) => db.People.Map<Person, PersonDto>(mapper));
+```
+
+## Search
+
+`ConfigureSearch<T>(lookups)` says where a request's `search` looks for `T`. A client can't choose the lookups.
+
+```csharp
+b.ConfigureSearch<Customer>(["Name", "City", "Notes|Coalesce(\"\")"]);
+b.ConfigureSearch<Customer>(["Name", "City"], caseSensitive: false, ignoreAccents: true);
+```
+
+- **Lookups must be strings.** Each is a selector whose type is `string`; anything else (`int`, a date, a list) throws
+  at startup: "Search lookups must be strings: 'Quantity' is int on Product." A selector that produces a string is
+  fine (`Description|Coalesce("")`). Searching a number through its text would depend on the database.
+- **Case** is ignored by default; `caseSensitive: true` matches only the text as written. **Accents** are compared by
+  default; `ignoreAccents: true` folds them through the preset, and fails at startup on a preset that can't (SQLite).
+  What each database folds is in [providers](../reference/providers.md#search).
+- **The caller's policy applies.** A search looks only in the lookups the caller may name, so a hidden `Email` can't be
+  recovered by searching for it. If every lookup is hidden, a search is a 400 at `search`.
+- **A search written as an expression** (`ConfigureSearch<T>((c, s) => …)`) can do anything, so the shaper can't
+  check what it reveals. Prefer lookups.
+- A type with no search configured turns a non-blank `search` into an `InvalidOperationException`: a server error, so
+  the missing configuration doesn't go unnoticed. A blank search does nothing.
+
+## Default order
+
+`ConfigureDefaultOrder<T>(order)` orders the rows of `T` when the request doesn't, and breaks ties when it does. End it
+with a unique key. See [ordering and paging](../concepts/ordering-and-paging.md).
+
+```csharp
+b.ConfigureDefaultOrder<Product>([new("CreatedAt", OrderDirection.Descending), new("Id")]);
+```
+
+On EF Core the primary key breaks ties without one, so a default order is for the order you want, not for stability.
+
+## Report builder
+
+The rest of the builder serves [the report builder](report-builder.md):
+
+| Method | Registers |
+|---|---|
+| `AddSource(name, factory)` | a [named source](report-builder.md#named-sources) a request may read, with its row restrictions |
+| `Store(name, preset, s => …)` | sources of [another database](report-builder.md#several-databases), under its preset |
+| `AddRelationMany`, `AddRelationOne` | [relations](report-builder.md#relations) between named sources |
+| `AddRowSets(resolver)` | [row sets](report-builder.md#row-sets): text rows the app hands over by key |
+| `AddInMemoryFunction`, `AddInMemoryFunctions` | [in-memory functions](report-builder.md#in-memory-functions) for table columns |
+
+## Options
+
+Limits and rules that apply to every request are `QueryShaperOptions`, set in `AddQueryShaper(o => …)`; see
+[options and limits](../reference/options-and-limits.md). What the database can run is `o.QueryPreset`
+([providers](../reference/providers.md)); what clients may name is `o.SelectorPolicy`.

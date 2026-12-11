@@ -11,8 +11,8 @@ namespace Steverzag.QueryShaper
 	/// </summary>
 	/// <remarks>
 	/// Nodes combine strictly left to right, with no precedence: <c>A</c>, <c>Or B</c>, <c>And C</c> means
-	/// <c>(A or B) and C</c>. In JSON, a node with <c>filters</c> is a group and any other is a condition. See "Combining
-	/// filters" in <c>docs/query-shaper.md</c>.
+	/// <c>(A or B) and C</c>. In JSON, a node with <c>filters</c> is a group and any other is a condition. See "Combining" in
+	/// <c>docs/query-shaper/reference/requests.md</c>.
 	/// </remarks>
 	[JsonConverter(typeof(FilterNodeJsonConverter))]
 	public abstract record FilterNode

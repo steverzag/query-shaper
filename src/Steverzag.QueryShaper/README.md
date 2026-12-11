@@ -1,60 +1,39 @@
 # Steverzag.QueryShaper
 
-Turns a data request (filters, ordering, paging, grouping/aggregates and output mapping) into one composed
-`IQueryable<T>` that the database executes. It replaces the hand-written `if (request.SortBy == "name") …`
-plumbing behind grid, list, search and report endpoints. Fields are named with
-[Steverzag.PropertySelectors](https://www.nuget.org/packages/Steverzag.PropertySelectors).
+Turns a client's JSON request (filters, a search, an order, a page; or a report's columns and groups) into one
+`IQueryable` the database runs, and checks it first: what a client may name, what the database can run, how large a
+request may be. Fields are [PropertySelectors](https://www.nuget.org/packages/Steverzag.PropertySelectors) text, so a
+filter can be on `Reviews|Count()` as well as on a column.
 
-```json
-{
-  "search": "phone",
-  "filters": [
-    { "field": "Price", "condition": "GreaterThan", "value": 10 },
-    { "field": "Tags", "condition": "ContainsAny", "value": ["new", "sale"] }
-  ],
-  "order": [ { "field": "CreatedAt", "direction": "Descending" } ],
-  "page": { "index": 2, "size": 20 }
-}
+On EF Core, install the package for your database instead; it brings this one:
+
+```shell
+dotnet add package Steverzag.QueryShaper.EntityFrameworkCore.Sqlite    # or .SqlServer, or .PostgreSql
 ```
 
 ```csharp
 public class AppQueryShaperConfig : QueryShaperConfiguration
 {
     protected override void OnConfiguring(QueryShaperConfigurationBuilder b) => b
-        .AddMap<Product, ProductDto>(m => m.ForMember(d => d.ReviewCount, "Reviews|Count()"))
         .ConfigureSearch<Product>(["Name", "Description"])
-        // The order when a request has none, and the tie-breaker when it has one, so pages are stable.
-        .ConfigureDefaultOrder<Product>([new("Id")]);
+        .AddMap<Product, ProductDto>(m => m.ForMember(d => d.ReviewCount, "Reviews|Count()"));
 }
 
-services.AddQueryShaper<AppQueryShaperConfig>(o => o.MaxPageSize = 50);
+builder.Services.AddQueryShaper<AppQueryShaperConfig>(o => o.QueryPreset = SqlitePresets.Default.MappedOnly<AppDb>());
 
-app.MapPost("/products/query", (QueryRequest request, AppDb db, IQueryShaper shaper) =>
-{
-    var page = shaper.Page<Product, ProductDto>(db.Products, request);
-    // A PaginatedList serializes as a plain array, so send the counts alongside it.
-    return new { items = page, page.PageIndex, page.PageSize, page.TotalCount, page.TotalPages };
-});
+app.MapPost("/products/query", (QueryRequest request, AppDb db, IQueryShaper shaper, CancellationToken ct) =>
+    shaper.PageAsync<Product, ProductDto>(db.Products, request, ct));
 ```
 
-## Two layers
-
-- **`IQueryShaper`** is for client requests. It validates the request, reports where it's wrong
-  (`QueryRequestException`, with a path), and applies the guard rails: page size, member allow-list, and caps on
-  orders, search length and list values. For a member allow-list per role or tenant, inject `IQueryShaperFactory`
-  and `Create(filter)` a shaper per request.
-- **The extension methods** (`Where`, `WhereSearch`, `OrderBy`, `SelectValues`, `Map`, `Paginate`) are
-  for trusted input built in code. They have no guard rails: don't pass client input to them directly.
-
-For EF Core (async paging, provider presets, decimal math on SQLite), add
-[Steverzag.QueryShaper.EntityFrameworkCore](https://www.nuget.org/packages/Steverzag.QueryShaper.EntityFrameworkCore).
+```json
+{ "search": "rake", "filters": [{ "field": "Price", "condition": "LessThan", "value": 50 }],
+  "order": [{ "field": "Reviews|Count()", "direction": "Descending" }], "page": { "index": 1, "size": 20 } }
+```
 
 ## Documentation
 
-[docs/query-shaper.md](https://github.com/steverzag/steverzag-dotnet-querying/blob/main/docs/query-shaper.md), including the
-security notes.
-
-## Status
-
-`0.1.0-preview`: the API may still change before 1.0. From `0.14.0-preview` it targets `net10.0` (decision 094);
-`0.13.0-preview` is the last release for `net9.0`.
+- [Getting started](https://github.com/steverzag/steverzag-dotnet-querying/blob/main/docs/query-shaper/getting-started.md)
+- [Requests and results](https://github.com/steverzag/steverzag-dotnet-querying/blob/main/docs/query-shaper/reference/requests.md)
+- [Public endpoint checklist](https://github.com/steverzag/steverzag-dotnet-querying/blob/main/docs/query-shaper/guides/public-endpoint-checklist.md)
+- [All the docs](https://github.com/steverzag/steverzag-dotnet-querying/blob/main/docs/query-shaper/README.md)
+- [Upgrading to 1.0](https://github.com/steverzag/steverzag-dotnet-querying/blob/main/docs/upgrading-to-1.0.md)

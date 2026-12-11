@@ -117,7 +117,7 @@ namespace Steverzag.QueryShaper.Configuration
 		/// <remarks>
 		/// A request never names anything else, and an unknown name is a 400 that lists nothing. The source's type gets its
 		/// search, default order and selector policy as when an endpoint passes it. List the catalog for a UI with
-		/// <see cref="IQueryShaper.DescribeSources(int)"/>. See "Named sources" in <c>docs/query-shaper.md</c>.
+		/// <see cref="IQueryShaper.DescribeSources(int)"/>. See "Named sources" in <c>docs/query-shaper/guides/report-builder.md</c>.
 		/// </remarks>
 		/// <typeparam name="TContext">The type the shaper is bound to, such as the app's <c>DbContext</c>.</typeparam>
 		/// <typeparam name="T">The source type.</typeparam>
@@ -210,7 +210,7 @@ namespace Steverzag.QueryShaper.Configuration
 		/// either is a 400 at <c>dataSource.rowSet</c> with the same message. Row sets are read only through the async entry
 		/// points (<c>TableAsync</c>, <see cref="IQueryShaper.QueryTableAsync"/>, <see cref="IQueryShaper.CompleteAsync"/>,
 		/// <see cref="IQueryShaper.DescribeSourceAsync"/>); the sync ones throw for one. See "Row sets" in
-		/// <c>docs/query-shaper.md</c>.
+		/// <c>docs/query-shaper/guides/report-builder.md</c>.
 		/// </remarks>
 		/// <typeparam name="TContext">The type the shaper is bound to with <see cref="IQueryShaper.WithContext{TContext}(TContext)"/>.</typeparam>
 		/// <param name="resolver">Finds the row set for a key, from the bound context.</param>
@@ -240,7 +240,7 @@ namespace Steverzag.QueryShaper.Configuration
 		/// from <typeparamref name="TFrom"/>, and the selector policy hides it as any member, by name. Keys may differ only in
 		/// nullability (<c>int</c> and <c>int?</c>); a <see langword="null"/> key matches nothing. How many relations one
 		/// selector may nest is capped by <see cref="QueryShaperOptions.MaxRelationDepth"/>. See "Relations" in
-		/// <c>docs/query-shaper.md</c>.
+		/// <c>docs/query-shaper/guides/report-builder.md</c>.
 		/// </remarks>
 		/// <typeparam name="TFrom">The row type that gets the relation.</typeparam>
 		/// <typeparam name="TTo">The related row type: the source's.</typeparam>
@@ -308,7 +308,7 @@ namespace Steverzag.QueryShaper.Configuration
 		/// compiled and run in memory, with its arguments and piped value read from the database. Arguments that are
 		/// literals are passed as written. A function across rows isn't possible: <c>Previous</c> and <c>Next</c> are
 		/// QueryShaper's own. Registering the same table again does nothing. See "In-memory functions" in
-		/// <c>docs/query-shaper.md</c>.
+		/// <c>docs/query-shaper/guides/report-builder.md</c>.
 		/// </remarks>
 		/// <param name="name">The function's name, an identifier that isn't a function's in PropertySelectors' main registry.</param>
 		/// <param name="signatures">The function's overloads.</param>

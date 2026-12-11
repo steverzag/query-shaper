@@ -13,7 +13,7 @@ namespace Steverzag.QueryShaper
 	/// Without <see cref="GroupBy"/>, each column is read on one row, such as <c>Product.Name</c> or
 	/// <c>Quantity / :total * 100</c>. With it, the keys are the first columns and each column is read on a group's rows,
 	/// such as <c>Count()</c> or <c>Sum(Quantity * UnitPrice)</c>. The result has the same shape either way: the columns
-	/// once, then one array of values per row. See "Tables" in <c>docs/query-shaper.md</c>.
+	/// once, then one array of values per row. See <c>docs/query-shaper/guides/report-builder.md</c>.
 	/// </remarks>
 	/// <example>
 	/// <code>
@@ -130,7 +130,7 @@ namespace Steverzag.QueryShaper
 		/// <summary>
 		/// The joins, applied in order to the rows of <see cref="Source"/>: each adds the rows of a relation or navigation, one
 		/// row per match, under an alias the request's other parts use as a prefix (<c>v.Page</c>). Not with
-		/// <see cref="Union"/> (a branch joins on its own). Empty by default. See "Joins" in <c>docs/query-shaper.md</c>.
+		/// <see cref="Union"/> (a branch joins on its own). Empty by default. See "Joins" in <c>docs/query-shaper/guides/report-builder.md</c>.
 		/// </summary>
 		public IReadOnlyList<TableJoin> Join
 		{
@@ -141,7 +141,7 @@ namespace Steverzag.QueryShaper
 		/// <summary>
 		/// The branches of a union of named sources, appended into the rows the rest of the request runs on, or
 		/// <see langword="null"/> for none. Each branch fills the same columns, by alias, which the other parts use like
-		/// properties. Not with <see cref="Source"/>. See "Unions" in <c>docs/query-shaper.md</c>.
+		/// properties. Not with <see cref="Source"/>. See "Unions" in <c>docs/query-shaper/guides/report-builder.md</c>.
 		/// </summary>
 		public IReadOnlyList<UnionBranch>? Union { get; init; }
 
@@ -149,7 +149,7 @@ namespace Steverzag.QueryShaper
 		/// The key of a row set the app hands over (<c>AddRowSets</c>), such as an uploaded sheet, to read the rows from, or
 		/// <see langword="null"/> for none. The app's resolver gives the key its meaning. Not with <see cref="Source"/> or
 		/// <see cref="Union"/>, and with no <see cref="Join"/>. The columns are text, named by the app. See "Row sets" in
-		/// <c>docs/query-shaper.md</c>.
+		/// <c>docs/query-shaper/guides/report-builder.md</c>.
 		/// </summary>
 		public string? RowSet { get; init; }
 
@@ -157,7 +157,7 @@ namespace Steverzag.QueryShaper
 		/// The sides of a blend, or <see langword="null"/> for none: each side is read on its own to its final rows, then the
 		/// sides are joined in memory on their columns, left to right, and the rest of the request runs on the joined rows,
 		/// naming each side's columns as <c>alias.Column</c>. Not with any other kind. See "Blends" in
-		/// <c>docs/query-shaper.md</c>.
+		/// <c>docs/query-shaper/guides/report-builder.md</c>.
 		/// </summary>
 		public IReadOnlyList<BlendSide>? Blend { get; init; }
 	}

@@ -9,6 +9,9 @@ range it depends on. Releases are tagged `queryshaper-v<version>`.
 
 ## [Unreleased]
 
+The 1.0 release. Moving from a preview: [Upgrading to 1.0](../../docs/upgrading-to-1.0.md), one guide for every package, with
+the old and new names side by side.
+
 ### Breaking
 - `TableOrder.Column` is `int?`, no longer `required` (decision 100): an order is a `column` or a `field`. An order
   with neither is a 400 at `order[i]` ("An order needs a 'column' (its index) or a 'field' (a selector).") where it

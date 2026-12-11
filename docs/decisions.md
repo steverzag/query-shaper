@@ -5642,6 +5642,9 @@ reference, security and provider quirks are mixed in each.
 **Considered:** hand-written tables with a test that only checks every name appears (drift in signatures stays
 unseen); generating at doc-site build time (no site for 1.0, 129).
 **Consequence:** adding or changing a function means rerunning the generator; the test says so.
+**Note (2026-12-11, owner):** amends 1: the generator lives in the PropertySelectors test project beside the staleness
+test, not in `lab/`, so it moves with the library at the repository split (039); the page is
+`docs/property-selectors/reference/functions.md`.
 
 ### 131: Changelogs per package, one "Moving to 1.0" guide, decisions as history (2026-12-10)
 **Status:** accepted (owner, 2026-12-10). Prerelease sprint, theme 11, docs as a product. To build with 129.

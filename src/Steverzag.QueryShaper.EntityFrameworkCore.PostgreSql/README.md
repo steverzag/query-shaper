@@ -1,15 +1,20 @@
 # Steverzag.QueryShaper.EntityFrameworkCore.PostgreSql
 
-The PostgreSQL presets for [Steverzag.QueryShaper](https://www.nuget.org/packages/Steverzag.QueryShaper) on EF Core: what
-PostgreSQL can't run, so a request that needs it is a 400 at the request's path instead of a failure when the query runs, or
-the wrong rows.
+The PostgreSQL preset for [Steverzag.QueryShaper](https://www.nuget.org/packages/Steverzag.QueryShaper) on EF Core: what
+PostgreSQL can run, so a request that needs something it can't is a 400 that says why, instead of a failure when the query
+runs or the wrong rows. It also gives some built-in functions PostgreSQL's own version.
 
-```csharp
-services.AddQueryShaper<AppConfig>(o => o.QueryPreset = PostgreSqlPresets.Default);
+```shell
+dotnet add package Steverzag.QueryShaper.EntityFrameworkCore.PostgreSql
 ```
 
-Adjust a preset with `with`; the app's own rules go on `o.SelectorPolicy`.
+```csharp
+builder.Services.AddQueryShaper<AppQueryShaperConfig>(o => o.QueryPreset = PostgreSqlPresets.Default.MappedOnly<AppDb>());
+```
+
+Adjust the preset with `with`; your own rules go on `o.SelectorPolicy`.
 
 ## Documentation
 
-[docs/query-shaper.md](https://github.com/steverzag/steverzag-dotnet-querying/blob/main/docs/query-shaper.md).
+- [Providers and presets](https://github.com/steverzag/steverzag-dotnet-querying/blob/main/docs/query-shaper/reference/providers.md): what PostgreSQL runs, measured.
+- [Getting started](https://github.com/steverzag/steverzag-dotnet-querying/blob/main/docs/query-shaper/getting-started.md)

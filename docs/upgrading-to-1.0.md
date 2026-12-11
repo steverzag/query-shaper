@@ -4,7 +4,8 @@ This guide covers every rename and removal between the previews and 1.0 of Steve
 Steverzag.QueryShaper and Steverzag.QueryShaper.EntityFrameworkCore. Each package's `CHANGELOG.md` has the
 release-by-release record; this page collects the old → new names in one place, grouped by area.
 
-> Rows are added as the 1.0 changes are built. Until 1.0 ships, this page is incomplete.
+> The docs moved too: `docs/property-selectors.md` and `docs/query-shaper.md` are now the folders
+> [`docs/property-selectors/`](property-selectors/README.md) and [`docs/query-shaper/`](query-shaper/README.md).
 
 ## Setup
 
@@ -86,3 +87,16 @@ members' default bodies no longer call the sync ones, they throw `NotSupportedEx
 | A built-in's name refused at startup | Allowed | Also in a `FunctionSet` (such as QueryShaper's `AddInMemoryFunction`), and for a name that differs from a built-in's only by case. Names that differ only by case are still refused among your own functions. |
 | `FunctionCatalog.All`, one entry per name | One entry per registration | Where you shadow a built-in, both are listed, yours first; `FunctionDescriptor.IsBuiltIn` tells them apart. `FunctionCatalog.After(type)` lists the one that wins for that type and marks yours `ShadowsBuiltIn`. |
 | Hiding a function by filtering `FunctionCatalog.After(type)` by hand | `policy.ExceptFunctions(f => …)`, then `FunctionCatalog.After(type, policy)` | The rule also rejects the function when a selector uses it, and completion leaves it out. In QueryShaper: `FunctionCatalog.After(type, shaper.Policy)`. |
+
+## Behavior
+
+Changes with no rename, which a test of yours may notice.
+
+| Before | 1.0 | Notes |
+|---|---|---|
+| A 400's `Detail` could carry a .NET exception's own message (a failed conversion, a parse error) | Only messages the libraries wrote | Decision 121. The original exception is the `InnerException`, for your logs. A client that matched on .NET's text matches on the library's message, or better on `Path`. |
+| A `decimal` value on SQL Server was a parameter, rounded to the column's scale (`Amount < 10.504` ran as `< 10.50`) | Written into the query, exact | `SqlServerPresets.Default` sets `InlineValuesOf(typeof(decimal))` (decision 132). Each distinct decimal value compiles its own query, within EF's cache. |
+| `Previous` / `Next` in a blend side's column ran in an order nobody chose | A 400 at the column | Decision 106. Use them in the blend's own columns, which follow the request's order. |
+| `{ "field": "IsGift && Total > 100", "condition": "Equals", "value": true }` built `CASE … END = @p` | The bare condition | Decision 133. Same rows; an index can serve it now. |
+| The async readers resumed on the caller's synchronization context | `ConfigureAwait(false)` everywhere | Code after `await shaper.TableAsync(…)` in a UI app (WPF, WinForms) is back on its context as usual; only the libraries' own continuations changed. |
+| No trimming annotations | `[RequiresUnreferencedCode]` and `[RequiresDynamicCode]` on the entry points | Decision 128. An app that trims or publishes AOT sees the warnings; the libraries make no AOT promise. |

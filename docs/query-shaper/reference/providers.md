@@ -1,0 +1,184 @@
+# Providers and presets
+
+QueryShaper builds LINQ expressions; EF Core's provider turns them into SQL. Not every database runs every expression
+the same way, so each provider package ships a **preset**, a `QueryPreset` that says what its database can run:
+
+| Package | Preset |
+|---|---|
+| `Steverzag.QueryShaper.EntityFrameworkCore.Sqlite` | `SqlitePresets.Default` |
+| `Steverzag.QueryShaper.EntityFrameworkCore.SqlServer` | `SqlServerPresets.Default` |
+| `Steverzag.QueryShaper.EntityFrameworkCore.PostgreSql` | `PostgreSqlPresets.Default` |
+
+```csharp
+builder.Services.AddQueryShaper<AppQueryShaperConfig>(o => o.QueryPreset = SqlServerPresets.Default.MappedOnly<AppDb>());
+```
+
+With a preset, **a request either runs right or is a 400** that says why. Without one, a request that needs something
+the database can't do fails when the query runs (a 500) or, in a few cases, returns the wrong rows.
+
+Everything on this page was measured on EF Core 10 with SQLite, SQL Server 2022 and PostgreSQL 17. The provider tests
+(the `…Specification.Tests` kit) hold each preset to it, and fail if a provider update changes what translates, in
+either direction.
+
+## What a preset holds
+
+| `QueryPreset` member | Means |
+|---|---|
+| `Policy` | The members, functions and operators the database runs, and its versions of the built-ins it runs another way. Combined with your `SelectorPolicy`. |
+| `UnsortableTypes` | The types it can't `ORDER BY`. An order on one is a 400 at `order[i].field`. |
+| `UnsupportedConditions` | The filter conditions it can't run correctly on a type. A filter that uses one is a 400 at `filters[i].condition`. |
+| `FoldAccents` | How it folds accents for a search configured with `ignoreAccents`; `null` when it can't, and then a shaper with such a search fails to start. |
+| `Navigations` | Which members a join may follow. Set by `MappedOnly`. |
+| `RecognizeDataError` | Recognizes the database's own errors for a failure caused by the data (an overflow), so a read turns it into a 400. See [errors](../concepts/errors.md#the-datas). |
+
+A preset is a record: change one part with `with`.
+
+```csharp
+o.QueryPreset = SqlitePresets.Default with
+{
+    UnsortableTypes = new HashSet<Type>(SqlitePresets.Default.UnsortableTypes) { typeof(MyType) },
+};
+```
+
+With no provider, start from `new QueryPreset { … }`.
+
+## Only what the model maps: `MappedOnly`
+
+QueryShaper's core can't see the EF model, so on its own every public property looks queryable: a domain-event list on
+an entity base class, a computed getter, a `[NotMapped]` property. A filter on one parses, then fails in EF when the
+query runs. `MappedOnly` narrows the preset to what the model maps, so those are rejected up front like a missing
+member, and they leave the field descriptions too:
+
+```csharp
+o.QueryPreset = SqlitePresets.Default.MappedOnly<AppDb>();   // reads AppDb's model from the app's services, once
+o.QueryPreset = SqlitePresets.Default.MappedOnly(model);     // a model at hand, such as a compiled model
+```
+
+| Member | With `MappedOnly` |
+|---|---|
+| a mapped property, navigation, owned or complex property (`Total`, `Customer.Name`, `Customer.Address.City`, `Lines.Quantity`), with or without a setter | allowed |
+| a CLR property the model doesn't map (`DomainEvents`, a computed `Display => …`, `[NotMapped] Note`), also through a navigation | hidden |
+| a member of a property with a value converter (`Total.Amount` when `Total` is a `Money` stored as `decimal`) | hidden; `Total` itself stays allowed |
+| a member of a type the model doesn't know (`CreatedAt.Year`, `Name.Length`) | left to the preset's policy |
+| a member the server declares: a relation between named sources, a `SelectorMembers` member | allowed |
+
+It also marks the model's optional navigations as [possibly null](../../property-selectors/concepts/null-propagation.md),
+so `Shipment.ShippedAt` reads as `DateTime?` where SQL returns null for an order with no shipment, and it sets
+`Navigations`, so a join follows only navigations, skip navigations and owned collections: a complex or owned
+reference (`Customer.Contact`) is a 400 that says to read it on its row (`Contact.Email`).
+
+A complex property itself (`Customer.Contact`, configured with `ComplexProperty`) stays allowed, since its members are
+reached through it, and `IsEmpty` / `IsNotEmpty` on it run: an optional one (`Contact?`) matches exactly the rows
+without it. A getter-only navigation EF maps through its backing field (`IReadOnlyList<Order> Orders => _orders`) stays
+allowed too.
+
+**Several `DbContext`s** in one store: chain one call per context, `MappedOnly<SalesDb>().MappedOnly<EventsDb>()`. Each
+narrows only the types its own model knows.
+
+## Several databases: stores
+
+A store is the sources one database reads, under its preset. An app on one database needs none: its sources use
+`QueryShaperOptions.QueryPreset`. An app that reads several registers a store each:
+
+```csharp
+b.Store("Sales", SqlServerPresets.Default.MappedOnly<SalesDb>(), s => s
+        .AddSource("Leads", (ReportContext c) => c.Sales.Leads))
+ .Store("Events", PostgreSqlPresets.Default.MappedOnly<EventsDb>(), s => s
+        .AddSource("WebEvents", (ReportContext c) => c.Events.WebEvents));
+```
+
+A request on a store's source is checked against the store's preset, with your `SelectorPolicy` on top. One query
+reads one store: a union's branches and a relation's target come from the same store, and sources of different stores
+are read side by side in a [blend](../guides/report-builder.md#blends).
+
+## Members
+
+Each preset allows the date and time members its database translates, one member deep (`CreatedAt.Date` yes,
+`CreatedAt.Date.Hour` no, since the second member's translation depends on the database type of the first's result),
+hides the members of `Guid` and `decimal` (`Variant`, `Version`, `Scale`), which no database translates, and leaves your
+own types alone.
+
+| Type | SQLite | SQL Server | PostgreSQL |
+|---|---|---|---|
+| `DateTime` | Year, Month, Day, Hour, Minute, Second, Millisecond, Date, DayOfWeek, DayOfYear | Year, Month, Day, Hour, Minute, Second, Millisecond, Microsecond, Nanosecond, Date, DayOfYear, TimeOfDay | Year, Month, Day, Hour, Minute, Date, DayOfWeek, DayOfYear, TimeOfDay |
+| `DateTimeOffset` | none | Year, Month, Day, Hour, Minute, Second, Millisecond, Microsecond, Nanosecond, Date, DayOfYear, TimeOfDay | Year, Month, Day, Hour, Minute, Date, DayOfWeek, DayOfYear, TimeOfDay, DateTime, UtcDateTime |
+| `DateOnly` | Year, Month, Day, DayOfWeek, DayOfYear, DayNumber | Year, Month, Day, DayOfYear, DayNumber | Year, Month, Day, DayOfWeek, DayOfYear, DayNumber |
+| `TimeOnly` | none | Hour, Minute, Second, Millisecond, Microsecond, Nanosecond | Hour, Minute |
+| `TimeSpan` | none | Hours, Minutes, Seconds, Milliseconds, Microseconds, Nanoseconds | Days, Hours, Minutes, Milliseconds, TotalDays, TotalHours, TotalSeconds, TotalMilliseconds |
+
+- On PostgreSQL, `Second` (and `TimeSpan.Seconds`) is out because it rounds the fractional second instead of
+  truncating it.
+- PostgreSQL's `timestamptz` stores only UTC, so `DateTimeOffset.Hour` there is the UTC hour. On SQL Server it's the
+  hour at the stored offset.
+- `DateTimeOffset.LocalDateTime` is out everywhere: in memory it converts to the app machine's time zone, in SQL to the
+  database session's.
+- SQL Server stores a `TimeSpan` as `time`, so its `TimeSpan` members cover values under a day only.
+
+## Sorting
+
+| SQLite | SQL Server | PostgreSQL |
+|---|---|---|
+| can't sort `ulong`, `DateTimeOffset`, `TimeSpan` | sorts every type | sorts every type |
+
+Some types sort, but not in .NET's order: SQL Server orders a `Guid` by its own `uniqueidentifier` byte order, and
+PostgreSQL puts nulls last in ascending order and first in descending order, the opposite of the others (set
+`OrderNulls` to make them agree).
+
+## Filter conditions
+
+| SQLite | SQL Server | PostgreSQL |
+|---|---|---|
+| on a `DateTimeOffset`, refuses the four comparisons (they don't translate) and `Equals` / `NotEquals` (SQLite stores it as text, so they'd miss the same instant stored at another offset) | runs every condition | runs every condition |
+
+`In`, `NotIn`, `IsEmpty` and `IsNotEmpty` on a `DateTimeOffset` run correctly on SQLite.
+
+## Functions
+
+The function notes list what each database runs, per function: [math](../../property-selectors/reference/function-notes.md#math),
+[dates](../../property-selectors/reference/function-notes.md#dates) and [casts](../../property-selectors/reference/function-notes.md#casts).
+In short:
+
+| | SQLite | SQL Server | PostgreSQL |
+|---|---|---|---|
+| Rounding a `decimal` | in `double` (SQLite stores it as text) | exact | exact |
+| `Round` with digits on a `double` | yes | yes | in `numeric` |
+| `Diff…` on `DateTime` | to about a millisecond | exact | exact |
+| `Diff…` and `Add…` on `DateTimeOffset` | refused | yes | yes |
+
+## Search
+
+Case is ignored by lowering both sides, so what folds depends on the database:
+
+| | SQLite | SQL Server | PostgreSQL |
+|---|---|---|---|
+| ASCII letters (`phone` finds "Phone") | folded | folded | folded |
+| Other letters (`ángel` finds "Ángel") | **not folded**: SQLite's `lower()` is ASCII-only; the text as written still matches | folded | folded |
+| A case-sensitive search | compares case | **still ignores case** under a `_CI_` collation | compares case |
+
+A search configured with `ignoreAccents: true` folds accents through the preset's `FoldAccents`:
+
+| | SQLite | SQL Server | PostgreSQL |
+|---|---|---|---|
+| The column becomes | **can't**: the shaper fails to start; keep `ignoreAccents` off, or fold into a column you store | `x COLLATE Latin1_General_100_CS_AI` | `unaccent(x)`; needs the `unaccent` extension (`HasPostgresExtension("unaccent")`) |
+| `ł`, `ø`, `ß` (`lodz` finds "Łódź", `strasse` "Straße") | | folded | folded |
+| A case-sensitive search | | compares case (the collation is `_CS_`) | compares case |
+
+The search text is folded in .NET before it's sent, so only the column is folded in SQL; the .NET replacements match
+`unaccent`'s, so both sides agree. In memory, the fold drops combining marks and replaces the Latin letters that don't
+decompose (`ß`→`ss`, `æ`→`ae`, `œ`→`oe`, `ø`, `ł`, `đ`, `ð`, `þ`→`th`, `ħ`, `ŧ`, `ı`). No index serves a search, as for
+any `LIKE '%x%'`.
+
+## Values
+
+- **Dates on PostgreSQL.** Npgsql writes only a UTC `DateTime` to a `timestamptz`, so a date literal needs `Z`
+  (`DateTime("2026-01-01T00:00:00Z")`), and `Now()` against a UTC column fails: use `UtcNow()`. A filter value with `Z` or
+  an offset is converted to UTC for you.
+- **Decimals on SQL Server.** SQL Server would round a `decimal` parameter to the scale EF gives it (`decimal(18,2)`),
+  so `SqlServerPresets.Default` writes `decimal` values into the query instead (`InlineValuesOf(typeof(decimal))`). Each
+  distinct value compiles its own query.
+- **`DateTimeOffset` in unions and blends** is sent as the same instant at UTC, since PostgreSQL only takes a
+  `timestamptz` parameter at offset 0.
+
+## A provider of your own
+
+A preset is plain data, so any EF Core provider can have one. See [adding a provider](../guides/adding-a-provider.md).

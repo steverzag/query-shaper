@@ -7,7 +7,7 @@ namespace Steverzag.QueryShaper
 	/// </summary>
 	/// <remarks>
 	/// Every part is optional, so <c>{}</c> is a valid request. Selectors name the source type's properties. See
-	/// "Client requests" in <c>docs/query-shaper.md</c> for the JSON shape.
+	/// <c>docs/query-shaper/reference/requests.md</c> for the JSON shape.
 	/// </remarks>
 	public sealed record QueryRequest
 	{
@@ -43,7 +43,7 @@ namespace Steverzag.QueryShaper
 		/// </summary>
 		/// <remarks>
 		/// A filter can use a literal or a variable over <see cref="VariableRows.All"/>, but not one over the filtered rows,
-		/// which depends on the filters themselves. See "Request variables" in <c>docs/query-shaper.md</c>.
+		/// which depends on the filters themselves. See "Variables: let" in <c>docs/query-shaper/reference/requests.md</c>.
 		/// </remarks>
 		public IReadOnlyDictionary<string, QueryVariable> Let
 		{

@@ -11,7 +11,7 @@ namespace Steverzag.QueryShaper
 	/// <remarks>
 	/// The selector is a literal, such as <c>2500</c> or <c>DateTime("2025-01-01")</c>, sent as a query parameter with the
 	/// literal's own type, or an aggregate over the rows, such as <c>Sum(Quantity)</c>, computed once in the same query.
-	/// See "Request variables" in <c>docs/query-shaper.md</c>.
+	/// See "Variables: let" in <c>docs/query-shaper/reference/requests.md</c>.
 	/// </remarks>
 	/// <example>
 	/// <code>
