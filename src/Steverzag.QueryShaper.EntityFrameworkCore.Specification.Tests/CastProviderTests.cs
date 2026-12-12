@@ -66,10 +66,10 @@ namespace Steverzag.QueryShaper.EntityFrameworkCore.Specification.Tests
 
 		[Theory]
 		[MemberData(nameof(Casts))]
-		public void ACast_GivesTheInMemoryValue(string text)
+		public void ACast_GivesTheInMemoryValue_ThroughThePreset(string text)
 		{
 			using var context = fixture.CreateContext();
-			AssertSameAsInMemory(context, text);
+			AssertSameAsInMemory(context, text, fixture.Preset.Policy);
 		}
 
 		[Theory]

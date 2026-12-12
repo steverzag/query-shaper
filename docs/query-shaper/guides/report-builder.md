@@ -307,7 +307,8 @@ b.AddRowSets(async (ReportContext ctx, string key, CancellationToken ct) =>
 - **Text is compared ordinally**, by character code, the same on every server: "Tools" sorts before "apple". To order
   ignoring case, order by `Column|ToLower()`.
 - **Size.** A read takes up to `MaxRowSetRows` (50,000) rows; one more is a 400. `shaper.Limits` gives the caps so an
-  upload form can refuse a file before sending it.
+  upload form can refuse a file before sending it. As a blend side, a row set read whole counts against
+  `MaxBlendSideRows` (10,000) too: group it in the side, or raise that cap, to blend a bigger upload.
 - **Order, search, paging.** With no order, rows keep the app's order. `search` looks in every column, ignoring case.
   Paging is by number.
 - **Not combined.** A row set takes no `source`, `union` or `join`. To combine one with a report, use a blend.

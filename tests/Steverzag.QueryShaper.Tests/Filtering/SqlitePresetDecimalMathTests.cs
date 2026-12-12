@@ -26,7 +26,6 @@ namespace Steverzag.QueryShaper.Tests.Filtering
 		[Theory]
 		[InlineData("Price|Round(1)")]
 		[InlineData("Price|Ceiling()")]
-		[InlineData("Score|Round()")]
 		public void WithoutThePreset_RoundingFailsLoudly(string field)
 		{
 			using var context = Database.CreateContext();

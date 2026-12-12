@@ -50,8 +50,7 @@ namespace Steverzag.QueryShaper.EntityFrameworkCore
 						d => d.Microsecond, d => d.Nanosecond, d => d.Date, d => d.DayOfYear, d => d.TimeOfDay)
 					.Only<DateOnly>(d => d.Year, d => d.Month, d => d.Day, d => d.DayOfYear, d => d.DayNumber)
 					.Only<TimeOnly>(t => t.Hour, t => t.Minute, t => t.Second, t => t.Millisecond, t => t.Microsecond, t => t.Nanosecond)
-					.Only<TimeSpan>(t => t.Hours, t => t.Minutes, t => t.Seconds, t => t.Milliseconds, t => t.Microseconds, t => t.Nanoseconds)
-					.RewriteBuiltIn(SelectorDefaults.MathRound, _ => true, PlainRound.Instance.Visit),
+					.Only<TimeSpan>(t => t.Hours, t => t.Minutes, t => t.Seconds, t => t.Milliseconds, t => t.Microseconds, t => t.Nanoseconds),
 				(policy, name) => policy.RewriteBuiltIn(name, _ => true, DateDifference.Instance.Visit)),
 			FoldAccents = text => Expression.Call(Collate, EfFunctions, text, Expression.Constant(AccentInsensitiveCollation)),
 			RecognizeDataError = DataErrorOf,
@@ -65,22 +64,6 @@ namespace Steverzag.QueryShaper.EntityFrameworkCore
 				_ => null,
 			}
 			: null;
-
-		private sealed class PlainRound : ExpressionVisitor
-		{
-			public static readonly PlainRound Instance = new();
-
-			protected override Expression VisitMethodCall(MethodCallExpression node)
-			{
-				var visited = (MethodCallExpression)base.VisitMethodCall(node);
-				if (visited.Method.DeclaringType != typeof(Math) || visited.Method.Name != nameof(Math.Round)
-					|| visited.Arguments[^1].Type != typeof(MidpointRounding))
-					return visited;
-
-				var parameters = visited.Method.GetParameters()[..^1].Select(p => p.ParameterType).ToArray();
-				return Expression.Call(typeof(Math).GetMethod(nameof(Math.Round), parameters)!, visited.Arguments.Take(parameters.Length));
-			}
-		}
 
 		private sealed class DateDifference : ExpressionVisitor
 		{

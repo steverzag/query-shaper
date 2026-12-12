@@ -71,6 +71,13 @@ namespace Steverzag.QueryShaper.EntityFrameworkCore.Specification.Tests
 			Assert.True(failing.Count == 0, string.Join(Environment.NewLine, failing.Select(f => $"{f.Selector}: {f.Error}")));
 		}
 
+		private static readonly SelectorPolicy DatabaseRounding = SelectorPolicy.All.RewriteBuiltIn("Round", _ => true, built =>
+		{
+			var call = (MethodCallExpression)built;
+			var method = typeof(Math).GetMethod(nameof(Math.Round), [.. call.Method.GetParameters().Select(p => p.ParameterType), typeof(MidpointRounding)])!;
+			return Expression.Call(method, [.. call.Arguments, Expression.Constant(MidpointRounding.AwayFromZero)]);
+		});
+
 		public static TheoryData<string> Rounding =>
 		[
 			"Real|Round()", "Real|Round(1)", "Single|Round()", "Number|Round(2)",
@@ -79,17 +86,18 @@ namespace Steverzag.QueryShaper.EntityFrameworkCore.Specification.Tests
 
 		[Theory]
 		[MemberData(nameof(Rounding))]
-		public void ThroughThePreset_RoundingMatchesMemory_AtMidpoints(string selector)
+		public void ThroughThePreset_RoundingAtMidpoints_IsTheDatabases_HalfAwayFromZero(string selector)
 		{
 			if (!fixture.ComparesComputedDecimals && selector.Contains(nameof(Scalar.Amount)))
 				return;
 
 			var parameter = Expression.Parameter(typeof(Scalar), "s");
-			var body = Expression.Convert(SelectorExpressions.CreateMemberAccess(parameter, (PropertySelector<Scalar>)selector), typeof(object));
+			var body = Expression.Convert(SelectorExpressions.CreateMemberAccess(parameter, DatabaseRounding.Parse<Scalar>(selector)), typeof(object));
 			var read = Expression.Lambda<Func<Scalar, object>>(body, parameter).Compile();
 			using var context = fixture.CreateContext();
 
-			// Rows 1 and 2 hold midpoints: Real 10.25 and 9.5, Single 2.5, Amount 10.5 and 9.25.
+			// Rows 1 and 2 hold midpoints: Real 10.25 and 9.5, Single 2.5, Amount 10.5 and 9.25. Round is C#'s (half to even)
+			// in memory; the databases' ROUND rounds a half away from zero (decision 138), so that's the expected value.
 			foreach (var row in fixture.Scalars)
 			{
 				FilterValue value = read(row) switch { double d => d, float f => f, decimal m => m, int i => i, var other => throw new InvalidOperationException($"No filter value for {other}.") };

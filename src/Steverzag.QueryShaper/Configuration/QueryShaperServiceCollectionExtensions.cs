@@ -30,10 +30,14 @@ namespace Microsoft.Extensions.DependencyInjection
 		public static IServiceCollection AddQueryShaper<TConfiguration>(this IServiceCollection services, Action<QueryShaperOptions>? configure = null)
 			where TConfiguration : QueryShaperConfiguration, new()
 		{
-			var mapper = GetOrCreateSingleton(services, () => new Mapper(), m => services.AddSingleton<IMapper>(m));
+			var sources = GetOrCreateSingleton(services, () => new SourceCatalog(), _ => { });
+			var mapper = GetOrCreateSingleton(services, () => new Mapper(), m => services.AddSingleton<IMapper>(sp =>
+			{
+				m.UseOptions(sp.GetRequiredService<IOptions<QueryShaperOptions>>(), sources);
+				return m;
+			}));
 			var search = GetOrCreateSingleton(services, () => new BaseSearchConfiguration(), s => services.AddSingleton<IBaseSearchConfiguration>(s));
 			var defaultOrders = GetOrCreateSingleton(services, () => new DefaultOrderConfiguration(), _ => { });
-			var sources = GetOrCreateSingleton(services, () => new SourceCatalog(), _ => { });
 
 			_ = InMemoryFunctions.Set;
 			var builder = new QueryShaperConfigurationBuilder(mapper, search, defaultOrders, sources);

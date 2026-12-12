@@ -350,7 +350,7 @@ namespace Steverzag.QueryShaper
 
 			private IReadOnlyList<Expression>? Key<T>(IQueryable<T> source, ParameterExpression row)
 			{
-				var fields = fallbackOrder?.Invoke(source) is { Count: > 0 } primaryKey ? primaryKey : shaper._defaultOrders.For<T>();
+				var fields = fallbackOrder?.Invoke(source) is { Count: > 0 } primaryKey ? shaper.AppOrder<T>(primaryKey, "The fallback order") : shaper.DefaultOrder<T>();
 				if (fields is null)
 				{
 					return null;

@@ -7,7 +7,7 @@ namespace Steverzag.QueryShaper
 	/// hasPreviousPage, hasNextPage }</c>, so an endpoint can return it as it is.
 	/// </remarks>
 	/// <typeparam name="T">The row type.</typeparam>
-	public sealed class PaginatedList<T>
+	public sealed class Page<T>
 	{
 		/// <summary>The page's rows.</summary>
 		public IReadOnlyList<T> Items { get; }
@@ -31,7 +31,7 @@ namespace Steverzag.QueryShaper
 		/// <param name="pageSize">The page size.</param>
 		/// <exception cref="ArgumentNullException"><paramref name="items"/> is <see langword="null"/>.</exception>
 		/// <exception cref="ArgumentOutOfRangeException"><paramref name="pageIndex"/> or <paramref name="pageSize"/> is below 1, or <paramref name="count"/> is negative.</exception>
-		public PaginatedList(IEnumerable<T> items, int count, int pageIndex, int pageSize)
+		public Page(IEnumerable<T> items, int count, int pageIndex, int pageSize)
 		{
 			ArgumentNullException.ThrowIfNull(items);
 			PaginationGuard.ValidatePage(pageIndex, pageSize);

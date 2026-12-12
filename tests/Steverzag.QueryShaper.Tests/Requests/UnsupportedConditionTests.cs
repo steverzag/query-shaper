@@ -60,7 +60,8 @@ namespace Steverzag.QueryShaper.Tests.Requests
 		{
 			var json = """{ "filters": [ { "connector": "Or", "filters": [ { "field": "Name", "condition": "IsNotEmpty" }, { "field": "Price", "condition": "LessThan", "value": 5 } ] } ] }""";
 
-			var ex = Assert.Throws<QueryRequestException>(() => Shaper(DecimalComparisons).Query(Array.Empty<Product>().AsQueryable(), Bind(json)));
+			using var context = Database.CreateContext();
+			var ex = Assert.Throws<QueryRequestException>(() => Shaper(DecimalComparisons).Query(context.Products, Bind(json)));
 
 			Assert.Equal("filters[0].filters[1].condition", ex.Path);
 		}
@@ -88,7 +89,8 @@ namespace Steverzag.QueryShaper.Tests.Requests
 				Having = [new ConditionNode { Field = "Price|Sum()", Condition = FilterCondition.GreaterThan, Value = 10m }],
 			};
 
-			var ex = Assert.Throws<QueryRequestException>(() => Shaper(DecimalComparisons).QueryTable(Array.Empty<Product>().AsQueryable(), request));
+			using var context = Database.CreateContext();
+			var ex = Assert.Throws<QueryRequestException>(() => Shaper(DecimalComparisons).QueryTable(context.Products, request));
 
 			Assert.Equal("having[0].condition", ex.Path);
 		}

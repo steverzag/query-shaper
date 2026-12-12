@@ -42,6 +42,23 @@ o.QueryPreset = SqlitePresets.Default with
 
 With no provider, start from `new QueryPreset { … }`.
 
+### What the preset covers
+
+Every selector the shaper builds is parsed under a preset: a client's, with your `SelectorPolicy` on top, and the ones
+your code writes (a map's members, default orders, and the fallback orders and unique keys you pass), without it.
+So the same text builds the same SQL wherever it's written. Your code's selectors are checked when the shaper is
+created: one that reads a member or function the preset hides stops it, naming the map and member or the order.
+
+The preset is the store's for a type that one store's sources read, and otherwise the app-wide `o.QueryPreset`.
+`IMapper` and `IQueryShaper.Map` follow the same rule. The trusted layer (`Steverzag.QueryShaper.Linq` on your own
+`IQueryable`) has no preset; parse with `preset.Policy.Parse<T>(text)` to get its versions there.
+
+An in-memory source (`list.AsQueryable()`, or a named source over one) is read under your rules with no preset, as
+row sets and blends are: a preset is for its database. And a preset's versions leave a call that reads no row alone
+(`Round(2.5)`), since EF computes it in .NET: it gives the built-in's, C#'s, result. Where a database's function means
+something else than C#'s, the [function notes](../../property-selectors/reference/function-notes.md) say so: `Round` on a
+column is the database's `ROUND`, which rounds a half away from zero.
+
 ## Only what the model maps: `MappedOnly`
 
 QueryShaper's core can't see the EF model, so on its own every public property looks queryable: a domain-event list on
@@ -90,6 +107,24 @@ b.Store("Sales", SqlServerPresets.Default.MappedOnly<SalesDb>(), s => s
 A request on a store's source is checked against the store's preset, with your `SelectorPolicy` on top. One query
 reads one store: a union's branches and a relation's target come from the same store, and sources of different stores
 are read side by side in a [blend](../guides/report-builder.md#blends).
+
+**Chain `MappedOnly`, or a store each?**
+
+| Your app | Use |
+|---|---|
+| One database, one `DbContext` | `o.QueryPreset = SqlServerPresets.Default.MappedOnly<AppDb>()`; no store |
+| One database engine, several `DbContext`s | One preset, chained: `MappedOnly<SalesDb>().MappedOnly<EventsDb>()`; no store |
+| Databases of different engines (SQL Server and PostgreSQL) | A store each, with its engine's preset |
+| Several databases you want reported on together | A store each, and a blend to combine them |
+
+A chained preset is one set of rules for every source, so it fits only when every source runs on the same engine.
+Either way, one query reads one `DbContext`: a union's branches or a relation's target from another context are
+refused when the request is planned (EF can't combine two contexts in one query). A store says that ahead of time,
+so describing and completing offer only what a query on that store can read.
+
+With stores and no `o.QueryPreset`, every source must be in a store with a preset: a source in no store, or a store
+whose preset is null, stops the shaper at startup, since it would run with no database rules. A source meant to have
+none (an in-memory list) goes in a store with `new QueryPreset()`.
 
 ## Members
 

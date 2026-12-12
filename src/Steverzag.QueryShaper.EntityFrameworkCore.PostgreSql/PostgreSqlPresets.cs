@@ -21,8 +21,8 @@ namespace Steverzag.QueryShaper.EntityFrameworkCore
 
 		/// <summary>
 		/// The PostgreSQL preset. Members: one date or time member deep, members of all five date and time types. It sorts
-		/// every type and runs every condition. <c>Round</c> runs in <c>numeric</c>, which rounds a half away from zero and
-		/// has <c>round(numeric, int)</c>. Accents are folded with <c>unaccent()</c>, so the database needs the
+		/// every type and runs every condition. <c>Round</c> on a <see cref="double"/> runs in <c>numeric</c>, which has
+		/// <c>round(numeric, int)</c>; like every database's <c>ROUND</c>, it rounds a half away from zero. Accents are folded with <c>unaccent()</c>, so the database needs the
 		/// <c>unaccent</c> extension for a search that ignores accents.
 		/// </summary>
 		public static QueryPreset Default { get; } = new()
@@ -36,9 +36,42 @@ namespace Steverzag.QueryShaper.EntityFrameworkCore
 				.Only<TimeOnly>(t => t.Hour, t => t.Minute)
 				.Only<TimeSpan>(t => t.Days, t => t.Hours, t => t.Minutes, t => t.Milliseconds,
 					t => t.TotalDays, t => t.TotalHours, t => t.TotalSeconds, t => t.TotalMilliseconds)
-				.RewriteBuiltIn(SelectorDefaults.MathRound, _ => true, RoundInNumeric.Instance.Visit),
+				.RewriteBuiltIn(SelectorDefaults.MathRound, _ => true, RoundInNumeric.Instance.Visit)
+				.RewriteBuiltIn(SelectorDefaults.ToInt, IsFractional, TruncateFirst)
+				.RewriteBuiltIn(SelectorDefaults.ToLong, IsFractional, TruncateFirst),
 			FoldAccents = text => Expression.Call(Unaccent, Expression.Property(null, typeof(EF), nameof(EF.Functions)), text),
 		};
+
+		private static bool IsFractional(Type? type) => type == typeof(double) || type == typeof(float) || type == typeof(decimal);
+
+		// PostgreSQL's cast rounds (2.7::int is 3); C#'s truncates.
+		private static Expression TruncateFirst(Expression built)
+		{
+			if (built is not UnaryExpression { NodeType: ExpressionType.ConvertChecked or ExpressionType.Convert } cast)
+				return built;
+
+			var value = cast.Operand.Type == typeof(float) ? Expression.Convert(cast.Operand, typeof(double)) : cast.Operand;
+			var truncate = Expression.Call(typeof(Math).GetMethod(nameof(Math.Truncate), [value.Type])!, value);
+			return Expression.MakeUnary(cast.NodeType, truncate, cast.Type);
+		}
+
+		private sealed class RowRead : ExpressionVisitor
+		{
+			private bool _found;
+
+			public static bool In(Expression expression)
+			{
+				var visitor = new RowRead();
+				visitor.Visit(expression);
+				return visitor._found;
+			}
+
+			protected override Expression VisitParameter(ParameterExpression node)
+			{
+				_found = true;
+				return node;
+			}
+		}
 
 		private sealed class RoundInNumeric : ExpressionVisitor
 		{
@@ -48,14 +81,13 @@ namespace Steverzag.QueryShaper.EntityFrameworkCore
 			{
 				var visited = (MethodCallExpression)base.VisitMethodCall(node);
 				if (visited.Method.DeclaringType != typeof(Math) || visited.Method.Name != nameof(Math.Round)
-					|| visited.Arguments[^1].Type != typeof(MidpointRounding))
+					|| visited.Arguments[0].Type == typeof(decimal) || !RowRead.In(visited))
 					return visited;
 
-				var arguments = visited.Arguments.Take(visited.Arguments.Count - 1).ToList();
-				var value = arguments[0];
-				arguments[0] = value.Type == typeof(decimal) ? value : Expression.Convert(value, typeof(decimal));
+				var value = visited.Arguments[0];
+				List<Expression> arguments = [Expression.Convert(value, typeof(decimal)), .. visited.Arguments.Skip(1)];
 				var round = Expression.Call(typeof(Math).GetMethod(nameof(Math.Round), [.. arguments.Select(a => a.Type)])!, arguments);
-				return value.Type == typeof(decimal) ? round : Expression.Convert(round, value.Type);
+				return Expression.Convert(round, value.Type);
 			}
 		}
 	}

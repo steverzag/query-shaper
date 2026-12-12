@@ -136,6 +136,10 @@ namespace Steverzag.QueryShaper.Configuration
 
 		public IEnumerable<Store> Stores => _stores.Values;
 
+		public List<Store> StoresOf(Type type) => [.. _stores.Values.Where(store => _ordered.Any(s => s.Store == store && s.ElementType == type))];
+
+		public QueryPreset? PresetOf(Type type, QueryPreset? appPreset) => StoresOf(type) is [var only] ? only.Preset : appPreset;
+
 		public Store AddStore(string name, QueryPreset? preset)
 		{
 			ArgumentException.ThrowIfNullOrWhiteSpace(name);

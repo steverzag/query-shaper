@@ -1,10 +1,13 @@
+using System.Collections.Concurrent;
 using Steverzag.PropertySelectors;
+using Steverzag.PropertySelectors.Metadata;
 
 namespace Steverzag.QueryShaper.Configuration
 {
 	internal sealed class DefaultOrderConfiguration
 	{
-		private readonly Dictionary<Type, IReadOnlyList<OrderParameters>> _orders = [];
+		private readonly Dictionary<Type, (IReadOnlyList<OrderParameters> Order, Func<SelectorPolicy, IReadOnlyList<OrderParameters>> Parse)> _orders = [];
+		private readonly ConcurrentDictionary<(SelectorPolicy Policy, Type Type), IReadOnlyList<OrderParameters>> _parsed = new();
 
 		public void Configure<T>(IEnumerable<OrderParameters> order)
 		{
@@ -34,11 +37,20 @@ namespace Steverzag.QueryShaper.Configuration
 				throw new ArgumentException("A default order needs at least one entry.", nameof(order));
 			}
 
-			_orders[typeof(T)] = list;
+			_orders[typeof(T)] = (list, policy => AppOrders.Parse<T>(list, policy, $"The default order of {TypeDisplay.Name(typeof(T))}"));
 		}
 
-		public IReadOnlyList<OrderParameters>? For<T>() => For(typeof(T));
+		public IReadOnlyList<OrderParameters>? For<T>(SelectorPolicy policy) => For(typeof(T), policy);
 
-		public IReadOnlyList<OrderParameters>? For(Type type) => _orders.GetValueOrDefault(type);
+		public IReadOnlyList<OrderParameters>? For(Type type, SelectorPolicy policy)
+		{
+			if (!_orders.TryGetValue(type, out var configured))
+			{
+				return null;
+			}
+			return policy.IsAll ? configured.Order : _parsed.GetOrAdd((policy, type), key => configured.Parse(key.Policy));
+		}
+
+		public IEnumerable<Type> Types => _orders.Keys;
 	}
 }

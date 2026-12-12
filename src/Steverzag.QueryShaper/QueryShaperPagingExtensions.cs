@@ -21,7 +21,7 @@ namespace Steverzag.QueryShaper
 		/// <returns>The page.</returns>
 		/// <exception cref="QueryRequestException">The request is invalid. A page error's path starts with <c>page</c>, such as <c>page.size</c>.</exception>
 		/// <exception cref="InvalidOperationException">Nothing orders the rows, which is a server error.</exception>
-		public static PaginatedList<T> Page<T>(this IQueryShaper shaper, IQueryable<T> source, QueryRequest request)
+		public static Page<T> Page<T>(this IQueryShaper shaper, IQueryable<T> source, QueryRequest request)
 		{
 			ArgumentNullException.ThrowIfNull(shaper);
 			ArgumentNullException.ThrowIfNull(request);
@@ -43,7 +43,7 @@ namespace Steverzag.QueryShaper
 		/// <returns>The page.</returns>
 		/// <exception cref="QueryRequestException">The request is invalid. A page error's path starts with <c>page</c>, such as <c>page.size</c>.</exception>
 		/// <exception cref="InvalidOperationException">Nothing orders the rows, which is a server error.</exception>
-		public static PaginatedList<TOut> Page<TIn, TOut>(this IQueryShaper shaper, IQueryable<TIn> source, QueryRequest request)
+		public static Page<TOut> Page<TIn, TOut>(this IQueryShaper shaper, IQueryable<TIn> source, QueryRequest request)
 		{
 			ArgumentNullException.ThrowIfNull(shaper);
 			ArgumentNullException.ThrowIfNull(request);

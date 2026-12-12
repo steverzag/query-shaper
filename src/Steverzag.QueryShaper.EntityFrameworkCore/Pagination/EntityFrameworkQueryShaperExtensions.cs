@@ -27,7 +27,7 @@ namespace Steverzag.QueryShaper
 		/// <returns>The page.</returns>
 		/// <exception cref="QueryRequestException">The request is invalid. A page error's path starts with <c>page</c>, such as <c>page.size</c>.</exception>
 		/// <exception cref="InvalidOperationException">Nothing orders the rows, not even a primary key, which is a server error.</exception>
-		public static Task<PaginatedList<T>> PageAsync<T>(this IQueryShaper shaper, IQueryable<T> source, QueryRequest request, CancellationToken cancellationToken = default)
+		public static Task<Page<T>> PageAsync<T>(this IQueryShaper shaper, IQueryable<T> source, QueryRequest request, CancellationToken cancellationToken = default)
 		{
 			ArgumentNullException.ThrowIfNull(shaper);
 			ArgumentNullException.ThrowIfNull(source);
@@ -56,7 +56,7 @@ namespace Steverzag.QueryShaper
 		///     shaper.PageAsync&lt;Product, ProductDto&gt;(db.Products, request, ct));   // { items, pageIndex, pageSize, totalCount, … }
 		/// </code>
 		/// </example>
-		public static Task<PaginatedList<TOut>> PageAsync<TIn, TOut>(this IQueryShaper shaper, IQueryable<TIn> source, QueryRequest request, CancellationToken cancellationToken = default)
+		public static Task<Page<TOut>> PageAsync<TIn, TOut>(this IQueryShaper shaper, IQueryable<TIn> source, QueryRequest request, CancellationToken cancellationToken = default)
 		{
 			ArgumentNullException.ThrowIfNull(shaper);
 			ArgumentNullException.ThrowIfNull(source);

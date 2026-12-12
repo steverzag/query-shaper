@@ -7,6 +7,39 @@ release-by-release record; this page collects the old → new names in one place
 > The docs moved too: `docs/property-selectors.md` and `docs/query-shaper.md` are now the folders
 > [`docs/property-selectors/`](property-selectors/README.md) and [`docs/query-shaper/`](query-shaper/README.md).
 
+## Step by step
+
+From any preview, in this order. Each step points to its section below, which lists the details.
+
+1. Update every Steverzag package to the same release, on the targets and versions in [Requirements](#requirements).
+2. Add your database's provider package (`Steverzag.QueryShaper.EntityFrameworkCore.SqlServer`, `.Sqlite` or
+   `.PostgreSql`), and set its preset: `o.QueryPreset = SqlServerPresets.Default.MappedOnly<AppDb>()`. Several
+   databases: a store each instead ([Setup](#setup)).
+3. Remove the EF interceptors (`options.UseDecimalMathAsDouble()` and the other `Use…` calls) and the old provider
+   lists (`ProviderMemberFilters`, `ProviderUnsortableTypes`…): the preset replaces them ([Setup](#setup)).
+4. Rename `MemberFilter` to `SelectorPolicy`, and the other renamed types and members the compiler reports
+   ([Setup](#setup), [Requests](#requests), [Results](#results)).
+5. If clients blend data sources, set `o.MaxBlendSides`: blends are off by default ([Setup](#setup)).
+6. Read a page's rows from `page.Items`: `Page<T>` (was `PaginatedList<T>`) is no longer a list
+   ([Results](#results)).
+7. Build, and fix what the compiler still reports; startup may now refuse a map or default order the preset can't run
+   ([Behavior](#behavior)).
+8. Run your tests, and check each failure against [Behavior](#behavior): rounding, division, nullable types and
+   other changes with no rename.
+
+## Requirements
+
+| Package | Target | Depends on, at least |
+|---|---|---|
+| `Steverzag.PropertySelectors` | .NET 9 | nothing |
+| `Steverzag.QueryShaper` | .NET 10 | `Microsoft.Extensions.DependencyInjection.Abstractions` and `Microsoft.Extensions.Options` 10.0.15 |
+| `Steverzag.QueryShaper.EntityFrameworkCore` | .NET 10 | `Microsoft.EntityFrameworkCore` 10.0.15 |
+| `….Sqlite` | .NET 10 | `Microsoft.EntityFrameworkCore.Sqlite` 10.0.15 |
+| `….SqlServer` | .NET 10 | `Microsoft.EntityFrameworkCore.SqlServer` 10.0.15 |
+| `….PostgreSql` | .NET 10 | `Npgsql.EntityFrameworkCore.PostgreSQL` 10.0.4 |
+
+NuGet raises a lower version of these in your app to the floor; an app pinned below it fails to restore (NU1605).
+
 ## Setup
 
 | Before | 1.0 | Notes |
@@ -29,12 +62,13 @@ release-by-release record; this page collects the old → new names in one place
 | `SelectorPolicy.Portable` (`MemberFilter.Portable`) | `o.QueryPreset = SqlitePresets.Default` (your database's preset) | The preset knows what your database runs, where `Portable` guessed for all of them. Your own rules start from `SelectorPolicy.All`. Without QueryShaper, parse under the preset's `Policy`. |
 | `options.UseDecimalMathAsDouble()`, `UseDoubleRoundingAsDecimal()`, `UseDateDifferenceTranslation()` | Remove them; set `o.QueryPreset` | EF add-on. The preset gives each built-in its database's version when the shaper parses a field. A selector you parse yourself gets them through `preset.Policy.Parse<T>(text)`. |
 | `options.UseAccentInsensitiveSearch()` | Remove it; set `o.QueryPreset` | The preset's `FoldAccents` folds accents (SQL Server: a `_CS_AI` collation; PostgreSQL: `unaccent()`). On SQLite, a shaper whose search uses `ignoreAccents: true` no longer starts: keep the flag off there, or fold in a column you store. |
-| `Round(2.5)` is `2` | `Round(2.5)` is `3` | Grammar: `Round` rounds a half away from zero, in memory and on every preset. For banker's rounding, register your own function under the name `Round`. |
+| `Round(2.5)` is `3` in memory (`0.12.0-preview` to `0.16.0-preview`) | `2`: C#'s `Math.Round`, half to even | Decision 138, reversing 101. In SQL, `Round` is the database's `ROUND`, half away from zero on all three (3). Previews before 0.12 already rounded half to even in memory. For half away from zero in memory, register your own function under the name `Round`. |
 | `Price * Ratio` (`decimal` with `double`) is `decimal` | A 400: write `Price\|ToDouble() * Ratio` | Grammar (decision 103). Same in `Coalesce`, `If`, `Switch`, `Greatest`, `Least`. A literal needs no cast: `Price * 1.1` is `decimal`. A `ulong` with a signed type: `Huge\|ToLong()`. |
 | `Tiny + Tiny` (`byte`), `Unsigned + Quantity` | `int`, `long` | Grammar: C#'s promotion. A typed result that read the narrower type reads the promoted one. |
 | An overflow on SQL Server is a 400 with any shaper | A 400 with `o.QueryPreset = SqlServerPresets.Default` | EF add-on. SQL Server's error numbers are recognized by its preset (`RecognizeDataError`); without the preset they're a 500. A date past its type's range is now a 400 too. |
 | `Price / Quantity` is `decimal`; dividing by zero throws | `decimal?`; dividing by zero gives `null` | Grammar (decision 120). Read a division as nullable in typed results, or write `(Price / Quantity)\|Coalesce(0)`. Dividing by a literal other than zero (`Quantity / 2`) keeps the type. |
 | `SelectorPolicy.All.Only((type, _) => type.Namespace == "MyApp.Model")` with joins | Add `\|\| type.Namespace == typeof(JoinRow<,>).Namespace` | A joined table's row (`JoinRow`, `LeftJoinRow`) follows your rules like any other type. A policy built with `Hide<T>`, `Only<T>` or `MappedOnly` needs no change. |
+| One `o.QueryPreset` for every source, several databases included | A store per database: `b.Store("Sales", SqlServerPresets.Default.MappedOnly<SalesDb>(), s => s.AddSource(…))` | Decision 099. An app on one database needs no store. With several, each source is checked against its own database's preset; one query reads one store, and sources of different stores meet in a blend. See [Several databases](query-shaper/reference/providers.md#several-databases-stores). |
 | A value behind an optional navigation, without nullable annotations (`Shipment.ShippedAt` as `DateTime`) | `DateTime?` with `preset.MappedOnly…` | The model says the navigation can be missing, so the value can be null, as SQL already returned. Read it as nullable in typed results. |
 
 ## Requests
@@ -64,8 +98,9 @@ members' default bodies no longer call the sync ones, they throw `NotSupportedEx
 
 | Before | 1.0 | Notes |
 |---|---|---|
-| `PaginatedList<T>` enumerated or indexed (`foreach (var x in page)`, `page[0]`, `page.Count`) | `page.Items` | `PaginatedList<T>` is no longer a list. It serializes whole: `{ items, pageIndex, pageSize, totalCount, totalPages, hasPreviousPage, hasNextPage }`, so a response wrapper written to send the counts can go. |
-| `TablePage` | `TablePage` with `HasPreviousPage`, `HasNextPage` | Added, matching `PaginatedList<T>`. |
+| `PaginatedList<T>` | `Page<T>` | Decision 136. Returned by `Page` / `PageAsync`, next to `CursorPage<T>` and `TablePage`. The JSON is unchanged. |
+| `PaginatedList<T>` enumerated or indexed (`foreach (var x in page)`, `page[0]`, `page.Count`) | `page.Items` | `Page<T>` is no longer a list. It serializes whole: `{ items, pageIndex, pageSize, totalCount, totalPages, hasPreviousPage, hasNextPage }`, so a response wrapper written to send the counts can go. |
+| `TablePage` | `TablePage` with `HasPreviousPage`, `HasNextPage` | Added, matching `Page<T>`. |
 | `PaginatedList<T>.Create(query, pageIndex, pageSize)` | `query.Paginate(pageIndex, pageSize)` (`Steverzag.QueryShaper.Linq`) | Same reads. A result type no longer reads queries. |
 | `TableCursorPage` | `CursorTablePage` | Returned by `CursorTable` / `CursorTableAsync`. |
 | `TableCursorQuery` | `CursorTableQuery` | Returned by `QueryCursorTable` / `QueryCursorTableAsync`. |
@@ -94,9 +129,15 @@ Changes with no rename, which a test of yours may notice.
 
 | Before | 1.0 | Notes |
 |---|---|---|
+| With stores and no `o.QueryPreset`, a source in no store (or in a store with a null preset) ran with no preset | The shaper doesn't start, naming the source or store | Decision 137. Move the source into its database's store, or set `o.QueryPreset`. For no rules on purpose, a store with `new QueryPreset()`. |
+| A cursor on a grouped table or a table with joins is a 400 ("page it by number") | 200, paged by cursor | Decision 104. The group keys, or each joined source's key in join order, are the unique key. Unions, row sets and blends are still a 400. |
+| A table order with neither `column` nor `field` is a JSON binding error at `$.order[0]` | A 400 at `order[0]`: "An order needs a 'column' (its index) or a 'field' (a selector)." | Decision 100. `TableOrder.Column` is optional: an order is a `column` or a `field`. |
+| A grammar 0.3 token (`$FN_ELM_FIRST`) is a 400 that names its replacement ("Write 'First()'") | A plain parse error at the token | Decision 095. The hint ended with the other obsolete members; write the function (`First()`). |
 | A 400's `Detail` could carry a .NET exception's own message (a failed conversion, a parse error) | Only messages the libraries wrote | Decision 121. The original exception is the `InnerException`, for your logs. A client that matched on .NET's text matches on the library's message, or better on `Path`. |
 | A `decimal` value on SQL Server was a parameter, rounded to the column's scale (`Amount < 10.504` ran as `< 10.50`) | Written into the query, exact | `SqlServerPresets.Default` sets `InlineValuesOf(typeof(decimal))` (decision 132). Each distinct decimal value compiles its own query, within EF's cache. |
 | `Previous` / `Next` in a blend side's column ran in an order nobody chose | A 400 at the column | Decision 106. Use them in the blend's own columns, which follow the request's order. |
 | `{ "field": "IsGift && Total > 100", "condition": "Equals", "value": true }` built `CASE … END = @p` | The bare condition | Decision 133. Same rows; an index can serve it now. |
+| A map's selectors and default orders were built with no preset (in `0.16.0-preview`; before, the interceptors rewrote them) | Built under the store's preset, like a client's, and checked at startup | Decision 134. A `Round` in a map runs in the SQL again. A map member or default order that reads a member or function the preset hides stops the shaper at startup, a `[NotMapped]` property under `MappedOnly` included (EF ran it in .NET): write the computation as the selector. Fallback orders and unique keys you pass are parsed under the preset too. |
+| An in-memory source (`list.AsQueryable()`) passed to a shaper with a preset was read under the preset | Read under your rules with no preset, like row sets and blends | Decision 135. `Round` there rounds half away from zero again. The preset's hidden members, functions, unsortable types and unsupported conditions no longer apply to it; put rules that must hold there in your `SelectorPolicy`. |
 | The async readers resumed on the caller's synchronization context | `ConfigureAwait(false)` everywhere | Code after `await shaper.TableAsync(…)` in a UI app (WPF, WinForms) is back on its context as usual; only the libraries' own continuations changed. |
 | No trimming annotations | `[RequiresUnreferencedCode]` and `[RequiresDynamicCode]` on the entry points | Decision 128. An app that trims or publishes AOT sees the warnings; the libraries make no AOT promise. |

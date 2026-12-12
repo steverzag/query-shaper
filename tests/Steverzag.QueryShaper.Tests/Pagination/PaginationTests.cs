@@ -7,19 +7,19 @@ namespace Steverzag.QueryShaper.Tests.Pagination
 	{
 		// 4 products, ids 1..4. Every query is ordered by Id so that pages are deterministic.
 
-		private PaginatedList<int> Page(int pageIndex, int pageSize)
+		private Page<int> Page(int pageIndex, int pageSize)
 		{
 			using var context = Database.CreateContext();
 			return context.Products.OrderBy(p => p.Id).Select(p => p.Id).Paginate(pageIndex, pageSize);
 		}
 
-		private async Task<PaginatedList<int>> PageAsync(int pageIndex, int pageSize, CancellationToken cancellationToken = default)
+		private async Task<Page<int>> PageAsync(int pageIndex, int pageSize, CancellationToken cancellationToken = default)
 		{
 			await using var context = Database.CreateContext();
 			return await context.Products.OrderBy(p => p.Id).Select(p => p.Id).PaginateAsync(pageIndex, pageSize, cancellationToken);
 		}
 
-		private static void AssertPage(PaginatedList<int> page, int[] items, int pageIndex, int totalPages, bool hasPrevious, bool hasNext, int? totalCount = null, int? pageSize = null)
+		private static void AssertPage(Page<int> page, int[] items, int pageIndex, int totalPages, bool hasPrevious, bool hasNext, int? totalCount = null, int? pageSize = null)
 		{
 			Assert.Equal(items, page.Items);
 			Assert.Equal(pageIndex, page.PageIndex);
@@ -142,12 +142,12 @@ namespace Steverzag.QueryShaper.Tests.Pagination
 			Assert.Throws<ArgumentNullException>("source", () => ((IQueryable<int>)null!).Paginate(1, 2));
 		}
 
-		// ---- the PaginatedList constructor (for callers that page by themselves)
+		// ---- the Page constructor (for callers that page by themselves)
 
 		[Fact]
 		public void Constructor_SetsEveryProperty()
 		{
-			var page = new PaginatedList<int>([5, 6], count: 7, pageIndex: 3, pageSize: 2);
+			var page = new Page<int>([5, 6], count: 7, pageIndex: 3, pageSize: 2);
 
 			AssertPage(page, items: [5, 6], pageIndex: 3, totalPages: 4, hasPrevious: true, hasNext: true, totalCount: 7, pageSize: 2);
 		}
@@ -158,10 +158,10 @@ namespace Steverzag.QueryShaper.Tests.Pagination
 		public void IsAPlainObject_WithReadOnlyItems()
 		{
 			// Guards against the type going back to a collection, which System.Text.Json writes as a bare array.
-			Assert.DoesNotContain(typeof(System.Collections.IEnumerable), typeof(PaginatedList<int>).GetInterfaces());
-			Assert.Equal(typeof(object), typeof(PaginatedList<int>).BaseType);
+			Assert.DoesNotContain(typeof(System.Collections.IEnumerable), typeof(Page<int>).GetInterfaces());
+			Assert.Equal(typeof(object), typeof(Page<int>).BaseType);
 
-			var items = new PaginatedList<int>([5, 6], count: 7, pageIndex: 3, pageSize: 2).Items;
+			var items = new Page<int>([5, 6], count: 7, pageIndex: 3, pageSize: 2).Items;
 			Assert.False(items is ICollection<int> { IsReadOnly: false });
 			Assert.False(items is System.Collections.IList { IsReadOnly: false });
 		}
@@ -169,7 +169,7 @@ namespace Steverzag.QueryShaper.Tests.Pagination
 		[Fact]
 		public void Serializes_AsAnObject_WithTheItemsAndTheCounts()
 		{
-			var page = new PaginatedList<int>([5, 6], count: 7, pageIndex: 3, pageSize: 2);
+			var page = new Page<int>([5, 6], count: 7, pageIndex: 3, pageSize: 2);
 
 			var json = System.Text.Json.JsonSerializer.Serialize(page, new System.Text.Json.JsonSerializerOptions(System.Text.Json.JsonSerializerDefaults.Web));
 
@@ -188,7 +188,7 @@ namespace Steverzag.QueryShaper.Tests.Pagination
 		public void Constructor_CopiesTheItems()
 		{
 			List<int> items = [5, 6];
-			var page = new PaginatedList<int>(items, count: 7, pageIndex: 3, pageSize: 2);
+			var page = new Page<int>(items, count: 7, pageIndex: 3, pageSize: 2);
 
 			items.Add(7);
 			items[0] = 99;
@@ -199,10 +199,10 @@ namespace Steverzag.QueryShaper.Tests.Pagination
 		[Fact]
 		public void Constructor_ValidatesItsArguments()
 		{
-			Assert.Throws<ArgumentOutOfRangeException>("pageIndex", () => new PaginatedList<int>([], 0, 0, 2));
-			Assert.Throws<ArgumentOutOfRangeException>("pageSize", () => new PaginatedList<int>([], 0, 1, 0));
-			Assert.Throws<ArgumentOutOfRangeException>("count", () => new PaginatedList<int>([], -1, 1, 2));
-			Assert.Throws<ArgumentNullException>("items", () => new PaginatedList<int>(null!, 0, 1, 2));
+			Assert.Throws<ArgumentOutOfRangeException>("pageIndex", () => new Page<int>([], 0, 0, 2));
+			Assert.Throws<ArgumentOutOfRangeException>("pageSize", () => new Page<int>([], 0, 1, 0));
+			Assert.Throws<ArgumentOutOfRangeException>("count", () => new Page<int>([], -1, 1, 2));
+			Assert.Throws<ArgumentNullException>("items", () => new Page<int>(null!, 0, 1, 2));
 		}
 
 		// ---- composition with filtering and ordering

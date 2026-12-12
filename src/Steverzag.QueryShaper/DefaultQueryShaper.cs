@@ -22,9 +22,11 @@ namespace Steverzag.QueryShaper
 		private readonly SourceCatalog _sources;
 		private readonly object? _context;
 		private readonly IReadOnlyDictionary<NamedSource, IQueryable>? _resolved;
+		private readonly bool _inMemory;
 
-		private DefaultQueryShaper(DefaultQueryShaper basis, SelectorPolicy unboundPolicy, object? context, QueryShaperOptions? options = null, IReadOnlyDictionary<NamedSource, IQueryable>? resolved = null, SelectorPolicy? appPolicy = null, Store? store = null, bool switchStore = false)
+		private DefaultQueryShaper(DefaultQueryShaper basis, SelectorPolicy unboundPolicy, object? context, QueryShaperOptions? options = null, IReadOnlyDictionary<NamedSource, IQueryable>? resolved = null, SelectorPolicy? appPolicy = null, Store? store = null, bool switchStore = false, bool inMemory = false)
 		{
+			_inMemory = inMemory || basis._inMemory;
 			_mapper = basis._mapper;
 			_search = basis._search;
 			_defaultOrders = basis._defaultOrders;
@@ -40,6 +42,11 @@ namespace Steverzag.QueryShaper
 				: unboundPolicy.WithMembers(_sources.Members(context, _options.MaxRelationDepth, _resolved, _store));
 			_context = context;
 		}
+
+		private DefaultQueryShaper? InMemoryShaper(IQueryable? source)
+			=> source?.Provider is EnumerableQuery && !_inMemory
+				? new DefaultQueryShaper(this, _appPolicy, _context, _options.InMemory(_appPolicy), _resolved, inMemory: true)
+				: null;
 
 		private TResult UseSource<TResult>(NamedSource source, ISourceUser<TResult> user)
 			=> _resolved?.GetValueOrDefault(source) is { } query ? source.UseResolved(query, user) : source.Use(_context!, user);
@@ -191,12 +198,13 @@ namespace Steverzag.QueryShaper
 		{
 			public TableQuery Use<T>(IQueryable<T> source)
 			{
+				var reader = shaper.InMemoryShaper(source) ?? shaper;
 				if (joins.Count > 0)
 				{
-					return shaper.QueryJoined(source, sourceName, request, joins, fallbackOrder, stableOrder);
+					return reader.QueryJoined(source, sourceName, request, joins, fallbackOrder, stableOrder);
 				}
 				var fallback = request.GroupBy.Count == 0 ? fallbackOrder?.Invoke(source) : null;
-				return shaper.QueryTable(source, request, fallback, stableOrder);
+				return reader.QueryTable(source, request, fallback, stableOrder);
 			}
 		}
 
@@ -212,7 +220,7 @@ namespace Steverzag.QueryShaper
 			QueryDescriber.DescribeFields<T>(_policy, _options, IsSearchable<T>(), from, depth, RelationOf, IsJoinable);
 
 		public ColumnsDescription DescribeColumns<TIn, TOut>() =>
-			QueryDescriber.DescribeColumns<TIn>(_policy, _options, IsSearchable<TIn>(), _mapper.Describe<TIn, TOut>());
+			QueryDescriber.DescribeColumns<TIn>(_policy, _options, IsSearchable<TIn>(), _mapper is Mapper mapper ? mapper.Describe<TIn, TOut>(PresetPolicyOf(typeof(TIn))) : _mapper.Describe<TIn, TOut>());
 
 		public SelectorContinuations Complete<T>(string prefix)
 		{
@@ -355,6 +363,7 @@ namespace Steverzag.QueryShaper
 			_appPolicy = _options.SelectorPolicy;
 			_rootOptions = _options;
 			CheckStores();
+			CheckAppSelectors();
 			if (_options.QueryPreset is { FoldAccents: null } && _search is BaseSearchConfiguration { IgnoresAccents: true })
 			{
 				throw new InvalidOperationException(
@@ -365,6 +374,10 @@ namespace Steverzag.QueryShaper
 		public IQueryable<T> Search<T>(IQueryable<T> source, string? search)
 		{
 			ArgumentNullException.ThrowIfNull(source);
+			if (InMemoryShaper(source) is { } memory)
+			{
+				return memory.Search(source, search);
+			}
 			if (search is not null && search.Length > _options.MaxSearchLength)
 			{
 				throw new QueryRequestException("", $"The search can be at most {_options.MaxSearchLength} characters long, not {search.Length}.");
@@ -383,7 +396,7 @@ namespace Steverzag.QueryShaper
 		}
 
 		public IQueryable<T> Filter<T>(IQueryable<T> source, IReadOnlyList<FilterNode> filters)
-			=> Filter(source, filters, variables: null);
+			=> InMemoryShaper(source) is { } memory ? memory.Filter(source, filters) : Filter(source, filters, variables: null);
 
 		private IQueryable<T> Filter<T>(IQueryable<T> source, IReadOnlyList<FilterNode> filters, RequestVariables<T>? variables)
 		{
@@ -401,6 +414,10 @@ namespace Steverzag.QueryShaper
 
 		public TableQuery QueryTable<T>(IQueryable<T> source, TableRequest request, IReadOnlyList<OrderParameters>? fallbackOrder = null)
 		{
+			if (InMemoryShaper(source) is { } memory)
+			{
+				return memory.QueryTable(source, request, fallbackOrder);
+			}
 			ArgumentNullException.ThrowIfNull(request);
 			RejectSource(request);
 			return QueryTable(source, request, fallbackOrder, stableOrder: true);
@@ -426,7 +443,7 @@ namespace Steverzag.QueryShaper
 			if (request.GroupBy.Count == 0)
 			{
 				var rowPlan = TableRequests.PlanRows<T>(request, _policy, _options, names);
-				var tieBreaker = _defaultOrders.For<T>() ?? (fallbackOrder is { Count: > 0 } ? fallbackOrder : null);
+				var tieBreaker = DefaultOrder<T>() ?? AppOrder<T>(fallbackOrder, "The fallback order");
 				if (!rowPlan.ReadsRow)
 				{
 					if (tieBreaker is not { Count: > 0 })
@@ -492,8 +509,12 @@ namespace Steverzag.QueryShaper
 		public IQueryable<T> Order<T>(IQueryable<T> source, IReadOnlyList<OrderParameters> order)
 		{
 			ArgumentNullException.ThrowIfNull(source);
+			if (InMemoryShaper(source) is { } memory)
+			{
+				return memory.Order(source, order);
+			}
 			ArgumentNullException.ThrowIfNull(order);
-			return Order(source, order, _defaultOrders.For<T>());
+			return Order(source, order, DefaultOrder<T>());
 		}
 
 		private IQueryable<T> Order<T>(IQueryable<T> source, IReadOnlyList<OrderParameters> order, IReadOnlyList<OrderParameters>? tieBreaker, SelectorNames? names = null)
@@ -554,11 +575,15 @@ namespace Steverzag.QueryShaper
 		}
 
 		public CursorQuery<T> ForCursor<T>(IQueryable<T> source, QueryRequest request, IReadOnlyList<OrderParameters>? uniqueKey = null)
-			=> ForCursor<T, T>(source, request, uniqueKey, map: null);
+			=> InMemoryShaper(source) is { } memory ? memory.ForCursor(source, request, uniqueKey) : ForCursor<T, T>(source, request, uniqueKey, map: null);
 
 		public CursorQuery<TOut> ForCursor<TIn, TOut>(IQueryable<TIn> source, QueryRequest request, IReadOnlyList<OrderParameters>? uniqueKey = null)
 		{
 			ArgumentNullException.ThrowIfNull(source);
+			if (InMemoryShaper(source) is { } memory)
+			{
+				return memory.ForCursor<TIn, TOut>(source, request, uniqueKey);
+			}
 			ArgumentNullException.ThrowIfNull(request);
 			return ForCursor<TIn, TOut>(source, request, uniqueKey, MapLambda<TIn, TOut>());
 		}
@@ -575,7 +600,8 @@ namespace Steverzag.QueryShaper
 			var names = variables?.Complete(rows);
 			var requested = Within("order", () => CheckCursorOrder<TIn>(request.Order, names));
 
-			var defaults = _defaultOrders.For<TIn>();
+			var defaults = DefaultOrder<TIn>();
+			uniqueKey = AppOrder<TIn>(uniqueKey, "The unique key");
 			if (defaults is null && uniqueKey is not { Count: > 0 })
 			{
 				var name = TypeDisplay.Name(typeof(TIn));
@@ -698,8 +724,19 @@ namespace Steverzag.QueryShaper
 		public IQueryable<TOut> Map<TIn, TOut>(IQueryable<TIn> source)
 		{
 			ArgumentNullException.ThrowIfNull(source);
-			return source.Map<TIn, TOut>(_mapper);
+			if (InMemoryShaper(source) is { } memory)
+			{
+				return memory.Map<TIn, TOut>(source);
+			}
+			return _mapper is Mapper mapper ? mapper.Map<TIn, TOut>(source, PresetPolicyOf(typeof(TIn))) : source.Map<TIn, TOut>(_mapper);
 		}
+
+		private SelectorPolicy PresetPolicyOf(Type type)
+			=> _inMemory ? SelectorPolicy.All : (_store is null ? _sources.PresetOf(type, _options.QueryPreset) : _options.QueryPreset)?.Policy ?? SelectorPolicy.All;
+
+		private IReadOnlyList<OrderParameters>? DefaultOrder<T>() => _defaultOrders.For<T>(PresetPolicyOf(typeof(T)));
+
+		private IReadOnlyList<OrderParameters>? AppOrder<T>(IReadOnlyList<OrderParameters>? order, string what) => AppOrders.Under<T>(order, PresetPolicyOf(typeof(T)), what);
 
 		public DataError? DataErrorOf(Exception exception)
 			=> DataErrors.Recognize(exception, [_rootOptions.QueryPreset, .. _sources.Stores.Select(s => s.Preset)]);
@@ -752,17 +789,25 @@ namespace Steverzag.QueryShaper
 		public IQueryable<T> Query<T>(IQueryable<T> source, QueryRequest request)
 		{
 			ArgumentNullException.ThrowIfNull(source);
+			if (InMemoryShaper(source) is { } memory)
+			{
+				return memory.Query(source, request);
+			}
 			ArgumentNullException.ThrowIfNull(request);
 
-			return SearchFilterAndOrder(source, request, _defaultOrders.For<T>());
+			return SearchFilterAndOrder(source, request, DefaultOrder<T>());
 		}
 
 		public IQueryable<T> ForPaging<T>(IQueryable<T> source, QueryRequest request, IReadOnlyList<OrderParameters>? fallbackOrder = null)
 		{
 			ArgumentNullException.ThrowIfNull(source);
+			if (InMemoryShaper(source) is { } memory)
+			{
+				return memory.ForPaging(source, request, fallbackOrder);
+			}
 			ArgumentNullException.ThrowIfNull(request);
 
-			var tieBreaker = _defaultOrders.For<T>() ?? (fallbackOrder is { Count: > 0 } ? fallbackOrder : null);
+			var tieBreaker = DefaultOrder<T>() ?? AppOrder<T>(fallbackOrder, "The fallback order");
 			var query = SearchFilterAndOrder(source, request, tieBreaker);
 			if (!IsOrdered(query.Expression))
 			{

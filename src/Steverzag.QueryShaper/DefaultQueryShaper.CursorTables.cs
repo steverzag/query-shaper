@@ -15,7 +15,7 @@ namespace Steverzag.QueryShaper
 			ArgumentNullException.ThrowIfNull(source);
 			ArgumentNullException.ThrowIfNull(request);
 			RejectSource(request);
-			return CursorTable(source, request, uniqueKey);
+			return (InMemoryShaper(source) ?? this).CursorTable(source, request, uniqueKey);
 		}
 
 		public async ValueTask<CursorTableQuery> QueryCursorTableAsync(TableRequest request, Func<IQueryable, IReadOnlyList<OrderParameters>?>? uniqueKey = null, CancellationToken cancellationToken = default)
@@ -54,9 +54,13 @@ namespace Steverzag.QueryShaper
 			Func<IQueryable, IReadOnlyList<OrderParameters>?>? uniqueKey)
 			: ISourceUser<CursorTableQuery>
 		{
-			public CursorTableQuery Use<T>(IQueryable<T> source) => joins.Count > 0
-				? shaper.CursorJoined(source, sourceName, request, joins, uniqueKey)
-				: shaper.CursorTable(source, request, uniqueKey?.Invoke(source));
+			public CursorTableQuery Use<T>(IQueryable<T> source)
+			{
+				var reader = shaper.InMemoryShaper(source) ?? shaper;
+				return joins.Count > 0
+					? reader.CursorJoined(source, sourceName, request, joins, uniqueKey)
+					: reader.CursorTable(source, request, uniqueKey?.Invoke(source));
+			}
 		}
 
 		private CursorTableQuery CursorJoined<T>(IQueryable<T> source, string sourceName, TableRequest request, IReadOnlyList<TableJoin> joins,
@@ -129,7 +133,8 @@ namespace Steverzag.QueryShaper
 				}
 			}
 
-			var defaults = _defaultOrders.For<T>();
+			var defaults = DefaultOrder<T>();
+			uniqueKey = AppOrder<T>(uniqueKey, "The unique key");
 			if (defaults is null && uniqueKey is not { Count: > 0 })
 			{
 				throw new InvalidOperationException(NoUniqueKey(typeof(T)));

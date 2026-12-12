@@ -19,7 +19,7 @@ namespace Steverzag.QueryShaper.Linq
 		/// <returns>The page.</returns>
 		/// <exception cref="ArgumentNullException"><paramref name="source"/> is <see langword="null"/>.</exception>
 		/// <exception cref="ArgumentOutOfRangeException"><paramref name="pageIndex"/> or <paramref name="pageSize"/> is below 1.</exception>
-		public static async Task<PaginatedList<T>> PaginateAsync<T>(this IQueryable<T> source, int pageIndex, int pageSize, CancellationToken cancellationToken = default)
+		public static async Task<Page<T>> PaginateAsync<T>(this IQueryable<T> source, int pageIndex, int pageSize, CancellationToken cancellationToken = default)
 		{
 			ArgumentNullException.ThrowIfNull(source);
 			PaginationGuard.ValidatePage(pageIndex, pageSize);
@@ -28,7 +28,7 @@ namespace Steverzag.QueryShaper.Linq
 			var items = PaginationGuard.TryGetSkip(pageIndex, pageSize, out var skip)
 				? await source.Skip(skip).Take(pageSize).ToListAsync(cancellationToken).ConfigureAwait(false)
 				: [];
-			return new PaginatedList<T>(items, count, pageIndex, pageSize);
+			return new Page<T>(items, count, pageIndex, pageSize);
 		}
 
 		/// <summary>Counts the query and reads the requested page of it, in two async queries.</summary>
@@ -40,7 +40,7 @@ namespace Steverzag.QueryShaper.Linq
 		/// <exception cref="ArgumentNullException"><paramref name="source"/> or <paramref name="page"/> is <see langword="null"/>.</exception>
 		/// <exception cref="ArgumentException">The page has no size.</exception>
 		/// <exception cref="ArgumentOutOfRangeException">The page's index or size is below 1.</exception>
-		public static Task<PaginatedList<T>> PaginateAsync<T>(this IQueryable<T> source, PageRequest page, CancellationToken cancellationToken = default)
+		public static Task<Page<T>> PaginateAsync<T>(this IQueryable<T> source, PageRequest page, CancellationToken cancellationToken = default)
 		{
 			ArgumentNullException.ThrowIfNull(page);
 			return source.PaginateAsync(page.Index, PaginationGuard.RequireSize(page), cancellationToken);

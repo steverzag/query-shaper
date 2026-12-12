@@ -69,7 +69,7 @@ namespace Steverzag.QueryShaper
 			var joined = Join(dataSource.Blend!, sides);
 			var rows = BlendRows.Build(sides.Count, joined);
 
-			var shaper = new DefaultQueryShaper(this, _appPolicy, null, _options.InMemory(_appPolicy));
+			var shaper = new DefaultQueryShaper(this, _appPolicy, null, _options.InMemory(_appPolicy), inMemory: true);
 			var rewritten = UnionAliases.Rewrite(request, (text, path) => RewriteBlend(text, path, sides, partialAt: null).Text);
 			TableQuery table;
 			using (InMemoryFunctions.EverythingInMemory())

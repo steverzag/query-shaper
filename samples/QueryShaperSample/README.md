@@ -26,7 +26,7 @@ curl -X POST http://localhost:5237/products/query -H "Content-Type: application/
 | `Catalog/` | The EF Core model and seed data. |
 
 Things worth knowing, all visible in the code:
-- A `PaginatedList` serializes whole: `items` and the page counts.
+- A `Page` serializes whole: `items` and the page counts.
 - Pages are in a stable order with no setup: `PageAsync` falls back to the primary key, and breaks ties in a
   request's `order` with it. `ConfigureDefaultOrder<Product>(…)` would set a different default.
 

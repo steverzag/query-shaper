@@ -30,8 +30,12 @@ A map turns a row into the DTO you return, in the query, so only the columns the
   nullable. `Min`, `Max` and `Average` are nullable, since over an empty collection they're `NULL` in SQL.
 - A `ForMember` selector is any [selector](../../property-selectors/reference/grammar.md): `"Reviews|Count()"`,
   `"FirstName + \" \" + LastName"`, `"Reviews.Stars|Average()|Round(1)"`.
-- A map is server configuration, so the policy doesn't filter it: map each role to its own DTO to drop a member from
-  the output.
+- A map is server configuration, so the caller's policy doesn't filter it: map each role to its own DTO to drop a
+  member from the output.
+- The preset does apply, as to a client's selectors: a map's selectors get the database's versions of the built-ins
+  (`Round` runs in the SQL), and one that reads a member or function the preset hides stops the shaper at startup. A
+  `[NotMapped]` property under `MappedOnly` is such a member: write its computation as the selector instead. See
+  [providers](../reference/providers.md#what-the-preset-covers).
 - Filters and orders name **source** selectors, not DTO properties. `IMapper.Describe<TIn, TOut>()` and
   `DescribeColumns` give a UI the selector behind each column; see [describing fields](describing-fields.md).
 
@@ -73,6 +77,7 @@ b.ConfigureDefaultOrder<Product>([new("CreatedAt", OrderDirection.Descending), n
 ```
 
 On EF Core the primary key breaks ties without one, so a default order is for the order you want, not for stability.
+Like a map, a default order is parsed under the preset and checked at startup.
 
 ## Report builder
 
@@ -91,3 +96,11 @@ The rest of the builder serves [the report builder](report-builder.md):
 Limits and rules that apply to every request are `QueryShaperOptions`, set in `AddQueryShaper(o => …)`; see
 [options and limits](../reference/options-and-limits.md). What the database can run is `o.QueryPreset`
 ([providers](../reference/providers.md)); what clients may name is `o.SelectorPolicy`.
+
+They combine as an intersection, in no order: a client's selector must pass the preset, `o.SelectorPolicy`, and, for a
+shaper from `IQueryShaperFactory.Create(policy)`, that caller's policy too ([rules per caller](rules-per-caller.md)).
+Each can only hide more, so a per-caller policy never brings back what the preset or `o.SelectorPolicy` hides. The
+preset's versions of built-ins (`Round`, date differences) apply under all of them. Selectors your own code writes
+(maps, default orders) get the preset only ([what the preset covers](../reference/providers.md#what-the-preset-covers)).
+`shaper.Policy` is your rules with `o.QueryPreset`; with stores, it holds no store's preset: for what a source
+accepts, read its description's `Functions`.

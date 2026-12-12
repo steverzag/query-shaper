@@ -113,7 +113,7 @@ namespace Steverzag.QueryShaper
 		}
 
 		private IReadOnlyList<OrderParameters>? KeyOf(IQueryable rows, Type type, Func<IQueryable, IReadOnlyList<OrderParameters>?>? fallbackOrder)
-			=> fallbackOrder?.Invoke(rows) is { Count: > 0 } primaryKey ? primaryKey : _defaultOrders.For(type);
+			=> fallbackOrder?.Invoke(rows) is { Count: > 0 } primaryKey ? primaryKey : _defaultOrders.For(type, PresetPolicyOf(type));
 
 		private string CheckAlias(string? alias, string path, Type sourceType, Dictionary<string, int> aliases)
 		{

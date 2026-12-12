@@ -26,7 +26,7 @@ namespace Steverzag.QueryShaper.Tests.Architecture
 
 			Assert.Contains(typeof(QueryRequest), contracts);
 			Assert.Contains(typeof(ConditionNode), contracts);
-			Assert.Contains(typeof(PaginatedList<>), contracts);
+			Assert.Contains(typeof(Page<>), contracts);
 			Assert.Contains(typeof(QueryDescription), contracts);
 			Assert.Contains(typeof(QueryRequestException), contracts);
 		}

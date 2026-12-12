@@ -286,7 +286,7 @@ The parts apply in this order, all in the database unless a column needs [in-mem
 
 ## Results
 
-**`PaginatedList<T>`** (`Page`, `PageAsync`):
+**`Page<T>`** (`Page`, `PageAsync`):
 
 ```json
 { "items": [ … ], "pageIndex": 2, "pageSize": 20, "totalCount": 135, "totalPages": 7,

@@ -35,7 +35,7 @@ namespace Steverzag.QueryShaper
 		/// <param name="columns">The columns.</param>
 		/// <param name="rows">The page of rows.</param>
 		/// <exception cref="ArgumentNullException">An argument is <see langword="null"/>.</exception>
-		public TablePage(IReadOnlyList<TableColumn> columns, PaginatedList<object?[]> rows)
+		public TablePage(IReadOnlyList<TableColumn> columns, Page<object?[]> rows)
 		{
 			ArgumentNullException.ThrowIfNull(columns);
 			ArgumentNullException.ThrowIfNull(rows);

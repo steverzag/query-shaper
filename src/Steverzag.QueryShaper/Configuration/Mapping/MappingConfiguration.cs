@@ -37,7 +37,7 @@ public sealed class MappingConfiguration<TIn, TOut>
 		return this;
 	}
 
-	internal (Expression<Func<TIn, TOut>> Expression, MapDescription Description) Build()
+	internal (Expression<Func<TIn, TOut>> Expression, MapDescription Description) Build(SelectorPolicy policy)
 	{
 		var param = Expression.Parameter(typeof(TIn), "src");
 		var bindings = new List<MemberBinding>(Mappings.Count);
@@ -48,8 +48,20 @@ public sealed class MappingConfiguration<TIn, TOut>
 			if (!Mappings.TryGetValue(prop.Name, out var selector) && typeof(TIn).GetProperty(prop.Name) is null)
 				continue;
 
-			var valueExpr = SelectorExpressions.CreateMemberAccess(param, selector ?? prop.Name);
 			var source = selector is null ? $"'{TypeDisplay.Name(typeof(TIn))}.{prop.Name}'" : $"its ForMember selector '{selector}'";
+			Expression valueExpr;
+			try
+			{
+				valueExpr = policy.IsAll
+					? SelectorExpressions.CreateMemberAccess(param, selector ?? prop.Name)
+					: SelectorExpressions.CreateMemberAccess(param, policy.Parse<TIn>(selector?.ToString() ?? prop.Name));
+			}
+			catch (SelectorParseException ex)
+			{
+				throw new InvalidOperationException(
+					$"Can't map '{TypeDisplay.Name(typeof(TOut))}.{prop.Name}' in the map {TypeDisplay.Name(typeof(TIn))} -> {TypeDisplay.Name(typeof(TOut))} " +
+					$"from {source} under the preset: {ex.Message}", ex);
+			}
 
 			if (Nullable.GetUnderlyingType(valueExpr.Type) is { } underlying
 				&& prop.PropertyType.IsValueType

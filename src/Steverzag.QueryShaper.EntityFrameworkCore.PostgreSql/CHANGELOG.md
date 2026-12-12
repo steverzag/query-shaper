@@ -6,6 +6,15 @@ the EF family's tag, `queryshaper-entityframeworkcore-v<version>`.
 
 ## [Unreleased]
 
+### Changed
+- The preset truncates before `ToInt()` and `ToLong()` cast a `double`, `float` or `decimal` (decision 140), since
+  PostgreSQL's cast rounds; PropertySelectors no longer does. Without the preset, PostgreSQL rounds there.
+
+### Fixed
+- A `Round` that reads no row (`Round(2.5)`, a rounded `let` value) is the built-in, which EF computes in .NET: C#'s
+  `Math.Round`, half to even (decisions 135 and 138, Shapely Lens R21). On a column it's the database's `ROUND`, half
+  away from zero.
+
 ## [0.16.0-preview] - 2026-12-11
 
 The package's first release, with the EF family's last preview before 1.0. Built against

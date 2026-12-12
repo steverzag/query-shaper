@@ -5717,3 +5717,171 @@ predicates an index can seek, joins as joins, `UNION ALL`.
 `GroupByKeys`' object slots, kept in 6e); a grouped cursor's position in `HAVING`, which the planners move to
 `WHERE` (not checked against plans); a case-insensitive search's second `LIKE` on the lowered text, which a preset
 could replace (`ILIKE` on PostgreSQL, nothing on a case-insensitive SQL Server collation).
+
+### 134: Selectors the app writes in code are parsed under the preset of the store they read (2026-12-11)
+**Status:** accepted (owner, 2026-12-11). Shapely Shop finding N22 against `0.16.0-preview`; closes 097.11's first
+open point. Amends 097: a preset's versions of the built-ins reach every selector the shaper builds.
+**Context:** 097 moved the provider fixes from EF interceptors, which rewrote every query, into the preset, which
+rewrites a built-in when a selector is parsed under its policy. A client's selector is parsed under the request's
+policy (the store's preset or the app-wide one, with the caller's rules). Selectors the app writes in code were not:
+a map's `ForMember` selector is parsed and built at `AddMap`, before any preset exists, and default orders, fallback
+orders and unique keys are parsed with no policy. So the same text built two expressions: the shop's
+`ShipmentRow.DaysToShip` (`…|Round(1)`) ran `Math.Round` in .NET after EF read the raw value, while a filter on the
+same text ran `round(::numeric)` in PostgreSQL. On 0.15 the interceptor had translated both.
+**Decision:**
+1. App-written selectors are parsed under the **preset's policy** of the store being read (the store's preset, or
+   the app-wide `QueryPreset`; none means `SelectorPolicy.All`): its versions of the built-ins, its hidden members
+   and functions, its "can be null" hints. The caller's rules (`o.SelectorPolicy`, `Create(policy)`) don't apply:
+   the app's code is trusted, and a map that reads a member hidden from some callers works for all of them.
+2. It covers a map's members (`ForMember` and same-name), default orders (`ConfigureDefaultOrder`), and the orders and
+   unique keys an app passes per call (`fallbackOrder`, `uniqueKey`), wherever the shaper reads them.
+3. Which preset: in a store's shaper (a request on a store's source), the store's; elsewhere, the preset of the store
+   whose sources read the type, when exactly one store does, and otherwise the app-wide `QueryPreset`. `IMapper`
+   (injected) and `IQueryShaper.Map` follow the same rule, by the map's source type.
+4. Maps and default orders are built once per preset and cached; `AddMap` still checks the types at registration.
+   They are checked when the root shaper is created, with the other option checks (after the presets' startup steps,
+   110.4): under each store's preset when the store has a source of the map's or order's type, and under the app-wide
+   preset otherwise. A failure is an `InvalidOperationException` naming the map and member (or the order), the
+   reason, and the store. Fallback orders and unique keys are parsed per call, under the same preset.
+5. The trusted layer (`Steverzag.QueryShaper.Linq` on the app's own `IQueryable`) has no preset and is unchanged; an
+   app that wants the preset's versions there parses with `preset.Policy.Parse<T>(text)`.
+**Considered:** parsing under the request's full policy, the caller's rules included (one path for every selector, but
+a per-caller policy would break maps for some callers, and nothing could be cached per request); applying only the
+preset's rewrites, not its hides (a hidden function would still fail in EF, as a 500 on first use).
+**Consequence:** built 2026-12-11: `Mapper` keeps each map's configuration and builds one expression per preset
+(`MappingConfiguration.Build(policy)`); `DefaultOrderConfiguration.For<T>(policy)`; `AppOrders` re-parses an order's
+text under a policy; `SourceCatalog.PresetOf(type, appPreset)`. Tests: `AppSelectorPresetTests` (core) and the kit's
+`MapProviderTests` (a map's `Round` is in the SQL on SQLite, SQL Server and PostgreSQL). Found while testing: the
+preset's version of `Round` evaluated in .NET (an in-memory source under a preset) rounds half to even on all three
+presets, the cause of Lens finding R21. A map member or default order that reads something the preset hides
+now stops startup where it used to run, a `[NotMapped]` property under `MappedOnly` included (EF ran such a map
+member in .NET in the final projection); the app writes the computation as a selector or drops `MappedOnly` for that
+type. 097.11's second point (aggregate argument types, 096.8) stays open.
+
+### 135: A preset's versions apply only where the database runs them (2026-12-11)
+**Status:** accepted (owner, 2026-12-11). Shapely Lens finding R21 against `0.16.0-preview`, and the in-memory case
+found while building 134. Applies 099.2 to the app's own in-memory sources. To revisit (owner): how rounding half away
+from zero, and built-ins like it, are kept equal across .NET and each database; see the ROADMAP note.
+**Context:** each preset's `Round` drops `MidpointRounding.AwayFromZero`, since EF translates `Math.Round(x, d)` to
+the database's `ROUND`, which rounds half away from zero on all three, but not the `AwayFromZero` form. The stripped
+call still runs in .NET in two cases, where it rounds half to even: (a) a call that reads no row (`Round(2.5)`, a
+rounded `let` value), which EF computes in .NET before translating, so `Round(2.5)` was 2 on SQL Server while
+`Round(Amount)` of 2.5 was 3; (b) an in-memory source read through a shaper with a database preset
+(`shaper.Query(list.AsQueryable(), request)`), where the whole query runs in .NET under the preset.
+**Decision:**
+1. A preset's rewrite of `Round` (and SQLite's decimal math as `double`) leaves a call alone when none of its
+   arguments reads a row: it keeps the built-in, which EF computes in .NET with the built-in's result.
+2. An in-memory source the app hands the shaper (`Provider is EnumerableQuery`), directly or as a named source, is
+   read under the app's rules without any preset, as 099.2 already does for row sets and blends: no preset's
+   versions, hidden members or functions, unsortable types or unsupported conditions. The caller's rules still apply
+   to a client's selectors; maps and default orders on it are built with no preset (134's "none").
+3. The kit checks per provider that `Round(2.5)`, a rounded `let` value and the filter `Round(2.5) == 3` give the
+   built-in's result.
+**Considered:** for (a), an away-from-zero form the databases translate (`Sign(x) * Floor(Abs(x) * 10^d + 0.5) /
+10^d`), right in .NET too but a different SQL shape and `double` precision issues; for (b), documenting that a
+database preset isn't for in-memory lists (it would stay wrong quietly).
+**Consequence:** built 2026-12-11: each preset's rewrite checks `RowRead.In(call)` (a parameter anywhere in it);
+`DefaultQueryShaper.InMemoryShaper(source)` gives a shaper on `_options.InMemory(_appPolicy)` for an `EnumerableQuery`
+source, at each public entry point and for named sources (maps and default orders on it get no preset). Kit
+`ColumnFreeRoundProviderTests`: all 18 fail on the three providers without the fix, SQLite included (its `double`
+math dropped the argument too). Core tests that showed a preset on an in-memory list now use a database-like source
+(`DatabaseLike.AsDatabase()`). An app that relied on a preset's hides or unsupported conditions over an in-memory list
+loses them there; its own `SelectorPolicy` still applies.
+
+### 136: `PaginatedList<T>` is renamed `Page<T>` (2026-12-11)
+**Status:** accepted (owner, 2026-12-11). Shapely Shop's 1.0 wish against `0.16.0-preview`.
+**Context:** since 1.0's results became plain values, `PaginatedList<T>` is no list: it holds `Items` and the counts.
+Its neighbors are `CursorPage<T>` (from `CursorPage`) and `TablePage` (from `Table`).
+**Decision:** the type is `Page<T>`, returned by `Page` and `PageAsync`; members and JSON are unchanged. No obsolete
+alias (the class is sealed); the upgrade guide has the row. Decisions and changelogs before this one keep the old name.
+**Considered:** keeping the name to 1.0 and renaming later (two names for a major version).
+**Consequence:** built 2026-12-11: `Contracts/Results/Page.cs`; QueryShaper 1994 and provider tests 1592 pass.
+
+### 137: With stores and no app-wide preset, every source needs a store with a preset (2026-12-11)
+**Status:** accepted (owner, 2026-12-11). Shapely Lens's 1.0 wish against `0.16.0-preview`. Amends 099.
+**Context:** a source registered outside every store, or in a store whose preset is null, falls back to
+`QueryShaperOptions.QueryPreset`. An app with a store per database (Lens) sets none, so a source registered one line
+too low got no rules: what its database's preset turns into a 400 reached the database, with no signal.
+**Decision:** when stores exist and `QueryPreset` is null, the shaper doesn't start (`InvalidOperationException`, when
+the root shaper is created) if a store has no preset ("The store 'X' has no preset…") or a source is in no store
+("The source 'X' is in no store…"). A source meant to have no database rules goes in a store with `new QueryPreset()`.
+An app with no stores, or with `QueryPreset` set, is unaffected: its outer sources use `QueryPreset`.
+**Considered:** a compile-time form (a builder that has no `AddSource` once `Store` is called): it only stops chained
+calls (the same builder takes separate statements) and would forbid the safe mix of `QueryPreset`'s outer sources with
+a store for a second database; the configuration runs the same on every start, so the check fails on the first start,
+in tests and CI. An option that requires stores (an API for one check).
+**Consequence:** built 2026-12-11 in `CheckStores`; `StoreTests` (3 new; the store tests' helper now states
+`QueryPreset = new QueryPreset()`). Lens's registration passes as it is.
+
+### 138: `Round` is C#'s `Math.Round`; the database's `ROUND` is the database's (2026-12-11)
+**Status:** accepted (owner, 2026-12-11). C# semantics review, point P1 with R1–R3. Reverses 101. Amends 135.
+**Context:** 101 made `Round` round half away from zero in memory, so memory matched the databases' `ROUND`. That put
+a database's behavior into PropertySelectors, a C# library with no providers, and made each preset strip
+`MidpointRounding.AwayFromZero` again so EF could translate it, which broke where EF computes in .NET (R21).
+**Frame (owner):** PropertySelectors' built-ins mean what C# means, except documented safety rules; a provider's
+preset adapts them to its database, and the kit records where a database can't match
+([csharp-semantics-review.md](csharp-semantics-review.md)).
+**Decision:**
+1. `Round` builds `Math.Round(x)` / `Math.Round(x, digits)`: half to even, as C#.
+2. The presets don't emulate C# in SQL: `Round` on a column is the database's `ROUND`, half away from zero on SQLite,
+   SQL Server and PostgreSQL, as with plain EF. Documented in the function notes; the kit asserts it at midpoints.
+3. SQL Server's rewrite (`PlainRound`) is removed. PostgreSQL keeps rounding a `double` in `numeric` (it has no
+   `round(double, int)`); SQLite keeps its decimal math in `double`.
+4. A `Round` that reads no row is computed in .NET (135), so it gives C#'s result: `Round(2.5)` is 2 there.
+5. An app that wants half away from zero in memory registers its own `Round`.
+**Considered:** each preset rewriting `Round` to a half-to-even SQL expression (memory and SQL equal, at the cost of
+bigger SQL and a C# emulation in every provider).
+**Consequence:** built 2026-12-11. PropertySelectors 3114, QueryShaper 1996, provider tests 1592 pass. The kit's
+midpoint test expects the databases' rule; `ColumnFreeRoundProviderTests` expects C#'s.
+
+### 139: `CountDistinct` stays the grammar's own: distinct non-null values (2026-12-11)
+**Status:** accepted (owner, 2026-12-11). C# semantics review, point P2.
+**Context:** `CountDistinct` builds `Where(x != null).Distinct().Count()`. Under 138's frame it looked database-shaped,
+since C#'s `Distinct().Count()` counts null as a value. A probe on SQLite, SQL Server and PostgreSQL (values [date,
+date, null]) showed plain EF translating `Distinct().Count()` as `COUNT(*)` over `SELECT DISTINCT` (3, as C#) for a
+whole table or per row over a navigation, but as `COUNT(DISTINCT x)` (2) over a group's rows, the shape of a grouped
+report.
+**Decision:** C# has no `CountDistinct`, so it's the grammar's own function and keeps its definition: distinct
+non-null values, the same in memory and every shape on every database. The function notes say how it differs from
+`Distinct().Count()`.
+**Considered:** following `Distinct().Count()` (memory 3, SQL 3 or 2 by shape), with presets rewriting the grouped
+shape to add the null (a C# emulation in SQL, declined for `Round` in 138).
+
+### 140: `ToInt()` and `ToLong()` are C#'s cast; PostgreSQL's preset truncates first (2026-12-11)
+**Status:** accepted (owner, 2026-12-11). C# semantics review, point P5.
+**Context:** the casts built `(int)Math.Truncate(x)` for a `double` or `decimal`. C#'s cast already truncates; the
+`Truncate` was there for PostgreSQL alone, whose cast rounds (`2.7::int` is 3). SQL Server and SQLite truncate.
+**Decision:** PropertySelectors builds the plain checked cast. `PostgreSqlPresets` rewrites `ToInt` and `ToLong` on a
+`double`, `float` or `decimal` to truncate first. No result changes in memory, on SQL Server or SQLite, or on
+PostgreSQL through its preset; without the preset, PostgreSQL rounds. The kit compares casts through the preset.
+
+### 141: A cast out of range stays an error: a correctness rule (2026-12-11)
+**Status:** accepted (owner, 2026-12-11). C# semantics review, point P4.
+**Context:** `ToInt()` and `ToLong()` build a checked cast, so a value out of range is an `OverflowException` in memory.
+C#'s default explicit cast is unchecked: an integer wraps to a wrong number, a `double` saturates or is unspecified.
+SQL Server and PostgreSQL fail with an overflow; SQLite returns the wide value, which EF fails to read.
+**Decision:** the cast stays checked, C#'s `checked` form, documented as a grammar correctness rule: a cast never gives
+a wrong value; out of range is an error, in memory and on every database. The review lists it apart from the safety
+rules, which avoid failing on a row.
+
+### 142: Division by zero gives null for `double` too (2026-12-11)
+**Status:** accepted (owner, 2026-12-11). C# semantics review, point P6. Confirms 120.
+**Context:** 120 makes a division by zero `null`. For `int` and `decimal` C# throws, so it's a safety rule. For `double`
+C# gives `Infinity` or `NaN` without throwing, while SQL Server and PostgreSQL fail the query and SQLite gives `NULL`.
+**Decision:** `double` keeps `null`, as a safety rule (one row doesn't fail the query): following C# would leave
+memory alone with `Infinity`, need each preset to emulate it in SQL, and give a value System.Text.Json refuses by
+default. The grammar reference says it covers `double` on purpose.
+
+### 143: The casts not offered stay out of 1.0, explained in C# terms (2026-12-11)
+**Status:** accepted (owner, 2026-12-11). C# semantics review, point P3. Closes the review.
+**Context:** text → number, `double` → `decimal`, `double` → text, some date casts, `Guid`, `char` and enums were left
+out because the databases disagree: a database reason inside PropertySelectors.
+**Decision:** they stay out of 1.0: a function can be added later without a breaking change, one shipped can't be taken
+back, and no app has asked. The function notes give the C# reason first (text → number throws on a bad row and reads
+the culture; `double` → text depends on the format; a `DateTimeOffset`'s date depends on local or UTC) and keep the
+database findings as why a preset would refuse each one if it's added.
+**Consequence of the review (138–143):** PropertySelectors' built-ins mean what C# means, with documented exceptions:
+safety rules (null propagation, empty aggregates, missing elements, division by zero for every type), a correctness
+rule (checked casts) and the grammar's own functions (`CountDistinct`, `Greatest`/`Least`, `DiffMonths`/`DiffYears`).
+Each preset adapts to its database; where a database's function means something else (`ROUND`), the function notes
+say so and the kit asserts it.

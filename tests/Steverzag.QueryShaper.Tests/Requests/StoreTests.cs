@@ -80,8 +80,40 @@ namespace Steverzag.QueryShaper.Tests.Requests
 	{
 		private static readonly JsonSerializerOptions Web = new(JsonSerializerDefaults.Web);
 
+		[Fact]
+		public void ASourceInNoStore_WithNoAppPreset_StopsTheShaper()
+		{
+			var ex = Assert.Throws<InvalidOperationException>(() => Shaper<OutsideConfiguration>(o => o.QueryPreset = null));
+
+			Assert.Contains("The source 'Refunds' is in no store", ex.Message);
+		}
+
+		[Fact]
+		public void AStoreWithNoPreset_WithNoAppPreset_StopsTheShaper()
+		{
+			var ex = Assert.Throws<InvalidOperationException>(() => Shaper(o => o.QueryPreset = null));
+
+			Assert.Contains("The store 'Plain' has no preset", ex.Message);
+		}
+
+		[Fact]
+		public void ASourceInNoStore_RunsUnderTheAppPreset()
+		{
+			Assert.NotNull(Shaper<OutsideConfiguration>(o => o.QueryPreset = StorePresets.Strict));
+		}
+
+		public sealed class OutsideConfiguration : QueryShaperConfiguration
+		{
+			protected override void OnConfiguring(QueryShaperConfigurationBuilder b) => b
+				.Store("Sales", StorePresets.Strict, s => s.AddSource("Products", (TestDbContext db) => db.Products))
+				.AddSource("Refunds", (TestDbContext db) => db.Products);
+		}
+
+		private static IQueryShaper Shaper<TConfiguration>(Action<QueryShaperOptions> configure) where TConfiguration : QueryShaperConfiguration, new()
+			=> new ServiceCollection().AddQueryShaper<TConfiguration>(configure).BuildServiceProvider().GetRequiredService<IQueryShaper>();
+
 		private static IQueryShaper Shaper(Action<QueryShaperOptions>? configure = null)
-			=> new ServiceCollection().AddQueryShaper<StoresConfiguration>(o => { o.MaxBlendSides = 4; configure?.Invoke(o); }).BuildServiceProvider().GetRequiredService<IQueryShaper>();
+			=> new ServiceCollection().AddQueryShaper<StoresConfiguration>(o => { o.MaxBlendSides = 4; o.QueryPreset = new QueryPreset(); configure?.Invoke(o); }).BuildServiceProvider().GetRequiredService<IQueryShaper>();
 
 		private static TableRequest Bind(string json) => JsonSerializer.Deserialize<TableRequest>(json, Web)!;
 
@@ -155,7 +187,7 @@ namespace Steverzag.QueryShaper.Tests.Requests
 		[Fact]
 		public async Task AFactorysPolicy_AppliesInAStore_WithItsPreset()
 		{
-			var shaper = new ServiceCollection().AddQueryShaper<StoresConfiguration>().BuildServiceProvider()
+			var shaper = new ServiceCollection().AddQueryShaper<StoresConfiguration>(o => o.QueryPreset = new QueryPreset()).BuildServiceProvider()
 				.GetRequiredService<IQueryShaperFactory>().Create(SelectorPolicy.All.Hide<Product>(p => p.Score));
 
 			Assert.Contains("'Score'", (await Rejected(Columns("ShiftedProducts", "Score"), shaper)).Detail);

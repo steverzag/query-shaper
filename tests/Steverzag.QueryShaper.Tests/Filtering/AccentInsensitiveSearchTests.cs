@@ -5,6 +5,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Steverzag.PropertySelectors;
 using Steverzag.QueryShaper.Configuration;
 using Steverzag.QueryShaper.Linq;
+using Steverzag.QueryShaper.Tests.Infrastructure;
 
 namespace Steverzag.QueryShaper.Tests.Filtering
 {
@@ -241,7 +242,7 @@ namespace Steverzag.QueryShaper.Tests.Filtering
 		{
 			Expression? folded = null;
 			var preset = new QueryPreset { FoldAccents = text => folded = Expression.Call(text, ToUpper) };
-			var query = WithPreset<AccentSearchConfiguration>(preset).Search(Rows.AsQueryable(), "jose");
+			var query = WithPreset<AccentSearchConfiguration>(preset).Search(Rows.AsDatabase(), "jose");
 
 			Assert.NotNull(folded);
 			Assert.True(new FoldCounter().Count(query.Expression) > 0);

@@ -76,6 +76,24 @@ namespace Steverzag.QueryShaper.EntityFrameworkCore
 			return policy;
 		}
 
+		private sealed class RowRead : ExpressionVisitor
+		{
+			private bool _found;
+
+			public static bool In(Expression expression)
+			{
+				var visitor = new RowRead();
+				visitor.Visit(expression);
+				return visitor._found;
+			}
+
+			protected override Expression VisitParameter(ParameterExpression node)
+			{
+				_found = true;
+				return node;
+			}
+		}
+
 		private sealed class DecimalMathAsDouble : ExpressionVisitor
 		{
 			public static readonly DecimalMathAsDouble Instance = new();
@@ -85,7 +103,7 @@ namespace Steverzag.QueryShaper.EntityFrameworkCore
 			protected override Expression VisitMethodCall(MethodCallExpression node)
 			{
 				var visited = (MethodCallExpression)base.VisitMethodCall(node);
-				if (visited.Method.DeclaringType != typeof(Math) || !Rewritten.Contains(visited.Method.Name))
+				if (visited.Method.DeclaringType != typeof(Math) || !Rewritten.Contains(visited.Method.Name) || !RowRead.In(visited))
 					return visited;
 
 				var arguments = visited.Arguments.Where(a => a.Type != typeof(MidpointRounding)).ToList();

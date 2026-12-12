@@ -11,6 +11,9 @@ against and the Steverzag.QueryShaper range it depends on. Releases are tagged
 
 ## [Unreleased]
 
+### Breaking
+- `PageAsync` returns `Page<T>`, the renamed `PaginatedList<T>` (decision 136).
+
 ## [0.16.0-preview] - 2026-12-11
 
 The last preview before 1.0, with every change planned for it (the prerelease sprint). Built against EF Core 10

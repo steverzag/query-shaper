@@ -422,7 +422,10 @@ namespace Steverzag.QueryShaper
 		/// shaper bound with <see cref="WithContext{TContext}(TContext)"/> the relations as members. Pass it to
 		/// <c>FunctionCatalog.After(type, policy)</c> to list the functions this shaper accepts.
 		/// </summary>
-		/// <remarks>It needs no context.</remarks>
+		/// <remarks>
+		/// It needs no context. It holds no store's preset: with stores, a source is checked against its store's preset, so for
+		/// what a source accepts read its description (<see cref="DescribeSource"/>), whose fields list their <c>Functions</c>.
+		/// </remarks>
 		/// <exception cref="NotSupportedException">The implementation doesn't expose its policy.</exception>
 		SelectorPolicy Policy =>
 			throw new NotSupportedException($"{GetType().Name} doesn't implement {nameof(Policy)}.");

@@ -163,7 +163,7 @@ namespace Steverzag.QueryShaper
 				var end = Math.Min(read.Length, _lead + _pageSize);
 				items = [.. Enumerable.Range(_lead, Math.Max(0, end - _lead)).Select(i => _inMemory.Compute(read, i))];
 			}
-			return new TablePage(_table.Columns, new PaginatedList<object?[]>(items, totalCount, _pageIndex, _pageSize));
+			return new TablePage(_table.Columns, new Page<object?[]>(items, totalCount, _pageIndex, _pageSize));
 		}
 	}
 }

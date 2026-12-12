@@ -33,7 +33,7 @@ var page = await db.People
 | `Where(nodes)` | filters by a `FilterNode` tree: `ConditionNode { Field, Condition, Value }` and `GroupNode { Filters }`, each with a `Connector` |
 | `WhereSearch(lookups, text, caseSensitive, ignoreAccents)` | searches the given string lookups; `WhereSearch(text, configuration)` searches as configured (inject `IBaseSearchConfiguration`) |
 | `OrderBy(orders)`, `OrderBy(selector, direction)` | orders by `OrderParameters` or one `PropertySelector<T>` |
-| `Paginate(index, size)`, `PaginateAsync(…, ct)` | reads one page as a `PaginatedList<T>` (`PaginateAsync` is the EF add-on's) |
+| `Paginate(index, size)`, `PaginateAsync(…, ct)` | reads one page as a `Page<T>` (`PaginateAsync` is the EF add-on's) |
 | `CursorPaginate(order, size, after)`, `CursorPaginateAsync(…, ct)` | reads a page after a cursor; see [cursor paging](cursor-paging.md#trusted-code) |
 | `ForCursor(order, size, after)` | what a cursor page reads, without reading it, for a reader on another provider |
 | `GroupBy(keys).Having(filters).SelectValues(selectors)` | groups, filters the groups, and reads one value per selector per group |

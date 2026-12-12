@@ -1,3 +1,4 @@
+using Steverzag.PropertySelectors;
 using Steverzag.QueryShaper.Configuration;
 
 namespace Steverzag.QueryShaper
@@ -41,8 +42,48 @@ namespace Steverzag.QueryShaper
 
 		private static string StoreText(Store? store) => store is null ? "in no store" : $"in the store '{store.Name}'";
 
+		private void CheckAppSelectors()
+		{
+			var maps = _mapper is Mapper mapper ? mapper.All.ToList() : [];
+			foreach (var type in maps.Select(m => m.In).Concat(_defaultOrders.Types).Distinct())
+			{
+				var stores = _sources.Stores.Where(store => _sources.All.Any(s => s.Store == store && s.ElementType == type)).ToList();
+				List<(Store? Store, SelectorPolicy Policy)> presets = stores.Count > 0
+					? [.. stores.Select(store => ((Store?)store, store.Preset?.Policy ?? SelectorPolicy.All))]
+					: [(null, _options.QueryPreset?.Policy ?? SelectorPolicy.All)];
+				foreach (var (store, policy) in presets.Where(p => !p.Policy.IsAll))
+				{
+					try
+					{
+						foreach (var map in maps.Where(m => m.In == type))
+						{
+							map.Under(policy);
+						}
+						_defaultOrders.For(type, policy);
+					}
+					catch (InvalidOperationException ex) when (store is not null)
+					{
+						throw new InvalidOperationException($"In the store '{store.Name}': {ex.Message}", ex);
+					}
+				}
+			}
+		}
+
 		private void CheckStores()
 		{
+			if (_options.QueryPreset is null && _sources.Stores.Any())
+			{
+				if (_sources.Stores.FirstOrDefault(s => s.Preset is null) is { } bare)
+				{
+					throw new InvalidOperationException(
+						$"The store '{bare.Name}' has no preset, and {nameof(QueryShaperOptions)}.{nameof(QueryShaperOptions.QueryPreset)} is null: give the store its database's preset, or new QueryPreset() for none.");
+				}
+				if (_sources.All.FirstOrDefault(s => s.Store is null) is { } outside)
+				{
+					throw new InvalidOperationException(
+						$"The source '{outside.Name}' is in no store, and {nameof(QueryShaperOptions)}.{nameof(QueryShaperOptions.QueryPreset)} is null: add it to a store, or set {nameof(QueryShaperOptions.QueryPreset)}.");
+				}
+			}
 			foreach (var store in _sources.Stores)
 			{
 				if (store.Preset is { IsStarted: false })

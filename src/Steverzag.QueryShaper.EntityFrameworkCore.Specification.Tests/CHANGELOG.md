@@ -6,6 +6,17 @@ the EF family's tag, `queryshaper-entityframeworkcore-v<version>`.
 
 ## [Unreleased]
 
+### Added
+- `MapProviderTests`: a map's `Round` and a default order on it run in the SQL, with the built-in's results (decision
+  134).
+- `ColumnFreeRoundProviderTests`: a `Round` that reads no row, in a column, a `let` value and a filter, gives C#'s
+  result (decisions 135 and 138).
+
+### Changed
+- `CastProviderTests`: casts are compared through the preset (decision 140).
+- `MathTranslationProviderTests`: at midpoints, `Round` in the database is expected to round half away from zero, the
+  databases' `ROUND`, where memory rounds half to even (decision 138).
+
 ## [0.16.0-preview] - 2026-12-11
 
 The package's first release, with the EF family's last preview before 1.0. Built on `net10.0` against

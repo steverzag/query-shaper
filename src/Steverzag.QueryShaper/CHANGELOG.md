@@ -9,6 +9,32 @@ range it depends on. Releases are tagged `queryshaper-v<version>`.
 
 ## [Unreleased]
 
+### Breaking
+- With stores and no `QueryPreset`, a source in no store or a store with a null preset stops the shaper when it's
+  created (decision 137); it ran with no preset. Move the source into a store, or use `new QueryPreset()` for none.
+- `PaginatedList<T>` is renamed `Page<T>` (decision 136), next to `CursorPage<T>` and `TablePage`. The JSON is the same.
+- A map or default order that reads a member or function its preset hides now stops the shaper when it's created
+  (`InvalidOperationException`, naming the map and member or the order, and the store), where it used to run. Such
+  as a `[NotMapped]` property under `MappedOnly`, which EF ran in .NET in the final projection. Upgrade notes:
+  write the computation as the selector, or leave that type out of `MappedOnly`.
+- Under `MappedOnly`, a map member read through an optional navigation is nullable, as a client's selector already
+  was (decision 102). Into a non-nullable DTO property it now stops the shaper when it's created ("the source can be
+  null and the destination can't"). Upgrade notes: make the DTO property nullable, as SQL already returned null there.
+- An in-memory source (`list.AsQueryable()`, directly or as a named source) is read under your rules with no preset,
+  as row sets and blends already were (decisions 099.2, 135): the preset's hidden members and functions, unsortable
+  types and unsupported conditions no longer apply to it. Use your `SelectorPolicy` for rules that must hold there.
+
+### Fixed
+- An in-memory source read through a shaper with a database preset gets no preset (decision 135), so its `Round` is
+  PropertySelectors' (C#'s, decision 138).
+- Selectors the app writes in code are parsed under the preset of the store they read, as a client's are (decision
+  134, Shapely Shop finding N22): a map's members (`ForMember` and same-name), default orders, and the fallback orders
+  and unique keys passed to `QueryTable`, `ForPaging`, `ForCursor` and the cursor tables. In `0.16.0-preview` they
+  were built with no preset, so a map's `Round` ran in .NET after EF read the raw value while a filter on the same
+  text rounded in SQL. The caller's rules still don't apply to them. Maps and default orders are built once per preset
+  and checked when the shaper is created. `IMapper` and `IQueryShaper.Map` use the preset of the store that reads
+  the map's source type, when one store does, and otherwise the app-wide `QueryPreset`.
+
 ## [0.16.0-preview] - 2026-12-11
 
 The last preview before 1.0, with every change planned for it (the prerelease sprint). Depends on Steverzag.PropertySelectors

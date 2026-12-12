@@ -1078,20 +1078,35 @@ limits renamed and resized); no row value changed, no rounding midpoint came up.
 references the EF add-on), `QueryPage<T>` removed (endpoints return `PaginatedList<T>`, same JSON). Not in the brief:
 Npgsql EF 10.0.3 → 10.0.4 (the `.PostgreSql` package's floor; central pinning makes it NU1109), `o.MaxBlendSides = 4`
 (6 table tests failed until set), and two saved-view tests that expected the `$FN_` hint (removed by 095).
-- [ ] **N22. A map's `ForMember` selector is built without the preset** (bug; confirmed in code). `AddMap` builds
+- [x] **N22. A map's `ForMember` selector is built without the preset** (bug; confirmed in code). `AddMap` builds
   the map at registration (`Mapper.Register` → `MappingConfiguration.Build()`), before any preset or store exists,
   so `Round` in a map member (`ProductRow.AverageStars`, `ShipmentRow.DaysToShip`, …) is .NET's `Math.Round` and EF
   runs it on the client in the grid projection, while a filter or sort on the same field rounds in SQL. On 0.15 the
   interceptor translated it. Repro: `POST /shipments/query {"page":{"size":3}}`, compare the SQL. Same gap as 097.11
   (an app's default orders and tiebreakers parsed without the policy). Needs a decision: build maps (and default
   orders) per store's preset, lazily, or something else.
-- [ ] **N23. Upgrade docs gaps** (docs). Blends off by default missing from the brief (it's in the guide's Setup table);
+  **Done 2026-12-11 (decision 134, owner):** selectors the app writes in code (map members, default orders, fallback
+  orders, unique keys) are parsed under the preset of the store they read, not the caller's rules; maps and default
+  orders are built once per preset and checked when the shaper is created. Tests `AppSelectorPresetTests` and the
+  kit's `MapProviderTests` (`Round` in the SQL on all three providers). Unreleased; QueryShaper 1993, provider tests
+  1574 pass.
+- [x] **N23. Upgrade docs gaps** (docs). Blends off by default missing from the brief (it's in the guide's Setup table);
   the `$FN_` hint's removal (095) missing from the guide's Behavior table; the Npgsql ≥ 10.0.4 floor in neither (the
   provider packages' dependency floors aren't listed anywhere).
+  **Done 2026-12-11:** the guide has a Requirements section (targets and dependency floors, Npgsql 10.0.4 included)
+  and a Behavior row for the `$FN_` hint (095). Blends off was already in the guide's Setup table; the brief, already
+  sent, stays as it is.
 - 1.0 wishes (FINDINGS has the detail), each to discuss: one translation path for every selector the shaper builds
   (N22); a startup log or development hint when `MaxBlendSides` is 0; docs on how `o.SelectorPolicy`,
   `Create(policy)` and `QueryPreset.Policy` combine; rename `PaginatedList<T>` to `Page<T>` now that it isn't a list;
   a short "coming from 0.15" checklist at the top of `upgrading-to-1.0.md`.
+  - Settled 2026-12-11 (owner): the translation path is decision 134. The blends-off hint: no log or Development
+    hint (no logging dependency or environment option for one message; the 400 is the client's); the docs already say
+    it where blends are explained (report-builder guide, with the 400's text), in the options reference, the checklist
+    and the upgrade guide. The miss was the brief (N23). How the policies combine: a paragraph in
+    `configuration.md` (intersection, in no order; the preset's versions under all; app selectors get the preset only).
+    `PaginatedList<T>` → `Page<T>`: decision 136, built.
+    A "Step by step" list at the top of `upgrading-to-1.0.md`, for any preview (not "from 0.15").
 
 ### Feedback from the Shapely Lens demo (2026-12-07)
 
@@ -1341,19 +1356,32 @@ PropertySelectors `0.12.0-preview`, QueryShaper + EF + `.SqlServer` `0.16.0-prev
 nullable (`double` → `double?` in `typeName`), same rows and values (the brief didn't list that kind; re-recorded).
 Tests 257/257 after adapting (6 intended failures before), `.http` 30/30. No regressions. R20 confirmed closed; R19
 unchanged.
-- [ ] **R21. A `Round` with no column in it rounds half to even on SQL Server** (bug; cause confirmed in code).
+- [x] **R21. A `Round` with no column in it rounds half to even on SQL Server** (bug; cause confirmed in code).
   `Round(2.5)`, a rounded `let` value, or the filter `Round(2.5) == 3` give 2; on a column or in memory, 3. The SQL
   Server preset's version (`PlainRound`) drops `MidpointRounding.AwayFromZero` so EF translates `Math.Round(x)` to
   `ROUND`; but EF evaluates a column-free subtree in .NET before translating, where `Math.Round(2.5)` is 2.
   PostgreSQL's `RoundInNumeric` drops the argument the same way, so probably the same there (untested). Possible fix:
   rewrite only an operand that reads a column, and leave column-free calls with `AwayFromZero`; a kit test per
-  provider. Pinned by a Lens test.
-- [ ] **R22. Stores are missing from the upgrade guide** (docs). `upgrading-to-1.0.md` never mentions stores, and
+  provider. Pinned by a Lens test. Found while building 134: the same stripped call evaluated in .NET (an in-memory
+  source read under a preset) rounds half to even on all three presets, so the fix must hold in memory too.
+  **Done 2026-12-11 (decision 135, owner):** the presets leave a call that reads no row the built-in (all three
+  wrong before, not only SQL Server), and an in-memory source the app hands the shaper is read under the app's rules
+  with no preset (099.2). Kit `ColumnFreeRoundProviderTests` (18, all failing without the fix). Unreleased;
+  QueryShaper 1994, provider tests 1592 pass. Revisit pinned under step 8 (owner).
+- [x] **R22. Stores are missing from the upgrade guide** (docs). `upgrading-to-1.0.md` never mentions stores, and
   `providers.md` offers both "chain `MappedOnly` in one preset" and "a store each" without saying when each fits.
+  **Done 2026-12-11:** a Setup row in the guide (one preset → a store per database, 099); a "Chain `MappedOnly`, or a
+  store each?" table in `providers.md`.
 - 1.0 wishes, each to discuss: startup refuses a source registered outside every store when stores exist and
   `QueryPreset` is null; `IQueryShaper.Policy` includes no store's preset in a stores-only app; the guide's Behavior
   table could list the cursor 400s that are now 200s (104); the brief's list of expected differences missed nullable
   division types.
+  - Settled 2026-12-11 (owner): a source outside every store: decision 137, built (startup check, also a store with a
+    null preset; not compile time). Nullable division: the guide has the row; the brief is sent. `IQueryShaper.Policy`
+    with stores: docs only (its XML remarks and `configuration.md` point to the description's `Functions`). Cursor
+    400s now 200 (104) and the order error at `order[0]` (100): two Behavior rows in the guide. Caps that disagree
+    (`MaxRowSetRows` 50,000 vs `MaxBlendSideRows` 10,000): a line in the report-builder guide's row set Size bullet.
+    Lens notes for R6: a field order on `X|Coalesce(…)` flips one order's nulls without a column (still open).
 
 Worked well (batch 5): one `Create(filter)` per request hid `Employee.Salary` and the complex `Customer.Contact`
 everywhere a selector goes (columns, filters, condition fields, keys, having, let, navigations, aggregates, relations,
@@ -2323,6 +2351,17 @@ reflection where possible, and go through every trick in the book.
     `0.16.0-preview`, which the three provider packages now inherit), drop the suppression files, repack clean.
     **Done 2026-12-11:** all seven pack with no errors or warnings; the kit still has no baseline.
   - [ ] Publish the `.Specification.Tests` kit with 1.0 (the `adding-a-provider` guide and its README point to it).
+  - [x] 📌 **Revisit (owner, 2026-12-11): how rounding half away from zero, and built-ins like it, are kept equal
+    across .NET and each database.** The owner wants to be fully aware of how this is managed. Today (101, 134, 135):
+    the built-in `Round` is `Math.Round(…, AwayFromZero)`; each preset rewrites it to a form EF translates
+    (`Math.Round(x, d)`, which the databases round away from zero, but .NET to even); 135 keeps the built-in where EF
+    computes in .NET (no row read) and keeps presets off in-memory sources. To review: every preset rewrite whose .NET
+    meaning differs from the database's (SQLite's decimal math as `double`, date differences, accent folding, …),
+    where each one can still run in .NET, and whether the kit proves each equal to the built-in.
+    Frame agreed 2026-12-11 (owner): PropertySelectors' built-ins mean what C# means, except documented safety rules;
+    the presets adapt them per database. Inventory and order: [csharp-semantics-review.md](csharp-semantics-review.md).
+    **Done 2026-12-11:** decisions 138 (`Round` is C#'s), 139 (`CountDistinct` kept), 140 (cast truncation to PostgreSQL's
+    preset), 141 (checked casts), 142 (`double` / 0 is null), 143 (casts not offered). Unreleased.
   - [ ] 8d. Brief `shapely-lens` and `shapely-shop` (both on PropertySelectors `0.11.0-preview` / QueryShaper
     `0.15.0-preview`): the upgrade guide `docs/upgrading-to-1.0.md` covers every change since; Lens must set
     `MaxBlendSides` for its blends (122). Findings logged in their ROADMAP sections.
