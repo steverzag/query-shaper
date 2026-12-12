@@ -1108,6 +1108,28 @@ Npgsql EF 10.0.3 → 10.0.4 (the `.PostgreSql` package's floor; central pinning 
     `PaginatedList<T>` → `Page<T>`: decision 136, built.
     A "Step by step" list at the top of `upgrading-to-1.0.md`, for any preview (not "from 0.15").
 
+#### Against `0.17.0-preview` (2026-12-11)
+
+Report in ShapelyShop's `docs/FINDINGS.md`, "Against 0.17.0-preview". Changes: the four bumps and one line in
+`Program.cs` (N24); no `Page<T>` rename needed, no map or default order tripped the checks (both broken on purpose: the
+messages are clear). Tests 124/124, `.http` 148/148, same rows 146/148 (the 2 are view lists; no value changed). N22 and
+N23 confirmed fixed. `Round` probes as decision 138 says (literal 2, column 3, a row set's `Round(2.5)` 3 → 2).
+
+- [ ] **N24. "Fails at startup" means "when the shaper is first resolved"** (doc gap / rough edge). `CheckAppSelectors`
+  (and 137's store check) run in `DefaultQueryShaper`'s constructor: in ASP.NET the app starts, `/health` is 200, and
+  every shaper request is a 500, re-running the check each time since the singleton keeps throwing. Only `errors.md`
+  says so. Ask: run the checks at host start, or document resolving the shaper eagerly.
+- [ ] **N25. `Round(x, digits)` out of range is a 500 in .NET** (bug, from before 0.16). Digits outside 0–28
+  (`decimal`) or 0–15 (`double`) throw wherever `Round` runs in .NET (row set, blend, literal), while
+  `Subtotal|Round(-1)` works in SQL; `Subtotal|Round(99)` is a 400 that blames a cast. Ask: check the digits when
+  parsed.
+- [ ] **N26. A member the preset hides reads "was not found"** (error message) in the outer two messages; only the
+  innermost says "is not allowed".
+- Guide: Step by step answers wish 5, but step 7 repeats the "startup" wording (N24), and Requirements names NU1605
+  where central transitive pinning gives NU1109. The `configuration.md` policies paragraph answers wish 3. Wish 2 (a
+  hint when blends are off) is raised again: settled 2026-12-11 as docs only; step 5 covers upgrades.
+- Still wanted at 1.0: N24, N25, N26, wish 2.
+
 ### Feedback from the Shapely Lens demo (2026-12-07)
 
 A second demo app (Shapely Lens: a mini BI report builder, .NET 10, EF Core 10.0.15, SQL Server 2022 under Aspire,
@@ -1382,6 +1404,32 @@ unchanged.
     400s now 200 (104) and the order error at `order[0]` (100): two Behavior rows in the guide. Caps that disagree
     (`MaxRowSetRows` 50,000 vs `MaxBlendSideRows` 10,000): a line in the report-builder guide's row set Size bullet.
     Lens notes for R6: a field order on `X|Coalesce(…)` flips one order's nulls without a column (still open).
+
+#### Against `0.17.0-preview` (2026-12-11)
+
+Report in ShapelyLens's `docs/FINDINGS.md`, "Against 0.17.0-preview". Changes: the four bumps; no `Page<T>` rename
+needed; the R21 test re-pinned to the settled behavior; `PreviewSeventeenTests` (4) added; `Program.cs` resolves
+`IQueryShaperFactory` eagerly (R24). App-side: the committed 0.16 tree had every source outside a store and no
+`QueryPreset` (the store setup FINDINGS described was never committed); Lens rewrote the stores and ran the 0.16 suite on
+them (257/257) before bumping. 137 would have caught it; both its messages name the culprit and the fix. Tests 261/261
+(bump only: 256/257, the R21 row-set line, intended); the 22 saved reports identical. Only midpoint `Round`s in memory
+changed (row sets, blend columns, column-free values); in one blend the same selector is 3 in a side (SQL) and 2 in
+the blend's columns.
+
+- [x] **R23. The guide's 135 row said in-memory `Round` "rounds half away from zero again"** (docs). Fixed 2026-12-11:
+  it's C#'s, half to even (138).
+- [ ] **R24. The "startup" checks run when the shaper is first created** (same as the shop's N24). Suggests a hosted
+  service or `ValidateOnStart` in `AddQueryShaper`, or docs that say "first created" with the one-line workaround.
+- [ ] **R25. The "Chain `MappedOnly`, or a store each?" table has two rows that fit Lens and disagree** (docs). One
+  engine, two `DbContext`s on two databases: "one engine, several contexts" says chain, "several databases" says a
+  store each. Suggests keying the rows on databases first.
+- Asks answered: stores in the guide (R22 closed, R25 left), `IQueryShaper.Policy` (nit: the XML summary still says to
+  pass it to `FunctionCatalog.After`; only the remark takes that back for stores), the cursor and `order[0]` rows, the
+  caps line.
+- Rounding: keeps C#'s for now (no saved report rounds a midpoint). Wants an opt-in, a preset flag or a documented
+  recipe, for half away from zero in memory while SQL still uses `ROUND`: a custom `Round` replaces the built-in on
+  SQL columns too, and `custom-functions.md` doesn't say whether EF translates an `AwayFromZero` body on SQL Server.
+- For 1.0: checks at host start; one rounding everywhere as an opt-in; R6–R10 and R19 still open.
 
 Worked well (batch 5): one `Create(filter)` per request hid `Employee.Salary` and the complex `Customer.Contact`
 everywhere a selector goes (columns, filters, condition fields, keys, having, let, navigations, aggregates, relations,
@@ -2356,8 +2404,10 @@ reflection where possible, and go through every trick in the book.
     All 7 pack; PropertySelectors needs no suppressions, QueryShaper 6 and the EF add-on 4, all from `Page<T>`
     (136). Ranges `[0.13.0-preview, 0.14.0-a)` and `[0.17.0-preview, 0.18.0-a)`. Release tests: PropertySelectors
     3114, QueryShaper 1996, provider tests 1592. The kit is packed, not published.
-  - [ ] 8f. Publish (owner), raise the baselines (`0.13.0-preview`, `0.17.0-preview`) and delete the suppressions.
-  - [ ] 8g. Demo recheck: briefs for both demos (the startup checks of 134 and 137, `Round` (138), `Page<T>`).
+  - [x] 8f. Published (owner, 2026-12-11); baselines raised to `0.13.0-preview` and `0.17.0-preview`, suppressions
+    deleted; all 7 repack clean.
+  - [x] 8g. Demo recheck: briefs `docs/demos/shapely-shop-0.17-brief.md` and `shapely-lens-0.17-brief.md` sent
+    2026-12-11 (startup checks of 134 and 137, `Round` (138), `Page<T>`); reports in 2026-12-11: no regressions; findings N24–N26, R23–R25 logged in the demo sections.
   - [x] 📌 **Revisit (owner, 2026-12-11): how rounding half away from zero, and built-ins like it, are kept equal
     across .NET and each database.** The owner wants to be fully aware of how this is managed. Today (101, 134, 135):
     the built-in `Round` is `Math.Round(…, AwayFromZero)`; each preset rewrites it to a form EF translates
