@@ -9,6 +9,16 @@ range it depends on. Releases are tagged `queryshaper-v<version>`.
 
 ## [Unreleased]
 
+## [0.17.0-preview] - 2026-12-11
+
+A preview before 1.0 with the fixes from the demos' `0.16.0-preview` reports (decisions 134–137) and the C#
+semantics review. Depends on Steverzag.PropertySelectors `[0.13.0-preview, 0.14.0-a)`. Targets `net10.0` only. A minor
+release under decision 032 (it breaks); package validation passes against `0.16.0-preview`, with the changes listed
+in `CompatibilitySuppressions.xml`.
+
+Moving from an earlier preview: [Upgrading to 1.0](../../docs/upgrading-to-1.0.md), one guide for every package,
+with the old and new names side by side.
+
 ### Breaking
 - With stores and no `QueryPreset`, a source in no store or a store with a null preset stops the shaper when it's
   created (decision 137); it ran with no preset. Move the source into a store, or use `new QueryPreset()` for none.

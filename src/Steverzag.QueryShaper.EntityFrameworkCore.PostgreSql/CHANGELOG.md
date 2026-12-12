@@ -6,6 +6,14 @@ the EF family's tag, `queryshaper-entityframeworkcore-v<version>`.
 
 ## [Unreleased]
 
+## [0.17.0-preview] - 2026-12-11
+
+A preview before 1.0. Built against `Npgsql.EntityFrameworkCore.PostgreSQL` 10.0.4 on `net10.0`; depends on
+Steverzag.QueryShaper.EntityFrameworkCore `0.17.0-preview`.
+
+Moving from an earlier preview: [Upgrading to 1.0](../../docs/upgrading-to-1.0.md), one guide for every package,
+with the old and new names side by side.
+
 ### Changed
 - The preset truncates before `ToInt()` and `ToLong()` cast a `double`, `float` or `decimal` (decision 140), since
   PostgreSQL's cast rounds; PropertySelectors no longer does. Without the preset, PostgreSQL rounds there.

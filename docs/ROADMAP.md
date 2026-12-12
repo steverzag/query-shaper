@@ -2351,6 +2351,13 @@ reflection where possible, and go through every trick in the book.
     `0.16.0-preview`, which the three provider packages now inherit), drop the suppression files, repack clean.
     **Done 2026-12-11:** all seven pack with no errors or warnings; the kit still has no baseline.
   - [ ] Publish the `.Specification.Tests` kit with 1.0 (the `adding-a-provider` guide and its README point to it).
+  - [x] **8e. Another preview** (owner, 2026-12-11), for the demos' 0.16 findings and the C# semantics review
+    (134–143): PropertySelectors `0.13.0-preview`, QueryShaper and the EF family `0.17.0-preview`, packed 2026-12-11.
+    All 7 pack; PropertySelectors needs no suppressions, QueryShaper 6 and the EF add-on 4, all from `Page<T>`
+    (136). Ranges `[0.13.0-preview, 0.14.0-a)` and `[0.17.0-preview, 0.18.0-a)`. Release tests: PropertySelectors
+    3114, QueryShaper 1996, provider tests 1592. The kit is packed, not published.
+  - [ ] 8f. Publish (owner), raise the baselines (`0.13.0-preview`, `0.17.0-preview`) and delete the suppressions.
+  - [ ] 8g. Demo recheck: briefs for both demos (the startup checks of 134 and 137, `Round` (138), `Page<T>`).
   - [x] 📌 **Revisit (owner, 2026-12-11): how rounding half away from zero, and built-ins like it, are kept equal
     across .NET and each database.** The owner wants to be fully aware of how this is managed. Today (101, 134, 135):
     the built-in `Round` is `Math.Round(…, AwayFromZero)`; each preset rewrites it to a form EF translates

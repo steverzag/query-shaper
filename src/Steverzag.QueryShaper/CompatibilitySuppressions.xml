@@ -1,0 +1,46 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<!-- https://learn.microsoft.com/dotnet/fundamentals/package-validation/diagnostic-ids -->
+<Suppressions xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns:xsd="http://www.w3.org/2001/XMLSchema">
+  <Suppression>
+    <DiagnosticId>CP0001</DiagnosticId>
+    <Target>T:Steverzag.QueryShaper.PaginatedList`1</Target>
+    <Left>lib/net10.0/Steverzag.QueryShaper.dll</Left>
+    <Right>lib/net10.0/Steverzag.QueryShaper.dll</Right>
+    <IsBaselineSuppression>true</IsBaselineSuppression>
+  </Suppression>
+  <Suppression>
+    <DiagnosticId>CP0002</DiagnosticId>
+    <Target>M:Steverzag.QueryShaper.Linq.PaginationExtensions.Paginate``1(System.Linq.IQueryable{``0},Steverzag.QueryShaper.PageRequest)</Target>
+    <Left>lib/net10.0/Steverzag.QueryShaper.dll</Left>
+    <Right>lib/net10.0/Steverzag.QueryShaper.dll</Right>
+    <IsBaselineSuppression>true</IsBaselineSuppression>
+  </Suppression>
+  <Suppression>
+    <DiagnosticId>CP0002</DiagnosticId>
+    <Target>M:Steverzag.QueryShaper.Linq.PaginationExtensions.Paginate``1(System.Linq.IQueryable{``0},System.Int32,System.Int32)</Target>
+    <Left>lib/net10.0/Steverzag.QueryShaper.dll</Left>
+    <Right>lib/net10.0/Steverzag.QueryShaper.dll</Right>
+    <IsBaselineSuppression>true</IsBaselineSuppression>
+  </Suppression>
+  <Suppression>
+    <DiagnosticId>CP0002</DiagnosticId>
+    <Target>M:Steverzag.QueryShaper.QueryShaperPagingExtensions.Page``1(Steverzag.QueryShaper.IQueryShaper,System.Linq.IQueryable{``0},Steverzag.QueryShaper.QueryRequest)</Target>
+    <Left>lib/net10.0/Steverzag.QueryShaper.dll</Left>
+    <Right>lib/net10.0/Steverzag.QueryShaper.dll</Right>
+    <IsBaselineSuppression>true</IsBaselineSuppression>
+  </Suppression>
+  <Suppression>
+    <DiagnosticId>CP0002</DiagnosticId>
+    <Target>M:Steverzag.QueryShaper.QueryShaperPagingExtensions.Page``2(Steverzag.QueryShaper.IQueryShaper,System.Linq.IQueryable{``0},Steverzag.QueryShaper.QueryRequest)</Target>
+    <Left>lib/net10.0/Steverzag.QueryShaper.dll</Left>
+    <Right>lib/net10.0/Steverzag.QueryShaper.dll</Right>
+    <IsBaselineSuppression>true</IsBaselineSuppression>
+  </Suppression>
+  <Suppression>
+    <DiagnosticId>CP0002</DiagnosticId>
+    <Target>M:Steverzag.QueryShaper.TablePage.#ctor(System.Collections.Generic.IReadOnlyList{Steverzag.QueryShaper.TableColumn},Steverzag.QueryShaper.PaginatedList{System.Object[]})</Target>
+    <Left>lib/net10.0/Steverzag.QueryShaper.dll</Left>
+    <Right>lib/net10.0/Steverzag.QueryShaper.dll</Right>
+    <IsBaselineSuppression>true</IsBaselineSuppression>
+  </Suppression>
+</Suppressions>

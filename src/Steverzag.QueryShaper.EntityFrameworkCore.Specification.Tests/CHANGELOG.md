@@ -6,6 +6,14 @@ the EF family's tag, `queryshaper-entityframeworkcore-v<version>`.
 
 ## [Unreleased]
 
+## [0.17.0-preview] - 2026-12-11
+
+Packed with the EF family; published with 1.0. Built on `net10.0` against xUnit 2.9.2 (`xunit.assert`,
+`xunit.extensibility.core`); depends on Steverzag.QueryShaper.EntityFrameworkCore `0.17.0-preview`.
+
+Moving from an earlier preview: [Upgrading to 1.0](../../docs/upgrading-to-1.0.md), one guide for every package,
+with the old and new names side by side.
+
 ### Added
 - `MapProviderTests`: a map's `Round` and a default order on it run in the SQL, with the built-in's results (decision
   134).

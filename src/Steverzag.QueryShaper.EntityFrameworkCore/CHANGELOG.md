@@ -11,6 +11,15 @@ against and the Steverzag.QueryShaper range it depends on. Releases are tagged
 
 ## [Unreleased]
 
+## [0.17.0-preview] - 2026-12-11
+
+A preview before 1.0. Built against EF Core 10 (`Microsoft.EntityFrameworkCore` 10.0.15) on `net10.0`. Depends on
+Steverzag.QueryShaper `[0.17.0-preview, 0.18.0-a)`. A minor release (it breaks: `Page<T>`); package validation passes
+against `0.16.0-preview`, with the changes listed in `CompatibilitySuppressions.xml`.
+
+Moving from an earlier preview: [Upgrading to 1.0](../../docs/upgrading-to-1.0.md), one guide for every package,
+with the old and new names side by side.
+
 ### Breaking
 - `PageAsync` returns `Page<T>`, the renamed `PaginatedList<T>` (decision 136).
 
