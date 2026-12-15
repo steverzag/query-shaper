@@ -12,9 +12,10 @@ namespace Steverzag.QueryShaper.Tests.Requests
 			.ConfigureDefaultOrder<Product>([new(nameof(Product.Id))])
 			.ConfigureDefaultOrder<Review>([new(nameof(Review.Id))])
 			.ConfigureSearch<Product>([nameof(Product.Name)])
-			.AddSource("Products", (TestDbContext db) => db.Products.Where(p => p.IsActive))
-			.AddSource("Categories", (TestDbContext db) => db.Categories)
-			.AddSource("Reviews", (TestDbContext db) => db.Reviews);
+			.Store((TestDbContext db) => db, new QueryPreset(), s => s
+				.AddSource("Products", db => db.Products.Where(p => p.IsActive))
+				.AddSource("Categories", db => db.Categories)
+				.AddSource("Reviews", db => db.Reviews));
 	}
 
 	/// <summary>Unions of named sources (decision 089.2–8, 12): branches appended into typed slots, used by alias.</summary>

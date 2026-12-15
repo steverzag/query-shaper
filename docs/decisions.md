@@ -5887,14 +5887,14 @@ Each preset adapts to its database; where a database's function means something 
 say so and the kit asserts it.
 
 ### 144: Stores are required and bound to their context; sources and relations live in them (2026-12-12)
-**Status:** accepted (owner, 2026-12-12), not built. Configuration rethink after the 0.17 reports. Amends 090, 099, 137
+**Status:** accepted (owner, 2026-12-12); stores and sources built 2026-12-15, relations not yet. Configuration rethink after the 0.17 reports. Amends 090, 099, 137
 (and takes up the compile-time form 137 declined).
 **Context:** a preset comes from `QueryShaperOptions.QueryPreset` or a store; sources and relations are registered by
 name with a factory over the bound context, so a source can read another database than its store's, a relation can
 target another store's source (a 400 at request time), and 137's checks run when the shaper is first created.
 **Decision:**
 1. Every named source is in a store. A store is bound to its context type through a selector from the bound context:
-   `Store<TContext, TDb>(ctx => ctx.Sales, preset, s => …)` (shape to be settled when built).
+   `Store<TContext, TDb>(ctx => ctx.Sales, preset, s => …)` (shape: 10).
 2. The store's name is optional and defaults to `TDb`'s type name (shown as is in descriptions and messages; name the
    store if clients see them). Two stores with the same `TDb` must be named.
 3. The app-wide preset stays, as the default store: the one direct `IQueryable` reads use when they pick no store.
@@ -5918,3 +5918,24 @@ target another store's source (a 400 at request time), and 137's checks run when
 scoping), `(ctx, db)` factories (reopen the other databases), relations per source (repeated per source of a type).
 **Consequence:** breaking configuration change: another preview before 1.0. Still lazy: `MappedOnly<TDb>()` (reads the
 model from DI) and 134's selector checks, left to N24/R24.
+
+**Signature settled (owner, 2026-12-15), before the build:**
+10. The shape of 1, with every type argument inferred (checked with a compiled stub):
+    ```csharp
+    b.Store((ReportContext c) => c.Sales, SqlServerPresets.Default.MappedOnly<SalesDb>(), s => s
+        .AddSource("Contacts", db => db.Contacts.Where(c => c.TenantId == db.TenantId), out var contacts)
+        .AddSource("WebVisits", db => db.WebVisits, out var visits)
+        .AddRelationMany("Visits", visits, (Contact c) => c.Id, v => v.ContactId)
+        .AddRelationMany("Notes", db => db.Notes.Where(n => !n.Deleted), (Contact c) => c.Id, n => n.ContactId))
+     .Store("Archive", (ReportContext c) => c.Archive, archivePreset, s => s
+        .AddSource("OldContacts", db => db.Contacts));
+    ```
+    The name, when given, comes first. An app bound to its one `DbContext` writes `(AppDb db) => db`. `AddSource` and
+    the relation methods leave `QueryShaperConfigurationBuilder` for `StoreBuilder<TDb>`. The handle is
+    `SourceHandle<TDb, T>` (working name).
+11. A store's preset is required and not null; `new QueryPreset()` for no database rules. It replaces 137's check.
+12. An async source gives no handle (amends 6): nothing would accept one. Additive later.
+13. A handle from another store with the same `TDb` (a replica) compiles, so it throws at registration (completes 9).
+14. A second store with the same name, given or defaulted, throws, also from another configuration class. An app that
+    splits its configuration calls extension methods on `StoreBuilder<TDb>` from one `Store` block. Reopening a store
+    would need a rule for presets or selectors that differ; additive later.

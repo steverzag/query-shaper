@@ -16,8 +16,9 @@ namespace Steverzag.QueryShaper.Tests.Requests
 			.ConfigureDefaultOrder<Product>([new(nameof(Product.Id))])
 			.ConfigureDefaultOrder<Review>([new(nameof(Review.Id))])
 			.ConfigureSearch<Product>([nameof(Product.Name)])
-			.AddSource("Products", (BlendContext c) => c.Db.Products)
-			.AddSource("Reviews", (BlendContext c) => c.Db.Reviews)
+			.Store((BlendContext c) => c, SqlitePresets.Default, s => s
+				.AddSource("Products", c => c.Db.Products)
+				.AddSource("Reviews", c => c.Db.Reviews))
 			.AddRowSets((BlendContext c, string key, CancellationToken _) => ValueTask.FromResult(c.Sets.GetValueOrDefault(key)));
 	}
 

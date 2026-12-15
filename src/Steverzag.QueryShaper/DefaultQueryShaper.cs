@@ -24,7 +24,7 @@ namespace Steverzag.QueryShaper
 		private readonly IReadOnlyDictionary<NamedSource, IQueryable>? _resolved;
 		private readonly bool _inMemory;
 
-		private DefaultQueryShaper(DefaultQueryShaper basis, SelectorPolicy unboundPolicy, object? context, QueryShaperOptions? options = null, IReadOnlyDictionary<NamedSource, IQueryable>? resolved = null, SelectorPolicy? appPolicy = null, Store? store = null, bool switchStore = false, bool inMemory = false)
+		private DefaultQueryShaper(DefaultQueryShaper basis, SelectorPolicy unboundPolicy, object? context, QueryShaperOptions? options = null, IReadOnlyDictionary<NamedSource, IQueryable>? resolved = null, SelectorPolicy? appPolicy = null, Store? store = null, bool inMemory = false)
 		{
 			_inMemory = inMemory || basis._inMemory;
 			_mapper = basis._mapper;
@@ -35,7 +35,7 @@ namespace Steverzag.QueryShaper
 			_resolved = resolved ?? (ReferenceEquals(context, basis._context) ? basis._resolved : null);
 			_unboundPolicy = unboundPolicy;
 			_appPolicy = appPolicy ?? basis._appPolicy;
-			_store = switchStore ? store : basis._store;
+			_store = store ?? basis._store;
 			_rootOptions = basis._rootOptions;
 			_policy = context is null || _sources.Relations.Count == 0
 				? unboundPolicy
@@ -108,7 +108,7 @@ namespace Steverzag.QueryShaper
 		public IReadOnlyList<SourceDescription> DescribeSources(int depth = 2)
 		{
 			QueryDescriber.CheckDepth(depth, from: null, _options);
-			return [.. _sources.All.Select(s => new SourceDescription(s.Name, s.Store?.Name, s.Use(new SourceDescriber(In(s), from: null, depth))))];
+			return [.. _sources.All.Select(s => new SourceDescription(s.Name, s.Store.Name, s.Use(new SourceDescriber(In(s), from: null, depth))))];
 		}
 
 		public QueryDescription DescribeSource(string name, string? from = null, int depth = 2)

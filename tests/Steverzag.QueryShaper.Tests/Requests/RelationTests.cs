@@ -18,24 +18,28 @@ namespace Steverzag.QueryShaper.Tests.Requests
 			.AddRelationOne("Product", to: "Products", (Review r) => r.ProductId, (Product p) => p.Id)
 			.AddRelationMany("ReviewRows", to: "Reviews", (Product p) => p.Id, (Review r) => r.ProductId)
 			.AddRelationMany("Elsewhere", to: "Elsewhere", (Product p) => p.Id, (Review r) => r.Id)
-			.AddSource("Products", (TestDbContext db) => db.Products.Where(p => p.IsActive))
-			.AddSource("Categories", (TestDbContext db) => db.Categories)
-			.AddSource("Reviews", (TestDbContext db) => db.Reviews)
-			.AddSource("Elsewhere", (OtherContext other) => Array.Empty<Review>().AsQueryable());
+			.Store((TestDbContext db) => db, new QueryPreset(), s => s
+				.AddSource("Products", db => db.Products.Where(p => p.IsActive))
+				.AddSource("Categories", db => db.Categories)
+				.AddSource("Reviews", db => db.Reviews))
+			.Store((OtherContext other) => other, new QueryPreset(), s => s
+				.AddSource("Elsewhere", other => Array.Empty<Review>().AsQueryable()));
 	}
 
 	public sealed class UnknownTargetConfiguration : QueryShaperConfiguration
 	{
 		protected override void OnConfiguring(QueryShaperConfigurationBuilder builder) => builder
 			.AddRelationMany("ReviewRows", to: "Reviewz", (Product p) => p.Id, (Review r) => r.ProductId)
-			.AddSource("Reviews", (TestDbContext db) => db.Reviews);
+			.Store((TestDbContext db) => db, new QueryPreset(), s => s
+				.AddSource("Reviews", db => db.Reviews));
 	}
 
 	public sealed class WrongTargetConfiguration : QueryShaperConfiguration
 	{
 		protected override void OnConfiguring(QueryShaperConfigurationBuilder builder) => builder
 			.AddRelationMany("ReviewRows", to: "Categories", (Product p) => p.Id, (Review r) => r.ProductId)
-			.AddSource("Categories", (TestDbContext db) => db.Categories);
+			.Store((TestDbContext db) => db, new QueryPreset(), s => s
+				.AddSource("Categories", db => db.Categories));
 	}
 
 	public sealed class ClashingRelationConfiguration : QueryShaperConfiguration

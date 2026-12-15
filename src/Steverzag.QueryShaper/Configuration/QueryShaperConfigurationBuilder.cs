@@ -1,6 +1,7 @@
 using System.Linq.Expressions;
 using System.Reflection;
 using Steverzag.PropertySelectors;
+using Steverzag.PropertySelectors.Metadata;
 using Steverzag.PropertySelectors.Registration;
 using Steverzag.QueryShaper.Extensibility;
 
@@ -110,93 +111,55 @@ namespace Steverzag.QueryShaper.Configuration
 		}
 
 		/// <summary>
-		/// Registers a named source: a table a table request may name in <c>source</c>, built per request from the context
-		/// the endpoint binds with <see cref="IQueryShaper.WithContext{TContext}(TContext)"/>, with the row restrictions
-		/// the server applies, such as the tenant or soft delete.
+		/// Registers a store: the sources read together from one <typeparamref name="TDb"/>, such as a <c>DbContext</c>, under
+		/// the preset that says what its database can run. The store takes the type's name.
 		/// </summary>
 		/// <remarks>
-		/// A request never names anything else, and an unknown name is a 400 that lists nothing. The source's type gets its
-		/// search, default order and selector policy as when an endpoint passes it. List the catalog for a UI with
-		/// <see cref="IQueryShaper.DescribeSources(int)"/>. See "Named sources" in <c>docs/query-shaper/guides/report-builder.md</c>.
+		/// Every named source is in a store. A request on a store's source is checked against the store's preset, with the
+		/// app's <see cref="QueryShaperOptions.SelectorPolicy"/> on top. A union reads the sources of one store, and a
+		/// relation read from a store's source must target a source of the same store; read sources of different stores side
+		/// by side in a blend. <see cref="QueryShaperOptions.QueryPreset"/> is for the queries an endpoint passes itself; pick
+		/// a store for one with <see cref="IQueryShaper.InStore{TDb}"/>. To split a large store, write extension methods on
+		/// <see cref="StoreBuilder{TDb}"/> and call them here.
 		/// </remarks>
-		/// <typeparam name="TContext">The type the shaper is bound to, such as the app's <c>DbContext</c>.</typeparam>
-		/// <typeparam name="T">The source type.</typeparam>
-		/// <param name="name">The name a request uses, unique ignoring case.</param>
-		/// <param name="factory">Builds the source from the bound context, once per request that names it.</param>
+		/// <typeparam name="TContext">The type the shaper is bound to with <see cref="IQueryShaper.WithContext{TContext}(TContext)"/>.</typeparam>
+		/// <typeparam name="TDb">What the store's sources are read from.</typeparam>
+		/// <param name="database">Reads the store's database from the bound context; <c>(AppDb db) => db</c> when it's the context itself.</param>
+		/// <param name="preset">What the store's database can run, such as <c>SqlServerPresets.Default</c>; <c>new QueryPreset()</c>
+		/// for no database rules, such as for in-memory lists.</param>
+		/// <param name="configure">Registers the store's sources.</param>
 		/// <returns>This builder, to chain more calls.</returns>
-		/// <exception cref="ArgumentException">The name is blank, or starts or ends with white space.</exception>
-		/// <exception cref="InvalidOperationException">A source with the same name, ignoring case, is already registered.</exception>
-		/// <example><code>b.AddSource("Leads", (AppDb db) => db.Leads.Where(l => l.TenantId == db.TenantId));</code></example>
-		public QueryShaperConfigurationBuilder AddSource<TContext, T>(string name, Func<TContext, IQueryable<T>> factory)
-		{
-			Sources.Add(name, factory);
-			return this;
-		}
-
-		/// <summary>
-		/// Registers a named source as <see cref="AddSource{TContext, T}(string, Func{TContext, IQueryable{T}})"/> does, with a
-		/// factory that can await before it builds the query, such as to read the ids that scope it from another database.
-		/// </summary>
-		/// <remarks>
-		/// The factory runs once per read, before the request is planned, so it's read only through the async entry points
-		/// (<c>TableAsync</c>, <see cref="IQueryShaper.QueryTableAsync"/>, <c>CursorTableAsync</c>,
-		/// <see cref="IQueryShaper.QueryCursorTableAsync"/>, <c>ValidateAsync</c>), as every read of what a request names is.
-		/// A request may name it as its source, a union branch's or a blend side's. A relation can't target it: a
-		/// relation reads its target inside the query. Describing and completing need only its type, so they work as for
-		/// any source; with a data source, use <see cref="IQueryShaper.DescribeSourceAsync"/> and <see cref="IQueryShaper.CompleteAsync"/>.
-		/// </remarks>
-		/// <typeparam name="TContext">The type the shaper is bound to, such as the app's <c>DbContext</c>.</typeparam>
-		/// <typeparam name="T">The source type.</typeparam>
-		/// <param name="name">The name a request uses, unique ignoring case.</param>
-		/// <param name="factory">Builds the source from the bound context, once per read that names it.</param>
-		/// <returns>This builder, to chain more calls.</returns>
-		/// <exception cref="ArgumentException">The name is blank, or starts or ends with white space.</exception>
-		/// <exception cref="InvalidOperationException">A source with the same name, ignoring case, is already registered.</exception>
+		/// <exception cref="InvalidOperationException">A store with the same name, ignoring case, is already registered, such as another on <typeparamref name="TDb"/>: give it a name.</exception>
 		/// <example>
 		/// <code>
-		/// b.AddSource("WebEvents", async (ReportContext ctx, CancellationToken ct) =>
-		/// {
-		///     var ids = await ctx.Sales.Customers.Where(c => c.Region == ctx.Region).Select(c => c.Id).ToListAsync(ct);
-		///     return ctx.Events.WebEvents.Where(e => ids.Contains(e.CustomerId));
-		/// });
+		/// b.Store((ReportContext c) => c.Sales, SqlServerPresets.Default.MappedOnly&lt;SalesDb&gt;(), s => s
+		///         .AddSource("Leads", db => db.Leads))
+		///  .Store((ReportContext c) => c.Events, PostgreSqlPresets.Default, s => s
+		///         .AddSource("WebEvents", db => db.WebEvents));
 		/// </code>
 		/// </example>
-		public QueryShaperConfigurationBuilder AddSource<TContext, T>(string name, Func<TContext, CancellationToken, ValueTask<IQueryable<T>>> factory)
-		{
-			Sources.Add(name, factory);
-			return this;
-		}
+		public QueryShaperConfigurationBuilder Store<TContext, TDb>(Func<TContext, TDb> database, QueryPreset preset, Action<StoreBuilder<TDb>> configure)
+			where TDb : class
+			=> Store(TypeDisplay.Name(typeof(TDb)), database, preset, configure);
 
 		/// <summary>
-		/// Registers a store: the sources one query engine reads together, such as one database, under the preset that says
-		/// what it can run.
+		/// Registers a store as <see cref="Store{TContext, TDb}(Func{TContext, TDb}, QueryPreset, Action{StoreBuilder{TDb}})"/>
+		/// does, with a name of its own: for a second store on the same type, or when clients see the names.
 		/// </summary>
-		/// <remarks>
-		/// A request on a store's source is checked against the store's preset instead of
-		/// <see cref="QueryShaperOptions.QueryPreset"/>, with the app's <see cref="QueryShaperOptions.SelectorPolicy"/> on top.
-		/// A union reads the sources of one store, and a relation read from a store's source must target a source of the
-		/// same store; read sources of different stores side by side in a blend. Sources registered outside a store use
-		/// <see cref="QueryShaperOptions.QueryPreset"/>, so an app on one database needs no store.
-		/// </remarks>
-		/// <param name="name">The store's name, unique ignoring case, shown in source descriptions.</param>
-		/// <param name="preset">What the store's engine can run, such as <c>SqlServerPresets.Default</c>; <see langword="null"/>
-		/// for none, such as for an in-memory list.</param>
+		/// <typeparam name="TContext">The type the shaper is bound to with <see cref="IQueryShaper.WithContext{TContext}(TContext)"/>.</typeparam>
+		/// <typeparam name="TDb">What the store's sources are read from.</typeparam>
+		/// <param name="name">The store's name, unique ignoring case, shown in source descriptions and errors.</param>
+		/// <param name="database">Reads the store's database from the bound context.</param>
+		/// <param name="preset">What the store's database can run; <c>new QueryPreset()</c> for no database rules.</param>
 		/// <param name="configure">Registers the store's sources.</param>
 		/// <returns>This builder, to chain more calls.</returns>
 		/// <exception cref="ArgumentException">The name is blank, or starts or ends with white space.</exception>
 		/// <exception cref="InvalidOperationException">A store with the same name, ignoring case, is already registered.</exception>
-		/// <example>
-		/// <code>
-		/// b.Store("Sales", SqlServerPresets.Default.MappedOnly&lt;SalesDb&gt;(), s => s
-		///         .AddSource("Leads", (ReportContext c) => c.Sales.Leads))
-		///  .Store("Events", PostgreSqlPresets.Default, s => s
-		///         .AddSource("WebEvents", (ReportContext c) => c.Events.WebEvents));
-		/// </code>
-		/// </example>
-		public QueryShaperConfigurationBuilder Store(string name, QueryPreset? preset, Action<StoreBuilder> configure)
+		public QueryShaperConfigurationBuilder Store<TContext, TDb>(string name, Func<TContext, TDb> database, QueryPreset preset, Action<StoreBuilder<TDb>> configure)
+			where TDb : class
 		{
 			ArgumentNullException.ThrowIfNull(configure);
-			configure(new StoreBuilder(Sources, Sources.AddStore(name, preset)));
+			configure(new StoreBuilder<TDb>(Sources, Sources.AddStore(name, database, preset)));
 			return this;
 		}
 

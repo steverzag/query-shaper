@@ -16,7 +16,8 @@ namespace Steverzag.QueryShaper.Tests.Requests
 	public sealed class RowSetsConfiguration : QueryShaperConfiguration
 	{
 		protected override void OnConfiguring(QueryShaperConfigurationBuilder builder) => builder
-			.AddSource("Products", (TestDbContext db) => db.Products)
+			.Store((TestDbContext db) => db, new QueryPreset(), s => s
+				.AddSource("Products", db => db.Products))
 			.AddRowSets((SheetContext ctx, string key, CancellationToken _) =>
 			{
 				ctx.Asked.Add(key);

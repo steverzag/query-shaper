@@ -16,9 +16,10 @@ namespace Steverzag.QueryShaper.Tests.Requests
 			.AddRelationMany("ActiveProducts", to: "Products", (Category c) => c.Id, (Product p) => p.CategoryId)
 			.AddRelationMany("ReviewRows", to: "Reviews", (Product p) => p.Id, (Review r) => r.ProductId)
 			.AddRelationOne("Product", to: "Products", (Review r) => r.ProductId, (Product p) => p.Id)
-			.AddSource("Products", (SplitContext c) => c.Sales.Products.Where(p => p.IsActive))
-			.AddSource("Categories", (SplitContext c) => c.Sales.Categories)
-			.AddSource("Reviews", (SplitContext c) => c.Events.Reviews);
+			.Store((SplitContext c) => c, new QueryPreset(), s => s
+				.AddSource("Products", c => c.Sales.Products.Where(p => p.IsActive))
+				.AddSource("Categories", c => c.Sales.Categories)
+				.AddSource("Reviews", c => c.Events.Reviews));
 	}
 
 	/// <summary>

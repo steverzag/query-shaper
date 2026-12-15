@@ -14,16 +14,16 @@ namespace Steverzag.QueryShaper.Configuration
 
 		public bool HasAsync { get; private set; }
 
-		public void Add<TContext, T>(string name, Func<TContext, IQueryable<T>> factory, Store? store = null)
+		public void Add<TDb, T>(Store store, string name, Func<TDb, IQueryable<T>> factory)
 		{
 			ArgumentNullException.ThrowIfNull(factory);
-			Register(name, new NamedSource<TContext, T>(name, factory) { Store = store });
+			Register(name, new NamedSource<TDb, T>(name, store, factory));
 		}
 
-		public void Add<TContext, T>(string name, Func<TContext, CancellationToken, ValueTask<IQueryable<T>>> factory, Store? store = null)
+		public void Add<TDb, T>(Store store, string name, Func<TDb, CancellationToken, ValueTask<IQueryable<T>>> factory)
 		{
 			ArgumentNullException.ThrowIfNull(factory);
-			Register(name, new AsyncNamedSource<TContext, T>(name, factory) { Store = store });
+			Register(name, new AsyncNamedSource<TDb, T>(name, store, factory));
 			HasAsync = true;
 		}
 
@@ -128,9 +128,7 @@ namespace Steverzag.QueryShaper.Configuration
 		}
 
 		public static string OtherStoreReason(string relation, NamedSource target, Store store)
-			=> target.Store is { } other
-				? $"'{relation}' reads the source '{target.Name}' in the store '{other.Name}', and a query reads one store ('{store.Name}'). Read them side by side in a blend."
-				: $"'{relation}' reads the source '{target.Name}', which isn't in a store, and a query reads one store ('{store.Name}'). Read them side by side in a blend.";
+			=> $"'{relation}' reads the source '{target.Name}' in the store '{target.Store.Name}', and a query reads one store ('{store.Name}'). Read them side by side in a blend.";
 
 		private readonly Dictionary<string, Store> _stores = new(StringComparer.OrdinalIgnoreCase);
 
@@ -140,17 +138,38 @@ namespace Steverzag.QueryShaper.Configuration
 
 		public QueryPreset? PresetOf(Type type, QueryPreset? appPreset) => StoresOf(type) is [var only] ? only.Preset : appPreset;
 
-		public Store AddStore(string name, QueryPreset? preset)
+		public Store StoreOf(string name) => _stores.GetValueOrDefault(name)
+			?? throw new InvalidOperationException($"There's no store named '{name}'.{StoreNames()}");
+
+		public Store StoreOf(Type database)
 		{
+			var stores = _stores.Values.Where(s => s.DatabaseType == database).ToList();
+			return stores switch
+			{
+				[var only] => only,
+				[] => throw new InvalidOperationException($"There's no store on {TypeDisplay.Name(database)}.{StoreNames()}"),
+				_ => throw new InvalidOperationException(
+					$"{stores.Count} stores are on {TypeDisplay.Name(database)} ({string.Join(", ", stores.Select(s => $"'{s.Name}'"))}): pick one by its name."),
+			};
+		}
+
+		private string StoreNames() => _stores.Count == 0 ? " No store is registered." : $" The stores are {string.Join(", ", _stores.Values.Select(s => $"'{s.Name}'"))}.";
+
+		public Store AddStore<TContext, TDb>(string name, Func<TContext, TDb> database, QueryPreset preset)
+			where TDb : class
+		{
+			ArgumentNullException.ThrowIfNull(database);
+			ArgumentNullException.ThrowIfNull(preset);
 			ArgumentException.ThrowIfNullOrWhiteSpace(name);
 			if (name.Trim() != name)
 			{
 				throw new ArgumentException($"A store name can't start or end with white space: '{name}'.", nameof(name));
 			}
-			var store = new Store(name, preset);
+			var store = new Store<TContext, TDb>(name, database, preset);
 			if (!_stores.TryAdd(name, store))
 			{
-				throw new InvalidOperationException($"A store named '{_stores[name].Name}' is already registered; names are compared ignoring case.");
+				throw new InvalidOperationException($"A store named '{_stores[name].Name}' is already registered; names are compared ignoring case. "
+					+ "Register its sources in one Store call, or name each store.");
 			}
 			return store;
 		}
@@ -212,13 +231,11 @@ namespace Steverzag.QueryShaper.Configuration
 		TResult Use<T>();
 	}
 
-	internal abstract class NamedSource(string name)
+	internal abstract class NamedSource(string name, Store store)
 	{
 		public string Name { get; } = name;
 
-		public Store? Store { get; init; }
-
-		public abstract Type ContextType { get; }
+		public Store Store { get; } = store;
 
 		public abstract Type ElementType { get; }
 
@@ -226,7 +243,7 @@ namespace Steverzag.QueryShaper.Configuration
 
 		public abstract TResult Use<TResult>(ISourceTypeUser<TResult> user);
 
-		public abstract bool Accepts(object context);
+		public bool Accepts(object context) => Store.Accepts(context);
 
 		public abstract IQueryable Create(object context);
 
@@ -236,41 +253,32 @@ namespace Steverzag.QueryShaper.Configuration
 
 		public abstract TResult UseResolved<TResult>(IQueryable query, ISourceUser<TResult> user);
 
-		protected InvalidOperationException WrongContext(object context, Type registered) => new(
-			$"The source '{Name}' is registered for {TypeDisplay.Name(registered)}, but the shaper is bound to "
+		protected object DatabaseOf(object context) => Accepts(context) ? Store.DatabaseOf(context) : throw WrongContext(context);
+
+		private InvalidOperationException WrongContext(object context) => new(
+			$"The source '{Name}' is registered for {TypeDisplay.Name(Store.ContextType)}, but the shaper is bound to "
 			+ $"{TypeDisplay.Name(context.GetType())}. Bind it with WithContext to the type the source was registered for.");
 
 		protected InvalidOperationException ReturnedNull() => new($"The factory of the source '{Name}' returned null.");
 	}
 
-	internal sealed class NamedSource<TContext, T>(string name, Func<TContext, IQueryable<T>> factory) : NamedSource(name)
+	internal sealed class NamedSource<TDb, T>(string name, Store store, Func<TDb, IQueryable<T>> factory) : NamedSource(name, store)
 	{
-		public override Type ContextType => typeof(TContext);
-
 		public override Type ElementType => typeof(T);
 
-		public override TResult Use<TResult>(object context, ISourceUser<TResult> user)
-		{
-			if (context is not TContext typed)
-			{
-				throw WrongContext(context, typeof(TContext));
-			}
-			return user.Use(factory(typed) ?? throw ReturnedNull());
-		}
+		public override TResult Use<TResult>(object context, ISourceUser<TResult> user) => user.Use(Query(context));
 
 		public override TResult Use<TResult>(ISourceTypeUser<TResult> user) => user.Use<T>();
 
 		public override TResult UseResolved<TResult>(IQueryable query, ISourceUser<TResult> user) => user.Use((IQueryable<T>)query);
 
-		public override bool Accepts(object context) => context is TContext;
+		public override IQueryable Create(object context) => Query(context);
 
-		public override IQueryable Create(object context) => factory((TContext)context) ?? throw ReturnedNull();
+		private IQueryable<T> Query(object context) => factory((TDb)DatabaseOf(context)) ?? throw ReturnedNull();
 	}
 
-	internal sealed class AsyncNamedSource<TContext, T>(string name, Func<TContext, CancellationToken, ValueTask<IQueryable<T>>> factory) : NamedSource(name)
+	internal sealed class AsyncNamedSource<TDb, T>(string name, Store store, Func<TDb, CancellationToken, ValueTask<IQueryable<T>>> factory) : NamedSource(name, store)
 	{
-		public override Type ContextType => typeof(TContext);
-
 		public override Type ElementType => typeof(T);
 
 		public override bool IsAsync => true;
@@ -281,18 +289,10 @@ namespace Steverzag.QueryShaper.Configuration
 
 		public override TResult UseResolved<TResult>(IQueryable query, ISourceUser<TResult> user) => user.Use((IQueryable<T>)query);
 
-		public override bool Accepts(object context) => context is TContext;
-
 		public override IQueryable Create(object context) => throw NotResolved();
 
 		public override async ValueTask<IQueryable> CreateAsync(object context, CancellationToken cancellationToken)
-		{
-			if (context is not TContext typed)
-			{
-				throw WrongContext(context, typeof(TContext));
-			}
-			return await factory(typed, cancellationToken).ConfigureAwait(false) ?? throw ReturnedNull();
-		}
+			=> await factory((TDb)DatabaseOf(context), cancellationToken).ConfigureAwait(false) ?? throw ReturnedNull();
 
 		private UnreachableException NotResolved() => new($"The source '{Name}' has an asynchronous factory and wasn't awaited before it was read.");
 	}

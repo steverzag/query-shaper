@@ -9,8 +9,8 @@ namespace Steverzag.QueryShaper.Tests.Requests
 	public sealed class VendorStoreConfiguration : Steverzag.QueryShaper.Configuration.QueryShaperConfiguration
 	{
 		protected override void OnConfiguring(Steverzag.QueryShaper.Configuration.QueryShaperConfigurationBuilder builder) => builder
-			.Store("Vendor", new QueryPreset { RecognizeDataError = e => e.Message == "vendor" ? DataError.DateOutOfRange : null },
-				s => s.AddSource("VendorProducts", (TestDbContext db) => db.Products));
+			.Store("Vendor", (TestDbContext db) => db, new QueryPreset { RecognizeDataError = e => e.Message == "vendor" ? DataError.DateOutOfRange : null },
+				s => s.AddSource("VendorProducts", db => db.Products));
 	}
 
 	/// <summary>Failures caused by the data are recognized, as decision 119 sets out, and become request errors.</summary>

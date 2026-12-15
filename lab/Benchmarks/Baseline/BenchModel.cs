@@ -48,7 +48,8 @@ namespace ExpDataWorker.Benchmark.Baseline
 		protected override void OnConfiguring(QueryShaperConfigurationBuilder builder) => builder
 			.ConfigureDefaultOrder<Order>([new(nameof(Order.Id))])
 			.ConfigureSearch<Order>([nameof(Order.Number), nameof(Order.Notes)])
-			.AddSource("Orders", (BenchContext c) => c.Orders)
+			.Store((BenchContext c) => c, new QueryPreset(), s => s
+				.AddSource("Orders", c => c.Orders))
 			.AddRowSets((BenchContext c, string key, CancellationToken _) => ValueTask.FromResult(c.Sets.GetValueOrDefault(key)));
 	}
 

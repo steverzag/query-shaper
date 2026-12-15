@@ -15,20 +15,22 @@ namespace Steverzag.QueryShaper.EntityFrameworkCore.Specification.Tests
 	{
 		protected override void OnConfiguring(QueryShaperConfigurationBuilder builder) => RelationSources.Relate(builder)
 			.ConfigureDefaultOrder<Contract>([new(nameof(Contract.Id))])
-			.AddSource("Leads", (RelationScope s) => s.Db.Leads.Where(l => l.Status != LeadStatus.Lost))
-			.AddSource("Visits", (RelationScope s) => s.Db.Visits.Where(v => !v.Bot && v.At >= s.Since))
-			.AddSource("Tours", (RelationScope s) => s.Db.Tours)
-			.AddSource("Contracts", (RelationScope s) => s.Db.Contracts);
+			.Store((RelationScope scope) => scope, StorePreset.FromServices, s => s
+				.AddSource("Leads", scope => scope.Db.Leads.Where(l => l.Status != LeadStatus.Lost))
+				.AddSource("Visits", scope => scope.Db.Visits.Where(v => !v.Bot && v.At >= scope.Since))
+				.AddSource("Tours", scope => scope.Db.Tours)
+				.AddSource("Contracts", scope => scope.Db.Contracts));
 	}
 
 	public sealed class MemoryJoinSources : QueryShaperConfiguration
 	{
 		protected override void OnConfiguring(QueryShaperConfigurationBuilder builder) => RelationSources.Relate(builder)
 			.ConfigureDefaultOrder<Contract>([new(nameof(Contract.Id))])
-			.AddSource("Leads", (JoinRows r) => r.Leads.Where(l => l.Status != LeadStatus.Lost).AsQueryable())
-			.AddSource("Visits", (JoinRows r) => r.Visits.Where(v => !v.Bot && v.At >= r.Since).AsQueryable())
-			.AddSource("Tours", (JoinRows r) => r.Tours.AsQueryable())
-			.AddSource("Contracts", (JoinRows r) => r.Contracts.AsQueryable());
+			.Store((JoinRows r) => r, StorePreset.FromServices, s => s
+				.AddSource("Leads", r => r.Leads.Where(l => l.Status != LeadStatus.Lost).AsQueryable())
+				.AddSource("Visits", r => r.Visits.Where(v => !v.Bot && v.At >= r.Since).AsQueryable())
+				.AddSource("Tours", r => r.Tours.AsQueryable())
+				.AddSource("Contracts", r => r.Contracts.AsQueryable()));
 	}
 
 	/// <summary>
@@ -164,11 +166,8 @@ namespace Steverzag.QueryShaper.EntityFrameworkCore.Specification.Tests
 		{
 			var unsortable = fixture.Preset.UnsortableTypes;
 			return new ServiceCollection()
-				.AddQueryShaper<TConfiguration>(o =>
-				{
-					o.QueryPreset = new() { UnsortableTypes = unsortable };
-					o.OrderNulls = NullsPosition.Last;
-				})
+				.AddSingleton(new StorePreset(new() { UnsortableTypes = unsortable }))
+				.AddQueryShaper<TConfiguration>(o => o.OrderNulls = NullsPosition.Last)
 				.BuildServiceProvider()
 				.GetRequiredService<IQueryShaper>();
 		}

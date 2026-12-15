@@ -7,6 +7,7 @@ using Steverzag.PropertySelectors.Metadata;
 using Steverzag.QueryShaper.Configuration;
 using Steverzag.QueryShaper.EntityFrameworkCore;
 using Steverzag.QueryShaper.Linq;
+using Steverzag.QueryShaper.Tests.Infrastructure;
 
 namespace Steverzag.QueryShaper.Tests.EntityFrameworkCore
 {
@@ -108,8 +109,9 @@ namespace Steverzag.QueryShaper.Tests.EntityFrameworkCore
 			.ConfigureDefaultOrder<ShopCustomer>([new(nameof(ShopCustomer.Id))])
 			.ConfigureDefaultOrder<ShopOrder>([new(nameof(ShopOrder.Id))])
 			.AddRelationMany("Purchases", to: "Orders", (ShopCustomer c) => c.Id, (ShopOrder o) => o.CustomerId)
-			.AddSource("Customers", (ShopContext db) => db.Customers)
-			.AddSource("Orders", (ShopContext db) => db.Orders);
+			.Store((ShopContext db) => db, StorePreset.FromServices, s => s
+				.AddSource("Customers", db => db.Customers)
+				.AddSource("Orders", db => db.Orders));
 	}
 
 	public sealed class ShopDatabase : IDisposable

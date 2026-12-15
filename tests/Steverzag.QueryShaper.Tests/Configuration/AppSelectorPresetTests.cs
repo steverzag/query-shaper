@@ -35,7 +35,7 @@ namespace Steverzag.QueryShaper.Tests.Configuration
 	{
 		protected override void OnConfiguring(QueryShaperConfigurationBuilder builder) => builder
 			.AddMap<Product, RoundedPrice>(m => m.ForMember(r => r.Rounded, "Price|Round()"))
-			.Store("Shop", preset, s => s.AddSource("Products", (TestDbContext db) => db.Products));
+			.Store("Shop", (TestDbContext db) => db, preset, s => s.AddSource("Products", db => db.Products));
 	}
 
 	public sealed class RoundedPriceInNegatingStoreConfiguration() : RoundedPriceInStoreConfiguration(NegatedRound.Preset);

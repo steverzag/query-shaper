@@ -5,15 +5,26 @@ namespace Steverzag.QueryShaper
 {
 	internal sealed partial class DefaultQueryShaper
 	{
-		private DefaultQueryShaper In(NamedSource source)
+		public IQueryShaper InStore<TDb>()
+			where TDb : class
+			=> In(_sources.StoreOf(typeof(TDb)));
+
+		public IQueryShaper InStore(string name)
 		{
-			if (source.Store == _store)
+			ArgumentNullException.ThrowIfNull(name);
+			return In(_sources.StoreOf(name));
+		}
+
+		private DefaultQueryShaper In(NamedSource source) => In(source.Store);
+
+		private DefaultQueryShaper In(Store store)
+		{
+			if (store == _store)
 			{
 				return this;
 			}
-			var options = source.Store is { } store ? _rootOptions.WithPreset(store.Preset) : _rootOptions;
-			var policy = options.QueryPreset?.Policy is { IsAll: false } preset ? _appPolicy.And(preset) : _appPolicy;
-			return new DefaultQueryShaper(this, policy, _context, options, _resolved, store: source.Store, switchStore: true);
+			var policy = store.Preset.Policy is { IsAll: false } preset ? _appPolicy.And(preset) : _appPolicy;
+			return new DefaultQueryShaper(this, policy, _context, _rootOptions.WithPreset(store.Preset), _resolved, store: store);
 		}
 
 		private DefaultQueryShaper InStoreOf(IReadOnlyList<UnionBranch> branches)
@@ -30,7 +41,7 @@ namespace Steverzag.QueryShaper
 				else if (source.Store != first.Store)
 				{
 					throw new QueryRequestException($"{DataSourcePath}.union[{i}].dataSource.source",
-						$"'{source.Name}' is {StoreText(source.Store)}, and '{first.Name}' {StoreText(first.Store)}: a union reads one store. Read them side by side in a blend.");
+						$"'{source.Name}' is in the store '{source.Store.Name}', and '{first.Name}' in the store '{first.Store.Name}': a union reads one store. Read them side by side in a blend.");
 				}
 			}
 			return first is null ? this : In(first);
@@ -40,16 +51,14 @@ namespace Steverzag.QueryShaper
 			=> dataSource is { Blend: null, RowSet: null, Union: { } branches } ? InStoreOf(branches)
 				: dataSource.Source is { } name && _sources.Find(name) is { } source ? In(source) : this;
 
-		private static string StoreText(Store? store) => store is null ? "in no store" : $"in the store '{store.Name}'";
-
 		private void CheckAppSelectors()
 		{
 			var maps = _mapper is Mapper mapper ? mapper.All.ToList() : [];
 			foreach (var type in maps.Select(m => m.In).Concat(_defaultOrders.Types).Distinct())
 			{
-				var stores = _sources.Stores.Where(store => _sources.All.Any(s => s.Store == store && s.ElementType == type)).ToList();
+				var stores = _sources.StoresOf(type);
 				List<(Store? Store, SelectorPolicy Policy)> presets = stores.Count > 0
-					? [.. stores.Select(store => ((Store?)store, store.Preset?.Policy ?? SelectorPolicy.All))]
+					? [.. stores.Select(store => ((Store?)store, store.Preset.Policy))]
 					: [(null, _options.QueryPreset?.Policy ?? SelectorPolicy.All)];
 				foreach (var (store, policy) in presets.Where(p => !p.Policy.IsAll))
 				{
@@ -71,19 +80,6 @@ namespace Steverzag.QueryShaper
 
 		private void CheckStores()
 		{
-			if (_options.QueryPreset is null && _sources.Stores.Any())
-			{
-				if (_sources.Stores.FirstOrDefault(s => s.Preset is null) is { } bare)
-				{
-					throw new InvalidOperationException(
-						$"The store '{bare.Name}' has no preset, and {nameof(QueryShaperOptions)}.{nameof(QueryShaperOptions.QueryPreset)} is null: give the store its database's preset, or new QueryPreset() for none.");
-				}
-				if (_sources.All.FirstOrDefault(s => s.Store is null) is { } outside)
-				{
-					throw new InvalidOperationException(
-						$"The source '{outside.Name}' is in no store, and {nameof(QueryShaperOptions)}.{nameof(QueryShaperOptions.QueryPreset)} is null: add it to a store, or set {nameof(QueryShaperOptions.QueryPreset)}.");
-				}
-			}
 			foreach (var store in _sources.Stores)
 			{
 				if (store.Preset is { IsStarted: false })

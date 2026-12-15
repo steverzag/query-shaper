@@ -21,10 +21,11 @@ namespace Steverzag.QueryShaper.Tests.Requests
 			.AddRelationMany("ActiveProducts", to: "Products", (Category c) => c.Id, (Product p) => p.CategoryId)
 			.AddRelationOne("Product", to: "Products", (Review r) => r.ProductId, (Product p) => p.Id)
 			.AddRelationMany("ReviewRows", to: "Reviews", (Product p) => p.Id, (Review r) => r.ProductId)
-			.AddSource("Products", (TestDbContext db) => db.Products.Where(p => p.IsActive))
-			.AddSource("AllProducts", (TestDbContext db) => db.Products)
-			.AddSource("Categories", (TestDbContext db) => db.Categories)
-			.AddSource("Reviews", (TestDbContext db) => db.Reviews);
+			.Store((TestDbContext db) => db, StorePreset.FromServices, s => s
+				.AddSource("Products", db => db.Products.Where(p => p.IsActive))
+				.AddSource("AllProducts", db => db.Products)
+				.AddSource("Categories", db => db.Categories)
+				.AddSource("Reviews", db => db.Reviews));
 	}
 
 	public sealed class JoinsWithoutOrdersConfiguration : QueryShaperConfiguration
@@ -32,9 +33,10 @@ namespace Steverzag.QueryShaper.Tests.Requests
 		protected override void OnConfiguring(QueryShaperConfigurationBuilder builder) => builder
 			.ConfigureDefaultOrder<Product>([new(nameof(Product.Id))])
 			.AddRelationMany("ReviewRows", to: "Reviews", (Product p) => p.Id, (Review r) => r.ProductId)
-			.AddSource("Products", (TestDbContext db) => db.Products.Where(p => p.IsActive))
-			.AddSource("Categories", (TestDbContext db) => db.Categories)
-			.AddSource("Reviews", (TestDbContext db) => db.Reviews);
+			.Store((TestDbContext db) => db, StorePreset.FromServices, s => s
+				.AddSource("Products", db => db.Products.Where(p => p.IsActive))
+				.AddSource("Categories", db => db.Categories)
+				.AddSource("Reviews", db => db.Reviews));
 	}
 
 	/// <summary>Joins in the request (decision 091): relations and navigations joined by alias, one row per match.</summary>
@@ -46,8 +48,8 @@ namespace Steverzag.QueryShaper.Tests.Requests
 
 		private static readonly JsonSerializerOptions Web = new(JsonSerializerDefaults.Web);
 
-		private static ServiceProvider Provider<TConfiguration>(Action<QueryShaperOptions>? options = null) where TConfiguration : QueryShaperConfiguration, new()
-			=> new ServiceCollection().AddQueryShaper<TConfiguration>(options).BuildServiceProvider();
+		private static ServiceProvider Provider<TConfiguration>(Action<QueryShaperOptions>? options = null, QueryPreset? preset = null) where TConfiguration : QueryShaperConfiguration, new()
+			=> new ServiceCollection().AddSingleton(new StorePreset(preset ?? new QueryPreset())).AddQueryShaper<TConfiguration>(options).BuildServiceProvider();
 
 		private static IQueryShaper Shaper(Action<QueryShaperOptions>? options = null) => Provider<JoinsConfiguration>(options).GetRequiredService<IQueryShaper>();
 
@@ -357,7 +359,7 @@ namespace Steverzag.QueryShaper.Tests.Requests
 		{
 			var plusTen = new QueryPreset { Policy = SelectorPolicy.All.RewriteBuiltIn("Round", _ => true, e => Expression.Add(e, Expression.Constant(10m))) };
 			var page = await Table("""{ "dataSource": { "source": "Products", "join": [{ "relation": "ReviewRows", "as": "r" }] }, "columns": ["r.Id", "r.Product.Price|Round()"], "order": [{ "column": 0 }] }""",
-				Shaper(o => o.QueryPreset = plusTen));
+				Provider<JoinsConfiguration>(preset: plusTen).GetRequiredService<IQueryShaper>());
 
 			Assert.All(page.Rows, row => Assert.True((decimal)row[1]! >= 10m));
 		}

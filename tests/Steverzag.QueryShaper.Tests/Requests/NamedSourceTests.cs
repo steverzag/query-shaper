@@ -13,16 +13,19 @@ namespace Steverzag.QueryShaper.Tests.Requests
 		protected override void OnConfiguring(QueryShaperConfigurationBuilder builder) => builder
 			.ConfigureDefaultOrder<Product>([new(nameof(Product.Id))])
 			.ConfigureSearch<Product>([nameof(Product.Name)])
-			.AddSource("Products", (TestDbContext db) => db.Products.Where(p => p.IsActive))
-			.AddSource("Categories", (TestDbContext db) => db.Categories)
-			.AddSource("Elsewhere", (OtherContext other) => Array.Empty<Review>().AsQueryable());
+			.Store((TestDbContext db) => db, new QueryPreset(), s => s
+				.AddSource("Products", db => db.Products.Where(p => p.IsActive))
+				.AddSource("Categories", db => db.Categories))
+			.Store((OtherContext other) => other, new QueryPreset(), s => s
+				.AddSource("Elsewhere", other => Array.Empty<Review>().AsQueryable()));
 	}
 
 	public sealed class DuplicateSourceConfiguration : QueryShaperConfiguration
 	{
 		protected override void OnConfiguring(QueryShaperConfigurationBuilder builder) => builder
-			.AddSource("Products", (TestDbContext db) => db.Products)
-			.AddSource("PRODUCTS", (TestDbContext db) => db.Products);
+			.Store((TestDbContext db) => db, new QueryPreset(), s => s
+				.AddSource("Products", db => db.Products)
+				.AddSource("PRODUCTS", db => db.Products));
 	}
 
 	/// <summary>Named sources (decision 089.1, 089.13–14): a table request names a source the server registered, on a shaper bound with <c>WithContext</c>.</summary>

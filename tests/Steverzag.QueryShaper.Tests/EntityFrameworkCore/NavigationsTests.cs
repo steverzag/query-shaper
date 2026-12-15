@@ -19,12 +19,8 @@ namespace Steverzag.QueryShaper.Tests.EntityFrameworkCore
 		{
 			using var model = database.CreateContext();
 			var shaper = new ServiceCollection()
-				.AddQueryShaper<ShopRelationsConfiguration>(o =>
-				{
-					o.SelectorPolicy = filter ?? SelectorPolicy.All;
-					if (navigations)
-						o.QueryPreset = new QueryPreset().MappedOnly(model.Model);
-				})
+				.AddSingleton(new StorePreset(navigations ? new QueryPreset().MappedOnly(model.Model) : new QueryPreset()))
+				.AddQueryShaper<ShopRelationsConfiguration>(o => o.SelectorPolicy = filter ?? SelectorPolicy.All)
 				.BuildServiceProvider()
 				.GetRequiredService<IQueryShaper>();
 			return shaper.WithContext(database.CreateContext());

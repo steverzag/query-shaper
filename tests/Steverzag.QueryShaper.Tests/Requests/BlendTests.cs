@@ -14,7 +14,8 @@ namespace Steverzag.QueryShaper.Tests.Requests
 		protected override void OnConfiguring(QueryShaperConfigurationBuilder builder) => builder
 			.ConfigureDefaultOrder<Product>([new(nameof(Product.Id))])
 			.ConfigureSearch<Product>([nameof(Product.Name)])
-			.AddSource("Products", (BlendContext c) => c.Db.Products.Where(p => p.IsActive))
+			.Store((BlendContext c) => c, StorePreset.FromServices, s => s
+				.AddSource("Products", c => c.Db.Products.Where(p => p.IsActive)))
 			.AddRowSets((BlendContext c, string key, CancellationToken _) => ValueTask.FromResult(c.Sets.GetValueOrDefault(key)));
 	}
 
@@ -34,8 +35,8 @@ namespace Steverzag.QueryShaper.Tests.Requests
 
 		private static readonly JsonSerializerOptions Web = new(JsonSerializerDefaults.Web);
 
-		private static IQueryShaper Shaper(Action<QueryShaperOptions>? configure = null)
-			=> new ServiceCollection().AddQueryShaper<BlendsConfiguration>(o => { o.MaxBlendSides = 4; configure?.Invoke(o); }).BuildServiceProvider().GetRequiredService<IQueryShaper>();
+		private static IQueryShaper Shaper(Action<QueryShaperOptions>? configure = null, QueryPreset? preset = null)
+			=> new ServiceCollection().AddSingleton(new StorePreset(preset ?? new QueryPreset())).AddQueryShaper<BlendsConfiguration>(o => { o.MaxBlendSides = 4; configure?.Invoke(o); }).BuildServiceProvider().GetRequiredService<IQueryShaper>();
 
 		private static TableRequest Bind(string json) => JsonSerializer.Deserialize<TableRequest>(json, Web)!;
 
@@ -563,7 +564,7 @@ namespace Steverzag.QueryShaper.Tests.Requests
 		{
 			var page = await Table(Request("""
 				"columns": ["b.Budget|Round()", "b.Budget|Sign()"], "order": [{ "column": 0 }]
-				""", Stock, Budget()), Shaper(o => o.QueryPreset = NegatedRound));
+				""", Stock, Budget()), Shaper(o => o.QueryPreset = NegatedRound, NegatedRound));
 
 			Assert.Equal(["|", "5|1", "10|1", "50|1"], Rows(page).Select(r => $"{r[0]}|{r[1]}"));
 		}

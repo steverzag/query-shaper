@@ -4,6 +4,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Steverzag.QueryShaper.Configuration;
 using Steverzag.QueryShaper.EntityFrameworkCore;
+using Steverzag.QueryShaper.Tests.Infrastructure;
 
 namespace Steverzag.QueryShaper.Tests.EntityFrameworkCore
 {
@@ -41,7 +42,8 @@ namespace Steverzag.QueryShaper.Tests.EntityFrameworkCore
 	{
 		protected override void OnConfiguring(QueryShaperConfigurationBuilder builder) => builder
 			.ConfigureDefaultOrder<LegacyOrder>([new(nameof(LegacyOrder.Id))])
-			.AddSource("Orders", (LegacyContext c) => c.Orders);
+			.Store((LegacyContext c) => c, StorePreset.FromServices, s => s
+				.AddSource("Orders", c => c.Orders));
 	}
 
 	/// <summary>
@@ -70,7 +72,7 @@ namespace Steverzag.QueryShaper.Tests.EntityFrameworkCore
 
 		private async Task<TablePage> Table(QueryPreset? preset, params string[] columns)
 		{
-			var shaper = new ServiceCollection().AddQueryShaper<LegacyConfiguration>(o => o.QueryPreset = preset).BuildServiceProvider().GetRequiredService<IQueryShaper>();
+			var shaper = new ServiceCollection().AddSingleton(new StorePreset(preset ?? new QueryPreset())).AddQueryShaper<LegacyConfiguration>().BuildServiceProvider().GetRequiredService<IQueryShaper>();
 			using var context = new LegacyContext(_options);
 			var request = JsonSerializer.Deserialize<TableRequest>(
 				$$"""{ "dataSource": { "source": "Orders" }, "columns": [{{string.Join(", ", columns.Select(c => JsonSerializer.Serialize(c)))}}], "order": [{ "column": 0 }] }""",

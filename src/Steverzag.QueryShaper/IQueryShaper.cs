@@ -408,6 +408,33 @@ namespace Steverzag.QueryShaper
 			throw new NotSupportedException($"{GetType().Name} doesn't implement {nameof(WithContext)}.");
 
 		/// <summary>
+		/// A shaper like this one whose own queries (<see cref="Query{T}"/>, <see cref="QueryTable{T}"/>, <c>PageAsync</c>) are
+		/// checked against the preset of the store on <typeparamref name="TDb"/>, instead of the app-wide
+		/// <see cref="QueryShaperOptions.QueryPreset"/>. It keeps this shaper's selector policy and context.
+		/// </summary>
+		/// <remarks>
+		/// For an endpoint that passes a query of a store's database. A request that names a source is checked against that
+		/// source's store on any shaper, so it needs no call. Creating the shaper is cheap.
+		/// </remarks>
+		/// <typeparam name="TDb">The store's database type, as registered.</typeparam>
+		/// <returns>The shaper in the store.</returns>
+		/// <exception cref="InvalidOperationException">No store is on <typeparamref name="TDb"/>, or several are: pick one with <see cref="InStore(string)"/>.</exception>
+		/// <exception cref="NotSupportedException">The implementation doesn't support stores.</exception>
+		/// <example><code>await shaper.InStore&lt;SalesDb&gt;().PageAsync(ctx.Sales.Leads, request, ct);</code></example>
+		IQueryShaper InStore<TDb>()
+			where TDb : class =>
+			throw new NotSupportedException($"{GetType().Name} doesn't implement {nameof(InStore)}.");
+
+		/// <summary>As <see cref="InStore{TDb}"/>, with the store picked by its name.</summary>
+		/// <param name="name">The store's name, ignoring case.</param>
+		/// <returns>The shaper in the store.</returns>
+		/// <exception cref="ArgumentNullException"><paramref name="name"/> is <see langword="null"/>.</exception>
+		/// <exception cref="InvalidOperationException">No store has that name.</exception>
+		/// <exception cref="NotSupportedException">The implementation doesn't support stores.</exception>
+		IQueryShaper InStore(string name) =>
+			throw new NotSupportedException($"{GetType().Name} doesn't implement {nameof(InStore)}.");
+
+		/// <summary>
 		/// The request limits this shaper enforces, as every description carries them in <see cref="QueryDescription.Limits"/>,
 		/// for a client that needs them before it describes anything, such as an upload form checking a row set's size.
 		/// </summary>

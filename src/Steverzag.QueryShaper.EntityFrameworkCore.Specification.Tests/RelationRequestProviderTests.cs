@@ -16,17 +16,19 @@ namespace Steverzag.QueryShaper.EntityFrameworkCore.Specification.Tests
 	public sealed class DatabaseRelationSources : QueryShaperConfiguration
 	{
 		protected override void OnConfiguring(QueryShaperConfigurationBuilder builder) => RelationSources.Relate(builder)
-			.AddSource("Leads", (RelationScope s) => s.Db.Leads.Where(l => l.Status != LeadStatus.Lost))
-			.AddSource("Visits", (RelationScope s) => s.Db.Visits.Where(v => !v.Bot && v.At >= s.Since))
-			.AddSource("Tours", (RelationScope s) => s.Db.Tours);
+			.Store((RelationScope scope) => scope, StorePreset.FromServices, s => s
+				.AddSource("Leads", scope => scope.Db.Leads.Where(l => l.Status != LeadStatus.Lost))
+				.AddSource("Visits", scope => scope.Db.Visits.Where(v => !v.Bot && v.At >= scope.Since))
+				.AddSource("Tours", scope => scope.Db.Tours));
 	}
 
 	public sealed class MemoryRelationSources : QueryShaperConfiguration
 	{
 		protected override void OnConfiguring(QueryShaperConfigurationBuilder builder) => RelationSources.Relate(builder)
-			.AddSource("Leads", (RelationRows r) => r.Leads.Where(l => l.Status != LeadStatus.Lost).AsQueryable())
-			.AddSource("Visits", (RelationRows r) => r.Visits.Where(v => !v.Bot && v.At >= r.Since).AsQueryable())
-			.AddSource("Tours", (RelationRows r) => r.Tours.AsQueryable());
+			.Store((RelationRows r) => r, StorePreset.FromServices, s => s
+				.AddSource("Leads", r => r.Leads.Where(l => l.Status != LeadStatus.Lost).AsQueryable())
+				.AddSource("Visits", r => r.Visits.Where(v => !v.Bot && v.At >= r.Since).AsQueryable())
+				.AddSource("Tours", r => r.Tours.AsQueryable()));
 	}
 
 	internal static class RelationSources
@@ -144,7 +146,8 @@ namespace Steverzag.QueryShaper.EntityFrameworkCore.Specification.Tests
 		{
 			var unsortable = fixture.Preset.UnsortableTypes;
 			return new ServiceCollection()
-				.AddQueryShaper<TConfiguration>(o => o.QueryPreset = new() { UnsortableTypes = unsortable })
+				.AddSingleton(new StorePreset(new() { UnsortableTypes = unsortable }))
+				.AddQueryShaper<TConfiguration>()
 				.BuildServiceProvider()
 				.GetRequiredService<IQueryShaper>();
 		}

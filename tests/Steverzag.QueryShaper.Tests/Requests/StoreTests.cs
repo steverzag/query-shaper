@@ -30,30 +30,31 @@ namespace Steverzag.QueryShaper.Tests.Requests
 			.ConfigureDefaultOrder<Review>([new(nameof(Review.Id))])
 			.AddRelationOne("ReviewedProduct", to: "StrictProducts", (Review r) => r.ProductId, (Product p) => p.Id)
 			.AddRelationMany("StrictReviews", to: "StrictReviews", (Product p) => p.Id, (Review r) => r.ProductId)
-			.AddSource("Products", (TestDbContext db) => db.Products)
-			.Store("Strict", StorePresets.Strict, s => s
-				.AddSource("StrictProducts", (TestDbContext db) => db.Products)
-				.AddSource("StrictReviews", (TestDbContext db) => db.Reviews))
-			.Store("Shifted", StorePresets.Shifted, s => s
-				.AddSource("ShiftedProducts", (TestDbContext db) => db.Products))
-			.Store("Plain", null, s => s
-				.AddSource("PlainProducts", (TestDbContext db) => db.Products));
+			.Store((TestDbContext db) => db, new QueryPreset(), s => s
+				.AddSource("Products", db => db.Products))
+			.Store("Strict", (TestDbContext db) => db, StorePresets.Strict, s => s
+				.AddSource("StrictProducts", db => db.Products)
+				.AddSource("StrictReviews", db => db.Reviews))
+			.Store("Shifted", (TestDbContext db) => db, StorePresets.Shifted, s => s
+				.AddSource("ShiftedProducts", db => db.Products))
+			.Store("Plain", (TestDbContext db) => db, new QueryPreset(), s => s
+				.AddSource("PlainProducts", db => db.Products));
 	}
 
 	public sealed class AccentStoreConfiguration : QueryShaperConfiguration
 	{
 		protected override void OnConfiguring(QueryShaperConfigurationBuilder builder) => builder
 			.ConfigureSearch<Product>([nameof(Product.Name)], caseSensitive: false, ignoreAccents: true)
-			.Store("NoFold", new QueryPreset { FoldAccents = null }, s => s
-				.AddSource("Reviews", (TestDbContext db) => db.Reviews));
+			.Store("NoFold", (TestDbContext db) => db, new QueryPreset { FoldAccents = null }, s => s
+				.AddSource("Reviews", db => db.Reviews));
 	}
 
 	public sealed class AccentStoreWithProductsConfiguration : QueryShaperConfiguration
 	{
 		protected override void OnConfiguring(QueryShaperConfigurationBuilder builder) => builder
 			.ConfigureSearch<Product>([nameof(Product.Name)], caseSensitive: false, ignoreAccents: true)
-			.Store("NoFold", new QueryPreset { FoldAccents = null }, s => s
-				.AddSource("Products", (TestDbContext db) => db.Products));
+			.Store("NoFold", (TestDbContext db) => db, new QueryPreset { FoldAccents = null }, s => s
+				.AddSource("Products", db => db.Products));
 	}
 
 	public sealed class StartedStoreConfiguration : QueryShaperConfiguration
@@ -63,7 +64,7 @@ namespace Steverzag.QueryShaper.Tests.Requests
 
 		protected override void OnConfiguring(QueryShaperConfigurationBuilder builder) => builder
 			.ConfigureDefaultOrder<Product>([new(nameof(Product.Id))])
-			.Store("Started", Preset, s => s.AddSource("Products", (TestDbContext db) => db.Products));
+			.Store("Started", (TestDbContext db) => db, Preset, s => s.AddSource("Products", db => db.Products));
 	}
 
 	public sealed record UnsortableMarker(Type Type);
@@ -71,43 +72,14 @@ namespace Steverzag.QueryShaper.Tests.Requests
 	public sealed class TwoStoresNamedAlikeConfiguration : QueryShaperConfiguration
 	{
 		protected override void OnConfiguring(QueryShaperConfigurationBuilder builder) => builder
-			.Store("Sales", null, _ => { })
-			.Store("sales", null, _ => { });
+			.Store("Sales", (TestDbContext db) => db, new QueryPreset(), _ => { })
+			.Store("sales", (TestDbContext db) => db, new QueryPreset(), _ => { });
 	}
 
 	/// <summary>Decision 099.3–5: stores group the sources one engine reads, each under its own preset.</summary>
 	public class StoreTests(SqliteDatabaseFixture database) : DatabaseTestBase(database)
 	{
 		private static readonly JsonSerializerOptions Web = new(JsonSerializerDefaults.Web);
-
-		[Fact]
-		public void ASourceInNoStore_WithNoAppPreset_StopsTheShaper()
-		{
-			var ex = Assert.Throws<InvalidOperationException>(() => Shaper<OutsideConfiguration>(o => o.QueryPreset = null));
-
-			Assert.Contains("The source 'Refunds' is in no store", ex.Message);
-		}
-
-		[Fact]
-		public void AStoreWithNoPreset_WithNoAppPreset_StopsTheShaper()
-		{
-			var ex = Assert.Throws<InvalidOperationException>(() => Shaper(o => o.QueryPreset = null));
-
-			Assert.Contains("The store 'Plain' has no preset", ex.Message);
-		}
-
-		[Fact]
-		public void ASourceInNoStore_RunsUnderTheAppPreset()
-		{
-			Assert.NotNull(Shaper<OutsideConfiguration>(o => o.QueryPreset = StorePresets.Strict));
-		}
-
-		public sealed class OutsideConfiguration : QueryShaperConfiguration
-		{
-			protected override void OnConfiguring(QueryShaperConfigurationBuilder b) => b
-				.Store("Sales", StorePresets.Strict, s => s.AddSource("Products", (TestDbContext db) => db.Products))
-				.AddSource("Refunds", (TestDbContext db) => db.Products);
-		}
 
 		private static IQueryShaper Shaper<TConfiguration>(Action<QueryShaperOptions> configure) where TConfiguration : QueryShaperConfiguration, new()
 			=> new ServiceCollection().AddQueryShaper<TConfiguration>(configure).BuildServiceProvider().GetRequiredService<IQueryShaper>();
@@ -167,12 +139,105 @@ namespace Steverzag.QueryShaper.Tests.Requests
 		}
 
 		[Fact]
-		public async Task TheShapersPreset_AppliesOutsideStores_Only()
+		public async Task TheAppsPreset_LeavesNamedSourcesAlone()
 		{
 			var shaper = Shaper(o => o.QueryPreset = StorePresets.Strict);
 
-			await Rejected(Columns("Products", "Score|Sqrt()"), shaper);
+			Assert.NotEmpty((await Table(Columns("Products", "Score|Sqrt()"), shaper)).Rows);
 			Assert.NotEmpty((await Table(Columns("PlainProducts", "Score|Sqrt()"), shaper)).Rows);
+		}
+
+		// ---- direct reads
+
+		private async Task<TablePage> Direct(IQueryShaper shaper, string selector)
+		{
+			using var context = Database.CreateContext();
+			return await shaper.TableAsync(context.Products, new TableRequest { Columns = [selector] });
+		}
+
+		[Fact]
+		public async Task ADirectRead_UsesTheAppsPreset_UnlessItPicksAStore()
+		{
+			var shaper = Shaper(o => o.QueryPreset = StorePresets.Strict);
+
+			var ex = await Assert.ThrowsAsync<QueryRequestException>(() => Direct(shaper, "Score|Sqrt()"));
+			Assert.Equal("columns[0]", ex.Path);
+			Assert.NotEmpty((await Direct(shaper.InStore("Plain"), "Score|Sqrt()")).Rows);
+			Assert.NotEmpty((await Direct(shaper.InStore("Strict").InStore("plain"), "Score|Sqrt()")).Rows);
+		}
+
+		[Fact]
+		public async Task InStore_AppliesTheStoresPreset_AndKeepsTheShapersPolicy()
+		{
+			await Assert.ThrowsAsync<QueryRequestException>(() => Direct(Shaper().InStore("Strict"), "Score|Sqrt()"));
+
+			var hides = new ServiceCollection().AddQueryShaper<StoresConfiguration>().BuildServiceProvider()
+				.GetRequiredService<IQueryShaperFactory>().Create(SelectorPolicy.All.Hide<Product>(p => p.Score));
+			var ex = await Assert.ThrowsAsync<QueryRequestException>(() => Direct(hides.InStore("Plain"), "Score"));
+			Assert.Contains("'Score'", ex.Detail);
+		}
+
+		[Fact]
+		public async Task InStore_DoesntChangeWhereANamedSourceIsRead()
+		{
+			var strict = Shaper().InStore("Strict");
+
+			Assert.NotEmpty((await Table(Columns("PlainProducts", "Score|Sqrt()"), strict)).Rows);
+			await Rejected(Columns("StrictProducts", "Score|Sqrt()"), Shaper().InStore("Plain"));
+		}
+
+		[Fact]
+		public void InStore_ByType_NeedsExactlyOneStoreOnIt()
+		{
+			var several = Assert.Throws<InvalidOperationException>(() => Shaper().InStore<TestDbContext>());
+			Assert.Contains("4 stores are on TestDbContext ('TestDbContext', 'Strict', 'Shifted', 'Plain')", several.Message);
+
+			var none = Assert.Throws<InvalidOperationException>(() => Shaper().InStore<OtherContext>());
+			Assert.Contains("There's no store on OtherContext", none.Message);
+
+			Assert.Contains("There's no store named 'Nope'", Assert.Throws<InvalidOperationException>(() => Shaper().InStore("Nope")).Message);
+		}
+
+		[Fact]
+		public async Task InStore_ByType_PicksTheOnlyOne()
+		{
+			var shaper = Shaper<TwoDatabasesConfiguration>(_ => { });
+
+			await Assert.ThrowsAsync<QueryRequestException>(() => Direct(shaper.InStore<TestDbContext>(), "Score|Sqrt()"));
+			Assert.NotNull(shaper.InStore<OtherContext>());
+		}
+
+		// ---- the store's database
+
+		public sealed record TwoDatabases(TestDbContext Sales, OtherContext Other);
+
+		public sealed class TwoDatabasesConfiguration : QueryShaperConfiguration
+		{
+			protected override void OnConfiguring(QueryShaperConfigurationBuilder b) => b
+				.ConfigureDefaultOrder<Product>([new(nameof(Product.Id))])
+				.Store((TwoDatabases c) => c.Sales, StorePresets.Strict, s => s.AddSource("Products", db => db.Products))
+				.Store((TwoDatabases c) => c.Other, new QueryPreset(), s => s.AddSource("Tenants", db => new[] { db }.AsQueryable()));
+		}
+
+		[Fact]
+		public async Task AStore_ReadsItsDatabaseFromTheBoundContext()
+		{
+			using var context = Database.CreateContext();
+			var shaper = Shaper<TwoDatabasesConfiguration>(_ => { }).WithContext(new TwoDatabases(context, new OtherContext("acme")));
+
+			Assert.NotEmpty((await shaper.TableAsync(Bind(Columns("Products", "Name")))).Rows);
+			Assert.Equal([["acme"]], (await shaper.TableAsync(Bind(Columns("Tenants", "Tenant")[..^2] + """, "order": [{ "column": 0 }] }"""))).Rows);
+			Assert.Equal(["TestDbContext", "OtherContext"], shaper.DescribeSources(depth: 1).Select(s => s.Store));
+		}
+
+		[Fact]
+		public async Task ANullDatabase_SaysWhichStore()
+		{
+			var shaper = Shaper<TwoDatabasesConfiguration>(_ => { }).WithContext(new TwoDatabases(null!, new OtherContext("acme")));
+
+			var ex = await Assert.ThrowsAsync<InvalidOperationException>(() => shaper.TableAsync(Bind(Columns("Products", "Name"))));
+
+			Assert.Contains("The store 'TestDbContext' got null", ex.Message);
 		}
 
 		[Fact]
@@ -211,7 +276,7 @@ namespace Steverzag.QueryShaper.Tests.Requests
 
 		[Theory]
 		[InlineData("StrictProducts", "ShiftedProducts", "'ShiftedProducts' is in the store 'Shifted', and 'StrictProducts' in the store 'Strict'")]
-		[InlineData("Products", "PlainProducts", "'PlainProducts' is in the store 'Plain', and 'Products' in no store")]
+		[InlineData("Products", "PlainProducts", "'PlainProducts' is in the store 'Plain', and 'Products' in the store 'TestDbContext'")]
 		public async Task AUnion_AcrossStores_IsA400(string first, string second, string detail)
 		{
 			var ex = await Rejected($$"""
@@ -278,7 +343,7 @@ namespace Steverzag.QueryShaper.Tests.Requests
 		{
 			var sources = Shaper().DescribeSources(depth: 1).ToDictionary(s => s.Name);
 
-			Assert.Null(sources["Products"].Store);
+			Assert.Equal("TestDbContext", sources["Products"].Store);
 			Assert.Equal("Strict", sources["StrictProducts"].Store);
 			Assert.Equal("Plain", sources["PlainProducts"].Store);
 
@@ -339,5 +404,35 @@ namespace Steverzag.QueryShaper.Tests.Requests
 
 			Assert.Contains("'Sales'", ex.Message);
 		}
+
+		public sealed class UnnamedStoreConfiguration : QueryShaperConfiguration
+		{
+			protected override void OnConfiguring(QueryShaperConfigurationBuilder b) => b.Store((TestDbContext db) => db, new QueryPreset(), _ => { });
+		}
+
+		public sealed class AnotherUnnamedStoreConfiguration : QueryShaperConfiguration
+		{
+			protected override void OnConfiguring(QueryShaperConfigurationBuilder b) => b.Store((TestDbContext db) => db, new QueryPreset(), _ => { });
+		}
+
+		[Fact]
+		public void TwoUnnamedStoresOnOneType_Throw_AlsoAcrossConfigurations()
+		{
+			var services = new ServiceCollection().AddQueryShaper<UnnamedStoreConfiguration>();
+
+			var ex = Assert.Throws<InvalidOperationException>(() => services.AddQueryShaper<AnotherUnnamedStoreConfiguration>());
+
+			Assert.Contains("A store named 'TestDbContext' is already registered", ex.Message);
+			Assert.Contains("name each store", ex.Message);
+		}
+
+		public sealed class NullPresetConfiguration : QueryShaperConfiguration
+		{
+			protected override void OnConfiguring(QueryShaperConfigurationBuilder b) => b.Store((TestDbContext db) => db, null!, _ => { });
+		}
+
+		[Fact]
+		public void AStoresPreset_IsRequired()
+			=> Assert.Equal("preset", Assert.Throws<ArgumentNullException>(() => new ServiceCollection().AddQueryShaper<NullPresetConfiguration>()).ParamName);
 	}
 }

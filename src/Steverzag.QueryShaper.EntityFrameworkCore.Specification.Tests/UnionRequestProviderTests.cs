@@ -14,9 +14,10 @@ namespace Steverzag.QueryShaper.EntityFrameworkCore.Specification.Tests
 	public sealed class DatabaseMomentSources : QueryShaperConfiguration
 	{
 		protected override void OnConfiguring(QueryShaperConfigurationBuilder builder) => builder
-			.AddSource("Leads", (MomentContext db) => db.Leads)
-			.AddSource("Tours", (MomentContext db) => db.Tours)
-			.AddSource("Contracts", (MomentContext db) => db.Contracts);
+			.Store((MomentContext db) => db, StorePreset.FromServices, s => s
+				.AddSource("Leads", db => db.Leads)
+				.AddSource("Tours", db => db.Tours)
+				.AddSource("Contracts", db => db.Contracts));
 	}
 
 	public sealed class MemoryMomentSources : QueryShaperConfiguration
@@ -25,9 +26,10 @@ namespace Steverzag.QueryShaper.EntityFrameworkCore.Specification.Tests
 			.ConfigureDefaultOrder<Lead>([new(nameof(Lead.Id))])
 			.ConfigureDefaultOrder<Tour>([new(nameof(Tour.Id))])
 			.ConfigureDefaultOrder<Contract>([new(nameof(Contract.Id))])
-			.AddSource("Leads", (MomentRows rows) => rows.Leads.AsQueryable())
-			.AddSource("Tours", (MomentRows rows) => rows.Tours.AsQueryable())
-			.AddSource("Contracts", (MomentRows rows) => rows.Contracts.AsQueryable());
+			.Store((MomentRows rows) => rows, StorePreset.FromServices, s => s
+				.AddSource("Leads", rows => rows.Leads.AsQueryable())
+				.AddSource("Tours", rows => rows.Tours.AsQueryable())
+				.AddSource("Contracts", rows => rows.Contracts.AsQueryable()));
 	}
 
 	/// <summary>
@@ -166,7 +168,8 @@ namespace Steverzag.QueryShaper.EntityFrameworkCore.Specification.Tests
 		{
 			var unsortable = fixture.Preset.UnsortableTypes;
 			return new ServiceCollection()
-				.AddQueryShaper<TConfiguration>(o => o.QueryPreset = new() { UnsortableTypes = unsortable })
+				.AddSingleton(new StorePreset(new() { UnsortableTypes = unsortable }))
+				.AddQueryShaper<TConfiguration>()
 				.BuildServiceProvider()
 				.GetRequiredService<IQueryShaper>();
 		}

@@ -13,13 +13,14 @@ namespace Steverzag.QueryShaper.Tests.Requests
 			.ConfigureDefaultOrder<Product>([new(nameof(Product.Id))])
 			.ConfigureDefaultOrder<Review>([new(nameof(Review.Id))])
 			.AddRelationMany("ReviewRows", to: "Reviews", (Product p) => p.Id, (Review r) => r.ProductId)
-			.AddSource("Garden", async (TestDbContext db, CancellationToken ct) =>
-			{
-				var ids = await db.Categories.Where(c => c.Name == "Garden").Select(c => c.Id).ToListAsync(ct);
-				return db.Products.Where(p => ids.Contains(p.CategoryId));
-			})
-			.AddSource("Products", (TestDbContext db) => db.Products.Where(p => p.IsActive))
-			.AddSource("Reviews", (TestDbContext db) => db.Reviews);
+			.Store((TestDbContext db) => db, new QueryPreset(), s => s
+				.AddSource("Garden", async (db, ct) =>
+				{
+					var ids = await db.Categories.Where(c => c.Name == "Garden").Select(c => c.Id).ToListAsync(ct);
+					return db.Products.Where(p => ids.Contains(p.CategoryId));
+				})
+				.AddSource("Products", db => db.Products.Where(p => p.IsActive))
+				.AddSource("Reviews", db => db.Reviews));
 	}
 
 	public sealed class SplitAsyncConfiguration : QueryShaperConfiguration
@@ -28,20 +29,22 @@ namespace Steverzag.QueryShaper.Tests.Requests
 			.ConfigureDefaultOrder<Product>([new(nameof(Product.Id))])
 			.ConfigureDefaultOrder<Review>([new(nameof(Review.Id))])
 			.AddRelationMany("ReviewRows", to: "Reviews", (Product p) => p.Id, (Review r) => r.ProductId)
-			.AddSource("Products", async (SplitContext c, CancellationToken ct) =>
-			{
-				await Task.Yield();
-				return c.Sales.Products.Where(p => p.IsActive);
-			})
-			.AddSource("Reviews", (SplitContext c) => c.Events.Reviews);
+			.Store((SplitContext c) => c, new QueryPreset(), s => s
+				.AddSource("Products", async (c, ct) =>
+				{
+					await Task.Yield();
+					return c.Sales.Products.Where(p => p.IsActive);
+				})
+				.AddSource("Reviews", c => c.Events.Reviews));
 	}
 
 	public sealed class AsyncRelationTargetConfiguration : QueryShaperConfiguration
 	{
 		protected override void OnConfiguring(QueryShaperConfigurationBuilder builder) => builder
 			.AddRelationOne("Product", to: "Garden", (Review r) => r.ProductId, (Product p) => p.Id)
-			.AddSource("Garden", (TestDbContext db, CancellationToken _) => new ValueTask<IQueryable<Product>>(db.Products))
-			.AddSource("Reviews", (TestDbContext db) => db.Reviews);
+			.Store((TestDbContext db) => db, new QueryPreset(), s => s
+				.AddSource("Garden", (db, _) => new ValueTask<IQueryable<Product>>(db.Products))
+				.AddSource("Reviews", db => db.Reviews));
 	}
 
 	/// <summary>Shapely Lens finding R17: a source whose factory awaits, read through the async entry points.</summary>
