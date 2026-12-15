@@ -5885,3 +5885,36 @@ safety rules (null propagation, empty aggregates, missing elements, division by 
 rule (checked casts) and the grammar's own functions (`CountDistinct`, `Greatest`/`Least`, `DiffMonths`/`DiffYears`).
 Each preset adapts to its database; where a database's function means something else (`ROUND`), the function notes
 say so and the kit asserts it.
+
+### 144: Stores are required and bound to their context; sources and relations live in them (2026-12-12)
+**Status:** accepted (owner, 2026-12-12), not built. Configuration rethink after the 0.17 reports. Amends 090, 099, 137
+(and takes up the compile-time form 137 declined).
+**Context:** a preset comes from `QueryShaperOptions.QueryPreset` or a store; sources and relations are registered by
+name with a factory over the bound context, so a source can read another database than its store's, a relation can
+target another store's source (a 400 at request time), and 137's checks run when the shaper is first created.
+**Decision:**
+1. Every named source is in a store. A store is bound to its context type through a selector from the bound context:
+   `Store<TContext, TDb>(ctx => ctx.Sales, preset, s => …)` (shape to be settled when built).
+2. The store's name is optional and defaults to `TDb`'s type name (shown as is in descriptions and messages; name the
+   store if clients see them). Two stores with the same `TDb` must be named.
+3. The app-wide preset stays, as the default store: the one direct `IQueryable` reads use when they pick no store.
+4. Direct reads pick a store with `InStore<TDb>()` or `InStore("name")`; the type form throws when more than one store
+   uses `TDb`.
+5. Source factories and relation lambdas receive only `db` (async factories `(db, ct)`). Request values (tenant,
+   region) live on the `DbContext`, such as global query filters. Reading another database's ids before scoping (the
+   async example in the docs) is no longer possible; the app sets them on the context or uses a blend. Additive later:
+   a typed scope selected from the context, `(scope, db)`, or `(ctx, db, ct)` for async factories with an EF check
+   that the returned query's provider is the store context's.
+6. `AddSource(name, factory)` keeps chaining; `AddSource(name, factory, out var handle)` also gives a typed handle
+   (carrying `TDb`). An async source's handle is another type, which relations don't accept.
+7. Relations take a handle (they read through the target source, so its factory's filters apply) or a lambda
+   `db => …` (a private target, not a named source; its scoping is the app's): `AddRelationMany` / `AddRelationOne`,
+   two overloads each. A lambda target gets a neutral label (its row type) where descriptions name a target.
+8. A relation applies to every source of its `TFrom` row type in its store.
+9. Relation checks move to the builder: same database, target row type and synchronous target are compile-time; key
+   types and names throw at registration, inside `AddQueryShaper` (the configuration class runs there). 137's checks
+   and the cross-store relation reason go away.
+**Considered:** handles only (every relation target public, more ceremony), lambdas only (no reuse of a source's
+scoping), `(ctx, db)` factories (reopen the other databases), relations per source (repeated per source of a type).
+**Consequence:** breaking configuration change: another preview before 1.0. Still lazy: `MappedOnly<TDb>()` (reads the
+model from DI) and 134's selector checks, left to N24/R24.

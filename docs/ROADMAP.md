@@ -2419,6 +2419,16 @@ reflection where possible, and go through every trick in the book.
     the presets adapt them per database. Inventory and order: [csharp-semantics-review.md](csharp-semantics-review.md).
     **Done 2026-12-11:** decisions 138 (`Round` is C#'s), 139 (`CountDistinct` kept), 140 (cast truncation to PostgreSQL's
     preset), 141 (checked casts), 142 (`double` / 0 is null), 143 (casts not offered). Unreleased.
+  - [ ] **Configuration rethink (owner, 2026-12-12):** decision 144 (stores required and bound to their context,
+    sources and relations in the store builder, handles or lambdas for relation targets). Accepted, not built;
+    breaking, so another preview before 1.0.
+  - [ ] **N24=R24 after 144 (owner, 2026-12-12: own step, built after 144 so nothing is touched twice).** What 144
+    leaves lazy: `MappedOnly<TDb>()` (EF model from DI), 134's checks that depend on it, the `ignoreAccents` check.
+    Proposal: checks needing no DI at the end of `AddQueryShaper`; the rest via `ValidateOnStart` (in
+    `Microsoft.Extensions.Options`), so a generic host fails at `StartAsync`; without a host, first resolve,
+    documented. Needs its own decision.
+  - [ ] Then the rest of the 0.17 findings: N25, N26, R25, Lens's away-from-zero ask, the `Policy` XML nit, NU1605 vs
+    NU1109.
   - [ ] 8d. Brief `shapely-lens` and `shapely-shop` (both on PropertySelectors `0.11.0-preview` / QueryShaper
     `0.15.0-preview`): the upgrade guide `docs/upgrading-to-1.0.md` covers every change since; Lens must set
     `MaxBlendSides` for its blends (122). Findings logged in their ROADMAP sections.
