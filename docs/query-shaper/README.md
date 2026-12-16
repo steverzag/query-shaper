@@ -55,7 +55,7 @@ LINQ.
 | Parts of a request | `Search`, `Filter`, `Order`, `Map` |
 | Checking without reading | `Validate`, `ValidateAsync` |
 | Describing to a UI | `DescribeFields`, `DescribeColumns`, `DescribeSources`, `DescribeSource`, `DescribeSourceAsync`, `Complete`, `CompleteAsync`, `Limits` |
-| Named sources | `WithContext` |
+| Named sources and stores | `WithContext`, `InStore` |
 
 Methods named `Query…` build a checked query that hasn't run; the readers named by what they return (`Page`,
 `CursorPage`, `Table` and the `…Async` forms) run it. The steps the readers use to finish a request (`ForPaging`,

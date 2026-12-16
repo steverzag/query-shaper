@@ -28,13 +28,13 @@ namespace Steverzag.QueryShaper.Tests.Requests
 		protected override void OnConfiguring(QueryShaperConfigurationBuilder builder) => builder
 			.ConfigureDefaultOrder<Product>([new(nameof(Product.Id))])
 			.ConfigureDefaultOrder<Review>([new(nameof(Review.Id))])
-			.AddRelationOne("ReviewedProduct", to: "StrictProducts", (Review r) => r.ProductId, (Product p) => p.Id)
-			.AddRelationMany("StrictReviews", to: "StrictReviews", (Product p) => p.Id, (Review r) => r.ProductId)
 			.Store((TestDbContext db) => db, new QueryPreset(), s => s
 				.AddSource("Products", db => db.Products))
 			.Store("Strict", (TestDbContext db) => db, StorePresets.Strict, s => s
-				.AddSource("StrictProducts", db => db.Products)
-				.AddSource("StrictReviews", db => db.Reviews))
+				.AddSource("StrictProducts", db => db.Products, out var strictProducts)
+				.AddSource("StrictReviews", db => db.Reviews, out var strictReviews)
+				.AddRelationOne("ReviewedProduct", strictProducts, (Review r) => r.ProductId, p => p.Id)
+				.AddRelationMany("StrictReviews", strictReviews, (Product p) => p.Id, r => r.ProductId))
 			.Store("Shifted", (TestDbContext db) => db, StorePresets.Shifted, s => s
 				.AddSource("ShiftedProducts", db => db.Products))
 			.Store("Plain", (TestDbContext db) => db, new QueryPreset(), s => s
@@ -207,6 +207,69 @@ namespace Steverzag.QueryShaper.Tests.Requests
 			Assert.NotNull(shaper.InStore<OtherContext>());
 		}
 
+		public sealed class OneStoreConfiguration : QueryShaperConfiguration
+		{
+			protected override void OnConfiguring(QueryShaperConfigurationBuilder b) => b
+				.ConfigureDefaultOrder<Product>([new(nameof(Product.Id))])
+				.Store((TestDbContext db) => db, StorePresets.Strict, s => s.AddSource("Products", db => db.Products))
+				.Store((TwoDatabases c) => c.Other, new QueryPreset(), s => s.AddSource("Tenants", db => new[] { db }.AsQueryable()));
+		}
+
+		[Fact]
+		public async Task BindingAStoresDatabase_PicksTheStore()
+		{
+			using var context = Database.CreateContext();
+			var shaper = Shaper<OneStoreConfiguration>(_ => { });
+
+			Assert.NotEmpty((await Direct(shaper, "Score|Sqrt()")).Rows);
+			await Assert.ThrowsAsync<QueryRequestException>(() => Direct(shaper.WithContext(context), "Score|Sqrt()"));
+		}
+
+		[Fact]
+		public async Task BindingAContextThatHoldsDatabases_PicksNoStore_ButInStoreDoes()
+		{
+			using var context = Database.CreateContext();
+			var shaper = Shaper<TwoDatabasesConfiguration>(_ => { }).WithContext(new TwoDatabases(context, new OtherContext("acme")));
+
+			Assert.NotEmpty((await Direct(shaper, "Score|Sqrt()")).Rows);
+			await Assert.ThrowsAsync<QueryRequestException>(() => Direct(shaper.InStore<TestDbContext>(), "Score|Sqrt()"));
+		}
+
+		[Fact]
+		public async Task BindingADatabaseOfSeveralStores_PicksNone()
+		{
+			using var context = Database.CreateContext();
+			var shaper = Shaper(o => o.QueryPreset = StorePresets.Strict).WithContext(context);
+
+			await Assert.ThrowsAsync<QueryRequestException>(() => Direct(shaper, "Score|Sqrt()"));
+			Assert.NotEmpty((await Direct(shaper.InStore("Plain"), "Score|Sqrt()")).Rows);
+		}
+
+		[Fact]
+		public async Task BindingAgain_PicksAgain_UnlessInStoreDid()
+		{
+			using var context = Database.CreateContext();
+			var both = new TwoDatabases(context, new OtherContext("acme"));
+			var shaper = Shaper<OneStoreConfiguration>(_ => { });
+
+			Assert.NotEmpty((await Direct(shaper.WithContext(context).WithContext(both), "Score|Sqrt()")).Rows);
+			await Assert.ThrowsAsync<QueryRequestException>(() => Direct(shaper.InStore<TestDbContext>().WithContext(both), "Score|Sqrt()"));
+			await Assert.ThrowsAsync<QueryRequestException>(() => Direct(shaper.WithContext(context).InStore<TestDbContext>().WithContext(both), "Score|Sqrt()"));
+			Assert.NotEmpty((await Direct(shaper.InStore<OtherContext>().WithContext(context), "Score|Sqrt()")).Rows);
+		}
+
+		[Fact]
+		public async Task BindingAStoresDatabase_KeepsTheCallersPolicy()
+		{
+			using var context = Database.CreateContext();
+			var shaper = new ServiceCollection().AddQueryShaper<OneStoreConfiguration>().BuildServiceProvider()
+				.GetRequiredService<IQueryShaperFactory>().Create(SelectorPolicy.All.Hide<Product>(p => p.Price)).WithContext(context);
+
+			await Assert.ThrowsAsync<QueryRequestException>(() => Direct(shaper, "Price"));
+			await Assert.ThrowsAsync<QueryRequestException>(() => Direct(shaper, "Score|Sqrt()"));
+			Assert.NotEmpty((await Direct(shaper, "Score")).Rows);
+		}
+
 		// ---- the store's database
 
 		public sealed record TwoDatabases(TestDbContext Sales, OtherContext Other);
@@ -299,21 +362,14 @@ namespace Steverzag.QueryShaper.Tests.Requests
 		}
 
 		[Fact]
-		public async Task ARelation_ToAnotherStore_IsA400()
+		public async Task ARelation_IsntOfferedInAnotherStore()
 		{
-			var ex = await Rejected("""{ "dataSource": { "source": "ShiftedProducts", "join": [{ "relation": "StrictReviews", "as": "r" }] }, "columns": ["Name"] }""");
+			var column = await Rejected(Columns("ShiftedProducts", "StrictReviews|Count()"));
+			Assert.Equal("columns[0]", column.Path);
+			Assert.Contains("'StrictReviews' was not found", column.Detail);
 
-			Assert.Equal("dataSource.join[0].relation", ex.Path);
-			Assert.Contains("in the store 'Strict', and a query reads one store ('Shifted')", ex.Detail);
-		}
-
-		[Fact]
-		public async Task ARelation_ToAnotherStore_IsA400_InAColumnToo()
-		{
-			var ex = await Rejected(Columns("ShiftedProducts", "StrictReviews|Count()"));
-
-			Assert.Equal("columns[0]", ex.Path);
-			Assert.Contains("a query reads one store", ex.Detail);
+			var join = await Rejected("""{ "dataSource": { "source": "ShiftedProducts", "join": [{ "relation": "StrictReviews", "as": "r" }] }, "columns": ["Name"] }""");
+			Assert.Equal("dataSource.join[0].relation", join.Path);
 		}
 
 		[Fact]

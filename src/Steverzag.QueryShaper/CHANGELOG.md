@@ -9,6 +9,32 @@ range it depends on. Releases are tagged `queryshaper-v<version>`.
 
 ## [Unreleased]
 
+Stores own their sources and relations (decision 144). Moving a configuration:
+[Upgrading to 1.0, Stores](../../docs/upgrading-to-1.0.md#stores).
+
+### Breaking
+- Every named source is in a store. `AddSource`, `AddRelationMany` and `AddRelationOne` move from
+  `QueryShaperConfigurationBuilder` to `StoreBuilder<TDb>` (was `StoreBuilder`).
+- `Store` takes the function that reads the store's database from the bound context, and the sources' factories get that
+  database: `b.Store((ReportContext c) => c.Sales, preset, s => s.AddSource("Leads", db => db.Leads))`. The name is
+  optional, the database type's by default. The preset is required: `new QueryPreset()` for no database rules.
+- A named source is checked against its store's preset only: `QueryShaperOptions.QueryPreset` no longer reaches one.
+- A relation is declared in its store, on a source's handle (`AddSource(name, factory, out var visits)`) or a function
+  (`db => db.WebVisits`), instead of a source's name. Its name is unique per row type in the store.
+- On a shaper bound to a store's own database, a query an endpoint passes is checked against that store's preset instead of
+  `QueryPreset`. Bound to a context that holds several databases, it gets relations only after `InStore`.
+- `SourceDescription.Store` is never null.
+
+### Added
+- `IQueryShaper.InStore<TDb>()` and `InStore(name)`: a shaper whose own queries use a store's preset and relations, for
+  when the bound context doesn't say which.
+- `SourceHandle<TDb, T>`, a registered source to relate rows to.
+- A relation to rows that aren't a named source, from a function.
+
+### Removed
+- The startup checks of relation targets and of sources without a preset (decision 137): what they caught no longer
+  compiles.
+
 ## [0.17.0-preview] - 2026-12-11
 
 A preview before 1.0 with the fixes from the demos' `0.16.0-preview` reports (decisions 134–137) and the C#

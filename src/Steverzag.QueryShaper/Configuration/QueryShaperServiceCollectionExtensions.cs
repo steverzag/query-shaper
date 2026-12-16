@@ -83,8 +83,9 @@ namespace Microsoft.Extensions.DependencyInjection
 		/// endpoints read named sources, relations, row sets and blends without binding.
 		/// </summary>
 		/// <remarks>
-		/// Bound, a shaper also offers the relations on a query an endpoint passes it (<c>Table(db.Products, request)</c>)
-		/// and in <see cref="IQueryShaper.DescribeSources(int)"/>. Binding costs a few microseconds a request.
+		/// Bound to a store's database, a shaper also applies the store's preset and relations to a query an endpoint passes it
+		/// (<c>Table(db.Products, request)</c>); bound to a context that holds several, call
+		/// <see cref="IQueryShaper.InStore{TDb}"/> for that. Binding costs a few microseconds a request.
 		/// </remarks>
 		/// <typeparam name="TContext">The context the sources are registered for, resolved from the request's services.</typeparam>
 		/// <param name="services">The service collection.</param>

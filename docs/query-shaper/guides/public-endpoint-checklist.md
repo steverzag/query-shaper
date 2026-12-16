@@ -7,8 +7,8 @@ Each item links to the page that explains it. The [trust model](../concepts/trus
 
 - [ ] **The endpoint calls `IQueryShaper`**, never the trusted extension methods (`Where`, `OrderBy`, …) with request
       input. ([trust model](../concepts/trust-model.md#two-layers))
-- [ ] **A preset for your database**, narrowed to your model: `o.QueryPreset = XPresets.Default.MappedOnly<AppDb>()`.
-      Without one, what the database can't run is a 500. ([providers](../reference/providers.md))
+- [ ] **A preset for your database**, narrowed to your model: `o.QueryPreset = XPresets.Default.MappedOnly<AppDb>()`
+      for queries the endpoint passes, and on each [store](report-builder.md#stores) for named sources. Without one, what the database can't run is a 500. ([providers](../reference/providers.md))
 - [ ] **Sensitive members are hidden** in `o.SelectorPolicy`: password hashes, tokens, costs, personal data. Leaving
       them out of the DTO isn't enough: a filter can recover a value one character at a time. Prefer `Only<T>` for
       entities that grow. ([selector policies](../../property-selectors/guides/selector-policies.md))
@@ -18,7 +18,7 @@ Each item links to the page that explains it. The [trust model](../concepts/trus
 ## Rows
 
 - [ ] **Every source is scoped to the caller** (tenant, owner, soft delete), in the query you pass or the `AddSource`
-      factory.
+      factory, and so is every relation that reads a function instead of a source.
 - [ ] **Navigations out of the scope are closed**: a global query filter (`HasQueryFilter`) on the related entities, or
       the navigations hidden in the policy. Otherwise `Category.Products.Price|Average()` reaches other tenants'
       rows. ([trust model](../concepts/trust-model.md#where-the-promise-stops))

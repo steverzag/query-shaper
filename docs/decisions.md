@@ -5887,7 +5887,7 @@ Each preset adapts to its database; where a database's function means something 
 say so and the kit asserts it.
 
 ### 144: Stores are required and bound to their context; sources and relations live in them (2026-12-12)
-**Status:** accepted (owner, 2026-12-12); stores and sources built 2026-12-15, relations not yet. Configuration rethink after the 0.17 reports. Amends 090, 099, 137
+**Status:** accepted (owner, 2026-12-12); built 2026-12-15. Configuration rethink after the 0.17 reports. Amends 090, 099, 137
 (and takes up the compile-time form 137 declined).
 **Context:** a preset comes from `QueryShaperOptions.QueryPreset` or a store; sources and relations are registered by
 name with a factory over the bound context, so a source can read another database than its store's, a relation can
@@ -5932,10 +5932,27 @@ model from DI) and 134's selector checks, left to N24/R24.
     ```
     The name, when given, comes first. An app bound to its one `DbContext` writes `(AppDb db) => db`. `AddSource` and
     the relation methods leave `QueryShaperConfigurationBuilder` for `StoreBuilder<TDb>`. The handle is
-    `SourceHandle<TDb, T>` (working name).
+    `SourceHandle<TDb, T>` (name confirmed by the owner).
 11. A store's preset is required and not null; `new QueryPreset()` for no database rules. It replaces 137's check.
 12. An async source gives no handle (amends 6): nothing would accept one. Additive later.
 13. A handle from another store with the same `TDb` (a replica) compiles, so it throws at registration (completes 9).
 14. A second store with the same name, given or defaulted, throws, also from another configuration class. An app that
     splits its configuration calls extension methods on `StoreBuilder<TDb>` from one `Store` block. Reopening a store
     would need a rule for presets or selectors that differ; additive later.
+
+**Settled in the build (2026-12-15):**
+15. A preset stays required (owner): omitted, it would mean no database rules with no signal (137's problem), and read
+    as if it inherited `QueryPreset`.
+16. A relation's name is unique per row type within its store, so two stores can repeat it. In another store it's a
+    member that wasn't found, not a cross-store error.
+17. `WithContext` gives access to every store that reads the bound context. When the context is itself a store's
+    database (`Store((AppDb db) => db, …)`), that store is also the current one: the queries an endpoint passes itself
+    get its preset and relations with nothing else to call (amends 3: `QueryPreset` applies when no store is picked).
+    `InStore` is for when the context doesn't say which store: it holds several databases, two stores read it, or
+    nothing is bound (the preset only, since relations need the context). A store picked with `InStore` stays picked
+    when the shaper is bound again; one picked by binding is picked anew. `DescribeFields`, `Complete` and `Policy`
+    follow the current store. (Owner, 2026-12-15: needing `InStore` after binding the store's own database, as first
+    built, didn't feel right.)
+18. The check that a relation, join or union reads one context stays at request time: a selector that returns the whole
+    composite (`(ReportContext c) => c`) lets one store read two databases. A lambda target is named there by its row
+    type ("Review rows").

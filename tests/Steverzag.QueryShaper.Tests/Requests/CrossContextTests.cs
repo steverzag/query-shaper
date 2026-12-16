@@ -13,13 +13,14 @@ namespace Steverzag.QueryShaper.Tests.Requests
 			.ConfigureDefaultOrder<Product>([new(nameof(Product.Id))])
 			.ConfigureDefaultOrder<Category>([new(nameof(Category.Id))])
 			.ConfigureDefaultOrder<Review>([new(nameof(Review.Id))])
-			.AddRelationMany("ActiveProducts", to: "Products", (Category c) => c.Id, (Product p) => p.CategoryId)
-			.AddRelationMany("ReviewRows", to: "Reviews", (Product p) => p.Id, (Review r) => r.ProductId)
-			.AddRelationOne("Product", to: "Products", (Review r) => r.ProductId, (Product p) => p.Id)
 			.Store((SplitContext c) => c, new QueryPreset(), s => s
-				.AddSource("Products", c => c.Sales.Products.Where(p => p.IsActive))
+				.AddSource("Products", c => c.Sales.Products.Where(p => p.IsActive), out var products)
 				.AddSource("Categories", c => c.Sales.Categories)
-				.AddSource("Reviews", c => c.Events.Reviews));
+				.AddSource("Reviews", c => c.Events.Reviews, out var reviews)
+				.AddRelationMany("Notes", c => c.Events.Reviews, (Product p) => p.Id, r => r.ProductId)
+				.AddRelationMany("ActiveProducts", products, (Category c) => c.Id, p => p.CategoryId)
+				.AddRelationMany("ReviewRows", reviews, (Product p) => p.Id, r => r.ProductId)
+				.AddRelationOne("Product", products, (Review r) => r.ProductId, p => p.Id));
 	}
 
 	/// <summary>
@@ -56,6 +57,15 @@ namespace Steverzag.QueryShaper.Tests.Requests
 			Assert.Equal(path, ex.Path);
 			Assert.Contains($"'{relation}' reads the source '{target}' from another context than '{from}'", ex.Message);
 			Assert.Contains("blend", ex.Message);
+		}
+
+		[Fact]
+		public async Task ALambdaTargetInAnotherContext_IsA400_ThatNamesItsRows()
+		{
+			var ex = await Rejected("""{ "dataSource": { "source": "Products" }, "columns": ["Notes|Count()"] }""");
+
+			Assert.Equal("columns[0]", ex.Path);
+			Assert.Contains("'Notes' reads Review rows from another context than 'Products'", ex.Message);
 		}
 
 		[Fact]

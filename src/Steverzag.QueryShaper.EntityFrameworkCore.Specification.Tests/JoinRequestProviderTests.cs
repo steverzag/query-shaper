@@ -13,24 +13,26 @@ namespace Steverzag.QueryShaper.EntityFrameworkCore.Specification.Tests
 
 	public sealed class DatabaseJoinSources : QueryShaperConfiguration
 	{
-		protected override void OnConfiguring(QueryShaperConfigurationBuilder builder) => RelationSources.Relate(builder)
+		protected override void OnConfiguring(QueryShaperConfigurationBuilder builder) => RelationSources.Order(builder)
 			.ConfigureDefaultOrder<Contract>([new(nameof(Contract.Id))])
 			.Store((RelationScope scope) => scope, StorePreset.FromServices, s => s
-				.AddSource("Leads", scope => scope.Db.Leads.Where(l => l.Status != LeadStatus.Lost))
-				.AddSource("Visits", scope => scope.Db.Visits.Where(v => !v.Bot && v.At >= scope.Since))
-				.AddSource("Tours", scope => scope.Db.Tours)
-				.AddSource("Contracts", scope => scope.Db.Contracts));
+				.AddSource("Leads", scope => scope.Db.Leads.Where(l => l.Status != LeadStatus.Lost), out var leads)
+				.AddSource("Visits", scope => scope.Db.Visits.Where(v => !v.Bot && v.At >= scope.Since), out var visits)
+				.AddSource("Tours", scope => scope.Db.Tours, out var tours)
+				.AddSource("Contracts", scope => scope.Db.Contracts)
+				.Relate(leads, visits, tours));
 	}
 
 	public sealed class MemoryJoinSources : QueryShaperConfiguration
 	{
-		protected override void OnConfiguring(QueryShaperConfigurationBuilder builder) => RelationSources.Relate(builder)
+		protected override void OnConfiguring(QueryShaperConfigurationBuilder builder) => RelationSources.Order(builder)
 			.ConfigureDefaultOrder<Contract>([new(nameof(Contract.Id))])
 			.Store((JoinRows r) => r, StorePreset.FromServices, s => s
-				.AddSource("Leads", r => r.Leads.Where(l => l.Status != LeadStatus.Lost).AsQueryable())
-				.AddSource("Visits", r => r.Visits.Where(v => !v.Bot && v.At >= r.Since).AsQueryable())
-				.AddSource("Tours", r => r.Tours.AsQueryable())
-				.AddSource("Contracts", r => r.Contracts.AsQueryable()));
+				.AddSource("Leads", r => r.Leads.Where(l => l.Status != LeadStatus.Lost).AsQueryable(), out var leads)
+				.AddSource("Visits", r => r.Visits.Where(v => !v.Bot && v.At >= r.Since).AsQueryable(), out var visits)
+				.AddSource("Tours", r => r.Tours.AsQueryable(), out var tours)
+				.AddSource("Contracts", r => r.Contracts.AsQueryable())
+				.Relate(leads, visits, tours));
 	}
 
 	/// <summary>

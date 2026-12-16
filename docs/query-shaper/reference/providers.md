@@ -42,6 +42,23 @@ o.QueryPreset = SqlitePresets.Default with
 
 With no provider, start from `new QueryPreset { … }`.
 
+### A preset chosen by app settings
+
+A configuration class is created without arguments, so a store's preset that depends on the app's settings is chosen in
+a startup step, which gets the app's services:
+
+```csharp
+static readonly QueryPreset FromSettings = new QueryPreset().AtStartup((services, _) =>
+    services.GetRequiredService<IConfiguration>()["Database"] switch
+    {
+        "sqlserver" => SqlServerPresets.Default.MappedOnly<AppDb>(),
+        "postgres" => PostgreSqlPresets.Default.MappedOnly<AppDb>(),
+        var other => throw new InvalidOperationException($"No preset for the database '{other}'."),
+    });
+
+b.Store((AppDb db) => db, FromSettings, s => s.AddSource("Leads", db => db.Leads));
+```
+
 ### What the preset covers
 
 Every selector the shaper builds is parsed under a preset: a client's, with your `SelectorPolicy` on top, and the ones
@@ -49,8 +66,9 @@ your code writes (a map's members, default orders, and the fallback orders and u
 So the same text builds the same SQL wherever it's written. Your code's selectors are checked when the shaper is
 created: one that reads a member or function the preset hides stops it, naming the map and member or the order.
 
-The preset is the store's for a type that one store's sources read, and otherwise the app-wide `o.QueryPreset`.
-`IMapper` and `IQueryShaper.Map` follow the same rule. The trusted layer (`Steverzag.QueryShaper.Linq` on your own
+For your code's selectors the preset is the [current store's](../guides/report-builder.md#a-query-of-your-own-in-a-store);
+in no store, it's the store's for a type that one store's sources read, and otherwise the app-wide `o.QueryPreset`.
+`IQueryShaper.Map` follows the same rule, and `IMapper`, which is in no store, its second half. The trusted layer (`Steverzag.QueryShaper.Linq` on your own
 `IQueryable`) has no preset; parse with `preset.Policy.Parse<T>(text)` to get its versions there.
 
 An in-memory source (`list.AsQueryable()`, or a named source over one) is read under your rules with no preset, as
@@ -89,42 +107,40 @@ reached through it, and `IsEmpty` / `IsNotEmpty` on it run: an optional one (`Co
 without it. A getter-only navigation EF maps through its backing field (`IReadOnlyList<Order> Orders => _orders`) stays
 allowed too.
 
-**Several `DbContext`s** in one store: chain one call per context, `MappedOnly<SalesDb>().MappedOnly<EventsDb>()`. Each
+**Several `DbContext`s** under one preset: chain one call per context, `MappedOnly<SalesDb>().MappedOnly<EventsDb>()`. Each
 narrows only the types its own model knows.
 
-## Several databases: stores
+## Stores
 
-A store is the sources one database reads, under its preset. An app on one database needs none: its sources use
-`QueryShaperOptions.QueryPreset`. An app that reads several registers a store each:
+A preset is set in one of two places:
+
+| For | Set it on |
+|---|---|
+| requests that name a source, and queries your endpoint passes on a shaper bound to the store's database | the [store](../guides/report-builder.md#stores): `b.Store((AppDb db) => db, preset, s => …)` |
+| queries your endpoint passes on a shaper in no store | `o.QueryPreset` |
+
+An app whose endpoints always pass their own query needs no store. One that does both with one database uses the same
+preset in both places:
 
 ```csharp
-b.Store("Sales", SqlServerPresets.Default.MappedOnly<SalesDb>(), s => s
-        .AddSource("Leads", (ReportContext c) => c.Sales.Leads))
- .Store("Events", PostgreSqlPresets.Default.MappedOnly<EventsDb>(), s => s
-        .AddSource("WebEvents", (ReportContext c) => c.Events.WebEvents));
+public static readonly QueryPreset Preset = SqlServerPresets.Default.MappedOnly<AppDb>();
+
+services.AddQueryShaper<ReportsConfig>(o => o.QueryPreset = ReportsConfig.Preset);   // and Store((AppDb db) => db, Preset, …) in ReportsConfig
 ```
 
-A request on a store's source is checked against the store's preset, with your `SelectorPolicy` on top. One query
-reads one store: a union's branches and a relation's target come from the same store, and sources of different stores
-are read side by side in a [blend](../guides/report-builder.md#blends).
-
-**Chain `MappedOnly`, or a store each?**
+A preset set only on the store leaves an unbound shaper (`shaper.PageAsync(db.Leads, …)`) with no database rules, and
+one set only on `o.QueryPreset` doesn't reach named sources.
 
 | Your app | Use |
 |---|---|
-| One database, one `DbContext` | `o.QueryPreset = SqlServerPresets.Default.MappedOnly<AppDb>()`; no store |
-| One database engine, several `DbContext`s | One preset, chained: `MappedOnly<SalesDb>().MappedOnly<EventsDb>()`; no store |
-| Databases of different engines (SQL Server and PostgreSQL) | A store each, with its engine's preset |
-| Several databases you want reported on together | A store each, and a blend to combine them |
+| One database, one `DbContext` | One store, `Store((AppDb db) => db, …)` |
+| One database, several `DbContext`s | A store each: one query reads one `DbContext`, since EF can't combine two |
+| Several databases | A store each, with its engine's preset, and a blend to report on them together |
+| In-memory lists | A store with `new QueryPreset()` |
 
-A chained preset is one set of rules for every source, so it fits only when every source runs on the same engine.
-Either way, one query reads one `DbContext`: a union's branches or a relation's target from another context are
-refused when the request is planned (EF can't combine two contexts in one query). A store says that ahead of time,
-so describing and completing offer only what a query on that store can read.
-
-With stores and no `o.QueryPreset`, every source must be in a store with a preset: a source in no store, or a store
-whose preset is null, stops the shaper at startup, since it would run with no database rules. A source meant to have
-none (an in-memory list) goes in a store with `new QueryPreset()`.
+A union across stores is a 400 when the request is planned, and describing and completing offer only what a query on
+the source's store can read. A store whose database is your own composite (`(ReportContext c) => c`) can hold sources of
+two contexts; a relation, join or union between those is a 400 too.
 
 ## Members
 

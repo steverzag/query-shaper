@@ -13,8 +13,8 @@ From any preview, in this order. Each step points to its section below, which li
 
 1. Update every Steverzag package to the same release, on the targets and versions in [Requirements](#requirements).
 2. Add your database's provider package (`Steverzag.QueryShaper.EntityFrameworkCore.SqlServer`, `.Sqlite` or
-   `.PostgreSql`), and set its preset: `o.QueryPreset = SqlServerPresets.Default.MappedOnly<AppDb>()`. Several
-   databases: a store each instead ([Setup](#setup)).
+   `.PostgreSql`), and set its preset: `o.QueryPreset = SqlServerPresets.Default.MappedOnly<AppDb>()`. If
+   requests name their sources, put the sources in a store with that preset ([Stores](#stores)).
 3. Remove the EF interceptors (`options.UseDecimalMathAsDouble()` and the other `Use…` calls) and the old provider
    lists (`ProviderMemberFilters`, `ProviderUnsortableTypes`…): the preset replaces them ([Setup](#setup)).
 4. Rename `MemberFilter` to `SelectorPolicy`, and the other renamed types and members the compiler reports
@@ -68,8 +68,44 @@ NuGet raises a lower version of these in your app to the floor; an app pinned be
 | An overflow on SQL Server is a 400 with any shaper | A 400 with `o.QueryPreset = SqlServerPresets.Default` | EF add-on. SQL Server's error numbers are recognized by its preset (`RecognizeDataError`); without the preset they're a 500. A date past its type's range is now a 400 too. |
 | `Price / Quantity` is `decimal`; dividing by zero throws | `decimal?`; dividing by zero gives `null` | Grammar (decision 120). Read a division as nullable in typed results, or write `(Price / Quantity)\|Coalesce(0)`. Dividing by a literal other than zero (`Quantity / 2`) keeps the type. |
 | `SelectorPolicy.All.Only((type, _) => type.Namespace == "MyApp.Model")` with joins | Add `\|\| type.Namespace == typeof(JoinRow<,>).Namespace` | A joined table's row (`JoinRow`, `LeftJoinRow`) follows your rules like any other type. A policy built with `Hide<T>`, `Only<T>` or `MappedOnly` needs no change. |
-| One `o.QueryPreset` for every source, several databases included | A store per database: `b.Store("Sales", SqlServerPresets.Default.MappedOnly<SalesDb>(), s => s.AddSource(…))` | Decision 099. An app on one database needs no store. With several, each source is checked against its own database's preset; one query reads one store, and sources of different stores meet in a blend. See [Several databases](query-shaper/reference/providers.md#several-databases-stores). |
 | A value behind an optional navigation, without nullable annotations (`Shipment.ShippedAt` as `DateTime`) | `DateTime?` with `preset.MappedOnly…` | The model says the navigation can be missing, so the value can be null, as SQL already returned. Read it as nullable in typed results. |
+
+## Stores
+
+Every named source is in a store: one database, its sources, the relations between them and its preset (decision 144).
+An app whose endpoints always pass their own query has nothing to change here. See
+[Stores](query-shaper/guides/report-builder.md#stores).
+
+```csharp
+// before
+b.AddSource("Contacts",  (CrmDb db) => db.Contacts)
+ .AddSource("WebVisits", (CrmDb db) => db.WebVisits)
+ .AddRelationMany("Visits", to: "WebVisits", (Contact c) => c.Id, (WebVisit v) => v.ContactId);
+
+// 1.0
+b.Store((CrmDb db) => db, SqlServerPresets.Default.MappedOnly<CrmDb>(), s => s
+    .AddSource("Contacts",  db => db.Contacts)
+    .AddSource("WebVisits", db => db.WebVisits, out var visits)
+    .AddRelationMany("Visits", visits, (Contact c) => c.Id, v => v.ContactId));
+```
+
+| Before | 1.0 | Notes |
+|---|---|---|
+| `b.AddSource(name, (AppDb db) => …)` | `b.Store((AppDb db) => db, preset, s => s.AddSource(name, db => …))` | **Give the store your preset:** named sources no longer use `o.QueryPreset`. Keep `o.QueryPreset` for queries your endpoints pass to an unbound shaper. |
+| `b.Store("Sales", preset, s => s.AddSource(name, (ReportContext c) => c.Sales.Leads))` | `b.Store("Sales", (ReportContext c) => c.Sales, preset, s => s.AddSource(name, db => db.Leads))` | The store reads its database from the context, and the factories get the database. The name is optional: the database type's by default. |
+| `b.Store(name, null, …)` | `new QueryPreset()` | The preset is required. With none, the store used no database rules, or stopped the shaper when `o.QueryPreset` was null too (`0.17.0-preview`). |
+| A source factory that reads the tenant or another database from its context | Put the value on the `DbContext`, or make the context the store's database: `Store((ReportContext c) => c, preset, …)` | Sources of two databases in such a store still can't meet in one query. |
+| `b.AddRelationMany(name, to: "WebVisits", from, to)`, `AddRelationOne` | In the store, with the source's handle (`out var visits`) or a function (`db => db.WebVisits`) | An unknown target, the wrong row type or an async source no longer compiles. With a function, the related rows aren't a named source and get only the restrictions you write there. |
+| A relation between sources of two stores, described and a 400 when used | Can't be declared | Read the sources side by side in a blend. |
+| Sources of one database registered from several configuration classes | One `Store` call, split with extension methods on `StoreBuilder<TDb>` | A second store with the same name throws. See [Splitting a large store](query-shaper/guides/report-builder.md#splitting-a-large-store). |
+| `SourceDescription.Store` is null outside a store | Never null | A store with no name of its own shows its database type's. |
+
+A query your endpoint passes itself (`shaper.WithContext(db).TableAsync(db.Leads, request, ct)`):
+
+| Before | 1.0 | Notes |
+|---|---|---|
+| Checked against `o.QueryPreset` on any shaper | Against the store's preset, when the shaper is bound to a store's database | Unbound, `o.QueryPreset` as before. |
+| Relations offered on any bound shaper | When it's bound to a store's database, as before; bound to a context that holds several, after `InStore<SalesDb>()` | Without it, the relation is a 400: "Property 'Visits' was not found". |
 
 ## Requests
 
@@ -129,7 +165,6 @@ Changes with no rename, which a test of yours may notice.
 
 | Before | 1.0 | Notes |
 |---|---|---|
-| With stores and no `o.QueryPreset`, a source in no store (or in a store with a null preset) ran with no preset | The shaper doesn't start, naming the source or store | Decision 137. Move the source into its database's store, or set `o.QueryPreset`. For no rules on purpose, a store with `new QueryPreset()`. |
 | A cursor on a grouped table or a table with joins is a 400 ("page it by number") | 200, paged by cursor | Decision 104. The group keys, or each joined source's key in join order, are the unique key. Unions, row sets and blends are still a 400. |
 | A table order with neither `column` nor `field` is a JSON binding error at `$.order[0]` | A 400 at `order[0]`: "An order needs a 'column' (its index) or a 'field' (a selector)." | Decision 100. `TableOrder.Column` is optional: an order is a `column` or a `field`. |
 | A grammar 0.3 token (`$FN_ELM_FIRST`) is a 400 that names its replacement ("Write 'First()'") | A plain parse error at the token | Decision 095. The hint ended with the other obsolete members; write the function (`First()`). |

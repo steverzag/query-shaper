@@ -1,7 +1,7 @@
 namespace Steverzag.QueryShaper.Configuration
 {
 	/// <summary>
-	/// The place to register QueryShaper's maps and searches. Derive from it, override <see cref="OnConfiguring"/>, and
+	/// The place to register QueryShaper's maps, searches, default orders and stores. Derive from it, override <see cref="OnConfiguring"/>, and
 	/// pass the class to <c>AddQueryShaper&lt;TConfiguration&gt;</c>.
 	/// </summary>
 	/// <example>
@@ -16,7 +16,7 @@ namespace Steverzag.QueryShaper.Configuration
 	/// </example>
 	public abstract class QueryShaperConfiguration
 	{
-		/// <summary>Registers the maps and searches.</summary>
+		/// <summary>Registers the maps, searches, default orders and stores.</summary>
 		/// <param name="builder">The builder to register them with.</param>
 		protected abstract void OnConfiguring(QueryShaperConfigurationBuilder builder);
 

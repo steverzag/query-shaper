@@ -15,32 +15,37 @@ namespace Steverzag.QueryShaper.EntityFrameworkCore.Specification.Tests
 
 	public sealed class DatabaseRelationSources : QueryShaperConfiguration
 	{
-		protected override void OnConfiguring(QueryShaperConfigurationBuilder builder) => RelationSources.Relate(builder)
+		protected override void OnConfiguring(QueryShaperConfigurationBuilder builder) => RelationSources.Order(builder)
 			.Store((RelationScope scope) => scope, StorePreset.FromServices, s => s
-				.AddSource("Leads", scope => scope.Db.Leads.Where(l => l.Status != LeadStatus.Lost))
-				.AddSource("Visits", scope => scope.Db.Visits.Where(v => !v.Bot && v.At >= scope.Since))
-				.AddSource("Tours", scope => scope.Db.Tours));
+				.AddSource("Leads", scope => scope.Db.Leads.Where(l => l.Status != LeadStatus.Lost), out var leads)
+				.AddSource("Visits", scope => scope.Db.Visits.Where(v => !v.Bot && v.At >= scope.Since), out var visits)
+				.AddSource("Tours", scope => scope.Db.Tours, out var tours)
+				.Relate(leads, visits, tours));
 	}
 
 	public sealed class MemoryRelationSources : QueryShaperConfiguration
 	{
-		protected override void OnConfiguring(QueryShaperConfigurationBuilder builder) => RelationSources.Relate(builder)
+		protected override void OnConfiguring(QueryShaperConfigurationBuilder builder) => RelationSources.Order(builder)
 			.Store((RelationRows r) => r, StorePreset.FromServices, s => s
-				.AddSource("Leads", r => r.Leads.Where(l => l.Status != LeadStatus.Lost).AsQueryable())
-				.AddSource("Visits", r => r.Visits.Where(v => !v.Bot && v.At >= r.Since).AsQueryable())
-				.AddSource("Tours", r => r.Tours.AsQueryable()));
+				.AddSource("Leads", r => r.Leads.Where(l => l.Status != LeadStatus.Lost).AsQueryable(), out var leads)
+				.AddSource("Visits", r => r.Visits.Where(v => !v.Bot && v.At >= r.Since).AsQueryable(), out var visits)
+				.AddSource("Tours", r => r.Tours.AsQueryable(), out var tours)
+				.Relate(leads, visits, tours));
 	}
 
 	internal static class RelationSources
 	{
-		public static QueryShaperConfigurationBuilder Relate(QueryShaperConfigurationBuilder builder) => builder
+		public static QueryShaperConfigurationBuilder Order(QueryShaperConfigurationBuilder builder) => builder
 			.ConfigureDefaultOrder<Lead>([new(nameof(Lead.Id))])
 			.ConfigureDefaultOrder<Visit>([new(nameof(Visit.Id))])
-			.ConfigureDefaultOrder<Tour>([new(nameof(Tour.Id))])
-			.AddRelationMany("Visits", to: "Visits", (Lead l) => l.Id, (Visit v) => v.LeadId)
-			.AddRelationMany("Tours", to: "Tours", (Lead l) => l.Id, (Tour t) => t.LeadId)
-			.AddRelationOne("Lead", to: "Leads", (Visit v) => v.LeadId, (Lead l) => l.Id)
-			.AddRelationOne("Lead", to: "Leads", (Tour t) => t.LeadId, (Lead l) => l.Id);
+			.ConfigureDefaultOrder<Tour>([new(nameof(Tour.Id))]);
+
+		public static StoreBuilder<TDb> Relate<TDb>(this StoreBuilder<TDb> store, SourceHandle<TDb, Lead> leads, SourceHandle<TDb, Visit> visits, SourceHandle<TDb, Tour> tours)
+			where TDb : class => store
+			.AddRelationMany("Visits", visits, (Lead l) => l.Id, v => v.LeadId)
+			.AddRelationMany("Tours", tours, (Lead l) => l.Id, t => t.LeadId)
+			.AddRelationOne("Lead", leads, (Visit v) => v.LeadId, l => l.Id)
+			.AddRelationOne("Lead", leads, (Tour t) => t.LeadId, l => l.Id);
 	}
 
 	/// <summary>

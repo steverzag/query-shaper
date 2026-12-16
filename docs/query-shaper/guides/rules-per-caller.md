@@ -41,7 +41,7 @@ gets the caller's policy:
 
 ```csharp
 builder.Services
-    .AddQueryShaper<ReportConfig>(o => o.QueryPreset = SqlServerPresets.Default.MappedOnly<AppDb>())
+    .AddQueryShaper<ReportConfig>()   // its stores have their presets
     .AddScopedQueryShaper<ReportContext>(sp => RolePolicies.For(sp.GetRequiredService<CurrentUser>()));
 
 app.MapPost("/reports/table", (TableRequest request, IQueryShaper shaper, CancellationToken ct) =>
@@ -55,8 +55,10 @@ app.MapPost("/reports/table", (TableRequest request, IQueryShaper shaper, Cancel
   `IQueryShaperFactory` stays, for code that wants another policy.
 - A singleton that injects `IQueryShaper` can't use the scoped one: with scope validation on (the default in
   Development) the app fails at startup, naming it. Inject the factory there.
-- **Binding changes what a typed endpoint accepts.** A bound shaper offers relations on a query the endpoint passes,
-  and `DescribeSources` lists them. Use the unbound form, or the factory, where an endpoint shouldn't offer them.
+- **Binding changes what a typed endpoint accepts.** Bound to a store's database, a shaper checks a query the endpoint
+  passes against that store's preset and offers its relations
+  ([which store](report-builder.md#a-query-of-your-own-in-a-store)). Use the unbound form, or the factory, where an
+  endpoint shouldn't offer them.
 - **Cost:** a few microseconds a request, against a database round trip in milliseconds.
 
 ## Writing the policies

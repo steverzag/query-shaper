@@ -1,7 +1,8 @@
 # Configuring your types
 
 Everything the server decides about a type goes in a configuration class: how a request searches it, its default
-order, the DTO maps, and for a report builder its named sources, relations, row sets and in-memory functions.
+order, the DTO maps, and for a report builder its stores (named sources and relations), row sets and in-memory
+functions.
 
 ```csharp
 public class AppQueryShaperConfig : QueryShaperConfiguration
@@ -15,7 +16,8 @@ public class AppQueryShaperConfig : QueryShaperConfiguration
 builder.Services.AddQueryShaper<AppQueryShaperConfig>(o => o.QueryPreset = SqlitePresets.Default.MappedOnly<AppDb>());
 ```
 
-Several configurations merge into one: call `AddQueryShaper<T>` once per class. Everything here is checked when the
+Several configurations merge into one: call `AddQueryShaper<T>` once per class. A store is the exception: it's
+registered in one place, and [extension methods](report-builder.md#splitting-a-large-store) split it. Everything here is checked when the
 configuration is built, so a mistake fails at startup, not on the first request that hits it.
 
 ## Maps
@@ -85,22 +87,22 @@ The rest of the builder serves [the report builder](report-builder.md):
 
 | Method | Registers |
 |---|---|
-| `AddSource(name, factory)` | a [named source](report-builder.md#named-sources) a request may read, with its row restrictions |
-| `Store(name, preset, s => …)` | sources of [another database](report-builder.md#several-databases), under its preset |
-| `AddRelationMany`, `AddRelationOne` | [relations](report-builder.md#relations) between named sources |
+| `Store(database, preset, s => …)` | a [store](report-builder.md#stores): one database's sources and relations, under its preset |
+| `s.AddSource(name, factory)` | in a store, a [named source](report-builder.md#named-sources) a request may read, with its row restrictions |
+| `s.AddRelationMany`, `s.AddRelationOne` | in a store, [relations](report-builder.md#relations) between its rows |
 | `AddRowSets(resolver)` | [row sets](report-builder.md#row-sets): text rows the app hands over by key |
 | `AddInMemoryFunction`, `AddInMemoryFunctions` | [in-memory functions](report-builder.md#in-memory-functions) for table columns |
 
 ## Options
 
 Limits and rules that apply to every request are `QueryShaperOptions`, set in `AddQueryShaper(o => …)`; see
-[options and limits](../reference/options-and-limits.md). What the database can run is `o.QueryPreset`
-([providers](../reference/providers.md)); what clients may name is `o.SelectorPolicy`.
+[options and limits](../reference/options-and-limits.md). What the database can run is `o.QueryPreset`,
+or the store's preset in a store ([providers](../reference/providers.md)); what clients may name is `o.SelectorPolicy`.
 
 They combine as an intersection, in no order: a client's selector must pass the preset, `o.SelectorPolicy`, and, for a
 shaper from `IQueryShaperFactory.Create(policy)`, that caller's policy too ([rules per caller](rules-per-caller.md)).
 Each can only hide more, so a per-caller policy never brings back what the preset or `o.SelectorPolicy` hides. The
 preset's versions of built-ins (`Round`, date differences) apply under all of them. Selectors your own code writes
 (maps, default orders) get the preset only ([what the preset covers](../reference/providers.md#what-the-preset-covers)).
-`shaper.Policy` is your rules with `o.QueryPreset`; with stores, it holds no store's preset: for what a source
-accepts, read its description's `Functions`.
+`shaper.Policy` is your rules with `o.QueryPreset`, or with the [current store's](report-builder.md#a-query-of-your-own-in-a-store)
+preset: for what a named source accepts, read its description's `Functions`.

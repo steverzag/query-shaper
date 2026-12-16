@@ -130,7 +130,7 @@ namespace Steverzag.QueryShaper
 				throw new QueryRequestException(path, $"The alias '{alias}' is already used by another join, as '{taken}'; aliases are compared ignoring case.");
 			}
 			var member = sourceType.GetProperties(BindingFlags.Public | BindingFlags.Instance).FirstOrDefault(p => string.Equals(p.Name, alias, StringComparison.OrdinalIgnoreCase))?.Name
-				?? (_context is null ? null : _sources.FindRelation(sourceType, alias, StringComparison.OrdinalIgnoreCase)?.Name);
+				?? (_context is null ? null : _store?.FindRelation(sourceType, alias, StringComparison.OrdinalIgnoreCase)?.Name);
 			if (member is not null)
 			{
 				throw new QueryRequestException(path, $"The alias '{alias}' reads like the source's member '{member}'; pick another, so '{alias}.' reads one way only.");
@@ -176,12 +176,12 @@ namespace Steverzag.QueryShaper
 				throw new QueryRequestException("", ex.Detail, ex);
 			}
 
-			if (_context is { } context && _sources.FindRelation(from, name, StringComparison.Ordinal) is { } relation && _sources.Find(relation.Target) is { } target && target.Accepts(context))
+			if (_context is { } context && _store?.FindRelation(from, name, StringComparison.Ordinal) is { } relation)
 			{
-				var targetRows = target.Create(context);
+				var targetRows = relation.Target(context);
 				if (!SourceCatalog.SameQuery(targetRows.Provider, rootProvider))
 				{
-					throw new QueryRequestException("", SourceCatalog.CrossingReason(relation.Name, target.Name, rootName));
+					throw new QueryRequestException("", relation.CrossingReason(rootName));
 				}
 				var matches = relation.Matches(() => targetRows);
 				return new JoinStep(relation.ToType, Many: true, side =>
@@ -222,7 +222,7 @@ namespace Steverzag.QueryShaper
 
 		internal bool IsJoinable(Type owner, string name, Type memberType)
 		{
-			if (_context is not null && _sources.FindRelation(owner, name, StringComparison.Ordinal) is not null)
+			if (_context is not null && _store?.FindRelation(owner, name, StringComparison.Ordinal) is not null)
 			{
 				return true;
 			}

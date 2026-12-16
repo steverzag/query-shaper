@@ -48,7 +48,7 @@ Through `IQueryShaper`, configured with a preset for your database:
 These are on purpose; each is yours.
 
 - **Row-level access.** QueryShaper has no notion of who is asking. Scope each source to the caller (tenant, owner, soft
-  delete) in the query you pass or in the `AddSource` factory: `shaper.PageAsync(db.Orders.Where(o => o.TenantId ==
+  delete) in the query you pass, in the `AddSource` factory, or in a relation's own function: `shaper.PageAsync(db.Orders.Where(o => o.TenantId ==
   tenant), request, ct)`. A request's `Or` can't widen that scope: its filters are added after yours.
 - **Navigations leave the scope.** A `Where` on the source limits the root rows only. A client can walk from an
   in-scope row to rows outside it and filter, order or aggregate over them: with `db.Products.Where(p => p.VendorId ==

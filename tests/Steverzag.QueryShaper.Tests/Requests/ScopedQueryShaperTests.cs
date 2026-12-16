@@ -84,7 +84,7 @@ namespace Steverzag.QueryShaper.Tests.Requests
 			var db = analyst.ServiceProvider.GetRequiredService<TestDbContext>();
 
 			Assert.Equal("columns[0]", Assert.Throws<QueryRequestException>(() => shaper.Table(db.Products, Bind("""{ "columns": ["Quantity"] }"""))).Path);
-			Assert.Equal("columns[1]", Assert.Throws<QueryRequestException>(() => shaper.Table(db.Products, Bind("""{ "columns": ["Name", "ReviewRows|Count()"] }"""))).Path);
+			Assert.Equal("columns[1]", Assert.Throws<QueryRequestException>(() => shaper.InStore<TestDbContext>().Table(db.Products, Bind("""{ "columns": ["Name", "ReviewRows|Count()"] }"""))).Path);
 			var unbound = await Assert.ThrowsAsync<QueryRequestException>(async () => await shaper.TableAsync(Bind(NamedQuantity)));
 			Assert.Equal("dataSource", unbound.Path);
 			Assert.StartsWith("This endpoint doesn't read from named sources.", unbound.Detail);

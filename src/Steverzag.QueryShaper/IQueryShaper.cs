@@ -396,6 +396,9 @@ namespace Steverzag.QueryShaper
 		/// built. It keeps this shaper's selector policy.
 		/// </summary>
 		/// <remarks>
+		/// When the context is itself a store's database (<c>Store((AppDb db) => db, …)</c>), that store also applies to the
+		/// queries an endpoint passes: its preset, instead of <see cref="QueryShaperOptions.QueryPreset"/>, and its relations.
+		/// A context that holds several databases, or that two stores read, picks none: call <see cref="InStore{TDb}"/>.
 		/// Bind per request and don't keep the result: it holds the context, such as a scoped <c>DbContext</c>. Creating it
 		/// is cheap. The context is matched against the type each source was registered for when the source is used.
 		/// </remarks>
@@ -410,11 +413,14 @@ namespace Steverzag.QueryShaper
 		/// <summary>
 		/// A shaper like this one whose own queries (<see cref="Query{T}"/>, <see cref="QueryTable{T}"/>, <c>PageAsync</c>) are
 		/// checked against the preset of the store on <typeparamref name="TDb"/>, instead of the app-wide
-		/// <see cref="QueryShaperOptions.QueryPreset"/>. It keeps this shaper's selector policy and context.
+		/// <see cref="QueryShaperOptions.QueryPreset"/>, and, when the shaper is bound, offer the store's relations. It keeps
+		/// this shaper's selector policy and context.
 		/// </summary>
 		/// <remarks>
-		/// For an endpoint that passes a query of a store's database. A request that names a source is checked against that
-		/// source's store on any shaper, so it needs no call. Creating the shaper is cheap.
+		/// For an endpoint that passes a query of its own, when the bound context doesn't say which store it's from: it holds
+		/// several databases, two stores read it, or nothing is bound. <see cref="WithContext{TContext}(TContext)"/> with a
+		/// store's own database picks the store already, and a request that names a source uses that source's store on any
+		/// shaper. The store stays picked if the shaper is bound again. Creating the shaper is cheap.
 		/// </remarks>
 		/// <typeparam name="TDb">The store's database type, as registered.</typeparam>
 		/// <returns>The shaper in the store.</returns>
@@ -445,12 +451,12 @@ namespace Steverzag.QueryShaper
 
 		/// <summary>
 		/// The selector policy this shaper checks a request's fields against: the app's
-		/// <see cref="QueryShaperOptions.SelectorPolicy"/> with its <see cref="QueryShaperOptions.QueryPreset"/>, and on a
-		/// shaper bound with <see cref="WithContext{TContext}(TContext)"/> the relations as members. Pass it to
-		/// <c>FunctionCatalog.After(type, policy)</c> to list the functions this shaper accepts.
+		/// <see cref="QueryShaperOptions.SelectorPolicy"/> with its <see cref="QueryShaperOptions.QueryPreset"/>. After
+		/// <see cref="InStore{TDb}"/>, or bound with <see cref="WithContext{TContext}(TContext)"/> to a store's database, it's
+		/// the store's preset instead, with the store's relations as members when the shaper is bound. Pass it to <c>FunctionCatalog.After(type, policy)</c> to list the functions this shaper accepts.
 		/// </summary>
 		/// <remarks>
-		/// It needs no context. It holds no store's preset: with stores, a source is checked against its store's preset, so for
+		/// It needs no context. A request's source is checked against its own store's preset, whatever this shaper's is, so for
 		/// what a source accepts read its description (<see cref="DescribeSource"/>), whose fields list their <c>Functions</c>.
 		/// </remarks>
 		/// <exception cref="NotSupportedException">The implementation doesn't expose its policy.</exception>

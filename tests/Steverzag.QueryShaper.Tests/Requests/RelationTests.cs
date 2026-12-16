@@ -13,52 +13,36 @@ namespace Steverzag.QueryShaper.Tests.Requests
 			.ConfigureDefaultOrder<Product>([new(nameof(Product.Id))])
 			.ConfigureDefaultOrder<Category>([new(nameof(Category.Id))])
 			.ConfigureDefaultOrder<Review>([new(nameof(Review.Id))])
-			.AddRelationMany("ActiveProducts", to: "Products", (Category c) => c.Id, (Product p) => p.CategoryId)
-			.AddRelationOne("ParentCategory", to: "Categories", (Category c) => c.ParentId, (Category p) => p.Id)
-			.AddRelationOne("Product", to: "Products", (Review r) => r.ProductId, (Product p) => p.Id)
-			.AddRelationMany("ReviewRows", to: "Reviews", (Product p) => p.Id, (Review r) => r.ProductId)
-			.AddRelationMany("Elsewhere", to: "Elsewhere", (Product p) => p.Id, (Review r) => r.Id)
 			.Store((TestDbContext db) => db, new QueryPreset(), s => s
-				.AddSource("Products", db => db.Products.Where(p => p.IsActive))
-				.AddSource("Categories", db => db.Categories)
-				.AddSource("Reviews", db => db.Reviews))
+				.AddSource("Products", db => db.Products.Where(p => p.IsActive), out var products)
+				.AddSource("Categories", db => db.Categories, out var categories)
+				.AddSource("Reviews", db => db.Reviews, out var reviews)
+				.AddRelationMany("ActiveProducts", products, (Category c) => c.Id, p => p.CategoryId)
+				.AddRelationOne("ParentCategory", categories, (Category c) => c.ParentId, p => p.Id)
+				.AddRelationOne("Product", products, (Review r) => r.ProductId, p => p.Id)
+				.AddRelationMany("ReviewRows", reviews, (Product p) => p.Id, r => r.ProductId))
 			.Store((OtherContext other) => other, new QueryPreset(), s => s
 				.AddSource("Elsewhere", other => Array.Empty<Review>().AsQueryable()));
-	}
-
-	public sealed class UnknownTargetConfiguration : QueryShaperConfiguration
-	{
-		protected override void OnConfiguring(QueryShaperConfigurationBuilder builder) => builder
-			.AddRelationMany("ReviewRows", to: "Reviewz", (Product p) => p.Id, (Review r) => r.ProductId)
-			.Store((TestDbContext db) => db, new QueryPreset(), s => s
-				.AddSource("Reviews", db => db.Reviews));
-	}
-
-	public sealed class WrongTargetConfiguration : QueryShaperConfiguration
-	{
-		protected override void OnConfiguring(QueryShaperConfigurationBuilder builder) => builder
-			.AddRelationMany("ReviewRows", to: "Categories", (Product p) => p.Id, (Review r) => r.ProductId)
-			.Store((TestDbContext db) => db, new QueryPreset(), s => s
-				.AddSource("Categories", db => db.Categories));
 	}
 
 	public sealed class ClashingRelationConfiguration : QueryShaperConfiguration
 	{
 		protected override void OnConfiguring(QueryShaperConfigurationBuilder builder) => builder
-			.AddRelationMany("reviews", to: "Reviews", (Product p) => p.Id, (Review r) => r.ProductId);
+			.Store((TestDbContext db) => db, new QueryPreset(), s => s.AddRelationMany("reviews", db => db.Reviews, (Product p) => p.Id, r => r.ProductId));
 	}
 
 	public sealed class DuplicateRelationConfiguration : QueryShaperConfiguration
 	{
 		protected override void OnConfiguring(QueryShaperConfigurationBuilder builder) => builder
-			.AddRelationMany("ReviewRows", to: "Reviews", (Product p) => p.Id, (Review r) => r.ProductId)
-			.AddRelationMany("REVIEWROWS", to: "Reviews", (Product p) => p.Id, (Review r) => r.ProductId);
+			.Store((TestDbContext db) => db, new QueryPreset(), s => s
+				.AddRelationMany("ReviewRows", db => db.Reviews, (Product p) => p.Id, r => r.ProductId)
+				.AddRelationMany("REVIEWROWS", db => db.Reviews, (Product p) => p.Id, r => r.ProductId));
 	}
 
 	public sealed class MismatchedKeysConfiguration : QueryShaperConfiguration
 	{
 		protected override void OnConfiguring(QueryShaperConfigurationBuilder builder) => builder
-			.AddRelationMany("ReviewRows", to: "Reviews", (Product p) => p.Code, (Review r) => r.ProductId);
+			.Store((TestDbContext db) => db, new QueryPreset(), s => s.AddRelationMany("ReviewRows", db => db.Reviews, (Product p) => p.Code, r => r.ProductId));
 	}
 
 	/// <summary>
@@ -199,9 +183,112 @@ namespace Steverzag.QueryShaper.Tests.Requests
 		{
 			using var context = Database.CreateContext();
 
-			var ex = Assert.Throws<QueryRequestException>(() => Shaper().Filter(context.Categories, [new ConditionNode { Field = "ActiveProducts|Count()", Condition = FilterCondition.GreaterThan, Value = 0 }]));
+			var ex = Assert.Throws<QueryRequestException>(() => Shaper().InStore<TestDbContext>().Filter(context.Categories, [new ConditionNode { Field = "ActiveProducts|Count()", Condition = FilterCondition.GreaterThan, Value = 0 }]));
 
 			Assert.Contains("'ActiveProducts' was not found", ex.Detail);
+		}
+
+		[Fact]
+		public async Task ADirectRead_GetsTheRelations_OfTheStoreOnTheBoundContext()
+		{
+			using var context = Database.CreateContext();
+			var request = new TableRequest { Columns = ["Name", "ActiveProducts|Count()"] };
+
+			Assert.Equal([["Tools", 1], ["Garden", 2]], Rows(await Shaper().WithContext(context).TableAsync(context.Categories, request)));
+			Assert.Equal([["Tools", 1], ["Garden", 2]], Rows(await Shaper().InStore<TestDbContext>().WithContext(context).TableAsync(context.Categories, request)));
+			var ex = await Assert.ThrowsAsync<QueryRequestException>(() => Shaper().InStore<TestDbContext>().TableAsync(context.Categories, request));
+			Assert.Contains("'ActiveProducts' was not found", ex.Detail);
+		}
+
+		public sealed class PrivateTargetsConfiguration : QueryShaperConfiguration
+		{
+			protected override void OnConfiguring(QueryShaperConfigurationBuilder builder) => builder
+				.ConfigureDefaultOrder<Product>([new(nameof(Product.Id))])
+				.Store((TestDbContext db) => db, new QueryPreset(), s => s
+					.AddSource("Products", db => db.Products.Where(p => p.IsActive))
+					.AddRelationMany("GoodReviews", db => db.Reviews.Where(r => r.Stars >= 4), (Product p) => p.Id, r => r.ProductId)
+					.AddRelationOne("Shelf", db => db.Categories, (Product p) => p.CategoryId, c => c.Id)
+					.AddRelationMany("Stock", db => db.Products, (Category c) => c.Id, p => p.CategoryId));
+		}
+
+		[Fact]
+		public async Task ALambdaTarget_IsReadWithItsOwnRestrictions_AndIsntASource()
+		{
+			var shaper = new ServiceCollection().AddQueryShaper<PrivateTargetsConfiguration>().BuildServiceProvider().GetRequiredService<IQueryShaper>();
+
+			Assert.Equal([["Hammer", 2, "Tools"], ["Shovel", 0, "Garden"], ["Rake", 2, "Garden"]],
+				Rows(await Table("""{ "dataSource": { "source": "Products" }, "columns": ["Name", "GoodReviews|Count()", "Shelf.Name"] }""", shaper)));
+			Assert.Equal([["Hammer", 2], ["Shovel", 2], ["Rake", 2]],
+				Rows(await Table("""{ "dataSource": { "source": "Products" }, "columns": ["Name", "Shelf.Stock|Count()"] }""", shaper)));
+			Assert.Equal(["Products"], shaper.DescribeSources(depth: 1).Select(s => s.Name));
+		}
+
+		[Fact]
+		public async Task ALambdaTarget_Joins()
+		{
+			var shaper = new ServiceCollection().AddQueryShaper<PrivateTargetsConfiguration>().BuildServiceProvider().GetRequiredService<IQueryShaper>();
+
+			var page = await Table("""{ "dataSource": { "source": "Products", "join": [{ "relation": "Shelf", "as": "c" }] }, "columns": ["Name", "c.Name"] }""", shaper);
+
+			Assert.Equal([["Hammer", "Tools"], ["Shovel", "Garden"], ["Rake", "Garden"]], Rows(page));
+		}
+
+		public sealed class NullTargetConfiguration : QueryShaperConfiguration
+		{
+			protected override void OnConfiguring(QueryShaperConfigurationBuilder builder) => builder
+				.Store((TestDbContext db) => db, new QueryPreset(), s => s
+					.AddSource("Products", db => db.Products)
+					.AddRelationMany("Nothing", IQueryable<Review> (db) => null!, (Product p) => p.Id, r => r.ProductId));
+		}
+
+		[Fact]
+		public async Task ALambdaTargetThatReturnsNull_SaysWhichRelation()
+		{
+			var shaper = new ServiceCollection().AddQueryShaper<NullTargetConfiguration>().BuildServiceProvider().GetRequiredService<IQueryShaper>();
+
+			var ex = await Assert.ThrowsAsync<InvalidOperationException>(() => Table("""{ "dataSource": { "source": "Products" }, "columns": ["Nothing|Count()"] }""", shaper));
+
+			Assert.Equal("The target of the relation 'Nothing' on Product returned null.", ex.Message);
+		}
+
+		public sealed class OtherStoresHandleConfiguration : QueryShaperConfiguration
+		{
+			protected override void OnConfiguring(QueryShaperConfigurationBuilder builder)
+			{
+				SourceHandle<TestDbContext, Review> reviews = null!;
+				builder
+					.Store("Main", (TestDbContext db) => db, new QueryPreset(), s => s.AddSource("Reviews", db => db.Reviews, out reviews))
+					.Store("Replica", (TestDbContext db) => db, new QueryPreset(), s => s.AddRelationMany("ReviewRows", reviews, (Product p) => p.Id, r => r.ProductId));
+			}
+		}
+
+		[Fact]
+		public void AHandleOfAnotherStore_FailsAtRegistration()
+		{
+			var ex = Assert.Throws<ArgumentException>(() => new ServiceCollection().AddQueryShaper<OtherStoresHandleConfiguration>());
+
+			Assert.StartsWith("The relation 'ReviewRows' on Product is in the store 'Replica' and targets the source 'Reviews' of the store 'Main'.", ex.Message);
+		}
+
+		public sealed class SameNameInTwoStoresConfiguration : QueryShaperConfiguration
+		{
+			protected override void OnConfiguring(QueryShaperConfigurationBuilder builder) => builder
+				.ConfigureDefaultOrder<Product>([new(nameof(Product.Id))])
+				.Store("All", (TestDbContext db) => db, new QueryPreset(), s => s
+					.AddSource("Products", db => db.Products)
+					.AddRelationMany("Ratings", db => db.Reviews, (Product p) => p.Id, r => r.ProductId))
+				.Store("Top", (TestDbContext db) => db, new QueryPreset(), s => s
+					.AddSource("TopProducts", db => db.Products)
+					.AddRelationMany("Ratings", db => db.Reviews.Where(r => r.Stars == 5), (Product p) => p.Id, r => r.ProductId));
+		}
+
+		[Fact]
+		public async Task ARelation_BelongsToItsStore_SoNamesCanRepeatAcrossStores()
+		{
+			var shaper = new ServiceCollection().AddQueryShaper<SameNameInTwoStoresConfiguration>().BuildServiceProvider().GetRequiredService<IQueryShaper>();
+
+			Assert.Equal([[2], [1], [0], [3]], Rows(await Table("""{ "dataSource": { "source": "Products" }, "columns": ["Ratings|Count()"] }""", shaper)));
+			Assert.Equal([[1], [0], [0], [0]], Rows(await Table("""{ "dataSource": { "source": "TopProducts" }, "columns": ["Ratings|Count()"] }""", shaper)));
 		}
 
 		[Fact]
@@ -216,20 +303,12 @@ namespace Steverzag.QueryShaper.Tests.Requests
 		}
 
 		[Fact]
-		public async Task ARelationToASourceOfAnotherContext_IsNotOffered()
-		{
-			var ex = await Rejected("""{ "dataSource": { "source": "Products" }, "columns": ["Elsewhere|Count()"] }""");
-
-			Assert.Contains("'Elsewhere' was not found", ex.Detail);
-		}
-
-		[Fact]
 		public void Descriptions_MarkRelations_OnABoundShaperOnly()
 		{
 			using var context = Database.CreateContext();
 
 			var bound = Shaper().WithContext(context).DescribeSource("Categories");
-			var unbound = Shaper().DescribeFields<Category>();
+			var unbound = Shaper().InStore<TestDbContext>().DescribeFields<Category>();
 
 			Assert.Equal(RelationKind.Many, Assert.Single(bound.Fields, f => f.Name == "ActiveProducts").Relation);
 			Assert.Equal(RelationKind.One, Assert.Single(bound.Fields, f => f.Name == "ParentCategory").Relation);
@@ -248,7 +327,7 @@ namespace Steverzag.QueryShaper.Tests.Requests
 			using var context = Database.CreateContext();
 
 			Assert.Contains(Shaper().WithContext(context).Complete<Category>("").Members, m => m.Name == "ActiveProducts");
-			Assert.DoesNotContain(Shaper().Complete<Category>("").Members, m => m.Name == "ActiveProducts");
+			Assert.DoesNotContain(Shaper().InStore<TestDbContext>().Complete<Category>("").Members, m => m.Name == "ActiveProducts");
 		}
 
 		[Fact]
@@ -259,26 +338,6 @@ namespace Steverzag.QueryShaper.Tests.Requests
 			var shaper = Shaper().WithContext(context).WithContext(context);
 
 			Assert.Equal([[1], [2]], Rows(await shaper.TableAsync(Bind("""{ "dataSource": { "source": "Categories" }, "columns": ["ActiveProducts|Count()"] }"""))));
-		}
-
-		[Fact]
-		public void AnUnknownTarget_FailsWhenTheShaperIsResolved()
-		{
-			var provider = new ServiceCollection().AddQueryShaper<UnknownTargetConfiguration>().BuildServiceProvider();
-
-			var ex = Assert.Throws<InvalidOperationException>(() => provider.GetRequiredService<IQueryShaper>());
-
-			Assert.Equal("The relation 'ReviewRows' on Product targets the source 'Reviewz', which isn't registered.", ex.Message);
-		}
-
-		[Fact]
-		public void ATargetOfAnotherRowType_FailsWhenTheShaperIsResolved()
-		{
-			var provider = new ServiceCollection().AddQueryShaper<WrongTargetConfiguration>().BuildServiceProvider();
-
-			var ex = Assert.Throws<InvalidOperationException>(() => provider.GetRequiredService<IQueryShaper>());
-
-			Assert.Equal("The relation 'ReviewRows' on Product targets the source 'Categories', whose rows are Category, not Review.", ex.Message);
 		}
 
 		[Fact]

@@ -2423,10 +2423,10 @@ reflection where possible, and go through every trick in the book.
     sources and relations in the store builder, handles or lambdas for relation targets). Breaking, so
     another preview before 1.0. Three parts:
     - [x] Stores and sources (2026-12-15): `Store` / `StoreBuilder<TDb>`, `db`-only factories, required presets,
-      `InStore`; 137's check gone. SQL Server and PostgreSQL suites not run yet (no Docker).
-    - [ ] Handles and relations: both relation forms in the store, checks at registration, the cross-store and startup
-      checks gone.
-    - [ ] Docs: guides, changelog, upgrade guide.
+      `InStore`; 137's check gone.
+    - [x] Handles and relations (2026-12-15): both relation forms in the store, checks at registration, the cross-store
+      and startup checks gone; binding a store's own database picks the store for direct reads (144.17).
+    - [x] Docs (2026-12-15): guides, changelog, upgrade guide.
   - [ ] **N24=R24 after 144 (owner, 2026-12-12: own step, built after 144 so nothing is touched twice).** What 144
     leaves lazy: `MappedOnly<TDb>()` (EF model from DI), 134's checks that depend on it, the `ignoreAccents` check.
     Proposal: checks needing no DI at the end of `AddQueryShaper`; the rest via `ValidateOnStart` (in

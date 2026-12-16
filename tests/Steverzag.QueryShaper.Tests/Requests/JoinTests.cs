@@ -18,25 +18,25 @@ namespace Steverzag.QueryShaper.Tests.Requests
 			.ConfigureDefaultOrder<Category>([new(nameof(Category.Id))])
 			.ConfigureDefaultOrder<Review>([new(nameof(Review.Id))])
 			.ConfigureSearch<Product>([nameof(Product.Name)])
-			.AddRelationMany("ActiveProducts", to: "Products", (Category c) => c.Id, (Product p) => p.CategoryId)
-			.AddRelationOne("Product", to: "Products", (Review r) => r.ProductId, (Product p) => p.Id)
-			.AddRelationMany("ReviewRows", to: "Reviews", (Product p) => p.Id, (Review r) => r.ProductId)
 			.Store((TestDbContext db) => db, StorePreset.FromServices, s => s
-				.AddSource("Products", db => db.Products.Where(p => p.IsActive))
+				.AddSource("Products", db => db.Products.Where(p => p.IsActive), out var products)
 				.AddSource("AllProducts", db => db.Products)
 				.AddSource("Categories", db => db.Categories)
-				.AddSource("Reviews", db => db.Reviews));
+				.AddSource("Reviews", db => db.Reviews, out var reviews)
+				.AddRelationMany("ActiveProducts", products, (Category c) => c.Id, p => p.CategoryId)
+				.AddRelationOne("Product", products, (Review r) => r.ProductId, p => p.Id)
+				.AddRelationMany("ReviewRows", reviews, (Product p) => p.Id, r => r.ProductId));
 	}
 
 	public sealed class JoinsWithoutOrdersConfiguration : QueryShaperConfiguration
 	{
 		protected override void OnConfiguring(QueryShaperConfigurationBuilder builder) => builder
 			.ConfigureDefaultOrder<Product>([new(nameof(Product.Id))])
-			.AddRelationMany("ReviewRows", to: "Reviews", (Product p) => p.Id, (Review r) => r.ProductId)
 			.Store((TestDbContext db) => db, StorePreset.FromServices, s => s
 				.AddSource("Products", db => db.Products.Where(p => p.IsActive))
 				.AddSource("Categories", db => db.Categories)
-				.AddSource("Reviews", db => db.Reviews));
+				.AddSource("Reviews", db => db.Reviews, out var reviews)
+				.AddRelationMany("ReviewRows", reviews, (Product p) => p.Id, r => r.ProductId));
 	}
 
 	/// <summary>Joins in the request (decision 091): relations and navigations joined by alias, one row per match.</summary>

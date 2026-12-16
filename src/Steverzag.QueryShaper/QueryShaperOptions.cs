@@ -133,8 +133,8 @@ namespace Steverzag.QueryShaper
 		/// What the database can't run: members, unsortable types and unsupported filter conditions, such as
 		/// <c>SqlitePresets.Default</c> from the EF Core provider packages. <see langword="null"/> (the default) restricts
 		/// nothing, and what the database can't run fails when the query runs. It applies to the queries an endpoint passes
-		/// itself; a named source is checked against its store's preset, and <see cref="IQueryShaper.InStore{TDb}"/> uses a
-		/// store's preset for an endpoint's own query.
+		/// itself on a shaper in no store. A named source uses its store's preset, and so do those queries on a shaper bound
+		/// to a store's database or after <see cref="IQueryShaper.InStore{TDb}"/>.
 		/// </summary>
 		public QueryPreset? QueryPreset { get; set; }
 

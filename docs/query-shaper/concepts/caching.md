@@ -10,7 +10,7 @@ Only what the app defines, never what a client sends:
 
 - per **type**: its properties, the reflection the expressions need, the null-propagation facts;
 - per **registration**: the function tables, the catalog's descriptors, the sorted registry;
-- the **configuration**: maps, searches, default orders, sources, relations, presets.
+- the **configuration**: maps, searches, default orders, stores with their sources, relations and presets.
 
 None of these grows with requests. Each is filled once, the first time a type or a function is used.
 

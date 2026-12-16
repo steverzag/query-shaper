@@ -1,22 +1,27 @@
 using System.Linq.Expressions;
 using System.Reflection;
 using Steverzag.PropertySelectors;
+using Steverzag.PropertySelectors.Metadata;
 
 namespace Steverzag.QueryShaper.Configuration
 {
-	internal abstract class Relation(string name, RelationKind kind, string target)
+	internal abstract class Relation(string name, RelationKind kind, string? source)
 	{
 		public string Name { get; } = name;
 
 		public RelationKind Kind { get; } = kind;
 
-		public string Target { get; } = target;
+		public string CrossingReason(string from)
+			=> $"'{Name}' reads {(source is null ? $"{TypeDisplay.Name(ToType)} rows" : $"the source '{source}'")} from another context than '{from}', and one query reads one context. "
+				+ "Read them side by side in a blend.";
 
 		public abstract Type FromType { get; }
 
 		public abstract Type ToType { get; }
 
-		public abstract SelectorMembers AddTo(SelectorMembers members, Func<IQueryable> createTarget);
+		public abstract IQueryable Target(object context);
+
+		public abstract SelectorMembers AddTo(SelectorMembers members, object context);
 
 		public abstract LambdaExpression Matches(Func<IQueryable> createTarget);
 
@@ -28,12 +33,14 @@ namespace Steverzag.QueryShaper.Configuration
 		private static readonly MethodInfo WhereMethod = new Func<IQueryable<TTo>, Expression<Func<TTo, bool>>, IQueryable<TTo>>(Queryable.Where).Method;
 		private static readonly MethodInfo FirstOrDefaultMethod = new Func<IQueryable<TTo>, TTo?>(Queryable.FirstOrDefault).Method;
 
+		private readonly Func<object, IQueryable<TTo>> _target;
 		private readonly Expression<Func<TFrom, TFromKey>> _fromKey;
 		private readonly Expression<Func<TTo, TToKey>> _toKey;
 
-		public Relation(string name, RelationKind kind, string target, Expression<Func<TFrom, TFromKey>> fromKey, Expression<Func<TTo, TToKey>> toKey)
-			: base(name, kind, target)
+		public Relation(string name, RelationKind kind, string? source, Func<object, IQueryable<TTo>> target, Expression<Func<TFrom, TFromKey>> fromKey, Expression<Func<TTo, TToKey>> toKey)
+			: base(name, kind, source)
 		{
+			_target = target;
 			_fromKey = fromKey;
 			_toKey = toKey;
 		}
@@ -42,9 +49,12 @@ namespace Steverzag.QueryShaper.Configuration
 
 		public override Type ToType => typeof(TTo);
 
-		public override SelectorMembers AddTo(SelectorMembers members, Func<IQueryable> createTarget)
+		public override IQueryable Target(object context)
+			=> _target(context) ?? throw new InvalidOperationException($"The target of the relation '{Name}' on {TypeDisplay.Name(typeof(TFrom))} returned null.");
+
+		public override SelectorMembers AddTo(SelectorMembers members, object context)
 		{
-			var matches = (Expression<Func<TFrom, IQueryable<TTo>>>)Matches(createTarget);
+			var matches = (Expression<Func<TFrom, IQueryable<TTo>>>)Matches(() => Target(context));
 			return Kind == RelationKind.Many
 				? members.Add(Name, matches)
 				: members.Add(Name, Expression.Lambda<Func<TFrom, TTo>>(Expression.Call(FirstOrDefaultMethod, matches.Body), matches.Parameters));

@@ -9,6 +9,7 @@ guide goes from one table to reports over several sources and databases. The req
 - [Values from neighbor rows](#values-from-neighbor-rows)
 - [In-memory functions](#in-memory-functions)
 - [Named sources](#named-sources)
+- [Stores](#stores)
 - [Unions](#unions)
 - [Relations](#relations)
 - [Joins](#joins)
@@ -121,14 +122,15 @@ take numbers, never text: parse first (`Budget|ParseDecimal()|ToInt()`).
 
 A report builder with no source fixed per endpoint lets the request choose it. The server registers each source a
 request may read, under a name, with the row restrictions it always applies; a request names one in its `dataSource`
-and never anything else:
+and never anything else. Sources are registered in a **store**: one database, with the preset that says what it can run.
 
 ```csharp
 public class ReportsConfig : QueryShaperConfiguration
 {
     protected override void OnConfiguring(QueryShaperConfigurationBuilder b) => b
-        .AddSource("Leads", (AppDb db) => db.Leads.Where(l => l.TenantId == db.TenantId))
-        .AddSource("Tours", (AppDb db) => db.Tours.Where(t => t.TenantId == db.TenantId));
+        .Store((AppDb db) => db, SqlServerPresets.Default.MappedOnly<AppDb>(), s => s
+            .AddSource("Leads", db => db.Leads.Where(l => l.TenantId == db.TenantId))
+            .AddSource("Tours", db => db.Tours.Where(t => t.TenantId == db.TenantId)));
 }
 
 app.MapPost("/reports", (TableRequest request, AppDb db, IQueryShaper shaper, CancellationToken ct) =>
@@ -140,10 +142,12 @@ app.MapPost("/reports", (TableRequest request, AppDb db, IQueryShaper shaper, Ca
 ```
 
 - **The context.** `IQueryShaper` is a singleton and a source needs the request's `DbContext`, so the endpoint binds the
-  shaper per request with `WithContext(context)`, and each source's factory gets that context. The context is any type:
-  an app whose tenant isn't on the `DbContext` registers its sources for its own (`record ReportContext(AppDb Db, Guid
-  Tenant)`) and binds that. The bound shaper is cheap, keeps the caller's policy
-  (`shapers.Create(policy).WithContext(db)`), and lives for the request only.
+  shaper per request with `WithContext(context)`. The store's first argument reads its database from that context
+  (`(AppDb db) => db` when it's the context itself), and each source's factory gets the database. The bound shaper is
+  cheap, keeps the caller's policy (`shapers.Create(policy).WithContext(db)`), and lives for the request only.
+- **Request values** (the tenant, the user's region) belong on the `DbContext`, where a global query filter can use them
+  too. When they can't go there, make your own context the store's database:
+  `Store((ReportContext c) => c, preset, s => s.AddSource("Leads", c => c.Db.Leads.Where(l => l.TenantId == c.Tenant)))`.
 - **Async only.** What the client chooses is read through the async entry points: `TableAsync(request)`,
   `CursorTableAsync(request)`, `QueryTableAsync`, `ValidateAsync`, `CompleteAsync`, `DescribeSourceAsync`.
 - **The rest is unchanged.** The source's type gets its search, default order and policy, as when the endpoint passes
@@ -154,17 +158,73 @@ app.MapPost("/reports", (TableRequest request, AppDb db, IQueryShaper shaper, Ca
 - **A factory that awaits.** When a source's rows depend on something read first, register it with an async factory:
 
   ```csharp
-  .AddSource("WebEvents", async (ReportContext ctx, CancellationToken ct) =>
+  .AddSource("TeamLeads", async (db, ct) =>
   {
-      var ids = await ctx.Sales.Customers.Where(c => c.Region == ctx.Region).Select(c => c.Id).ToListAsync(ct);
-      return ctx.Events.WebEvents.Where(e => ids.Contains(e.CustomerId));
+      var team = await db.Reps.Where(r => r.ManagerId == db.UserId).Select(r => r.Id).ToListAsync(ct);
+      return db.Leads.Where(l => team.Contains(l.RepId));
   })
   ```
 
-  It runs once per read, before the request is planned. A relation can't target such a source (startup throws), since
-  a relation reads its target inside the query.
+  It runs once per read, before the request is planned. A relation can't target such a source, since a relation reads
+  its target inside the query: the async form gives no handle to pass to one.
 
 Only table requests name sources; a `QueryRequest` maps to a DTO, which a source chosen by the client wouldn't have.
+
+## Stores
+
+A store is one database: its sources, the relations between them, and the preset they're checked against.
+
+```csharp
+b.Store((ReportContext c) => c.Sales, SqlServerPresets.Default.MappedOnly<SalesDb>(), s => s
+    .AddSource("Customers", db => db.Customers));
+```
+
+- **The preset is required.** A request that names a source is checked against its store's preset, with your
+  `SelectorPolicy` on top; `o.QueryPreset` doesn't apply to it. For no database rules, as for in-memory lists, pass
+  `new QueryPreset()`.
+- **The name** is the database type's (`SalesDb`), and descriptions and errors show it. Give one as the first argument
+  when clients see it, or for a second store on the same type: `Store("Archive", (ReportContext c) => c.Archive, …)`.
+  Two stores with one name throw at startup, also from two configuration classes.
+- **One query reads one store:** a union's branches come from one, and a relation stays in its own. Read sources of
+  different stores side by side in a [blend](#blends).
+
+### A query of your own in a store
+
+A request that names a source finds its store by the name. A query your endpoint passes uses the shaper's **current**
+store, for its preset and its [relations](#relations):
+
+```csharp
+shaper.WithContext(db).TableAsync(db.Leads, request, ct);                            // AppDb is a store's database: that store
+shaper.WithContext(reports).InStore<SalesDb>().TableAsync(reports.Sales.Leads, request, ct);   // several databases: say which
+shaper.TableAsync(db.Leads, request, ct);                                            // no store: o.QueryPreset, no relations
+```
+
+| The shaper | Preset | Relations |
+|---|---|---|
+| not bound | `o.QueryPreset` | no |
+| bound to a store's own database | the store's | yes |
+| bound to a context that holds several databases, or to one that two stores read | `o.QueryPreset` | no |
+| after `InStore<TDb>()` or `InStore("name")`, bound | the store's | yes |
+| after `InStore`, not bound | the store's | no, they need the context |
+
+`InStore<TDb>()` throws when no store, or more than one, is on `TDb`. A store picked with `InStore` stays picked when
+the shaper is bound again. `DescribeFields<T>`, `Complete<T>` and `Policy` follow the current store too.
+
+### Splitting a large store
+
+A store is registered in one `Store` call. To keep each area's sources in its own file, write extension methods on
+`StoreBuilder<TDb>`:
+
+```csharp
+b.Store((AppDb db) => db, preset, s => s.AddSales().AddMarketing());
+
+public static class SalesSources
+{
+    public static StoreBuilder<AppDb> AddSales(this StoreBuilder<AppDb> s) => s
+        .AddSource("Leads", db => db.Leads)
+        .AddSource("Tours", db => db.Tours);
+}
+```
 
 ## Unions
 
@@ -200,21 +260,23 @@ with selectors on its rows; the rest of the request runs on the union, unchanged
 - **`search`** applies inside each branch with that source's search configuration.
 - **Order and pages.** Ordered by the request's order, then by branch, then by each source's key. A source with no key
   and no default order is a 400 there; group the rows instead. Page by number: a cursor isn't offered on a union yet.
-- **One query, one database.** Every branch's source comes from one context; read sources of different databases side
-  by side in a [blend](#blends).
+- **One query, one store.** Every branch's source is in one [store](#stores), else a 400 at the branch's `source`; read
+  sources of different stores side by side in a [blend](#blends).
 - **Caps:** `MaxUnionColumns` (20) and `MaxUnionBranches` (10).
 
 ## Relations
 
 Two sources the model doesn't relate can be combined when the server declares a relation between them: "how many
 visits come from each contact", "the email of each visit's contact". A relation gives a row type a member, written
-like a navigation, that reads the rows of a registered source whose key matches the row's own:
+like a navigation, that reads the rows of another source whose key matches the row's own. `out var` gives a handle to
+the source it reads:
 
 ```csharp
-b.AddSource("Contacts",  (CrmDb db) => db.Contacts.Where(c => c.TenantId == db.TenantId))
- .AddSource("WebVisits", (CrmDb db) => db.WebVisits.Where(v => v.TenantId == db.TenantId))
- .AddRelationMany("Visits",  to: "WebVisits", (Contact c) => c.Id,         (WebVisit v) => v.ContactId)
- .AddRelationOne ("Contact", to: "Contacts",  (WebVisit v) => v.ContactId, (Contact c) => c.Id);
+b.Store((CrmDb db) => db, preset, s => s
+    .AddSource("Contacts",  db => db.Contacts.Where(c => c.TenantId == db.TenantId),  out var contacts)
+    .AddSource("WebVisits", db => db.WebVisits.Where(v => v.TenantId == db.TenantId), out var visits)
+    .AddRelationMany("Visits",  visits,   (Contact c) => c.Id,         v => v.ContactId)
+    .AddRelationOne ("Contact", contacts, (WebVisit v) => v.ContactId, c => c.Id));
 ```
 
 ```json
@@ -228,13 +290,16 @@ b.AddSource("Contacts",  (CrmDb db) => db.Contacts.Where(c => c.TenantId == db.T
 - **Anywhere a field goes:** columns, `filters`, `order`, `groupBy`, aggregates, `having`, `let`, union branches, and
   chained (`Visits|First()|Contact.Email`). Each relation is a correlated subquery on the keys.
 - **Row restrictions.** The related rows come from the target source, so its restrictions apply.
-- **One query, one database.** A relation to a source of another database is described, but using it is a 400 at the
-  field: "'Visits' reads the source 'WebEvents' from another context than 'Customers', and one query reads one
-  context. Read them side by side in a blend."
-- **Bound shapers only.** Only a shaper bound with `WithContext` has relations. DTO maps and search lookups can't use
-  them.
-- **Keyed by row type.** A relation belongs to its row type wherever the row appears. Keys may differ only in
-  nullability; a `null` key matches nothing. A bad name or mismatched keys throw at startup.
+- **Rows that aren't a source.** To relate a table that requests shouldn't name, pass a function instead of a handle.
+  Nothing scopes it but you, so write its restrictions there:
+  `.AddRelationMany("Notes", db => db.Notes.Where(n => n.TenantId == db.TenantId), (Contact c) => c.Id, n => n.ContactId)`.
+- **In one store.** A relation belongs to the store it's declared in, and two stores may reuse a name. A handle of
+  another database doesn't compile; one of another store on the same type throws at startup.
+- **Bound shapers only.** A relation builds its query from the bound context, so a shaper needs `WithContext` to offer
+  it. A query your endpoint passes gets the relations of the [current store](#a-query-of-your-own-in-a-store). DTO maps
+  and search lookups can't use them.
+- **Keyed by row type.** A relation applies to every source of its row type in the store, and wherever the row appears.
+  Keys may differ only in nullability; a `null` key matches nothing. A bad name or mismatched keys throw at startup.
 - **Hiding one.** The policy sees a relation as a property of its row type:
   `SelectorPolicy.All.Except(m => m.Property.Name == "Visits")`.
 - **Depth.** `MaxRelationDepth` (3) caps how many relations one field nests.
@@ -312,7 +377,8 @@ b.AddRowSets(async (ReportContext ctx, string key, CancellationToken ct) =>
 - **Order, search, paging.** With no order, rows keep the app's order. `search` looks in every column, ignoring case.
   Paging is by number.
 - **Not combined.** A row set takes no `source`, `union` or `join`. To combine one with a report, use a blend.
-- **Typed rows** the app already has go through `AddSource` with a list (`list.AsQueryable()`).
+- **Typed rows** the app already has go through `AddSource` with a list (`list.AsQueryable()`),
+  in a store with `new QueryPreset()`.
 
 ## Blends
 
@@ -350,19 +416,21 @@ Blends hold their sides in server memory, so they're **off by default**: until t
 
 ## Several databases
 
-`WithContext` binds one object, which needn't be a `DbContext`: bind the app's own composite (`record
-ReportContext(SalesDb Sales, EventsDb Events)`), and group the sources of each database in a store with its preset:
+`WithContext` binds one object, which needn't be a `DbContext`: bind the app's own composite, and give each database a
+[store](#stores) that reads it from there, with its own preset:
 
 ```csharp
-b.Store("Sales", SqlServerPresets.Default.MappedOnly<SalesDb>(), s => s
-        .AddSource("Customers", (ReportContext c) => c.Sales.Customers))
- .Store("Events", PostgreSqlPresets.Default.MappedOnly<EventsDb>(), s => s
-        .AddSource("WebEvents", (ReportContext c) => c.Events.WebEvents));
+public record ReportContext(SalesDb Sales, EventsDb Events);
+
+b.Store((ReportContext c) => c.Sales, SqlServerPresets.Default.MappedOnly<SalesDb>(), s => s
+    .AddSource("Customers", db => db.Customers))
+ .Store((ReportContext c) => c.Events, PostgreSqlPresets.Default.MappedOnly<EventsDb>(), s => s
+    .AddSource("WebEvents", db => db.WebEvents));
 ```
 
-A request on a source is checked against its store's preset. One query reads one store: joins, relations and unions
-can't cross stores (a 400 at the part that crosses); across a blend's sides any mix works, read one after another. See
-[providers](../reference/providers.md#several-databases-stores).
+Across a blend's sides any mix works, read one after another. A source's factory gets only its store's database, so to
+scope one database's rows by ids of another, read the ids before binding and put them on the context, or blend the two.
+See [providers](../reference/providers.md#stores).
 
 ## Column types of unions and blends
 

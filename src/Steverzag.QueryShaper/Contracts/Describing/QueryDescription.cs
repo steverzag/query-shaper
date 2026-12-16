@@ -152,7 +152,7 @@ namespace Steverzag.QueryShaper
 		/// Whether the field is a relation the server declared: <see cref="RelationKind.Many"/> for a collection of related
 		/// rows (offer aggregates), <see cref="RelationKind.One"/> for a related row or <see langword="null"/> (offer its
 		/// members), or <see langword="null"/> for a plain member. Listed only by a shaper bound with
-		/// <see cref="IQueryShaper.WithContext{TContext}(TContext)"/>.
+		/// <see cref="IQueryShaper.WithContext{TContext}(TContext)"/>, in a store.
 		/// </summary>
 		public RelationKind? Relation { get; }
 

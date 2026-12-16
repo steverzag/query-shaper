@@ -14,10 +14,12 @@ namespace Steverzag.QueryShaper.Configuration
 
 		public bool HasAsync { get; private set; }
 
-		public void Add<TDb, T>(Store store, string name, Func<TDb, IQueryable<T>> factory)
+		public NamedSource<TDb, T> Add<TDb, T>(Store store, string name, Func<TDb, IQueryable<T>> factory)
 		{
 			ArgumentNullException.ThrowIfNull(factory);
-			Register(name, new NamedSource<TDb, T>(name, store, factory));
+			var source = new NamedSource<TDb, T>(name, store, factory);
+			Register(name, source);
+			return source;
 		}
 
 		public void Add<TDb, T>(Store store, string name, Func<TDb, CancellationToken, ValueTask<IQueryable<T>>> factory)
@@ -40,6 +42,7 @@ namespace Steverzag.QueryShaper.Configuration
 				throw new InvalidOperationException($"A source named '{_sources[name].Name}' is already registered; names are compared ignoring case.");
 			}
 			_ordered.Add(source);
+			source.Store.Sources.Add(source);
 		}
 
 		public NamedSource? Find(string name) => _sources.GetValueOrDefault(name);
@@ -56,85 +59,11 @@ namespace Steverzag.QueryShaper.Configuration
 			RowSets = new RowSetResolver<TContext>(resolver);
 		}
 
-		private readonly List<Relation> _relations = [];
-
-		public IReadOnlyList<Relation> Relations => _relations;
-
-		public void AddRelation<TFrom, TTo, TFromKey, TToKey>(RelationKind kind, string name, string to, Expression<Func<TFrom, TFromKey>> fromKey, Expression<Func<TTo, TToKey>> toKey)
-		{
-			ArgumentNullException.ThrowIfNull(name);
-			ArgumentException.ThrowIfNullOrWhiteSpace(to);
-			ArgumentNullException.ThrowIfNull(fromKey);
-			ArgumentNullException.ThrowIfNull(toKey);
-
-			var fromUnderlying = Nullable.GetUnderlyingType(typeof(TFromKey)) ?? typeof(TFromKey);
-			var toUnderlying = Nullable.GetUnderlyingType(typeof(TToKey)) ?? typeof(TToKey);
-			if (fromUnderlying != toUnderlying)
-			{
-				throw new ArgumentException(
-					$"The relation '{name}' on {TypeDisplay.Name(typeof(TFrom))} has keys of different types: {TypeDisplay.Name(typeof(TFromKey))} and {TypeDisplay.Name(typeof(TToKey))}.", nameof(toKey));
-			}
-
-			SelectorMembers.Empty.Add(name, (Expression<Func<TFrom, int>>)(_ => 0));
-
-			if (_relations.FirstOrDefault(r => r.FromType == typeof(TFrom) && string.Equals(r.Name, name, StringComparison.OrdinalIgnoreCase)) is { } existing)
-			{
-				throw new InvalidOperationException($"A relation named '{existing.Name}' is already declared on {TypeDisplay.Name(typeof(TFrom))}; names are compared ignoring case.");
-			}
-
-			_relations.Add(new Relation<TFrom, TTo, TFromKey, TToKey>(name, kind, to, fromKey, toKey));
-		}
-
-		public void CheckRelations()
-		{
-			foreach (var relation in _relations)
-			{
-				var target = Find(relation.Target) ?? throw new InvalidOperationException(
-					$"The relation '{relation.Name}' on {TypeDisplay.Name(relation.FromType)} targets the source '{relation.Target}', which isn't registered.");
-				if (target.ElementType != relation.ToType)
-				{
-					throw new InvalidOperationException(
-						$"The relation '{relation.Name}' on {TypeDisplay.Name(relation.FromType)} targets the source '{target.Name}', whose rows are {TypeDisplay.Name(target.ElementType)}, not {TypeDisplay.Name(relation.ToType)}.");
-				}
-				if (target.IsAsync)
-				{
-					throw new InvalidOperationException(
-						$"The relation '{relation.Name}' on {TypeDisplay.Name(relation.FromType)} targets the source '{target.Name}', whose factory is asynchronous. "
-						+ "A relation reads its target inside the query, so the target needs a synchronous factory.");
-				}
-			}
-		}
-
-		public SelectorMembers Members(object context, int maxDepth, IReadOnlyDictionary<NamedSource, IQueryable>? resolved, Store? store)
-		{
-			var members = SelectorMembers.Empty.WithMaxDepth(maxDepth);
-			Dictionary<NamedSource, IQueryProvider?>? providers = null;
-			foreach (var relation in _relations)
-			{
-				var target = Find(relation.Target)!;
-				if (!target.Accepts(context))
-					continue;
-				if (store is not null && target.Store != store)
-				{
-					members = relation.AddUnavailableTo(members, OtherStoreReason(relation.Name, target, store));
-					continue;
-				}
-				providers ??= [];
-				members = CrossingFrom(relation, target, context, providers, resolved) is { } from
-					? relation.AddUnavailableTo(members, CrossingReason(relation.Name, target.Name, from.Name))
-					: relation.AddTo(members, () => target.Create(context));
-			}
-			return members;
-		}
-
-		public static string OtherStoreReason(string relation, NamedSource target, Store store)
-			=> $"'{relation}' reads the source '{target.Name}' in the store '{target.Store.Name}', and a query reads one store ('{store.Name}'). Read them side by side in a blend.";
-
 		private readonly Dictionary<string, Store> _stores = new(StringComparer.OrdinalIgnoreCase);
 
 		public IEnumerable<Store> Stores => _stores.Values;
 
-		public List<Store> StoresOf(Type type) => [.. _stores.Values.Where(store => _ordered.Any(s => s.Store == store && s.ElementType == type))];
+		public List<Store> StoresOf(Type type) => [.. _stores.Values.Where(store => store.Sources.Any(s => s.ElementType == type))];
 
 		public QueryPreset? PresetOf(Type type, QueryPreset? appPreset) => StoresOf(type) is [var only] ? only.Preset : appPreset;
 
@@ -152,6 +81,10 @@ namespace Steverzag.QueryShaper.Configuration
 					$"{stores.Count} stores are on {TypeDisplay.Name(database)} ({string.Join(", ", stores.Select(s => $"'{s.Name}'"))}): pick one by its name."),
 			};
 		}
+
+		// The store whose database is the bound context itself, when there's exactly one.
+		public Store? StoreOn(object context)
+			=> _stores.Values.Where(s => s.DatabaseType.IsInstanceOfType(context) && s.Accepts(context) && ReferenceEquals(s.DatabaseOf(context), context)).Take(2).ToList() is [var only] ? only : null;
 
 		private string StoreNames() => _stores.Count == 0 ? " No store is registered." : $" The stores are {string.Join(", ", _stores.Values.Select(s => $"'{s.Name}'"))}.";
 
@@ -174,51 +107,7 @@ namespace Steverzag.QueryShaper.Configuration
 			return store;
 		}
 
-		public static string CrossingReason(string relation, string target, string from)
-			=> $"'{relation}' reads the source '{target}' from another context than '{from}', and one query reads one context. "
-				+ "Read them side by side in a blend.";
-
 		public static bool SameQuery(IQueryProvider a, IQueryProvider b) => ReferenceEquals(a, b) || (a is EnumerableQuery && b is EnumerableQuery);
-
-		private NamedSource? CrossingFrom(Relation relation, NamedSource target, object context, Dictionary<NamedSource, IQueryProvider?> providers, IReadOnlyDictionary<NamedSource, IQueryable>? resolved)
-		{
-			var targetProvider = ProviderOf(target, context, providers, resolved)!;
-			NamedSource? crossing = null;
-			foreach (var source in _ordered)
-			{
-				if (!source.Accepts(context) || !relation.FromType.IsAssignableFrom(source.ElementType))
-					continue;
-				if (ProviderOf(source, context, providers, resolved) is not { } provider)
-					continue;
-				if (SameQuery(provider, targetProvider))
-					return null;
-				crossing ??= source;
-			}
-			return crossing;
-		}
-
-		private static IQueryProvider? ProviderOf(NamedSource source, object context, Dictionary<NamedSource, IQueryProvider?> providers, IReadOnlyDictionary<NamedSource, IQueryable>? resolved)
-		{
-			if (!providers.TryGetValue(source, out var provider))
-			{
-				providers[source] = provider = resolved?.GetValueOrDefault(source)?.Provider
-					?? (source.IsAsync ? null : source.Create(context).Provider);
-			}
-			return provider;
-		}
-
-		public RelationKind? KindOf(Type type, string name) => FindRelation(type, name, StringComparison.Ordinal)?.Kind;
-
-		public Relation? FindRelation(Type type, string name, StringComparison comparison)
-		{
-			Relation? found = null;
-			foreach (var relation in _relations)
-			{
-				if (string.Equals(relation.Name, name, comparison) && relation.FromType.IsAssignableFrom(type) && (found is null || found.FromType.IsAssignableFrom(relation.FromType)))
-					found = relation;
-			}
-			return found;
-		}
 	}
 
 	internal interface ISourceUser<out TResult>
@@ -274,7 +163,7 @@ namespace Steverzag.QueryShaper.Configuration
 
 		public override IQueryable Create(object context) => Query(context);
 
-		private IQueryable<T> Query(object context) => factory((TDb)DatabaseOf(context)) ?? throw ReturnedNull();
+		public IQueryable<T> Query(object context) => factory((TDb)DatabaseOf(context)) ?? throw ReturnedNull();
 	}
 
 	internal sealed class AsyncNamedSource<TDb, T>(string name, Store store, Func<TDb, CancellationToken, ValueTask<IQueryable<T>>> factory) : NamedSource(name, store)

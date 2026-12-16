@@ -7,24 +7,23 @@ namespace Steverzag.QueryShaper
 	{
 		public IQueryShaper InStore<TDb>()
 			where TDb : class
-			=> In(_sources.StoreOf(typeof(TDb)));
+			=> Pick(_sources.StoreOf(typeof(TDb)));
 
 		public IQueryShaper InStore(string name)
 		{
 			ArgumentNullException.ThrowIfNull(name);
-			return In(_sources.StoreOf(name));
+			return Pick(_sources.StoreOf(name));
 		}
 
-		private DefaultQueryShaper In(NamedSource source) => In(source.Store);
+		private DefaultQueryShaper Pick(Store store) => _storePicked && store == _store ? this : In(store, _context, pick: true);
 
-		private DefaultQueryShaper In(Store store)
+		private DefaultQueryShaper In(NamedSource source) => source.Store == _store ? this : In(source.Store, _context);
+
+		private DefaultQueryShaper In(Store? store, object? context, bool pick = false)
 		{
-			if (store == _store)
-			{
-				return this;
-			}
-			var policy = store.Preset.Policy is { IsAll: false } preset ? _appPolicy.And(preset) : _appPolicy;
-			return new DefaultQueryShaper(this, policy, _context, _rootOptions.WithPreset(store.Preset), _resolved, store: store);
+			var options = store is null ? _rootOptions : _rootOptions.WithPreset(store.Preset);
+			var policy = options.QueryPreset?.Policy is { IsAll: false } preset ? _appPolicy.And(preset) : _appPolicy;
+			return new DefaultQueryShaper(this, policy, context, options, store: store, switchStore: true, pickStore: pick);
 		}
 
 		private DefaultQueryShaper InStoreOf(IReadOnlyList<UnionBranch> branches)

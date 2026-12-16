@@ -108,10 +108,10 @@ namespace Steverzag.QueryShaper.Tests.EntityFrameworkCore
 		protected override void OnConfiguring(QueryShaperConfigurationBuilder builder) => builder
 			.ConfigureDefaultOrder<ShopCustomer>([new(nameof(ShopCustomer.Id))])
 			.ConfigureDefaultOrder<ShopOrder>([new(nameof(ShopOrder.Id))])
-			.AddRelationMany("Purchases", to: "Orders", (ShopCustomer c) => c.Id, (ShopOrder o) => o.CustomerId)
 			.Store((ShopContext db) => db, StorePreset.FromServices, s => s
 				.AddSource("Customers", db => db.Customers)
-				.AddSource("Orders", db => db.Orders));
+				.AddSource("Orders", db => db.Orders, out var orders)
+				.AddRelationMany("Purchases", orders, (ShopCustomer c) => c.Id, o => o.CustomerId));
 	}
 
 	public sealed class ShopDatabase : IDisposable

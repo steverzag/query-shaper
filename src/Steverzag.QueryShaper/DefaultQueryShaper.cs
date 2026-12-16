@@ -18,13 +18,14 @@ namespace Steverzag.QueryShaper
 		private readonly SelectorPolicy _unboundPolicy;
 		private readonly SelectorPolicy _appPolicy;
 		private readonly Store? _store;
+		private readonly bool _storePicked;
 		private readonly QueryShaperOptions _rootOptions;
 		private readonly SourceCatalog _sources;
 		private readonly object? _context;
 		private readonly IReadOnlyDictionary<NamedSource, IQueryable>? _resolved;
 		private readonly bool _inMemory;
 
-		private DefaultQueryShaper(DefaultQueryShaper basis, SelectorPolicy unboundPolicy, object? context, QueryShaperOptions? options = null, IReadOnlyDictionary<NamedSource, IQueryable>? resolved = null, SelectorPolicy? appPolicy = null, Store? store = null, bool inMemory = false)
+		private DefaultQueryShaper(DefaultQueryShaper basis, SelectorPolicy unboundPolicy, object? context, QueryShaperOptions? options = null, IReadOnlyDictionary<NamedSource, IQueryable>? resolved = null, SelectorPolicy? appPolicy = null, Store? store = null, bool switchStore = false, bool pickStore = false, bool inMemory = false)
 		{
 			_inMemory = inMemory || basis._inMemory;
 			_mapper = basis._mapper;
@@ -35,11 +36,12 @@ namespace Steverzag.QueryShaper
 			_resolved = resolved ?? (ReferenceEquals(context, basis._context) ? basis._resolved : null);
 			_unboundPolicy = unboundPolicy;
 			_appPolicy = appPolicy ?? basis._appPolicy;
-			_store = store ?? basis._store;
+			_store = switchStore ? store : basis._store;
+			_storePicked = pickStore || basis._storePicked;
 			_rootOptions = basis._rootOptions;
-			_policy = context is null || _sources.Relations.Count == 0
+			_policy = context is null || _store is not { HasRelations: true }
 				? unboundPolicy
-				: unboundPolicy.WithMembers(_sources.Members(context, _options.MaxRelationDepth, _resolved, _store));
+				: unboundPolicy.WithMembers(_store.Members(context, _options.MaxRelationDepth, _resolved));
 			_context = context;
 		}
 
@@ -92,10 +94,11 @@ namespace Steverzag.QueryShaper
 		public IQueryShaper WithContext<TContext>(TContext context)
 		{
 			ArgumentNullException.ThrowIfNull(context);
-			return new DefaultQueryShaper(this, _unboundPolicy, context);
+			var store = _storePicked ? _store : _sources.StoreOn(context);
+			return store == _store ? new DefaultQueryShaper(this, _unboundPolicy, context) : In(store, context);
 		}
 
-		private Func<Type, string, RelationKind?>? RelationOf => _context is null ? null : _sources.KindOf;
+		private Func<Type, string, RelationKind?>? RelationOf => _context is null || _store is null ? null : _store.KindOf;
 
 		private bool HasRelations => !ReferenceEquals(_policy, _unboundPolicy);
 
@@ -350,7 +353,6 @@ namespace Steverzag.QueryShaper
 			{
 				throw new InvalidOperationException($"{nameof(QueryShaperOptions)}: {nameof(QueryShaperOptions.MaxJoins)} can't be negative; 0 turns joins off.");
 			}
-			_sources.CheckRelations();
 			if (_options.QueryPreset is { IsStarted: false })
 			{
 				throw new InvalidOperationException(
