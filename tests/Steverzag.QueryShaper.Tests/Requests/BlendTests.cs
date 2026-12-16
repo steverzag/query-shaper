@@ -295,6 +295,36 @@ namespace Steverzag.QueryShaper.Tests.Requests
 			Assert.Equal("columns[1]", top.Path);
 		}
 
+		[Theory]
+		[InlineData("b.N|Round(b.D)", "Round()'s digits must be from 0 to 28 for a decimal, not 40.")]
+		[InlineData("b.N|Round(b.D - 50)", "Round()'s digits must be from 0 to 28 for a decimal, not -10.")]
+		[InlineData("b.N|ToDouble()|Round(50 + 49)", "Round()'s digits must be from 0 to 15 for a double, not 99.")]
+		public async Task ComputedDigitsOutOfRange_PointAtTheColumn(string column, string detail)
+		{
+			var set = new RowSet(["N", "D"], [["1.2345", "40"]]);
+			var shaper = Shaper().WithContext(new BlendContext(Database.CreateContext(), new() { ["set"] = set }));
+
+			var ex = await Assert.ThrowsAsync<QueryRequestException>(() => shaper.TableAsync(Bind(Request($"""
+				"columns": ["b.N", "{column}"]
+				""", """{ "as": "b", "dataSource": { "rowSet": "set" }, "columns": { "N": "N|ParseDecimal()", "D": "D|ParseInt()" } }"""))));
+
+			Assert.Equal("columns[1]", ex.Path);
+			Assert.Equal(detail, ex.Detail);
+		}
+
+		[Fact]
+		public async Task DigitsFromAnotherColumn_Round()
+		{
+			var set = new RowSet(["N", "D"], [["1.2345", "1"], ["1.2345", "3"], ["1.2345", null]]);
+			var shaper = Shaper().WithContext(new BlendContext(Database.CreateContext(), new() { ["set"] = set }));
+
+			var page = await shaper.TableAsync(Bind(Request("""
+				"columns": ["b.N|Round(b.D)"]
+				""", """{ "as": "b", "dataSource": { "rowSet": "set" }, "columns": { "N": "N|ParseDecimal()", "D": "D|ParseInt()" } }""")));
+
+			Assert.Equal([1.2m, 1.234m, null], page.Rows.Select(r => r[0]));
+		}
+
 		[Fact]
 		public async Task ARowSetSideKey_CanBeParsed()
 		{

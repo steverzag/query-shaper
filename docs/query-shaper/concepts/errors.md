@@ -50,11 +50,13 @@ that doesn't fit its type. The request's casts: 'Subtotal|ToInt()' at columns[0]
 columns[1].
 ```
 
-- The kinds are `DataError.Overflow` and `DataError.DateOutOfRange`.
+- The kinds are `DataError.Overflow`, `DataError.DateOutOfRange` and `DataError.DigitsOutOfRange` (a `Round` whose
+  digits, read from a member or computed, .NET can't round to).
 - The SQL standard's codes (`SQLSTATE` `22003`, `22008`) and .NET's own (`OverflowException`, date arithmetic past
   `DateTime.MaxValue`) are recognized everywhere. A preset recognizes its database's own errors with
   `RecognizeDataError` (SQL Server's error numbers are in `SqlServerPresets.Default`).
-- In memory (row sets, a blend's top layer), a cast out of range is a 400 at the part that has it (`columns[1]`).
+- In memory (row sets, a blend's top layer), a cast or a `Round`'s digits out of range is a 400 at the part that has it
+  (`columns[1]`).
 - A `let` value computed in memory maps the same way, at its path (`let.far`).
 - **Division by zero isn't an error:** it gives `null`, in memory and in every database.
 - A query you run yourself, outside the readers, gets the provider's exception. SQLite rarely fails at all: arithmetic

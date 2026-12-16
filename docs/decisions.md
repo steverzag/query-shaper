@@ -5977,3 +5977,22 @@ be called again and a later configuration of a type wins, so it could refuse a m
 options aren't final there. An opt-out: an app that starts with a broken shaper is the complaint.
 **Consequence:** a behavior change. The EF model of `MappedOnly<TDb>()` is built at host start: a slower start and a
 faster first request.
+
+### 146: `Round`'s digits are C#'s range, everywhere (2026-12-15)
+**Status:** accepted (owner, 2026-12-15); built 2026-12-15. Settles N25; follows 138.
+**Context:** .NET takes 0 to 28 digits for a `decimal` and 0 to 15 for a `double`, and throws
+`ArgumentOutOfRangeException` past them: a 500 from a row set, a blend or a literal. The databases accept other ranges, so
+`Subtotal|Round(-1)` worked in SQL and nowhere else.
+**Decision:**
+1. Digits written as a number must be in C#'s range for the value's type, whatever runs the selector. Out of range is a
+   `SelectorParseException` (a 400 in QueryShaper) that names the range and the type.
+2. `Round(-1)` is rejected on a database too (owner). `(Price / 10)|Round() * 10` rounds to tens.
+3. The generic form checks when it parses. The non-generic form, which doesn't know the value's type then, checks when
+   the expression is built, with the same message, like its type errors.
+4. The digits stay any selector that gives an integer, a member or a computed value (owner): `Round(Price, Digits)`.
+   Their value is known only when they run. Out of range in .NET, they're a data error (119), `DataError.DigitsOutOfRange`
+   (name confirmed by the owner): the EF readers give a 400 that lists the request's `Round()` calls, a `let` value one at
+   its path, and row sets and blends one at the column. A database applies its own rule.
+
+**Considered:** only written digits (simpler, but rejects a column of digits, valid today); `DataError.Overflow` for 4 (its
+message blames casts, the shop's complaint).

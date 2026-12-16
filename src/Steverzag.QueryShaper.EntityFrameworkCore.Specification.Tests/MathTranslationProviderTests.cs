@@ -81,6 +81,7 @@ namespace Steverzag.QueryShaper.EntityFrameworkCore.Specification.Tests
 		public static TheoryData<string> Rounding =>
 		[
 			"Real|Round()", "Real|Round(1)", "Single|Round()", "Number|Round(2)",
+			"Real|Round(Id)", "Amount|Round(Id)", "Real|Round(Id + 1)", "Real|Round(Big - Big + 1)",
 			"Amount|Round()", "Amount|Round(1)", "(Amount * -1)|Round(1)", "Real|Ceiling()", "Amount|Floor()", "Amount|Truncate()",
 		];
 

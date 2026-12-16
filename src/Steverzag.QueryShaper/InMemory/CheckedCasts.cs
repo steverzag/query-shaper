@@ -31,6 +31,10 @@ namespace Steverzag.QueryShaper
 
 		protected override Expression VisitMethodCall(MethodCallExpression node)
 		{
+			if (node.Method.DeclaringType == typeof(Math) && CheckedRounds.TryGetValue(node.Method, out var round))
+			{
+				return Expression.Call(round, Visit(node.Arguments[0]), Visit(node.Arguments[1]), Expression.Constant(_path));
+			}
 			if (node.Method.DeclaringType != typeof(Queryable) || node.Arguments.Count < 2)
 			{
 				return base.VisitMethodCall(node);
@@ -63,6 +67,21 @@ namespace Steverzag.QueryShaper
 			return Expression.TryCatch(convert, Expression.Catch(error,
 				Expression.Throw(Expression.New(RequestException, Expression.Constant(_path), Expression.Constant(detail), error), convert.Type)));
 		}
+
+		private static readonly Dictionary<System.Reflection.MethodInfo, System.Reflection.MethodInfo> CheckedRounds = new()
+		{
+			[((Func<decimal, int, decimal>)Math.Round).Method] = ((Func<decimal, int, string, decimal>)Round).Method,
+			[((Func<double, int, double>)Math.Round).Method] = ((Func<double, int, string, double>)Round).Method,
+		};
+
+		private static decimal Round(decimal value, int digits, string path)
+			=> digits is >= 0 and <= 28 ? Math.Round(value, digits) : throw DigitsOutOfRange(path, digits, "28 for a decimal");
+
+		private static double Round(double value, int digits, string path)
+			=> digits is >= 0 and <= 15 ? Math.Round(value, digits) : throw DigitsOutOfRange(path, digits, "15 for a double");
+
+		private static QueryRequestException DigitsOutOfRange(string path, int digits, string range)
+			=> new(path, $"Round()'s digits must be from 0 to {range}, not {digits.ToString(System.Globalization.CultureInfo.InvariantCulture)}.");
 
 		private static bool IsGroups(Type type)
 			=> type.IsGenericType && type.GetGenericArguments()[0] is { IsGenericType: true } element

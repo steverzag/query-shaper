@@ -4,9 +4,12 @@ namespace Steverzag.QueryShaper
 {
 	internal static class DataErrors
 	{
-		public static string Detail(DataError error) => error == DataError.Overflow
-			? "A value is out of range: a cast (ToInt(), ToLong()) or the arithmetic gives a number that doesn't fit its type."
-			: "A date is out of range: a date function (AddDays(), AddMonths(), …) gives a date its type can't hold.";
+		public static string Detail(DataError error) => error switch
+		{
+			DataError.DateOutOfRange => "A date is out of range: a date function (AddDays(), AddMonths(), …) gives a date its type can't hold.",
+			DataError.DigitsOutOfRange => "A Round()'s digits are out of range: they must be from 0 to 28 for a decimal, and from 0 to 15 for any other number.",
+			_ => "A value is out of range: a cast (ToInt(), ToLong()) or the arithmetic gives a number that doesn't fit its type.",
+		};
 
 		public static DataError? Recognize(Exception exception, IEnumerable<QueryPreset?> presets)
 		{
@@ -32,6 +35,7 @@ namespace Steverzag.QueryShaper
 			DbException { SqlState: "22003" } => DataError.Overflow,
 			DbException { SqlState: "22008" } => DataError.DateOutOfRange,
 			ArgumentOutOfRangeException { ParamName: "value" or "months" or "years" } => DataError.DateOutOfRange,
+			ArgumentOutOfRangeException { ParamName: "digits" or "decimals" } => DataError.DigitsOutOfRange,
 			_ => null,
 		};
 	}

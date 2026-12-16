@@ -1119,7 +1119,7 @@ N23 confirmed fixed. `Round` probes as decision 138 says (literal 2, column 3, a
   (and 137's store check) run in `DefaultQueryShaper`'s constructor: in ASP.NET the app starts, `/health` is 200, and
   every shaper request is a 500, re-running the check each time since the singleton keeps throwing. Only `errors.md`
   says so. Ask: run the checks at host start, or document resolving the shaper eagerly.
-- [ ] **N25. `Round(x, digits)` out of range is a 500 in .NET** (bug, from before 0.16). Digits outside 0–28
+- [x] **N25 (fixed 2026-12-15, decision 146). `Round(x, digits)` out of range is a 500 in .NET** (bug, from before 0.16). Digits outside 0–28
   (`decimal`) or 0–15 (`double`) throw wherever `Round` runs in .NET (row set, blend, literal), while
   `Subtotal|Round(-1)` works in SQL; `Subtotal|Round(99)` is a 400 that blames a cast. Ask: check the digits when
   parsed.

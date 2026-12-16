@@ -8,5 +8,11 @@ namespace Steverzag.QueryShaper
 
 		/// <summary>A date doesn't fit its type: date arithmetic past the earliest or latest date the type holds.</summary>
 		DateOutOfRange,
+
+		/// <summary>
+		/// <c>Round</c>'s digits, read from a member or computed, are out of .NET's range: 0 to 28 for a <see cref="decimal"/>,
+		/// 0 to 15 for any other number.
+		/// </summary>
+		DigitsOutOfRange,
 	}
 }

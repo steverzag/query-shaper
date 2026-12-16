@@ -78,7 +78,8 @@ namespace Steverzag.QueryShaper
 		/// a recognized error is a request error that names it and the parts of the request that can cause it, instead of
 		/// a server error. It's asked about the exception and each inner one. Without it, or when it returns
 		/// <see langword="null"/>, the SQL standard's codes (SQLSTATE <c>22003</c>, <c>22008</c>) and .NET's
-		/// <see cref="OverflowException"/> and date arithmetic errors are recognized. <see langword="null"/> by default.
+		/// <see cref="OverflowException"/>, date arithmetic errors and <see cref="Math.Round(decimal, int)"/>'s digits out of
+		/// range are recognized. <see langword="null"/> by default.
 		/// </summary>
 		public Func<Exception, DataError?>? RecognizeDataError { get; init; }
 

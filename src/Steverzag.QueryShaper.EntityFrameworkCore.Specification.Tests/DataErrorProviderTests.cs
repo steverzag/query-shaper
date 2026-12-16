@@ -36,6 +36,19 @@ namespace Steverzag.QueryShaper.EntityFrameworkCore.Specification.Tests
 		}
 
 		[Fact]
+		public async Task ComputedDigitsOutOfRange_WhereNoRowIsRead_AreARequestError_ThatListsTheRounds()
+		{
+			await using var context = fixture.CreateContext();
+			var table = JsonSerializer.Deserialize<TableRequest>("""{ "columns": ["Id", "Round(2.5, 50 + 49)"] }""", Web)!;
+
+			var ex = await Assert.ThrowsAsync<QueryRequestException>(() => Shaper().TableAsync(context.Moments, table));
+
+			Assert.Equal("", ex.Path);
+			Assert.Equal("A Round()'s digits are out of range: they must be from 0 to 28 for a decimal, and from 0 to 15 for any other number."
+				+ " The request's Round() calls: 'Round(2.5, 50 + 49)' at columns[1].", ex.Detail);
+		}
+
+		[Fact]
 		public async Task ADatePastItsTypesRange_InAFilter_IsARequestError()
 		{
 			if (!fixture.FailsOnDateOutOfRange)

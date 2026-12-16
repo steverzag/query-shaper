@@ -85,7 +85,12 @@ namespace Steverzag.QueryShaper.EntityFrameworkCore
 
 		private static string Describe(List<(string Path, string Text)> all, DataError error)
 		{
-			var (pattern, what) = error == DataError.Overflow ? (Cast(), "casts") : (DateAdd(), "date functions");
+			var (pattern, what) = error switch
+			{
+				DataError.DateOutOfRange => (DateAdd(), "date functions"),
+				DataError.DigitsOutOfRange => (Round(), "Round() calls"),
+				_ => (Cast(), "casts"),
+			};
 			var found = all.Where(f => pattern.IsMatch(Quoted().Replace(f.Text, "\"\""))).ToList();
 			if (found.Count == 0)
 				return string.Empty;
@@ -99,6 +104,9 @@ namespace Steverzag.QueryShaper.EntityFrameworkCore
 
 		[GeneratedRegex($@"(?<![\w.])(?:{SelectorDefaults.DateAddYears}|{SelectorDefaults.DateAddMonths}|{SelectorDefaults.DateAddDays}|{SelectorDefaults.DateAddHours}|{SelectorDefaults.DateAddMinutes}|{SelectorDefaults.DateAddSeconds}|{SelectorDefaults.DateAddMilliseconds})\s*\(", RegexOptions.IgnoreCase)]
 		private static partial Regex DateAdd();
+
+		[GeneratedRegex($@"(?<![\w.]){SelectorDefaults.MathRound}\s*\(", RegexOptions.IgnoreCase)]
+		private static partial Regex Round();
 
 		[GeneratedRegex("\"[^\"]*\"")]
 		private static partial Regex Quoted();

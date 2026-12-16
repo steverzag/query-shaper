@@ -48,6 +48,8 @@ namespace Steverzag.QueryShaper.Tests.Requests
 			}
 		}
 
+		private static Exception Digits(Func<object> round) => Assert.Throws<ArgumentOutOfRangeException>(() => round());
+
 		public static TheoryData<Exception, DataError?> Generic() => new()
 		{
 			{ new OverflowException(), DataError.Overflow },
@@ -56,6 +58,8 @@ namespace Steverzag.QueryShaper.Tests.Requests
 			{ new StateError("23505"), null },
 			{ DateOverflow(), DataError.DateOutOfRange },
 			{ new ArgumentOutOfRangeException("index"), null },
+			{ Digits(() => Math.Round(1m, 29)), DataError.DigitsOutOfRange },
+			{ Digits(() => Math.Round(1d, 16)), DataError.DigitsOutOfRange },
 			{ new InvalidOperationException("wrapped", new OverflowException()), DataError.Overflow },
 			{ new QueryRequestException("", "ours", new OverflowException()), null },
 			{ new TimeoutException(), null },
@@ -85,6 +89,18 @@ namespace Steverzag.QueryShaper.Tests.Requests
 				.BuildServiceProvider().GetRequiredService<IQueryShaper>();
 
 			Assert.Equal(DataError.DateOutOfRange, pipeline.DataErrorOf(new VendorError(517)));
+		}
+
+		[Fact]
+		public void AVariablesComputedDigitsOutOfRange_AreARequestError()
+		{
+			var shaper = new ServiceCollection().AddQueryShaper<TablesConfiguration>().BuildServiceProvider().GetRequiredService<IQueryShaper>();
+			var request = new TableRequest { Let = new Dictionary<string, QueryVariable> { ["r"] = new("Round(2.5, 50 + 49)") }, Columns = ["Name"] };
+
+			var ex = Assert.Throws<QueryRequestException>(() => shaper.QueryTable(SeedData.Products().AsQueryable(), request));
+
+			Assert.Equal("let.r", ex.Path);
+			Assert.StartsWith("A Round()'s digits are out of range", ex.Detail);
 		}
 
 		[Fact]
