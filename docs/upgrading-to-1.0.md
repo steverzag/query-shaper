@@ -120,7 +120,7 @@ their sync versions.
 | `shaper.QueryCursorTable(request, uniqueKey)` | `await shaper.QueryCursorTableAsync(request, uniqueKey, ct)` | |
 | `shaper.Complete(dataSource, prefix, grouped)` | `await shaper.CompleteAsync(dataSource, prefix, grouped, ct)` | `Complete<T>(prefix)` and `Complete(Type, prefix)` stay sync. |
 | `shaper.CompleteWithInMemory(dataSource, prefix, grouped)` | `await shaper.CompleteWithInMemoryAsync(dataSource, prefix, grouped, ct)` | `CompleteWithInMemory<T>` and `(Type, …)` stay sync. |
-| `shaper.DescribeSource(dataSource, from, depth)` | `await shaper.DescribeSourceAsync(dataSource, from, depth, ct)` | `DescribeSource(name, …)` and `DescribeSources` stay sync. |
+| `shaper.DescribeSource(dataSource, from, depth)` | `await shaper.DescribeSourceAsync(dataSource, from, depth, cancellationToken: ct)` | `DescribeSource(name, …)` and `DescribeSources` stay sync. |
 | `shaper.Table(request)` | `await shaper.TableAsync(request, ct)` (EF add-on) | `Table<T>(source, request)` stays. Without the EF add-on: `QueryTableAsync` then `ForPage`. |
 | `shaper.CursorTable(request)` | `await shaper.CursorTableAsync(request, ct)` (EF add-on) | `CursorTable<T>(source, request)` stays. |
 | `shaper.Validate(request)` | `await shaper.ValidateAsync(request, ct)` | `Validate<T>(source, request)` stays. |

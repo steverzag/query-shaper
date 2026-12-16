@@ -199,7 +199,8 @@ namespace Steverzag.QueryShaper
 		/// a <see cref="TableDataSource.RowSet"/> or a <see cref="TableDataSource.Blend"/> are read. Every type, member and
 		/// prefix is in the client's terms: the source's fields unprefixed, a side's after its alias. A grouped table's
 		/// columns and <c>having</c> are read on a group of rows, so complete them with <paramref name="grouped"/>: the text
-		/// then starts on the group, and an aggregate's arguments on its rows (<c>Average(v.</c> offers the side's fields).
+		/// then starts on the group, where the functions that give a value of the group are offered (<c>Count()</c>, <c>Sum(</c>),
+		/// and an aggregate's arguments on its rows (<c>Average(v.</c> offers the side's fields).
 		/// A union is completed as its columns (the branches' <c>columns</c>, with their settled types) and what follows them.
 		/// A row set's columns are its own names, all text, and every row function (the Parse family, the app's in-memory
 		/// functions) is offered, since everything on a row set runs in memory. A source with an asynchronous factory is
@@ -355,7 +356,7 @@ namespace Steverzag.QueryShaper
 			throw new NotSupportedException($"{GetType().Name} doesn't implement {nameof(QueryCursorTableAsync)}.");
 
 		/// <summary>
-		/// Describes the rows of a data source as <see cref="DescribeSource(string, string?, int)"/> does its source, with
+		/// Describes the rows of a data source as <see cref="DescribeSource(string, string?, int, bool)"/> does its source, with
 		/// one more field per join: the alias, marked with <see cref="FieldDescription.Join"/>, whose fields are the joined
 		/// side's, written after it (<c>v.Page</c>). A row set is described as one text field per column, named as the app
 		/// named it.
@@ -371,6 +372,11 @@ namespace Steverzag.QueryShaper
 		/// <param name="dataSource">The data source, as the request sends it.</param>
 		/// <param name="from">The selector to start from, or <see langword="null"/> for the source and the aliases.</param>
 		/// <param name="depth">How many levels of members to list below <paramref name="from"/>, an alias's fields counting as one, up to <see cref="QueryShaperOptions.MaxDescribeDepth"/>; 0 for the field at <paramref name="from"/> alone.</param>
+		/// <param name="grouped">
+		/// Whether <paramref name="from"/> is a grouped table's column or <c>having</c> field, read on a group of rows, such as
+		/// <c>Count()</c> or <c>Sum(Price)</c>; <see langword="false"/> (the default) for one read on a row. It needs a
+		/// <paramref name="from"/>: without one, it's a <see cref="QueryRequestException"/> at <c>from</c>.
+		/// </param>
 		/// <param name="cancellationToken">Passed to the source's factory and the row set resolver.</param>
 		/// <returns>The description. Each call builds a new one.</returns>
 		/// <exception cref="QueryRequestException">
@@ -386,9 +392,10 @@ namespace Steverzag.QueryShaper
 		/// var dataSource = new TableDataSource { Source = "Contacts", Join = [new() { Relation = "Visits", As = "v", Kind = JoinKind.Left }] };
 		/// var fields = (await shaper.WithContext(db).DescribeSourceAsync(dataSource, cancellationToken: ct)).Fields;
 		/// // Contact's fields, then "v" (Join: Left) with "v.Page", "v.At", …
+		/// var having = await shaper.WithContext(db).DescribeSourceAsync(dataSource, "Count()", depth: 0, grouped: true, ct);  // int, and its conditions
 		/// </code>
 		/// </example>
-		ValueTask<QueryDescription> DescribeSourceAsync(TableDataSource dataSource, string? from = null, int depth = 2, CancellationToken cancellationToken = default) =>
+		ValueTask<QueryDescription> DescribeSourceAsync(TableDataSource dataSource, string? from = null, int depth = 2, bool grouped = false, CancellationToken cancellationToken = default) =>
 			throw new NotSupportedException($"{GetType().Name} doesn't implement {nameof(DescribeSourceAsync)}.");
 
 		/// <summary>
@@ -483,11 +490,16 @@ namespace Steverzag.QueryShaper
 		/// <param name="name">The source's name, ignoring case.</param>
 		/// <param name="from">The selector to start from, or <see langword="null"/> for the source type itself.</param>
 		/// <param name="depth">How many levels of members to list below <paramref name="from"/>, up to <see cref="QueryShaperOptions.MaxDescribeDepth"/>; 0 for the field at <paramref name="from"/> alone.</param>
+		/// <param name="grouped">
+		/// Whether <paramref name="from"/> is a grouped table's column or <c>having</c> field, read on a group of rows, such as
+		/// <c>Count()</c> or <c>Sum(Price)</c>; <see langword="false"/> (the default) for one read on a row. It needs a
+		/// <paramref name="from"/>: without one, it's a <see cref="QueryRequestException"/> at <c>from</c>.
+		/// </param>
 		/// <returns>The description. Each call builds a new one.</returns>
 		/// <exception cref="QueryRequestException">No source has that name (path <c>source</c>), or <paramref name="from"/> doesn't parse under the policy (path <c>from</c>).</exception>
 		/// <exception cref="QueryRequestException"><paramref name="depth"/> is negative, past <see cref="QueryShaperOptions.MaxDescribeDepth"/>, or 0 with no <paramref name="from"/>. The path is <c>depth</c>.</exception>
 		/// <exception cref="NotSupportedException">The implementation doesn't support named sources.</exception>
-		QueryDescription DescribeSource(string name, string? from = null, int depth = 2) =>
+		QueryDescription DescribeSource(string name, string? from = null, int depth = 2, bool grouped = false) =>
 			throw new NotSupportedException($"{GetType().Name} doesn't implement {nameof(DescribeSource)}.");
 	}
 }

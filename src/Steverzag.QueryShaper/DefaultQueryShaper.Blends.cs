@@ -632,19 +632,19 @@ namespace Steverzag.QueryShaper
 					};
 				}
 			}
-			return next with { Prefix = Unpath(next.Prefix, sides), Argument = next.Argument };
+			return WithoutRowFunctions(next, rowType) with { Prefix = Unpath(next.Prefix, sides), Argument = next.Argument };
 		}
 
 		private static bool IsSlotOrBranch(string name) => name == nameof(UnionRow.Branch) || SlotMember().IsMatch(name);
 
-		private async ValueTask<QueryDescription> DescribeBlend(TableDataSource dataSource, string from, int depth, CancellationToken cancellationToken)
+		private async ValueTask<QueryDescription> DescribeBlend(TableDataSource dataSource, string from, int depth, bool grouped, CancellationToken cancellationToken)
 		{
 			CheckBlend(dataSource, null);
 			var sides = await PlanBlend(dataSource.Blend!, null, readRows: false, cancellationToken).ConfigureAwait(false);
 			var described = sides.Select(s => (s.Alias, s.Kind, (IReadOnlyList<(string, Type)>)[.. s.Columns.Select(c => (c.Name, c.Type))])).ToList();
 			var dot = from.IndexOf('.');
 			var side = sides.FirstOrDefault(s => s.Alias == (dot < 0 ? from : from[..dot]));
-			if (from.Length == 0 || (side is not null && (dot < 0 || side.Find(from[(dot + 1)..]) is not null)))
+			if (!grouped && (from.Length == 0 || (side is not null && (dot < 0 || side.Find(from[(dot + 1)..]) is not null))))
 			{
 				return QueryDescriber.OfBlend(described, from, _options.InMemory(_appPolicy));
 			}
@@ -653,32 +653,19 @@ namespace Steverzag.QueryShaper
 			try
 			{
 				var rewritten = RewriteBlend(from, "from", sides, partialAt: null).Text;
-				expression = DescribeInMemory(BlendRows.RowType(sides.Count), rewritten, depth);
+				var rowType = BlendRows.RowType(sides.Count);
+				expression = DescribeOn(grouped ? GroupOf(rowType) : rowType, _appPolicy, _options.InMemory(_appPolicy), searchable: false, rewritten, depth, InMemoryFunctions.RowFunctions);
 			}
 			catch (QueryRequestException ex)
 			{
 				throw Unpath(ex, sides);
 			}
+			if (grouped)
+			{
+				return expression.OnGroup(from, typeof(UnionRow), selector => Unpath(selector, sides));
+			}
 			return expression.With(from, [.. expression.Fields.Select(f => f.Renamed(f.Name, selector => Unpath(selector, sides)))], typeof(UnionRow));
 		}
-
-		private static readonly MethodInfo DescribeInMemoryMethod = typeof(DefaultQueryShaper).GetMethod(nameof(DescribeInMemoryOf), BindingFlags.NonPublic | BindingFlags.Instance)!;
-
-		private QueryDescription DescribeInMemory(Type root, string from, int depth)
-		{
-			try
-			{
-				return (QueryDescription)DescribeInMemoryMethod.MakeGenericMethod(root).Invoke(this, [from, depth])!;
-			}
-			catch (TargetInvocationException ex) when (ex.InnerException is not null)
-			{
-				System.Runtime.ExceptionServices.ExceptionDispatchInfo.Throw(ex.InnerException);
-				throw;
-			}
-		}
-
-		private QueryDescription DescribeInMemoryOf<T>(string from, int depth) =>
-			QueryDescriber.DescribeFields<T>(_appPolicy, _options.InMemory(_appPolicy), searchable: false, from, depth, sets: [InMemoryFunctions.RowFunctions]);
 
 		[GeneratedRegex(@"^[A-Za-z_][A-Za-z0-9_]*$")]
 		private static partial Regex Identifier();

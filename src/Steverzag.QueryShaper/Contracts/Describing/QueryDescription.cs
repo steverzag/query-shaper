@@ -106,6 +106,9 @@ namespace Steverzag.QueryShaper
 		internal QueryDescription With(string from, IReadOnlyList<FieldDescription> fields, Type? root = null) =>
 			new(root ?? Root, from, ChainType, Sortable, Groupable, Conditions, Functions, Operators, fields, Searchable, Limits) { Kind = Kind };
 
+		internal QueryDescription OnGroup(string from, Type root, Func<string, string>? selector = null) =>
+			new(root, from, ChainType, Sortable, false, Conditions, Functions, Operators, [.. Fields.Select(f => f.OnGroup(selector ?? (s => s)))], Searchable, Limits) { Kind = Kind };
+
 		internal QueryDescription Of(DataSourceKind kind) =>
 			new(Root, From, ChainType, Sortable, Groupable, Conditions, Functions, Operators, Fields, Searchable, Limits) { Kind = kind };
 	}
@@ -157,7 +160,7 @@ namespace Steverzag.QueryShaper
 		public RelationKind? Relation { get; }
 
 		/// <summary>
-		/// Whether the field is a join's alias, as <see cref="IQueryShaper.DescribeSourceAsync(TableDataSource, string?, int, CancellationToken)"/>
+		/// Whether the field is a join's alias, as <see cref="IQueryShaper.DescribeSourceAsync(TableDataSource, string?, int, bool, CancellationToken)"/>
 		/// lists it: the join's kind, <see cref="JoinKind.Left"/> when the side's fields may be <see langword="null"/>, or
 		/// <see langword="null"/> for any other field. The alias's <see cref="Fields"/> are the joined side's, written after
 		/// it (<c>v.Page</c>).
@@ -224,6 +227,10 @@ namespace Steverzag.QueryShaper
 		internal FieldDescription Renamed(string name, Func<string, string> selector) =>
 			new(name, selector(Selector), MemberType, ChainType, Sortable, Groupable, Conditions, Functions, Operators,
 				[.. Fields.Select(f => f.Renamed(f.Name, selector))], HasMore, Relation, Join, Joinable);
+
+		internal FieldDescription OnGroup(Func<string, string> selector) =>
+			new(Name, selector(Selector), MemberType, ChainType, Sortable, false, Conditions, Functions, Operators,
+				[.. Fields.Select(f => f.OnGroup(selector))], HasMore, Relation, Join, Joinable);
 
 		internal FieldDescription WithPrefix(string prefix) =>
 			new(Name, prefix + Selector, MemberType, ChainType, Sortable, Groupable, Conditions, Functions, Operators,

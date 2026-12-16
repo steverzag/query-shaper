@@ -237,6 +237,8 @@ variable is a **literal** or an **aggregate over the rows**:
 - **One query.** An aggregate is a subquery the database computes once, not per row.
 - **Filters** can use literals and `"over": "all"` variables. A filtered variable depends on the filters themselves, so
   a filter can't use it (a 400 that says to use `"over": "all"`). Orders, columns and `having` can use any variable.
+- **A filter's `value` is always literal**, so `"value": ":min"` is the text `:min`. Compare in the field:
+  `{ "field": "Count() > :min", "condition": "Equals", "value": true }`.
 - **Names** are a letter or `_`, then letters, digits or `_`, case-sensitive. A variable can't use another. At most
   `MaxVariables` (10). Errors are at `let.<name>`.
 - **No rows:** `Sum` and `Count` are 0, `Average`, `Min` and `Max` null. A division by a zero total gives null.

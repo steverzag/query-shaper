@@ -469,7 +469,9 @@ record CompleteBody(TableDataSource DataSource, string Prefix, bool Grouped);
   source's fields and each alias, then after `v.` the side's fields, under the policy. On a union, the columns; on a
   blend, the aliases, then a side's columns. A prefix that doesn't parse is a 400 at `prefix`.
 - **Grouped columns.** A grouped table's columns and `having` are read on a group, so complete them with
-  `grouped: true`: each field is a collection (`Name|Max()`), and an aggregate's arguments start on its rows.
+  `grouped: true`: the start offers the aggregates (`Count()`, `Sum(`), each field is a collection (`Name|Max()`), and an
+  aggregate's arguments start on its rows. `DescribeSourceAsync(dataSource, "Count()", depth: 0, grouped: true)` gives such a
+  selector's type and conditions, for a `having` row or a column header; it needs a `from`.
 - **`DescribeSourceAsync(dataSource, from, depth)`** describes the source plus one field per alias (with
   `FieldDescription.Join`), a union as its columns, a row set as its columns, a blend as its aliases and their columns.
   `from` takes any selector on them (`At.Year`, `Spend|ParseDecimal()`), described with the type it builds.

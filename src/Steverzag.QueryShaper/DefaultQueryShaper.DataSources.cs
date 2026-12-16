@@ -1,6 +1,8 @@
 using System.Reflection;
 using System.Text.RegularExpressions;
+using Steverzag.PropertySelectors;
 using Steverzag.PropertySelectors.Metadata;
+using Steverzag.PropertySelectors.Registration;
 using Steverzag.QueryShaper.Configuration;
 
 namespace Steverzag.QueryShaper
@@ -10,23 +12,27 @@ namespace Steverzag.QueryShaper
 		private static readonly MethodInfo DescribeFieldsMethod = typeof(DefaultQueryShaper).GetMethods()
 			.Single(m => m.Name == nameof(DescribeFields) && m.IsGenericMethodDefinition);
 
-		private QueryDescription DescribeDataSource(TableDataSource dataSource, string from, int depth)
+		private QueryDescription DescribeDataSource(TableDataSource dataSource, string from, int depth, bool grouped)
 		{
-			var described = DescribeRows(dataSource, from, Math.Max(depth, 1));
+			var described = DescribeRows(dataSource, from, Math.Max(depth, 1), grouped);
 			return depth == 0 ? described.With(from, []) : described;
 		}
 
-		private QueryDescription DescribeRows(TableDataSource dataSource, string from, int depth)
+		private QueryDescription DescribeRows(TableDataSource dataSource, string from, int depth, bool grouped)
 		{
 			if (InStoreOf(dataSource) is var inStore && inStore != this)
 			{
-				return inStore.DescribeRows(dataSource, from, depth);
+				return inStore.DescribeRows(dataSource, from, depth, grouped);
 			}
 			if (dataSource is { Blend: null, RowSet: null, Union: not null })
 			{
-				return DescribeUnion(dataSource, from, depth).Of(DataSourceKind.Union);
+				return DescribeUnion(dataSource, from, depth, grouped).Of(DataSourceKind.Union);
 			}
 			var (source, joined) = RowsOf(dataSource);
+			if (grouped)
+			{
+				return DescribeGroup(source, joined, from, depth);
+			}
 			if (joined is null)
 			{
 				return source.Use(new SourceDescriber(this, from, depth));
@@ -54,6 +60,56 @@ namespace Steverzag.QueryShaper
 			var rest = dot < 0 ? null : from[(dot + 1)..];
 			var sideDescription = DescribeFields(side.Type, rest, depth);
 			return QueryDescriber.OfSide(source.Use(new SourceType()), from, side.Alias!, side.Type, sideDescription, source.Use(new SourceSearchable(this)), _policy, _options);
+		}
+
+		private static string GroupedFrom(string? from)
+			=> string.IsNullOrWhiteSpace(from)
+				? throw new QueryRequestException("from", "Give the selector to describe on the group, such as 'Count()'.")
+				: from;
+
+		private QueryDescription DescribeGroup(NamedSource source, JoinedRows? joined, string from, int depth)
+		{
+			var type = source.Use(new SourceType());
+			var searchable = source.Use(new SourceSearchable(this));
+			if (joined is null)
+			{
+				return DescribeOn(GroupOf(type), _policy, _options, searchable, from, depth).OnGroup(from, type);
+			}
+			try
+			{
+				return DescribeOn(GroupOf(joined.Rows.ElementType), _policy, _options, searchable, joined.Aliases.Rewrite(from), depth)
+					.OnGroup(from, type, joined.Aliases.ClientPrefix);
+			}
+			catch (QueryRequestException ex)
+			{
+				throw joined.Aliases.Unalias(ex);
+			}
+		}
+
+		private static readonly MethodInfo DescribeOnMethod = typeof(DefaultQueryShaper).GetMethod(nameof(DescribeOnType), BindingFlags.NonPublic | BindingFlags.Static)!;
+
+		private static QueryDescription DescribeOn(Type root, SelectorPolicy policy, QueryShaperOptions options, bool searchable, string from, int depth, params FunctionSet[]? sets)
+		{
+			try
+			{
+				return (QueryDescription)DescribeOnMethod.MakeGenericMethod(root).Invoke(null, [policy, options, searchable, from, depth, sets is { Length: > 0 } ? sets : null])!;
+			}
+			catch (TargetInvocationException ex) when (ex.InnerException is not null)
+			{
+				System.Runtime.ExceptionServices.ExceptionDispatchInfo.Throw(ex.InnerException);
+				throw;
+			}
+		}
+
+		private static QueryDescription DescribeOnType<T>(SelectorPolicy policy, QueryShaperOptions options, bool searchable, string from, int depth, FunctionSet[]? sets)
+			=> QueryDescriber.DescribeFields<T>(policy, options, searchable, from, depth, sets: sets);
+
+		private static SelectorContinuations WithoutRowFunctions(SelectorContinuations next, Type rowType)
+		{
+			bool GivesRows(Type? type) => type is not null && (type == rowType || type.GenericTypeArguments.Any(GivesRows));
+			// CountDistinct() on whole rows doesn't translate over a join or a union; it's for a value, as in Price|CountDistinct().
+			return next.Separator != SelectorSeparator.None ? next
+				: next with { Functions = [.. next.Functions.Where(f => !GivesRows(f.ResultType) && !(f.Function.IsBuiltIn && f.Function.Name == SelectorDefaults.CountDistinctAggregateFunction))] };
 		}
 
 		private QueryDescription DescribeFields(Type type, string? from, int depth)
@@ -116,7 +172,7 @@ namespace Steverzag.QueryShaper
 			if (joined is null)
 			{
 				var root = grouped ? GroupOf(sourceType) : sourceType;
-				return inMemory ? CompleteWithInMemory(root, prefix) : Complete(root, prefix);
+				return WithoutRowFunctions(inMemory ? CompleteWithInMemory(root, prefix) : Complete(root, prefix), sourceType);
 			}
 
 			var filter = _policy;
@@ -167,7 +223,7 @@ namespace Steverzag.QueryShaper
 			var members = Run(aliases.SourcePath + ".", scopeType).Members
 				.Concat(joined.Sides.Skip(1).Select(s => new MemberContinuation(s.Alias!, s.Alias!, s.Type, scopeType == rowType ? s.Type : typeof(IEnumerable<>).MakeGenericType(s.Type))))
 				.ToList();
-			return new SelectorContinuations(string.Empty, SelectorSeparator.None, next.Partial, null, members, [])
+			return new SelectorContinuations(string.Empty, SelectorSeparator.None, next.Partial, null, members, next.Separator == SelectorSeparator.None ? WithoutRowFunctions(next, rowType).Functions : [])
 			{
 				Argument = argument,
 				InStringLiteral = next.InStringLiteral,

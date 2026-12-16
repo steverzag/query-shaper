@@ -52,41 +52,45 @@ namespace Steverzag.QueryShaper
 		public async ValueTask<SelectorContinuations> CompleteWithInMemoryAsync(TableDataSource dataSource, string prefix, bool grouped = false, CancellationToken cancellationToken = default)
 			=> await CompleteOnAsync(dataSource, prefix, grouped, inMemory: true, cancellationToken).ConfigureAwait(false);
 
-		public async ValueTask<QueryDescription> DescribeSourceAsync(TableDataSource dataSource, string? from = null, int depth = 2, CancellationToken cancellationToken = default)
+		public async ValueTask<QueryDescription> DescribeSourceAsync(TableDataSource dataSource, string? from = null, int depth = 2, bool grouped = false, CancellationToken cancellationToken = default)
 		{
 			ArgumentNullException.ThrowIfNull(dataSource);
 			from ??= string.Empty;
 			QueryDescriber.CheckDepth(depth, from, _options);
+			if (grouped)
+			{
+				GroupedFrom(from);
+			}
 			var resolved = await ResolveAsync(dataSource, cancellationToken).ConfigureAwait(false);
 			if (!ReferenceEquals(resolved, this))
 			{
-				return await resolved.DescribeSourceAsync(dataSource, from, depth, cancellationToken).ConfigureAwait(false);
+				return await resolved.DescribeSourceAsync(dataSource, from, depth, grouped, cancellationToken).ConfigureAwait(false);
 			}
 			if (dataSource.Blend is null && dataSource.RowSet is null)
 			{
-				return DescribeDataSource(dataSource, from, depth);
+				return DescribeDataSource(dataSource, from, depth, grouped);
 			}
-			var described = (await DescribeInMemoryRows(dataSource, from, Math.Max(depth, 1), cancellationToken).ConfigureAwait(false))
+			var described = (await DescribeInMemoryRows(dataSource, from, Math.Max(depth, 1), grouped, cancellationToken).ConfigureAwait(false))
 				.Of(dataSource.Blend is null ? DataSourceKind.RowSet : DataSourceKind.Blend);
 			return depth == 0 ? described.With(from, []) : described;
 		}
 
-		private async ValueTask<QueryDescription> DescribeInMemoryRows(TableDataSource dataSource, string from, int depth, CancellationToken cancellationToken)
+		private async ValueTask<QueryDescription> DescribeInMemoryRows(TableDataSource dataSource, string from, int depth, bool grouped, CancellationToken cancellationToken)
 		{
 			if (dataSource.Blend is not null)
 			{
 				RequireRowSetContext();
-				return await DescribeBlend(dataSource, from, depth, cancellationToken).ConfigureAwait(false);
+				return await DescribeBlend(dataSource, from, depth, grouped, cancellationToken).ConfigureAwait(false);
 			}
 			var key = CheckRowSet(dataSource);
 			RequireRowSetContext();
 			var columns = (await LoadRowSet(key, cancellationToken).ConfigureAwait(false)).Columns;
 			return from.Length == 0
 				? QueryDescriber.OfRowSet(columns, from, _options.InMemory(_appPolicy))
-				: DescribeRowSetSelector(columns, from, depth);
+				: DescribeRowSetSelector(columns, from, depth, grouped);
 		}
 
-		private QueryDescription DescribeRowSetSelector(IReadOnlyList<string> columns, string from, int depth)
+		private QueryDescription DescribeRowSetSelector(IReadOnlyList<string> columns, string from, int depth, bool grouped)
 		{
 			var slots = Slots(columns);
 			var names = slots.ToDictionary(s => s.Value, s => s.Key, StringComparer.Ordinal);
@@ -94,14 +98,18 @@ namespace Steverzag.QueryShaper
 			try
 			{
 				var rewritten = UnionAliases.Rewrite(from, slots, "from", UnknownRowSetColumn);
-				described = QueryDescriber.DescribeFields<TextRow>(_appPolicy.And(RowSetFilter(slots, index: false)), _options.InMemory(_appPolicy), searchable: true, rewritten, depth,
-					sets: [InMemoryFunctions.RowFunctions]);
+				described = DescribeOn(grouped ? GroupOf(typeof(TextRow)) : typeof(TextRow), _appPolicy.And(RowSetFilter(slots, index: false)), _options.InMemory(_appPolicy),
+					searchable: true, rewritten, depth, InMemoryFunctions.RowFunctions);
 			}
 			catch (QueryRequestException ex)
 			{
 				throw Unslot(ex, columns);
 			}
 			string Back(string selector) => SlotName().Replace(selector, m => names.GetValueOrDefault(m.Value, m.Value));
+			if (grouped)
+			{
+				return described.OnGroup(from, typeof(TextRow), Back);
+			}
 			return described.With(from, [.. described.Fields.Select(f => f.Renamed(f.Name, Back))]);
 		}
 
@@ -268,7 +276,7 @@ namespace Steverzag.QueryShaper
 				next = next with { Partial = partial, Operators = operators };
 			}
 
-			return next with
+			return WithoutRowFunctions(next, typeof(TextRow)) with
 			{
 				Prefix = SlotName().Replace(next.Prefix, m => names.GetValueOrDefault(m.Value, m.Value)),
 				Members = [.. next.Members.Select(m => names.TryGetValue(m.Name, out var column) ? m with { Name = column, Text = column } : m)],

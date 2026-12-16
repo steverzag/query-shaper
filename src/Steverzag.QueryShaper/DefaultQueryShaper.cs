@@ -114,10 +114,15 @@ namespace Steverzag.QueryShaper
 			return [.. _sources.All.Select(s => new SourceDescription(s.Name, s.Store.Name, s.Use(new SourceDescriber(In(s), from: null, depth))))];
 		}
 
-		public QueryDescription DescribeSource(string name, string? from = null, int depth = 2)
+		public QueryDescription DescribeSource(string name, string? from = null, int depth = 2, bool grouped = false)
 		{
 			ArgumentNullException.ThrowIfNull(name);
 			var source = _sources.Find(name) ?? throw UnknownSource(name);
+			if (grouped)
+			{
+				QueryDescriber.CheckDepth(depth, from, _options);
+				return In(source).DescribeGroup(source, joined: null, GroupedFrom(from), depth);
+			}
 			return source.Use(new SourceDescriber(In(source), from, depth));
 		}
 

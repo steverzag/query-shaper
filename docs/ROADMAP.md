@@ -1204,6 +1204,17 @@ Its findings are numbered R1, R2, … (the shop's are N); the full write-up is i
   Tests: `QueryDescriptionTests` (depth 0, 6 bad-depth cases, the cap), `JoinTests` and `BlendTests` (depth 0 on aliases,
   columns, row sets, blends; the 400s). Docs: the describing section of `query-shaper.md`, `IQueryShaper` docs,
   changelog `[Unreleased]` (Breaking and Added).
+- **R6–R10 were never logged here** (found 2026-12-16; Lens had listed them in its FINDINGS since 0.13). Not decided yet:
+- [ ] **R6. Null placement is server-wide** (missing feature). `OrderNulls` is one option for every request. Wants a
+  `nulls` per order, null meaning the option's.
+- [ ] **R7. `ValidateAsync` stops at the first problem** (API friction). Wants a form that returns every independent
+  problem with its path, without throwing.
+- [ ] **R8. Completion and descriptions don't know the request's `let`** (API friction). `:total|` can't be completed, and
+  `OrderedAt.Date >= :since` can't be described. Wants the variables as an argument.
+- [x] **R9 (built 2026-12-16: the aggregates at a grouped start, `grouped` on `DescribeSource` and `DescribeSourceAsync`). A grouped selector can't be started or described** (missing feature). Grouped completion offers no aggregate
+  before the first word, and `DescribeSource` reads a row only, so `having` on `Count()` gets no type or conditions.
+- [x] **R10 (docs done 2026-12-16; the explicit shape isn't planned). A `let` variable can't be a filter's `value`** (docs, missing feature). `Count() > :min` equals `true` works.
+  Wants a docs line, or an explicit shape (`"value": { "let": "min" }`).
 
 **Against `0.13.0-preview`, batch 3 (M3: relations, joins, unions):** (the demo numbers them R11–R13)
 - [x] **R11. A relation or union across two `DbContext`s validates, then is a 500** (bug, docs). With
@@ -1359,11 +1370,13 @@ row, grouped, as `let`, as a `groupBy` key and in a cursor table; a column keeps
 UTC), `DateTimeOffset("…")` (no offset is a 400 at its path), and `ToDateOnly()` as `OccurredAt.Date|ToDateOnly()`
 (533 days, same counts as `OccurredAt.Date`). After adopting: tests 248/248, 22/22 reports, `.http` 26/26. The daily
 saved reports weren't switched to `ToDateOnly()`, since that would reset the suite's baseline (owner's call).
-- [ ] **R19. `ToDateOnly()` refuses a `DateTimeOffset` with no way forward** (docs / API friction). Every date in the
+- [x] **R19 (fixed 2026-12-16: the error's hint, and the docs). `ToDateOnly()` refuses a `DateTimeOffset` with no way forward** (docs / API friction). Every date in the
   demo is a `DateTimeOffset`; the error and the Casts docs don't mention `.Date|ToDateOnly()` (the date at the stored
   offset), which works on SQL Server. Suggested: a hint in the error and the docs, after checking that it translates
   on SQLite and PostgreSQL (the demo checked SQL Server only). The Shapely Shop hit the same wall on PostgreSQL. Ties
   into the sprint's theme 2 (what PropertySelectors offers vs. what each provider runs).
+  Checked 2026-12-16 (column, filter, group key): `.Date|ToDateOnly()` runs on SQL Server and PostgreSQL; SQLite's preset
+  hides `Date` on a `DateTimeOffset`.
 - [x] **R20. The null-ordering recipe says a `DateTimeOffset` has no literal** (docs). `query-shaper.md` still says
   "a `DateTimeOffset` has no literal at all"; `Coalesce(DateTimeOffset("9999-12-31T00:00:00Z"))` works since Grammar
   0.8.

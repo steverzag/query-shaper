@@ -123,13 +123,17 @@ namespace Steverzag.QueryShaper
 			return new UnionShape(slots, toSlot, toAlias, [.. slots.Keys], filter, searchable);
 		}
 
-		private QueryDescription DescribeUnion(TableDataSource dataSource, string from, int depth)
+		private QueryDescription DescribeUnion(TableDataSource dataSource, string from, int depth, bool grouped)
 		{
 			var shape = ShapeOfUnion(dataSource);
 			QueryDescription described;
 			try
 			{
 				var rewritten = from.Length == 0 ? from : UnionAliases.Rewrite(from, shape.ToSlot, "from");
+				if (grouped)
+				{
+					return DescribeOn(GroupOf(typeof(UnionRow)), shape.Filter, _options, shape.Searchable, rewritten, depth).OnGroup(from, typeof(UnionRow), shape.Back);
+				}
 				described = QueryDescriber.DescribeFields<UnionRow>(shape.Filter, _options, shape.Searchable, rewritten, depth);
 			}
 			catch (QueryRequestException ex)
@@ -176,7 +180,7 @@ namespace Steverzag.QueryShaper
 				next = next with { Partial = partial, Operators = operators };
 			}
 
-			return next with
+			return WithoutRowFunctions(next, typeof(UnionRow)) with
 			{
 				Prefix = shape.Back(next.Prefix),
 				Members = [.. next.Members

@@ -24,6 +24,8 @@ Stores own their sources and relations (decision 144). Moving a configuration:
 - On a shaper bound to a store's own database, a query an endpoint passes is checked against that store's preset instead of
   `QueryPreset`. Bound to a context that holds several databases, it gets relations only after `InStore`.
 - `SourceDescription.Store` is never null.
+- `DescribeSource` and `DescribeSourceAsync` take a `grouped` argument. A cancellation token passed by position needs its name:
+  `DescribeSourceAsync(dataSource, from, depth, cancellationToken: ct)`.
 - A configuration the shaper refuses (invalid options, a map or default order the preset can't run, `ignoreAccents` on a
   preset that can't fold accents, a startup step that fails) stops the host when it starts. Before, the app started and
   every request that used the shaper failed (decision 145). `MappedOnly<TDbContext>()` reads the model then too.
@@ -34,6 +36,9 @@ Stores own their sources and relations (decision 144). Moving a configuration:
 - `QueryPreset.OverrideFunction` (decision 148): another lambda for one overload of such a function, for a database that
   can't run it as written. It applies to calls that read a row of that preset's stores; memory keeps the function's own.
   An override of a function that wasn't added stops the host when it starts.
+- `DescribeSource(…, grouped: true)` and `DescribeSourceAsync(…, grouped: true)` describe a grouped column or a `having` field:
+  its type, conditions and functions.
+- `CompleteAsync(…, grouped: true)` offers the aggregates (`Count()`, `Sum(`) at the start of a selector.
 - `MappingConfiguration.ForMember` takes the selector as text, so a map can call those functions.
 - `IQueryShaper.InStore<TDb>()` and `InStore(name)`: a shaper whose own queries use a store's preset and relations, for
   when the bound context doesn't say which.
