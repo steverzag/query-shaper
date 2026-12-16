@@ -76,7 +76,8 @@ An in-memory source (`list.AsQueryable()`, or a named source over one) is read u
 row sets and blends are: a preset is for its database. And a preset's versions leave a call that reads no row alone
 (`Round(2.5)`), since EF computes it in .NET: it gives the built-in's, C#'s, result. Where a database's function means
 something else than C#'s, the [function notes](../../property-selectors/reference/function-notes.md) say so: `Round` on a
-column is the database's `ROUND`, which rounds a half away from zero.
+column is the database's `ROUND`, which rounds a half away from zero. The same holds for a preset's
+[overrides of your own functions](../guides/configuration.md#when-a-database-needs-something-else).
 
 ## Only what the model maps: `MappedOnly`
 

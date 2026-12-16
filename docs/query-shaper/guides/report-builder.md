@@ -86,7 +86,8 @@ built with the usual grammar:
 ## In-memory functions
 
 `Previous` and `Next` are QueryShaper's in-memory functions. An app adds its own, for per-row work the database can't
-do, such as formatting a date: they run on each row's own values after reading, in table columns only, under the same
+do, such as formatting a date (for one that runs in the query, use
+[`AddFunction`](configuration.md#your-own-functions)): they run on each row's own values after reading, in table columns only, under the same
 rules as above.
 
 ```csharp
@@ -94,7 +95,7 @@ b.AddInMemoryFunction("Month", MonthTable);       // "columns": ["OrderedAt|Mont
 b.AddInMemoryFunctions(typeof(Program).Assembly); // types implementing IInMemoryFunctionSelector
 ```
 
-- The function is written like any other ([custom functions](../../property-selectors/guides/custom-functions.md)).
+- The function is written as a table ([custom functions](../../property-selectors/guides/custom-functions.md#register-a-table)).
   Its arguments and piped value are read from the database, literal arguments are passed as written, and the
   function's own expression runs in memory. It can't read the row itself, only those values.
 - They live in their own function set (`IInMemoryFunctionSelector`, in `Steverzag.QueryShaper.Extensibility`), so

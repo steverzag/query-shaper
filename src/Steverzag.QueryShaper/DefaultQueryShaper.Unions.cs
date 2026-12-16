@@ -261,7 +261,7 @@ namespace Steverzag.QueryShaper
 					{
 						return null;
 					}
-					var key = keys.Select(k => SelectorExpressions.CreateMemberAccess(row, (PropertySelector<T>)k.Field)).ToList();
+					var key = keys.Select(k => SelectorExpressions.CreateMemberAccess(row, shaper.PresetPolicyOf(typeof(T)).Parse<T>(k.Field))).ToList();
 					foreach (var family in key.GroupBy(k => UnionSlotFamily.Of(k.Type)))
 					{
 						if (family.Key is not null && family.Count() > UnionRow.KeySlotsPerType)

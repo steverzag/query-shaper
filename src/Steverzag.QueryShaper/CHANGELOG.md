@@ -29,12 +29,18 @@ Stores own their sources and relations (decision 144). Moving a configuration:
   every request that used the shaper failed (decision 145). `MappedOnly<TDbContext>()` reads the model then too.
 
 ### Added
+- `AddFunction` (decision 148): a function of your own, written as C# lambdas (`SelectorFunction`), that every selector this
+  shaper parses can call, in any store and in your maps, default orders and searches. Add it before the ones that call it.
+- `QueryPreset.OverrideFunction` (decision 148): another lambda for one overload of such a function, for a database that
+  can't run it as written. It applies to calls that read a row of that preset's stores; memory keeps the function's own.
+  An override of a function that wasn't added stops the host when it starts.
+- `MappingConfiguration.ForMember` takes the selector as text, so a map can call those functions.
 - `IQueryShaper.InStore<TDb>()` and `InStore(name)`: a shaper whose own queries use a store's preset and relations, for
   when the bound context doesn't say which.
 - `SourceHandle<TDb, T>`, a registered source to relate rows to.
 - A relation to rows that aren't a named source, from a function.
 - `DataError.DigitsOutOfRange` (decision 146): a `Round` whose digits, read from a member or computed, are out of .NET's
-  range is a 400 (`Price|Round(50 + 49)`). Before, it was a 500. A `switch` over `DataError` needs the new value.
+  range is a 400 (`Price|Round(50 + 49)`), with a rounding mode in a function of your own too. Before, it was a 500. A `switch` over `DataError` needs the new value.
 
 ### Changed
 - A map, default order, fallback order or unique key that reads a member the preset hides says so: "Property 'Price' on

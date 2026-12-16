@@ -9,7 +9,7 @@ namespace Steverzag.QueryShaper.Configuration
 		private readonly Dictionary<Type, (IReadOnlyList<OrderParameters> Order, Func<SelectorPolicy, IReadOnlyList<OrderParameters>> Parse)> _orders = [];
 		private readonly ConcurrentDictionary<(SelectorPolicy Policy, Type Type), IReadOnlyList<OrderParameters>> _parsed = new();
 
-		public void Configure<T>(IEnumerable<OrderParameters> order)
+		public void Configure<T>(IEnumerable<OrderParameters> order, SelectorPolicy functions)
 		{
 			ArgumentNullException.ThrowIfNull(order);
 
@@ -23,7 +23,7 @@ namespace Steverzag.QueryShaper.Configuration
 
 				try
 				{
-					PropertySelector<T> selector = item is OrderParameters<T> typed ? typed.Field : item.Field;
+					PropertySelector<T> selector = item is OrderParameters<T> typed ? typed.Field : functions.IsAll ? item.Field : functions.Parse<T>(item.Field);
 					list.Add(new OrderParameters<T>(selector, item.Direction));
 				}
 				catch (SelectorParseException ex)

@@ -743,7 +743,7 @@ namespace Steverzag.QueryShaper.Linq
 			return Expression.Lambda<Func<T, bool>>(body, parameterExpression);
 		}
 
-		internal static Expression CreateBaseSearchBody(ParameterExpression entityParameter, IEnumerable<string>? searchLookups, Expression searchValue, bool caseSensitive, bool ignoreAccents = false)
+		internal static Expression CreateBaseSearchBody(ParameterExpression entityParameter, IEnumerable<string>? searchLookups, Expression searchValue, bool caseSensitive, bool ignoreAccents = false, Func<string, PropertySelector>? parse = null)
 		{
 			ArgumentNullException.ThrowIfNull(searchLookups);
 			if (!searchLookups.Any())
@@ -755,7 +755,7 @@ namespace Steverzag.QueryShaper.Linq
 
 			foreach (var field in searchLookups)
 			{
-				var propertyExpression = SelectorExpressions.CreateMemberAccess(entityParameter, field);
+				var propertyExpression = SelectorExpressions.CreateMemberAccess(entityParameter, parse is null ? field : parse(field));
 				if (propertyExpression.Type != typeof(string))
 				{
 					throw new ArgumentException(

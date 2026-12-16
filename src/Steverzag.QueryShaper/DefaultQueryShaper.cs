@@ -734,7 +734,7 @@ namespace Steverzag.QueryShaper
 		}
 
 		private SelectorPolicy PresetPolicyOf(Type type)
-			=> _inMemory ? SelectorPolicy.All : (_store is null ? _sources.PresetOf(type, _options.QueryPreset) : _options.QueryPreset)?.Policy ?? SelectorPolicy.All;
+			=> _sources.AppPolicy(_inMemory ? null : _store is null ? _sources.PresetOf(type, _options.QueryPreset) : _options.QueryPreset);
 
 		private IReadOnlyList<OrderParameters>? DefaultOrder<T>() => _defaultOrders.For<T>(PresetPolicyOf(typeof(T)));
 

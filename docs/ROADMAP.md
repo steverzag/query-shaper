@@ -2435,8 +2435,12 @@ reflection where possible, and go through every trick in the book.
     documented. Needs its own decision.
   - [x] Then the rest of the 0.17 findings: N25 (146), N26 (147), R25, the `Policy` XML nit, NU1605 vs NU1109 (2026-12-16).
     Lens's away-from-zero ask became 148.
-  - [ ] **148: an app's own functions**, one lambda per type, with a preset's version where a database differs. Written
-    2026-12-16, not built; first the points under its "Open".
+  - [x] **148: an app's own functions**, one lambda per type, with a preset's override where a database differs. Written
+    2026-12-16.
+    - [x] PropertySelectors: `SelectorFunction`, and a policy that carries it (2026-12-16).
+    - [x] QueryShaper: `AddFunction`, in every request position and in the app's own selectors (2026-12-16).
+    - [x] A preset's `OverrideFunction` (was `WithVersion`), and the startup checks (2026-12-16).
+    - [x] Provider tests, docs, and the rounding advice corrected (2026-12-16).
   - [ ] 8d. Brief `shapely-lens` and `shapely-shop` (both on PropertySelectors `0.11.0-preview` / QueryShaper
     `0.15.0-preview`): the upgrade guide `docs/upgrading-to-1.0.md` covers every change since; Lens must set
     `MaxBlendSides` for its blends (122). Findings logged in their ROADMAP sections.

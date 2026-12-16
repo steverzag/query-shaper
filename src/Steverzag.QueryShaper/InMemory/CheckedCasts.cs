@@ -31,9 +31,10 @@ namespace Steverzag.QueryShaper
 
 		protected override Expression VisitMethodCall(MethodCallExpression node)
 		{
-			if (node.Method.DeclaringType == typeof(Math) && CheckedRounds.TryGetValue(node.Method, out var round))
+			if (CheckedRounds.TryGetValue(node.Method, out var round))
 			{
-				return Expression.Call(round, Visit(node.Arguments[0]), Visit(node.Arguments[1]), Expression.Constant(_path));
+				var mode = node.Arguments.Count == 3 ? Visit(node.Arguments[2]) : Expression.Constant(MidpointRounding.ToEven);
+				return Expression.Call(round, Visit(node.Arguments[0]), Visit(node.Arguments[1]), mode, Expression.Constant(_path));
 			}
 			if (node.Method.DeclaringType != typeof(Queryable) || node.Arguments.Count < 2)
 			{
@@ -68,17 +69,25 @@ namespace Steverzag.QueryShaper
 				Expression.Throw(Expression.New(RequestException, Expression.Constant(_path), Expression.Constant(detail), error), convert.Type)));
 		}
 
+		private static System.Reflection.MethodInfo DecimalRound => ((Func<decimal, int, MidpointRounding, string, decimal>)Round).Method;
+
+		private static System.Reflection.MethodInfo DoubleRound => ((Func<double, int, MidpointRounding, string, double>)Round).Method;
+
 		private static readonly Dictionary<System.Reflection.MethodInfo, System.Reflection.MethodInfo> CheckedRounds = new()
 		{
-			[((Func<decimal, int, decimal>)Math.Round).Method] = ((Func<decimal, int, string, decimal>)Round).Method,
-			[((Func<double, int, double>)Math.Round).Method] = ((Func<double, int, string, double>)Round).Method,
+			[((Func<decimal, int, decimal>)Math.Round).Method] = DecimalRound,
+			[((Func<decimal, int, MidpointRounding, decimal>)Math.Round).Method] = DecimalRound,
+			[((Func<decimal, int, decimal>)decimal.Round).Method] = DecimalRound,
+			[((Func<decimal, int, MidpointRounding, decimal>)decimal.Round).Method] = DecimalRound,
+			[((Func<double, int, double>)Math.Round).Method] = DoubleRound,
+			[((Func<double, int, MidpointRounding, double>)Math.Round).Method] = DoubleRound,
 		};
 
-		private static decimal Round(decimal value, int digits, string path)
-			=> digits is >= 0 and <= 28 ? Math.Round(value, digits) : throw DigitsOutOfRange(path, digits, "28 for a decimal");
+		private static decimal Round(decimal value, int digits, MidpointRounding mode, string path)
+			=> digits is >= 0 and <= 28 ? Math.Round(value, digits, mode) : throw DigitsOutOfRange(path, digits, "28 for a decimal");
 
-		private static double Round(double value, int digits, string path)
-			=> digits is >= 0 and <= 15 ? Math.Round(value, digits) : throw DigitsOutOfRange(path, digits, "15 for a double");
+		private static double Round(double value, int digits, MidpointRounding mode, string path)
+			=> digits is >= 0 and <= 15 ? Math.Round(value, digits, mode) : throw DigitsOutOfRange(path, digits, "15 for a double");
 
 		private static QueryRequestException DigitsOutOfRange(string path, int digits, string range)
 			=> new(path, $"Round()'s digits must be from 0 to {range}, not {digits.ToString(System.Globalization.CultureInfo.InvariantCulture)}.");

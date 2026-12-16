@@ -26,6 +26,34 @@ namespace Steverzag.QueryShaper.Configuration
 			Sources = sources;
 		}
 
+		/// <summary>
+		/// Adds a function of your own, written as C# lambdas. Every selector this shaper parses can call it like a built-in, in
+		/// any store: in each part of a request, in descriptions and completion, and in your maps, default orders and
+		/// searches. EF Core translates its lambda on a database; in memory, it runs as written.
+		/// </summary>
+		/// <remarks>
+		/// <para>Add functions first: a map, default order or search that calls one is checked when it's registered.</para>
+		/// <para>Clients can call it, as they can the built-ins. To hide it from them, use
+		/// <see cref="SelectorPolicy.ExceptFunctions"/> on <see cref="QueryShaperOptions.SelectorPolicy"/>; your maps and
+		/// default orders can still call it, and a search skips a lookup that does. The function belongs to this shaper: a selector you parse yourself sees it through
+		/// <see cref="IQueryShaper.Policy"/>.</para>
+		/// </remarks>
+		/// <param name="function">The function. Adding the same one again does nothing.</param>
+		/// <returns>This builder, to chain more calls.</returns>
+		/// <exception cref="ArgumentException">Another function of this name, or of one that differs only by case, was added.</exception>
+		/// <exception cref="InvalidOperationException">The name is an in-memory function's.</exception>
+		/// <example>
+		/// <code>
+		/// b.AddFunction(SelectorFunction.Define("Margin", (decimal price, decimal cost) => (price - cost) / price));
+		/// // "Price|Margin(Cost)" in a request
+		/// </code>
+		/// </example>
+		public QueryShaperConfigurationBuilder AddFunction(SelectorFunction function)
+		{
+			Sources.AddFunction(function);
+			return this;
+		}
+
 		/// <summary>Registers a map from <typeparamref name="TIn"/> to <typeparamref name="TOut"/>. The map is checked now, so a bad one fails at startup.</summary>
 		/// <typeparam name="TIn">The source type.</typeparam>
 		/// <typeparam name="TOut">The destination type.</typeparam>
@@ -36,7 +64,7 @@ namespace Steverzag.QueryShaper.Configuration
 		{
 			ArgumentNullException.ThrowIfNull(configure);
 
-			var configuration = new MappingConfiguration<TIn, TOut>();
+			var configuration = new MappingConfiguration<TIn, TOut>(Sources.Functions);
 			configure(configuration);
 			Mapper.Register(configuration);
 			return this;
@@ -64,7 +92,7 @@ namespace Steverzag.QueryShaper.Configuration
 		/// <exception cref="ArgumentException">A lookup isn't a string, or isn't a valid selector for <typeparamref name="T"/>.</exception>
 		public QueryShaperConfigurationBuilder ConfigureSearch<T>(IEnumerable<string> searchLookups, bool caseSensitive = false)
 		{
-			SearchConfiguration.Configure<T>(searchLookups, caseSensitive);
+			SearchConfiguration.Configure<T>(searchLookups, caseSensitive, ignoreAccents: false, Sources.Functions);
 			return this;
 		}
 
@@ -85,7 +113,7 @@ namespace Steverzag.QueryShaper.Configuration
 		/// <example><code>b.ConfigureSearch&lt;Customer&gt;(["Name", "City"], caseSensitive: false, ignoreAccents: true);</code></example>
 		public QueryShaperConfigurationBuilder ConfigureSearch<T>(IEnumerable<string> searchLookups, bool caseSensitive, bool ignoreAccents)
 		{
-			SearchConfiguration.Configure<T>(searchLookups, caseSensitive, ignoreAccents);
+			SearchConfiguration.Configure<T>(searchLookups, caseSensitive, ignoreAccents, Sources.Functions);
 			return this;
 		}
 
@@ -106,7 +134,7 @@ namespace Steverzag.QueryShaper.Configuration
 		/// <example><code>b.ConfigureDefaultOrder&lt;Product&gt;([new("CreatedAt", OrderDirection.Descending), new("Id")]);</code></example>
 		public QueryShaperConfigurationBuilder ConfigureDefaultOrder<T>(IEnumerable<OrderParameters> order)
 		{
-			DefaultOrders.Configure<T>(order);
+			DefaultOrders.Configure<T>(order, Sources.Functions);
 			return this;
 		}
 
@@ -207,9 +235,11 @@ namespace Steverzag.QueryShaper.Configuration
 		/// <param name="options">How the function behaves. Defaults when <see langword="null"/>.</param>
 		/// <returns>This builder, to chain more calls.</returns>
 		/// <exception cref="ArgumentException">The name isn't an identifier, or there are no signatures.</exception>
-		/// <exception cref="InvalidOperationException">The name is taken: by a function in the main registry, by <c>Previous</c> or <c>Next</c>, or by another in-memory function.</exception>
+		/// <exception cref="InvalidOperationException">The name is taken: by a function in the main registry, by a function added with <see cref="AddFunction"/>, by <c>Previous</c> or <c>Next</c>, or by another in-memory function.</exception>
 		public QueryShaperConfigurationBuilder AddInMemoryFunction(string name, IReadOnlyList<FunctionSignature> signatures, FunctionOptions? options = null)
 		{
+			ArgumentNullException.ThrowIfNull(name);
+			Sources.AddInMemoryFunctionName(name);
 			InMemoryFunctions.Register(name, signatures, options);
 			return this;
 		}
@@ -226,7 +256,7 @@ namespace Steverzag.QueryShaper.Configuration
 		/// <exception cref="InvalidOperationException">A name is taken.</exception>
 		public QueryShaperConfigurationBuilder AddInMemoryFunctions(Assembly assembly)
 		{
-			InMemoryFunctions.RegisterAssembly(assembly);
+			InMemoryFunctions.RegisterAssembly(assembly, Sources.AddInMemoryFunctionName);
 			return this;
 		}
 	}

@@ -7,13 +7,20 @@ namespace Steverzag.QueryShaper.Configuration;
 
 /// <summary>
 /// A map from <typeparamref name="TIn"/> to <typeparamref name="TOut"/>. Each public property of the destination is
-/// filled from its <see cref="ForMember"/> selector, or else from the source property with the same name
+/// filled from its <c>ForMember</c> selector, or else from the source property with the same name
 /// (case-sensitive), or else left at its default.
 /// </summary>
 /// <typeparam name="TIn">The source type.</typeparam>
 /// <typeparam name="TOut">The destination type.</typeparam>
 public sealed class MappingConfiguration<TIn, TOut>
 {
+	private readonly SelectorPolicy _functions;
+
+	/// <summary>Creates an empty map.</summary>
+	public MappingConfiguration() : this(SelectorPolicy.All) { }
+
+	internal MappingConfiguration(SelectorPolicy functions) => _functions = functions;
+
 	internal Dictionary<string, PropertySelector> Mappings { get; } = new(StringComparer.Ordinal);
 
 	/// <summary>Fills a destination property from a selector on the source.</summary>
@@ -36,6 +43,19 @@ public sealed class MappingConfiguration<TIn, TOut>
 		Mappings[prop.Name] = selector;
 		return this;
 	}
+
+	/// <summary>
+	/// Fills a destination property from a selector on the source, which can call the functions added with
+	/// <see cref="QueryShaperConfigurationBuilder.AddFunction"/>.
+	/// </summary>
+	/// <typeparam name="TProp">The destination property's type.</typeparam>
+	/// <param name="destinationMember">The destination property, read directly: <c>d => d.PhoneCount</c>, not <c>d => d.Inner.X</c>.</param>
+	/// <param name="selector">The selector's text, such as <c>"Phones|Count()"</c>. Its value is converted to the property's type.</param>
+	/// <returns>This map, to chain more calls.</returns>
+	/// <exception cref="ArgumentException"><paramref name="destinationMember"/> isn't a property of the destination read directly.</exception>
+	/// <exception cref="SelectorParseException">The selector isn't valid for <typeparamref name="TIn"/>.</exception>
+	public MappingConfiguration<TIn, TOut> ForMember<TProp>(Expression<Func<TOut, TProp>> destinationMember, string selector)
+		=> ForMember(destinationMember, _functions.IsAll ? (PropertySelector<TIn>)selector : _functions.Parse<TIn>(selector));
 
 	internal (Expression<Func<TIn, TOut>> Expression, MapDescription Description) Build(SelectorPolicy policy)
 	{

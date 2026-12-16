@@ -34,6 +34,27 @@ namespace Steverzag.QueryShaper
 			init => _policy = value ?? throw new ArgumentNullException(nameof(Policy));
 		}
 
+		internal ImmutableArray<SelectorFunction> OverriddenFunctions { get; private init; } = [];
+
+		/// <summary>
+		/// Returns a preset that runs <paramref name="body"/> on this database instead of one overload of a function added with
+		/// <see cref="Configuration.QueryShaperConfigurationBuilder.AddFunction"/>. Only for a database that can't run the
+		/// function's own lambda, or runs it differently: with no override, the lambda is used.
+		/// </summary>
+		/// <remarks>
+		/// In memory (lists, row sets, blends), and in a call that reads no row, the function's own lambda always runs. The
+		/// lambda can use what EF Core translates, <c>EF.Functions</c> included.
+		/// </remarks>
+		/// <param name="function">The function.</param>
+		/// <param name="body">A lambda with the parameter types and the result type of the overload it replaces.</param>
+		/// <returns>A new preset; this one is unchanged.</returns>
+		/// <exception cref="ArgumentException">
+		/// The function has no overload with these parameter types, the result type is another, or the overload has no parameters.
+		/// </exception>
+		/// <example><code>SqlServerPresets.Default.OverrideFunction(RoundAway, (decimal value, int digits) => Math.Round(value, digits))</code></example>
+		public QueryPreset OverrideFunction(SelectorFunction function, LambdaExpression body)
+			=> this with { Policy = Policy.OverrideFunction(function, body), OverriddenFunctions = OverriddenFunctions.Add(function) };
+
 		/// <summary>The types the engine can't sort. An order on one is a request error. Empty by default.</summary>
 		/// <exception cref="ArgumentNullException">The value is <see langword="null"/>.</exception>
 		public IReadOnlySet<Type> UnsortableTypes

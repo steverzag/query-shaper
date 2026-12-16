@@ -89,18 +89,20 @@ namespace Steverzag.QueryShaper
 
 		private interface IRowFunctionSelector;
 
+		internal static bool IsOwn(string name) => name is Previous or Next || ParseFunctions.Names.Contains(name);
+
 		internal static void Register(string name, IReadOnlyList<FunctionSignature> signatures, FunctionOptions? options)
 		{
 			ArgumentNullException.ThrowIfNull(name);
 			ArgumentNullException.ThrowIfNull(signatures);
-			if (name is Previous or Next || ParseFunctions.Names.Contains(name))
+			if (IsOwn(name))
 			{
 				throw new InvalidOperationException($"'{name}' is QueryShaper's own in-memory function. Rename yours.");
 			}
 			RegisterRowFunction(Set, name, signatures, options);
 		}
 
-		internal static void RegisterAssembly(Assembly assembly)
+		internal static void RegisterAssembly(Assembly assembly, Action<string> checkName)
 		{
 			ArgumentNullException.ThrowIfNull(assembly);
 			foreach (var type in assembly.GetTypes())
@@ -115,6 +117,7 @@ namespace Steverzag.QueryShaper
 				var signatures = closed.GetProperty(nameof(IFunctionSignatures.Signatures), BindingFlags.Public | BindingFlags.Static)?.GetValue(null) as IReadOnlyList<FunctionSignature>
 					?? throw new ArgumentException($"The type {type.FullName} declares no signatures. A function selector must implement {nameof(IFunctionSignatures)}.", nameof(assembly));
 
+				checkName(attribute.Token);
 				Register(attribute.Token, signatures, new FunctionOptions
 				{
 					Piped = attribute.Piped,

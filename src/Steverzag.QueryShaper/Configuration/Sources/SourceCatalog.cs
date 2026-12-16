@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.Linq.Expressions;
 using Steverzag.PropertySelectors;
@@ -11,6 +12,55 @@ namespace Steverzag.QueryShaper.Configuration
 		private readonly List<NamedSource> _ordered = [];
 
 		public IReadOnlyList<NamedSource> All => _ordered;
+
+		private readonly ConcurrentDictionary<SelectorPolicy, SelectorPolicy> _appPolicies = new(ReferenceEqualityComparer.Instance);
+
+		private readonly HashSet<string> _inMemoryFunctions = new(StringComparer.Ordinal);
+
+		private readonly Dictionary<string, SelectorFunction> _functions = new(StringComparer.Ordinal);
+
+		public SelectorPolicy Functions { get; private set; } = SelectorPolicy.All;
+
+		public void AddFunction(SelectorFunction function)
+		{
+			ArgumentNullException.ThrowIfNull(function);
+			if (_inMemoryFunctions.Contains(function.Name) || InMemoryFunctions.IsOwn(function.Name))
+			{
+				throw new InvalidOperationException($"'{function.Name}' is an in-memory function. Rename yours.");
+			}
+			Functions = Functions.WithFunctions(function);
+			_functions[function.Name] = function;
+		}
+
+		public void CheckOverrides(QueryPreset? preset, string what)
+		{
+			foreach (var function in preset?.OverriddenFunctions ?? [])
+			{
+				if (!_functions.TryGetValue(function.Name, out var added))
+				{
+					throw new InvalidOperationException($"{what} overrides the function '{function.Name}', which wasn't added. Add it with {nameof(QueryShaperConfigurationBuilder.AddFunction)}.");
+				}
+				if (!ReferenceEquals(added, function))
+				{
+					throw new InvalidOperationException($"{what} overrides a function '{function.Name}' that isn't the one added with {nameof(QueryShaperConfigurationBuilder.AddFunction)}. Keep the function in a static field, and use it in both.");
+				}
+			}
+		}
+
+		public void AddInMemoryFunctionName(string name)
+		{
+			if (_functions.ContainsKey(name))
+			{
+				throw new InvalidOperationException($"'{name}' is already a function added with AddFunction. Rename the in-memory one.");
+			}
+			_inMemoryFunctions.Add(name);
+		}
+
+		// What the app's own selectors are parsed under: the preset, with the app's functions and without its rules.
+		public SelectorPolicy AppPolicy(QueryPreset? preset)
+			=> preset?.Policy is not { IsAll: false } policy ? Functions
+				: Functions.IsAll ? policy
+				: _appPolicies.GetOrAdd(policy, p => p.And(Functions));
 
 		public bool HasAsync { get; private set; }
 

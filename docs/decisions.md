@@ -6008,15 +6008,17 @@ error of its own map (134), where it misleads: the property is there.
    and their `InvalidOperationException` gives the reason: "Property 'Price' on 'Product' is not allowed. The preset hides
    it." Only the app's code and logs see it.
 
-### 148: An app's own functions: one C# lambda per type, and a preset's version where a database differs (2026-12-16)
-**Status:** accepted in discussion (owner, 2026-12-16), awaiting review of this text; not built. Names are working names.
-Settles Lens's rounding ask. Amends 097 (a version is no longer only for a built-in) and corrects 138.5.
+### 148: An app's own functions: one C# lambda per type, and a preset's override where a database differs (2026-12-16)
+**Status:** accepted in discussion (owner, 2026-12-16); built 2026-12-16. `OverrideFunction` confirmed by the owner.
+Parts: the function and the policy that carries it, in PropertySelectors (`SelectorPolicy.WithFunctions`); `AddFunction` in QueryShaper;
+`OverrideFunction` on the policy and the preset (was `WithVersion`, which said too little: owner).
+Settles Lens's rounding ask. Amends 097 (a rewrite is no longer only for a built-in) and corrects 138.5.
 **Context:** an app's function is a signature table in the static `SelectorRegistry`. It has one body for every database,
 since presets rewrite built-ins only. 138.5 tells an app that wants half away from zero to register its own `Round`, but
 a probe on 2026-12-16 (plain EF; SQLite, SQL Server, PostgreSQL) showed `Math.Round(x, d, AwayFromZero)` failing to
 translate in a filter or a group key on all three; as an output column, EF computes it in .NET. Neither demo has a
 function that runs in SQL, so no app has tried this path.
-**Principle (owner):** a function is declared once and works everywhere in QueryShaper. A preset gives a version only where
+**Principle (owner):** a function is declared once and works everywhere in QueryShaper. A preset overrides it only where
 its database needs something else, and no app has to write one.
 
 ```csharp
@@ -6026,7 +6028,7 @@ public static readonly SelectorFunction RoundAway = SelectorFunction
 
 b.AddFunction(RoundAway);
 b.Store((AppDb db) => db,
-    SqlServerPresets.Default.WithVersion(RoundAway, (decimal value, int digits) => Math.Round(value, digits)),
+    SqlServerPresets.Default.OverrideFunction(RoundAway, (decimal value, int digits) => Math.Round(value, digits)),
     s => …);
 ```
 
@@ -6034,41 +6036,48 @@ b.Store((AppDb db) => db,
 1. **Definition.** A function is a name and one lambda per overload, typed by its parameters; the lambdas are its meaning.
    The type lives in PropertySelectors.
 2. **Which overload.** An exact match of the argument types; otherwise the one C#'s implicit conversions reach (`int` to
-   `decimal` or `double`, never `double` to `decimal`); `double` when both fit, as for the built-in math. When none fits,
+   `decimal` or `double`, never `double` to `decimal`); `double` when both fit, as for the built-in math. A number written in the selector also fits a `decimal`, as it adapts beside one
+   in arithmetic (owner): `Price|Percent(12.5)`. A `double` property doesn't. When none fits,
    a built-in of that name takes the call (125), or it's a parse error that names the accepted types.
 3. **Nulls.** Parameters are written as plain types, and a null argument gives null. An overload that handles null itself
-   declares a nullable parameter.
+   declares a nullable parameter. Only value types can (`decimal?`): a lambda keeps no nullable annotation, so it can't
+   tell `string?` from `string`. The first parameter is nullable in every overload or in none.
 4. **Registration.** `AddFunction` in QueryShaper's configuration, beside `AddInMemoryFunction`. The function belongs to
    the shaper, not to the static registry, and is available in every store, source and request position, in the app's own
    selectors (maps, default orders, search), and in describe and completion. `SelectorRegistry` stays for apps that use
-   PropertySelectors alone.
-5. **A preset's version.** `WithVersion` replaces one overload, matched by the lambda's parameter types. With no version,
+   PropertySelectors alone. Functions are added before the maps, default orders and searches that call them, which are
+   checked when they're registered; `ForMember` takes the selector's text, so it can be parsed with the functions. Maps
+   and default orders can call a function `o.SelectorPolicy` hides from clients; a search skips a lookup that does (060).
+5. **A preset's override.** `OverrideFunction` replaces one overload, matched by the lambda's parameter types. With no override,
    the overload's own lambda is used. Stores on the same engine may differ, as each carries its preset.
-6. **Where a version applies.** Only to a call that reads a row of that store's source. In memory (lists, row sets,
+6. **Where an override applies.** Only to a call that reads a row of that store's source. In memory (lists, row sets,
    blends), and in a call that reads no row, which EF computes in .NET (135), it's the function's own lambda.
-7. **Setup mistakes.** A version that matches no overload, or returns another type, throws when the preset is built. The
-   same name added twice, or a version for a function that wasn't added, fails with the startup checks (145).
+7. **Setup mistakes.** An override that matches no overload, or returns another type, throws when the preset is built. A
+   different function of a name already added, or an in-memory function's name, throws in `AddFunction`; the same one again
+   does nothing. An override of a function that wasn't added fails with the startup checks (145).
 8. **Exposure.** An added function is open to clients, as built-ins are, unless `o.SelectorPolicy` or a store's preset
    hides it. A preset hides one its database can't run.
 9. **Tables stay** for what a lambda can't say: functions over collections, over any type, or with any number of arguments.
-10. **Rounding.** `Round` stays C#'s (138). An app that wants half away from zero defines its own `Round`, with a version
-    per database. The advice in the function notes, the upgrade guide and the changelog is corrected when this is built.
+10. **Rounding.** `Round` stays C#'s (138). An app that wants half away from zero defines its own `Round`, with an override
+    per database. The advice in the function notes, the upgrade guide and the changelog is corrected.
 
 **Limits:**
-- A lambda, or a version, can use only what EF translates, `EF.Functions` included. A SQL function EF doesn't know must
+- A lambda, or an override, can use only what EF translates, `EF.Functions` included. A SQL function EF doesn't know must
   still be mapped in EF.
 - A `Round` defined only for `decimal` also takes an `int` (point 2), and its result is then a `decimal`.
-- Nothing checks that a database can run a function: one that needs a version and has none fails when a filter uses it.
+- Nothing checks that a database can run a function: one that needs an override and has none fails when a filter uses it.
   Left out of 1.0 (owner): a function doesn't always run on a database.
 
-**Open, to settle in the build:**
-- How a function added to one shaper reaches the parser without the static registry; the policy already carries relations.
-- Out-of-range digits in an app's own `Round`, which the checked row-set and blend rounding (146) doesn't cover.
+**Rounding digits (owner, 2026-12-16):** in a row set or a blend, digits out of range in an app's own rounding are a 400 at the
+column, as for the built-in (146): the check knows `Math.Round` and `decimal.Round`, with a rounding mode too. Nothing else is
+checked: on a database its own rule applies, written digits included. Declaring a parameter's range was considered, and can
+be added later.
 
 **Considered:**
+- `WithVersion` as the name: it doesn't say what it does (owner).
 - Opening `RewriteBuiltIn` to the app's functions: the rewrite must take the built expression apart.
-- The function listing its version per database: it must know the databases, and two stores on one engine can't differ.
+- The function listing its body per database: it must know the databases, and two stores on one engine can't differ.
 - EF's `HasDbFunction` as the way to vary by database: ties the function to each `DbContext` (owner).
-- A typed object per overload: the compiler would check a version's types, but one function becomes several variables.
+- A typed object per overload: the compiler would check an override's types, but one function becomes several variables.
 - A generic-math lambda: EF can't translate it.
 - For rounding alone: presets that strip `AwayFromZero` from a rewritten built-in, or a switch; this covers it and more.

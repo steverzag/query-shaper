@@ -1,7 +1,7 @@
 # Configuring your types
 
 Everything the server decides about a type goes in a configuration class: how a request searches it, its default
-order, the DTO maps, and for a report builder its stores (named sources and relations), row sets and in-memory
+order, the DTO maps, your own functions, and for a report builder its stores (named sources and relations), row sets and in-memory
 functions.
 
 ```csharp
@@ -31,6 +31,55 @@ Everything here is checked at startup, so a mistake stops the app instead of fai
 
 With no generic host (a `ServiceProvider` you build yourself), the second group runs when `IQueryShaper` or
 `IQueryShaperFactory` is first resolved. Resolve one right after building the provider.
+
+## Your own functions
+
+`AddFunction` adds a function written as C# lambdas, one per type
+([how to write one](../../property-selectors/guides/custom-functions.md#write-it-as-lambdas)). Every selector this shaper
+parses can then call it: in any part of a request, in any store, row set or blend, and in your maps, searches and default
+orders. Descriptions and completion list it.
+
+```csharp
+public static readonly SelectorFunction RoundAway = SelectorFunction
+    .Define("RoundAway", (decimal value, int digits) => Math.Round(value, digits, MidpointRounding.AwayFromZero));
+
+b.AddFunction(RoundAway)        // "Total|RoundAway(1)"
+ .AddMap<Order, OrderDto>(m => m.ForMember(d => d.Total, "Total|RoundAway(1)"));
+```
+
+- **Add functions first.** Maps, searches and default orders are checked when they're registered, so one that comes before
+  its function fails with "Unknown function".
+- **Clients can call it**, as they can a built-in. To hide it, use
+  [`ExceptFunctions`](../../property-selectors/guides/selector-policies.md#functions-and-operators) in `o.SelectorPolicy`: your maps and
+  default orders still can call it, and a search skips a lookup that does. Hidden by a preset, it's hidden from them too.
+- **Make it safe for any value.** In a row set or a blend, an exception the lambda throws is a server error, except
+  rounding digits out of range, which are a 400 at the column.
+
+### When a database needs something else
+
+A lambda runs in SQL only if EF Core translates it, and nothing checks that at startup: a filter that calls one it can't
+translate fails when the query runs. Where a database can't run it, or runs it differently, override it in the preset:
+
+```csharp
+b.Store((AppDb db) => db,
+    SqlServerPresets.Default.OverrideFunction(RoundAway, (decimal value, int digits) => Math.Round(value, digits)),
+    s => …);
+```
+
+- With no override, the function's own lambda is used, so write one only where it's needed. The app-wide
+  `o.QueryPreset` takes overrides too.
+- It applies to that preset's database only. In memory, and in a call that reads no row, the function's own lambda runs.
+- An override can use what EF Core translates, `EF.Functions` included. A SQL function EF Core doesn't know must be mapped in
+  your `DbContext`.
+- Overriding a function that wasn't added stops the app at startup.
+
+For half away from zero on the three databases:
+
+| Database | `decimal` | `double` |
+|---|---|---|
+| SQL Server | `Math.Round(value, digits)` | `Math.Round(value, digits)` |
+| PostgreSQL | `Math.Round(value, digits)` | `(double)Math.Round((decimal)value, digits)` |
+| SQLite | `(decimal)Math.Round((double)value, digits)` | `Math.Round(value, digits)` |
 
 ## Maps
 
@@ -114,7 +163,7 @@ or the store's preset in a store ([providers](../reference/providers.md)); what 
 They combine as an intersection, in no order: a client's selector must pass the preset, `o.SelectorPolicy`, and, for a
 shaper from `IQueryShaperFactory.Create(policy)`, that caller's policy too ([rules per caller](rules-per-caller.md)).
 Each can only hide more, so a per-caller policy never brings back what the preset or `o.SelectorPolicy` hides. The
-preset's versions of built-ins (`Round`, date differences) apply under all of them. Selectors your own code writes
-(maps, default orders) get the preset only ([what the preset covers](../reference/providers.md#what-the-preset-covers)).
+preset's versions of built-ins (`Round`, date differences) and its overrides of your functions apply under all of them. Selectors your own code writes
+(maps, default orders) get the preset and your functions only ([what the preset covers](../reference/providers.md#what-the-preset-covers)).
 `shaper.Policy` is your rules with `o.QueryPreset`, or with the [current store's](report-builder.md#a-query-of-your-own-in-a-store)
 preset: for what a named source accepts, read its description's `Functions`.

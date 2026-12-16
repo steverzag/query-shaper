@@ -62,7 +62,7 @@ public sealed class Mapper : IMapper
 	internal MapDescription Describe<TIn, TOut>(SelectorPolicy policy) => Get<TIn, TOut>().Under(policy).Description;
 
 	private SelectorPolicy AppPolicy(Type type)
-		=> (_sources is null ? _options?.Value.QueryPreset : _sources.PresetOf(type, _options?.Value.QueryPreset))?.Policy ?? SelectorPolicy.All;
+		=> _sources is null ? _options?.Value.QueryPreset?.Policy ?? SelectorPolicy.All : _sources.AppPolicy(_sources.PresetOf(type, _options?.Value.QueryPreset));
 
 	private RegisteredMap Get<TIn, TOut>()
 	{

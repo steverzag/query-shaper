@@ -14,7 +14,7 @@ namespace Steverzag.QueryShaper.Configuration
 	public sealed class BaseSearchConfiguration : IBaseSearchConfiguration
 	{
 		private readonly Dictionary<Type, LambdaExpression> _expressions = [];
-		private readonly Dictionary<Type, (string[] Lookups, bool CaseSensitive, bool IgnoreAccents)> _lookups = [];
+		private readonly Dictionary<Type, (string[] Lookups, bool CaseSensitive, bool IgnoreAccents, SelectorPolicy Functions)> _lookups = [];
 		private readonly ConditionalWeakTable<SelectorPolicy, ConcurrentDictionary<Type, LambdaExpression?>> _filtered = [];
 
 		/// <summary>Configures the search for <typeparamref name="T"/> as an expression of the row and the search text.</summary>
@@ -67,11 +67,14 @@ namespace Steverzag.QueryShaper.Configuration
 		/// <returns>This configuration, to chain more calls.</returns>
 		/// <exception cref="ArgumentException">A lookup isn't a string, or isn't a valid selector for <typeparamref name="T"/>.</exception>
 		public BaseSearchConfiguration Configure<T>(IEnumerable<string> searchLookups, bool caseSensitive, bool ignoreAccents)
+			=> Configure<T>(searchLookups, caseSensitive, ignoreAccents, SelectorPolicy.All);
+
+		internal BaseSearchConfiguration Configure<T>(IEnumerable<string> searchLookups, bool caseSensitive, bool ignoreAccents, SelectorPolicy functions)
 		{
 			ArgumentNullException.ThrowIfNull(searchLookups);
 			string[] lookups = [.. searchLookups];
-			_expressions[typeof(T)] = Build<T>(lookups, caseSensitive, ignoreAccents);
-			_lookups[typeof(T)] = (lookups, caseSensitive, ignoreAccents);
+			_expressions[typeof(T)] = Build<T>(lookups, caseSensitive, ignoreAccents, functions);
+			_lookups[typeof(T)] = (lookups, caseSensitive, ignoreAccents, functions);
 			_filtered.Clear();
 			return this;
 		}
@@ -115,11 +118,12 @@ namespace Steverzag.QueryShaper.Configuration
 
 		private Expression<Func<T, string, bool>>? VisibleSearch<T>(SelectorPolicy policy)
 		{
-			var (lookups, caseSensitive, ignoreAccents) = _lookups[typeof(T)];
+			var (lookups, caseSensitive, ignoreAccents, functions) = _lookups[typeof(T)];
 			string[] visible = [.. lookups.Where(lookup => IsVisible<T>(policy, lookup))];
 			return visible.Length == 0 ? null
+				: !functions.IsAll ? Build<T>(visible, caseSensitive, ignoreAccents, policy)
 				: visible.Length == lookups.Length ? GetSearchExpression<T>()
-				: Build<T>(visible, caseSensitive, ignoreAccents);
+				: Build<T>(visible, caseSensitive, ignoreAccents, functions);
 		}
 
 		private static bool IsVisible<T>(SelectorPolicy policy, string lookup)
@@ -135,11 +139,12 @@ namespace Steverzag.QueryShaper.Configuration
 			}
 		}
 
-		private static Expression<Func<T, string, bool>> Build<T>(IEnumerable<string> lookups, bool caseSensitive, bool ignoreAccents)
+		private static Expression<Func<T, string, bool>> Build<T>(IEnumerable<string> lookups, bool caseSensitive, bool ignoreAccents, SelectorPolicy functions)
 		{
 			var entityParameter = Expression.Parameter(typeof(T), "x");
 			var searchParameter = Expression.Parameter(typeof(string), "_search_");
-			var body = FilteringExtensions.CreateBaseSearchBody(entityParameter, lookups, searchParameter, caseSensitive, ignoreAccents);
+			var body = FilteringExtensions.CreateBaseSearchBody(entityParameter, lookups, searchParameter, caseSensitive, ignoreAccents,
+				functions.IsAll ? null : functions.Parse<T>);
 			return Expression.Lambda<Func<T, string, bool>>(body, entityParameter, searchParameter);
 		}
 

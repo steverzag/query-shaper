@@ -57,8 +57,8 @@ namespace Steverzag.QueryShaper
 			{
 				var stores = _sources.StoresOf(type);
 				List<(Store? Store, SelectorPolicy Policy)> presets = stores.Count > 0
-					? [.. stores.Select(store => ((Store?)store, store.Preset.Policy))]
-					: [(null, _options.QueryPreset?.Policy ?? SelectorPolicy.All)];
+					? [.. stores.Select(store => ((Store?)store, _sources.AppPolicy(store.Preset)))]
+					: [(null, _sources.AppPolicy(_options.QueryPreset))];
 				foreach (var (store, policy) in presets.Where(p => !p.Policy.IsAll))
 				{
 					try
@@ -79,6 +79,7 @@ namespace Steverzag.QueryShaper
 
 		private void CheckStores()
 		{
+			_sources.CheckOverrides(_options.QueryPreset, $"The {nameof(QueryShaperOptions.QueryPreset)}");
 			foreach (var store in _sources.Stores)
 			{
 				if (store.Preset is { IsStarted: false })
@@ -86,6 +87,7 @@ namespace Steverzag.QueryShaper
 					throw new InvalidOperationException(
 						$"The preset of the store '{store.Name}' has startup steps that haven't run (such as MappedOnly<TDbContext>()); register the shaper with AddQueryShaper.");
 				}
+				_sources.CheckOverrides(store.Preset, $"The preset of the store '{store.Name}'");
 				if (store.Preset is { FoldAccents: null } && _search is BaseSearchConfiguration search
 					&& _sources.All.FirstOrDefault(s => s.Store == store && search.IgnoresAccentsOn(s.ElementType)) is { } source)
 				{
