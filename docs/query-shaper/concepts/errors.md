@@ -33,8 +33,9 @@ as a `JsonException` whose `Path` and message point at the error. ASP.NET turns 
 A mistake in the configuration or the code: a field in `ConfigureDefaultOrder` that doesn't exist, a search lookup
 that isn't a string, a map that converts `int?` into `int`, two sources with one name, a search on a type with none
 configured, a page over rows nothing orders. They're `InvalidOperationException` or `ArgumentException`, thrown when
-`AddQueryShaper` builds the configuration or when `IQueryShaper` is first resolved wherever they can be found there,
-and otherwise when the call is made. Let them be 500s: they're bugs to fix, not requests to answer.
+`AddQueryShaper` builds the configuration or when the host starts wherever they can be found there
+([when the checks run](../guides/configuration.md#when-the-checks-run)), and otherwise when the call is made. Let those
+be 500s: they're bugs to fix, not requests to answer.
 
 ## The data's
 

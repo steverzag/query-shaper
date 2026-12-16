@@ -1115,7 +1115,7 @@ Report in ShapelyShop's `docs/FINDINGS.md`, "Against 0.17.0-preview". Changes: t
 messages are clear). Tests 124/124, `.http` 148/148, same rows 146/148 (the 2 are view lists; no value changed). N22 and
 N23 confirmed fixed. `Round` probes as decision 138 says (literal 2, column 3, a row set's `Round(2.5)` 3 → 2).
 
-- [ ] **N24. "Fails at startup" means "when the shaper is first resolved"** (doc gap / rough edge). `CheckAppSelectors`
+- [x] **N24 (fixed 2026-12-15, decision 145). "Fails at startup" means "when the shaper is first resolved"** (doc gap / rough edge). `CheckAppSelectors`
   (and 137's store check) run in `DefaultQueryShaper`'s constructor: in ASP.NET the app starts, `/health` is 200, and
   every shaper request is a 500, re-running the check each time since the singleton keeps throwing. Only `errors.md`
   says so. Ask: run the checks at host start, or document resolving the shaper eagerly.
@@ -1418,7 +1418,7 @@ the blend's columns.
 
 - [x] **R23. The guide's 135 row said in-memory `Round` "rounds half away from zero again"** (docs). Fixed 2026-12-11:
   it's C#'s, half to even (138).
-- [ ] **R24. The "startup" checks run when the shaper is first created** (same as the shop's N24). Suggests a hosted
+- [x] **R24 (fixed 2026-12-15, decision 145). The "startup" checks run when the shaper is first created** (same as the shop's N24). Suggests a hosted
   service or `ValidateOnStart` in `AddQueryShaper`, or docs that say "first created" with the one-line workaround.
 - [ ] **R25. The "Chain `MappedOnly`, or a store each?" table has two rows that fit Lens and disagree** (docs). One
   engine, two `DbContext`s on two databases: "one engine, several contexts" says chain, "several databases" says a
@@ -2427,7 +2427,8 @@ reflection where possible, and go through every trick in the book.
     - [x] Handles and relations (2026-12-15): both relation forms in the store, checks at registration, the cross-store
       and startup checks gone; binding a store's own database picks the store for direct reads (144.17).
     - [x] Docs (2026-12-15): guides, changelog, upgrade guide.
-  - [ ] **N24=R24 after 144 (owner, 2026-12-12: own step, built after 144 so nothing is touched twice).** What 144
+  - [x] **N24=R24 after 144 (owner, 2026-12-12: own step, built after 144 so nothing is touched twice).** **Done
+    2026-12-15 (decision 145):** every check at host start, none added to the end of `AddQueryShaper`. What 144
     leaves lazy: `MappedOnly<TDb>()` (EF model from DI), 134's checks that depend on it, the `ignoreAccents` check.
     Proposal: checks needing no DI at the end of `AddQueryShaper`; the rest via `ValidateOnStart` (in
     `Microsoft.Extensions.Options`), so a generic host fails at `StartAsync`; without a host, first resolve,

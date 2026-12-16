@@ -18,7 +18,9 @@ namespace Microsoft.Extensions.DependencyInjection
 		/// </summary>
 		/// <remarks>
 		/// It can be called more than once: every configuration adds to the same maps and searches, and the options
-		/// compose in the standard way. Invalid options fail when <see cref="IQueryShaper"/> is first resolved.
+		/// compose in the standard way. Invalid options, and a map, default order or search its preset can't run, stop a
+		/// generic host (ASP.NET Core included) when it starts; with no host, they fail when <see cref="IQueryShaper"/> is
+		/// first resolved.
 		/// </remarks>
 		/// <typeparam name="TConfiguration">The configuration whose maps and searches to register.</typeparam>
 		/// <param name="services">The service collection.</param>
@@ -51,6 +53,9 @@ namespace Microsoft.Extensions.DependencyInjection
 			services.TryAddEnumerable(ServiceDescriptor.Singleton<IPostConfigureOptions<QueryShaperOptions>, PresetStartup>());
 			services.TryAddSingleton<IQueryShaper, DefaultQueryShaper>();
 			services.TryAddSingleton<IQueryShaperFactory, DefaultQueryShaperFactory>();
+			services.AddOptions<HostStartCheck>()
+				.Configure<IServiceProvider>((_, provider) => provider.GetRequiredService<IQueryShaperFactory>())
+				.ValidateOnStart();
 
 			return services;
 		}

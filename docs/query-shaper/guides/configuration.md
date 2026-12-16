@@ -17,8 +17,20 @@ builder.Services.AddQueryShaper<AppQueryShaperConfig>(o => o.QueryPreset = Sqlit
 ```
 
 Several configurations merge into one: call `AddQueryShaper<T>` once per class. A store is the exception: it's
-registered in one place, and [extension methods](report-builder.md#splitting-a-large-store) split it. Everything here is checked when the
-configuration is built, so a mistake fails at startup, not on the first request that hits it.
+registered in one place, and [extension methods](report-builder.md#splitting-a-large-store) split it.
+
+## When the checks run
+
+Everything here is checked at startup, so a mistake stops the app instead of failing the first request that hits it:
+
+- **Inside `AddQueryShaper`**: what the configuration alone shows, such as a map that can't convert a value, a search
+  lookup that isn't a string, or two sources with one name.
+- **When the host starts**, before it serves requests: what needs the final options or the app's services, such as
+  invalid options, or a map or default order the preset can't run. `MappedOnly<TDbContext>()` builds the EF model
+  here; that runs your `DbContext`'s configuration, not a query.
+
+With no generic host (a `ServiceProvider` you build yourself), the second group runs when `IQueryShaper` or
+`IQueryShaperFactory` is first resolved. Resolve one right after building the provider.
 
 ## Maps
 

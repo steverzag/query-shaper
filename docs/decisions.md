@@ -5956,3 +5956,24 @@ model from DI) and 134's selector checks, left to N24/R24.
 18. The check that a relation, join or union reads one context stays at request time: a selector that returns the whole
     composite (`(ReportContext c) => c`) lets one store read two databases. A lambda target is named there by its row
     type ("Review rows").
+
+### 145: The shaper's checks run when the host starts (2026-12-15)
+**Status:** accepted (owner, 2026-12-15); built 2026-12-15. Settles N24/R24; completes 134 and 144.
+**Context:** what needs the final options or the app's services (limits, startup steps such as `MappedOnly<TDb>()`, 134's
+map and default order checks, `ignoreAccents`) was checked when the shaper was first resolved. In ASP.NET the app
+started, `/health` was 200, and every shaper request was a 500. Both demos reported it.
+**Decision:**
+1. `AddQueryShaper` registers the checks with `ValidateOnStart`, so a generic host fails in `StartAsync`, before its
+   hosted services (the web server included) start. The app calls nothing; no new package or public API.
+2. All of them run there, in one place: the host start creates the `IQueryShaperFactory` singleton, whose constructor
+   runs them. It validates an internal options type rather than `QueryShaperOptions`: `ValidateOnStart` reads
+   `IOptionsMonitor`, a different instance from the `IOptions` the shaper uses, so presets would start twice.
+3. Exceptions and messages don't change: an `InvalidOperationException` that names the culprit.
+4. With no host, they run at the first resolve, as before; documented.
+5. What throws inside `AddQueryShaper` (names, relation keys, invalid maps) stays there.
+
+**Considered:** running the checks that need no services at the end of `AddQueryShaper` (the roadmap's proposal): it can
+be called again and a later configuration of a type wins, so it could refuse a map the next call replaces, and the
+options aren't final there. An opt-out: an app that starts with a broken shaper is the complaint.
+**Consequence:** a behavior change. The EF model of `MappedOnly<TDb>()` is built at host start: a slower start and a
+faster first request.

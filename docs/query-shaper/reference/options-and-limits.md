@@ -5,7 +5,7 @@ before the query runs, and going over one is a `QueryRequestException` (a 400) a
 over, with a message that says the limit: "A request can have at most 50 filters, groups included."
 
 Invalid options (a size or a cap below 1 where 1 is the least, a default above its maximum, `MaxGroupKeys` above 21, a
-null policy) fail when `IQueryShaper` is first resolved, so a mistake shows at startup.
+null policy) stop the host when it starts. See [when the checks run](../guides/configuration.md#when-the-checks-run).
 
 ## Rules
 

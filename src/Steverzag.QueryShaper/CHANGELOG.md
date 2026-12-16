@@ -24,6 +24,9 @@ Stores own their sources and relations (decision 144). Moving a configuration:
 - On a shaper bound to a store's own database, a query an endpoint passes is checked against that store's preset instead of
   `QueryPreset`. Bound to a context that holds several databases, it gets relations only after `InStore`.
 - `SourceDescription.Store` is never null.
+- A configuration the shaper refuses (invalid options, a map or default order the preset can't run, `ignoreAccents` on a
+  preset that can't fold accents, a startup step that fails) stops the host when it starts. Before, the app started and
+  every request that used the shaper failed (decision 145). `MappedOnly<TDbContext>()` reads the model then too.
 
 ### Added
 - `IQueryShaper.InStore<TDb>()` and `InStore(name)`: a shaper whose own queries use a store's preset and relations, for

@@ -7,7 +7,7 @@ namespace Steverzag.QueryShaper
 	/// The settings and guard rails <see cref="IQueryShaper"/> applies to client requests. Set them through
 	/// <c>AddQueryShaper(o => …)</c> or the standard options pattern.
 	/// </summary>
-	/// <remarks>Invalid options, such as a cap below 1 or a default page size above the maximum, fail when <see cref="IQueryShaper"/> is first resolved.</remarks>
+	/// <remarks>Invalid options, such as a cap below 1 or a default page size above the maximum, stop the host when it starts, or with no host fail when <see cref="IQueryShaper"/> is first resolved.</remarks>
 	public sealed class QueryShaperOptions
 	{
 		/// <summary>The page size for a request that doesn't give one. 10 by default.</summary>
