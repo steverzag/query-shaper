@@ -5996,3 +5996,79 @@ faster first request.
 
 **Considered:** only written digits (simpler, but rejects a column of digits, valid today); `DataError.Overflow` for 4 (its
 message blames casts, the shop's complaint).
+
+### 147: A hidden member is named as hidden to the app, never to a client (2026-12-15)
+**Status:** accepted (owner, 2026-12-15); built 2026-12-15. Settles N26.
+**Context:** a member the policy hides reads "was not found", with "is not allowed" only in the innermost exception, so a
+client can't tell a hidden member from a misspelled one (Lens counts on it). The shop met the same text in the startup
+error of its own map (134), where it misleads: the property is there.
+**Decision:**
+1. A client's error doesn't change: "was not found", the same as for a misspelled name.
+2. The selectors the app writes (maps, default orders, fallback orders, unique keys) are parsed under the preset alone,
+   and their `InvalidOperationException` gives the reason: "Property 'Price' on 'Product' is not allowed. The preset hides
+   it." Only the app's code and logs see it.
+
+### 148: An app's own functions: one C# lambda per type, and a preset's version where a database differs (2026-12-16)
+**Status:** accepted in discussion (owner, 2026-12-16), awaiting review of this text; not built. Names are working names.
+Settles Lens's rounding ask. Amends 097 (a version is no longer only for a built-in) and corrects 138.5.
+**Context:** an app's function is a signature table in the static `SelectorRegistry`. It has one body for every database,
+since presets rewrite built-ins only. 138.5 tells an app that wants half away from zero to register its own `Round`, but
+a probe on 2026-12-16 (plain EF; SQLite, SQL Server, PostgreSQL) showed `Math.Round(x, d, AwayFromZero)` failing to
+translate in a filter or a group key on all three; as an output column, EF computes it in .NET. Neither demo has a
+function that runs in SQL, so no app has tried this path.
+**Principle (owner):** a function is declared once and works everywhere in QueryShaper. A preset gives a version only where
+its database needs something else, and no app has to write one.
+
+```csharp
+public static readonly SelectorFunction RoundAway = SelectorFunction
+    .Define("RoundAway", (decimal value, int digits) => Math.Round(value, digits, MidpointRounding.AwayFromZero))
+    .Overload((double value, int digits) => Math.Round(value, digits, MidpointRounding.AwayFromZero));
+
+b.AddFunction(RoundAway);
+b.Store((AppDb db) => db,
+    SqlServerPresets.Default.WithVersion(RoundAway, (decimal value, int digits) => Math.Round(value, digits)),
+    s => …);
+```
+
+**Decision:**
+1. **Definition.** A function is a name and one lambda per overload, typed by its parameters; the lambdas are its meaning.
+   The type lives in PropertySelectors.
+2. **Which overload.** An exact match of the argument types; otherwise the one C#'s implicit conversions reach (`int` to
+   `decimal` or `double`, never `double` to `decimal`); `double` when both fit, as for the built-in math. When none fits,
+   a built-in of that name takes the call (125), or it's a parse error that names the accepted types.
+3. **Nulls.** Parameters are written as plain types, and a null argument gives null. An overload that handles null itself
+   declares a nullable parameter.
+4. **Registration.** `AddFunction` in QueryShaper's configuration, beside `AddInMemoryFunction`. The function belongs to
+   the shaper, not to the static registry, and is available in every store, source and request position, in the app's own
+   selectors (maps, default orders, search), and in describe and completion. `SelectorRegistry` stays for apps that use
+   PropertySelectors alone.
+5. **A preset's version.** `WithVersion` replaces one overload, matched by the lambda's parameter types. With no version,
+   the overload's own lambda is used. Stores on the same engine may differ, as each carries its preset.
+6. **Where a version applies.** Only to a call that reads a row of that store's source. In memory (lists, row sets,
+   blends), and in a call that reads no row, which EF computes in .NET (135), it's the function's own lambda.
+7. **Setup mistakes.** A version that matches no overload, or returns another type, throws when the preset is built. The
+   same name added twice, or a version for a function that wasn't added, fails with the startup checks (145).
+8. **Exposure.** An added function is open to clients, as built-ins are, unless `o.SelectorPolicy` or a store's preset
+   hides it. A preset hides one its database can't run.
+9. **Tables stay** for what a lambda can't say: functions over collections, over any type, or with any number of arguments.
+10. **Rounding.** `Round` stays C#'s (138). An app that wants half away from zero defines its own `Round`, with a version
+    per database. The advice in the function notes, the upgrade guide and the changelog is corrected when this is built.
+
+**Limits:**
+- A lambda, or a version, can use only what EF translates, `EF.Functions` included. A SQL function EF doesn't know must
+  still be mapped in EF.
+- A `Round` defined only for `decimal` also takes an `int` (point 2), and its result is then a `decimal`.
+- Nothing checks that a database can run a function: one that needs a version and has none fails when a filter uses it.
+  Left out of 1.0 (owner): a function doesn't always run on a database.
+
+**Open, to settle in the build:**
+- How a function added to one shaper reaches the parser without the static registry; the policy already carries relations.
+- Out-of-range digits in an app's own `Round`, which the checked row-set and blend rounding (146) doesn't cover.
+
+**Considered:**
+- Opening `RewriteBuiltIn` to the app's functions: the rewrite must take the built expression apart.
+- The function listing its version per database: it must know the databases, and two stores on one engine can't differ.
+- EF's `HasDbFunction` as the way to vary by database: ties the function to each `DbContext` (owner).
+- A typed object per overload: the compiler would check a version's types, but one function becomes several variables.
+- A generic-math lambda: EF can't translate it.
+- For rounding alone: presets that strip `AwayFromZero` from a rewritten built-in, or a switch; this covers it and more.

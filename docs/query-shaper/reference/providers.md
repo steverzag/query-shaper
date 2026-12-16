@@ -63,8 +63,9 @@ b.Store((AppDb db) => db, FromSettings, s => s.AddSource("Leads", db => db.Leads
 
 Every selector the shaper builds is parsed under a preset: a client's, with your `SelectorPolicy` on top, and the ones
 your code writes (a map's members, default orders, and the fallback orders and unique keys you pass), without it.
-So the same text builds the same SQL wherever it's written. Your code's selectors are checked when the shaper is
-created: one that reads a member or function the preset hides stops it, naming the map and member or the order.
+So the same text builds the same SQL wherever it's written. Maps and default orders are checked when the host starts:
+one that reads a member or function the preset hides stops it, naming the map and member or the order, and saying that the
+preset hides it. A client that names a hidden member only reads that it "was not found", as for a misspelled one.
 
 For your code's selectors the preset is the [current store's](../guides/report-builder.md#a-query-of-your-own-in-a-store);
 in no store, it's the store's for a type that one store's sources read, and otherwise the app-wide `o.QueryPreset`.

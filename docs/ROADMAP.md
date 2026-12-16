@@ -1123,7 +1123,7 @@ N23 confirmed fixed. `Round` probes as decision 138 says (literal 2, column 3, a
   (`decimal`) or 0–15 (`double`) throw wherever `Round` runs in .NET (row set, blend, literal), while
   `Subtotal|Round(-1)` works in SQL; `Subtotal|Round(99)` is a 400 that blames a cast. Ask: check the digits when
   parsed.
-- [ ] **N26. A member the preset hides reads "was not found"** (error message) in the outer two messages; only the
+- [x] **N26 (fixed 2026-12-15 for the app's own selectors, decision 147; clients keep "was not found"). A member the preset hides reads "was not found"** (error message) in the outer two messages; only the
   innermost says "is not allowed".
 - Guide: Step by step answers wish 5, but step 7 repeats the "startup" wording (N24), and Requirements names NU1605
   where central transitive pinning gives NU1109. The `configuration.md` policies paragraph answers wish 3. Wish 2 (a
@@ -1420,9 +1420,9 @@ the blend's columns.
   it's C#'s, half to even (138).
 - [x] **R24 (fixed 2026-12-15, decision 145). The "startup" checks run when the shaper is first created** (same as the shop's N24). Suggests a hosted
   service or `ValidateOnStart` in `AddQueryShaper`, or docs that say "first created" with the one-line workaround.
-- [ ] **R25. The "Chain `MappedOnly`, or a store each?" table has two rows that fit Lens and disagree** (docs). One
+- [x] **R25 (fixed 2026-12-16, with decision 144's docs). The "Chain `MappedOnly`, or a store each?" table has two rows that fit Lens and disagree** (docs). One
   engine, two `DbContext`s on two databases: "one engine, several contexts" says chain, "several databases" says a
-  store each. Suggests keying the rows on databases first.
+  store each. Suggests keying the rows on databases first. The table now starts from the number of databases.
 - Asks answered: stores in the guide (R22 closed, R25 left), `IQueryShaper.Policy` (nit: the XML summary still says to
   pass it to `FunctionCatalog.After`; only the remark takes that back for stores), the cursor and `order[0]` rows, the
   caps line.
@@ -2433,8 +2433,10 @@ reflection where possible, and go through every trick in the book.
     Proposal: checks needing no DI at the end of `AddQueryShaper`; the rest via `ValidateOnStart` (in
     `Microsoft.Extensions.Options`), so a generic host fails at `StartAsync`; without a host, first resolve,
     documented. Needs its own decision.
-  - [ ] Then the rest of the 0.17 findings: N25, N26, R25, Lens's away-from-zero ask, the `Policy` XML nit, NU1605 vs
-    NU1109.
+  - [x] Then the rest of the 0.17 findings: N25 (146), N26 (147), R25, the `Policy` XML nit, NU1605 vs NU1109 (2026-12-16).
+    Lens's away-from-zero ask became 148.
+  - [ ] **148: an app's own functions**, one lambda per type, with a preset's version where a database differs. Written
+    2026-12-16, not built; first the points under its "Open".
   - [ ] 8d. Brief `shapely-lens` and `shapely-shop` (both on PropertySelectors `0.11.0-preview` / QueryShaper
     `0.15.0-preview`): the upgrade guide `docs/upgrading-to-1.0.md` covers every change since; Lens must set
     `MaxBlendSides` for its blends (122). Findings logged in their ROADMAP sections.

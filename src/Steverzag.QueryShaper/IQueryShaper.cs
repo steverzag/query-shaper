@@ -453,11 +453,12 @@ namespace Steverzag.QueryShaper
 		/// The selector policy this shaper checks a request's fields against: the app's
 		/// <see cref="QueryShaperOptions.SelectorPolicy"/> with its <see cref="QueryShaperOptions.QueryPreset"/>. After
 		/// <see cref="InStore{TDb}"/>, or bound with <see cref="WithContext{TContext}(TContext)"/> to a store's database, it's
-		/// the store's preset instead, with the store's relations as members when the shaper is bound. Pass it to <c>FunctionCatalog.After(type, policy)</c> to list the functions this shaper accepts.
+		/// the store's preset instead, with the store's relations as members when the shaper is bound.
 		/// </summary>
 		/// <remarks>
-		/// It needs no context. A request's source is checked against its own store's preset, whatever this shaper's is, so for
-		/// what a source accepts read its description (<see cref="DescribeSource"/>), whose fields list their <c>Functions</c>.
+		/// It needs no context. For the functions a typed query accepts, pass it to <c>FunctionCatalog.After(type, policy)</c>.
+		/// A named source is checked against its own store's preset, whatever this shaper's is, so for what a source accepts
+		/// read its description (<see cref="DescribeSource"/>), whose fields list their <c>Functions</c>.
 		/// </remarks>
 		/// <exception cref="NotSupportedException">The implementation doesn't expose its policy.</exception>
 		SelectorPolicy Policy =>

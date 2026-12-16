@@ -16,7 +16,7 @@ namespace Steverzag.QueryShaper
 				}
 				catch (SelectorParseException ex)
 				{
-					throw new InvalidOperationException($"{what} can't order by '{text}' under the preset: {ex.Message}", ex);
+					throw new InvalidOperationException($"{what} can't order by '{text}' under the preset: {PresetMessages.Of(ex)}", ex);
 				}
 			}
 			return parsed;

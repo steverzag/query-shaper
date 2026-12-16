@@ -38,7 +38,8 @@ From any preview, in this order. Each step points to its section below, which li
 | `….SqlServer` | .NET 10 | `Microsoft.EntityFrameworkCore.SqlServer` 10.0.15 |
 | `….PostgreSql` | .NET 10 | `Npgsql.EntityFrameworkCore.PostgreSQL` 10.0.4 |
 
-NuGet raises a lower version of these in your app to the floor; an app pinned below it fails to restore (NU1605).
+NuGet raises a lower version of these in your app to the floor; an app pinned below it fails to restore: NU1605, or NU1109 when
+the version comes from central package management with transitive pinning.
 
 ## Setup
 

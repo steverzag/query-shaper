@@ -33,9 +33,12 @@ Stores own their sources and relations (decision 144). Moving a configuration:
   when the bound context doesn't say which.
 - `SourceHandle<TDb, T>`, a registered source to relate rows to.
 - A relation to rows that aren't a named source, from a function.
-
 - `DataError.DigitsOutOfRange` (decision 146): a `Round` whose digits, read from a member or computed, are out of .NET's
   range is a 400 (`Price|Round(50 + 49)`). Before, it was a 500. A `switch` over `DataError` needs the new value.
+
+### Changed
+- A map, default order, fallback order or unique key that reads a member the preset hides says so: "Property 'Price' on
+  'Product' is not allowed. The preset hides it." (decision 147). It said "was not found", as a client still reads.
 
 ### Removed
 - The startup checks of relation targets and of sources without a preset (decision 137): what they caught no longer

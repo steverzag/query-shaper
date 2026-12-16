@@ -60,7 +60,7 @@ public sealed class MappingConfiguration<TIn, TOut>
 			{
 				throw new InvalidOperationException(
 					$"Can't map '{TypeDisplay.Name(typeof(TOut))}.{prop.Name}' in the map {TypeDisplay.Name(typeof(TIn))} -> {TypeDisplay.Name(typeof(TOut))} " +
-					$"from {source} under the preset: {ex.Message}", ex);
+					$"from {source} under the preset: {PresetMessages.Of(ex)}", ex);
 			}
 
 			if (Nullable.GetUnderlyingType(valueExpr.Type) is { } underlying

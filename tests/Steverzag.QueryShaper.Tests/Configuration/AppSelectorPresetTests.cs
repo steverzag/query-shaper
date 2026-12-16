@@ -150,9 +150,40 @@ namespace Steverzag.QueryShaper.Tests.Configuration
 
 			var ex = Assert.Throws<InvalidOperationException>(() => services.GetRequiredService<IQueryShaper>());
 
-			Assert.Contains("'RoundedPrice.Rounded'", ex.Message);
-			Assert.Contains("Product -> RoundedPrice", ex.Message);
-			Assert.Contains("Price", ex.Message);
+			Assert.Equal("Can't map 'RoundedPrice.Rounded' in the map Product -> RoundedPrice from its ForMember selector 'Price|Round()' under the preset: "
+				+ "Property 'Price' on 'Product' is not allowed. The preset hides it.", ex.Message);
+		}
+
+		[Fact]
+		public void AMapUsingAFunctionThePresetHides_SaysTheFunctionIsntAvailable()
+		{
+			using var services = Services<RoundedPriceConfiguration>(new QueryPreset { Policy = SelectorPolicy.All.ExceptFunctions(f => f.Name == "Round") });
+
+			var ex = Assert.Throws<InvalidOperationException>(() => services.GetRequiredService<IQueryShaper>());
+
+			Assert.Contains("under the preset: 'Round' isn't available", ex.Message);
+			Assert.DoesNotContain("The preset hides it.", ex.Message);
+		}
+
+		[Fact]
+		public void AFallbackOrderReadingAMemberThePresetHides_SaysSo()
+		{
+			using var services = Services<ProductSearchAndMapConfiguration>(NegatedRound.HidesPrice);
+			var pipeline = services.GetRequiredService<IQueryShaper>().Pipeline();
+
+			var ex = Assert.Throws<InvalidOperationException>(() => pipeline.ForPaging(Products, new QueryRequest(), [new OrderParameters("Price")]));
+
+			Assert.EndsWith("Property 'Price' on 'Product' is not allowed. The preset hides it.", ex.Message);
+		}
+
+		[Fact]
+		public void AClientReadingAMemberThePresetHides_StillReadsNotFound()
+		{
+			using var services = Services<ProductSearchAndMapConfiguration>(NegatedRound.HidesPrice);
+
+			var ex = Assert.Throws<QueryRequestException>(() => services.GetRequiredService<IQueryShaper>().Order(Products, [new("Price")]));
+
+			Assert.Equal("Property 'Price' was not found on type 'Product'. Position 0 in 'Price'.", ex.Detail);
 		}
 
 		[Fact]
@@ -164,6 +195,7 @@ namespace Steverzag.QueryShaper.Tests.Configuration
 
 			Assert.Contains("default order of Product", ex.Message);
 			Assert.Contains("'Price|Round()'", ex.Message);
+			Assert.EndsWith("Property 'Price' on 'Product' is not allowed. The preset hides it.", ex.Message);
 		}
 
 		[Fact]
