@@ -2524,7 +2524,23 @@ reflection where possible, and go through every trick in the book.
     tests 1748. The packed packages checked in a throwaway app: R33, N32, and a map in and out of a store.
   - [x] 8u. Published (owner, 2026-12-17); the QueryShaper family's baseline raised to `0.19.0-preview`; all 7 repack clean.
   - [ ] 8v. Demo recheck, meant as the last before 1.0: briefs `docs/demos/shapely-lens-0.19-brief.md` and `shapely-shop-0.19-brief.md` written
-    2026-12-17, tried on throwaway copies (package bump only: Lens 291, shop 124 pass). To send; findings from R34 and N34.
+    2026-12-17, tried on throwaway copies (package bump only: Lens 291, shop 124 pass). Sent 2026-12-17. Awaiting the reports (Lens from R34, shop from N34).
+    Lens's is in (2026-12-17): 296/296, 22 reports identical, R33 fixed, no regression. It would hold 1.0 for R34. Reproduced here on the three
+    databases; not built:
+    - [x] **R34** (built 2026-12-17, 151; bug, old): over rows in memory, a value .NET can't compute for one row is a 500: `Substring` past the end of the text (the three
+      databases return the text there is), `Replace` of an empty text, decimal overflow and dates out of range. A null argument
+      (`Substring(0, Number / 0)`) is a 500 on the databases too, and so are a negative length, `Sqrt` of a negative and `Log(0)` on
+      SQL Server and PostgreSQL. Memory now gives what the databases agree on, else a 400 (owner).
+    - [ ] **R35** (bug, wider than reported): `Max` / `Min` of a `bool` is a 500 on SQL Server and PostgreSQL, and of a `Guid` on PostgreSQL.
+    - [ ] **R36** (minor): `Lines|Max(Quantity / 0)` as a key is a 500 on SQL Server. Not reproduced here yet.
+    - [ ] **R37** (message): a blend with only constant columns is a 400 that names `JoinRow`. Not reproduced here yet.
+    Shop's is in (2026-12-17): 124/124, `.http` 148/148, 156 vendor checks, N32 and N33 fixed, no regression over 6,700 requests compared on
+    both versions; nothing it would stop 1.0 for. Reproduced here on the three databases; not built:
+    - [x] **N34** (built 2026-12-17; bug, wider than reported): `Average` of an always-`null` `decimal`, `double` or `float` is a 500 on PostgreSQL and SQL Server.
+      R33's rule (`NullAggregates`) left `Average` out.
+    - [ ] **N35** (bug, wider than reported), PostgreSQL: a date filter value works with `Z` or without it, depending on the column, and the other form
+      is a 500. A plain `DateTime` (`timestamptz`) needs `Z`: `"2026-11-20"` fails. `.Date` of a `DateTimeOffset` needs none. To decide.
+    - [x] **N36** (docs, done): each side of a blend reads its own clock.
   - [ ] 8d. Brief `shapely-lens` and `shapely-shop` (both on PropertySelectors `0.11.0-preview` / QueryShaper
     `0.15.0-preview`): the upgrade guide `docs/upgrading-to-1.0.md` covers every change since; Lens must set
     `MaxBlendSides` for its blends (122). Findings logged in their ROADMAP sections.

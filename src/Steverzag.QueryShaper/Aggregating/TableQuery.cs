@@ -33,7 +33,7 @@ namespace Steverzag.QueryShaper
 		internal int? NeighborColumn => _inMemory?.NeighborColumns.Count > 0 ? _inMemory.NeighborColumns[0] : null;
 
 		internal TableQuery ForInMemoryRead() => new(Columns, _rows.Provider.CreateQuery<object?[]>(
-			CheckedCasts.Wrap(OrdinalText.Instance.Visit(_rows.Expression), Columns, exactColumns: _inMemory is null)), _inMemory);
+			CheckedValues.Wrap(OrdinalText.Instance.Visit(_rows.Expression), Columns, exactColumns: _inMemory is null)), _inMemory);
 
 		/// <summary>The columns, the keys first.</summary>
 		public IReadOnlyList<TableColumn> Columns { get; }

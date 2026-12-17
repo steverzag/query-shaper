@@ -89,6 +89,7 @@ namespace Steverzag.QueryShaper.EntityFrameworkCore
 			{
 				DataError.DateOutOfRange => (DateAdd(), "date functions"),
 				DataError.DigitsOutOfRange => (Round(), "Round() calls"),
+				DataError.InvalidArgument => (PartialFunction(), "calls that can do it"),
 				_ => (Cast(), "casts"),
 			};
 			var hint = List(all, what, text => pattern.IsMatch(text));
@@ -136,6 +137,9 @@ namespace Steverzag.QueryShaper.EntityFrameworkCore
 
 		[GeneratedRegex($@"(?<![\w.]){SelectorDefaults.MathRound}\s*\(", RegexOptions.IgnoreCase)]
 		private static partial Regex Round();
+
+		[GeneratedRegex($@"(?<![\w.])(?:{SelectorDefaults.MathSqrt}|{SelectorDefaults.MathLog}|{SelectorDefaults.MathLog10}|{SelectorDefaults.MathPower}|{SelectorDefaults.StringSubstring})\s*\(", RegexOptions.IgnoreCase)]
+		private static partial Regex PartialFunction();
 
 		[GeneratedRegex("\"[^\"]*\"")]
 		private static partial Regex Quoted();

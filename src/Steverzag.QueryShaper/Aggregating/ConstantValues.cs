@@ -21,13 +21,13 @@ namespace Steverzag.QueryShaper
 
 			try
 			{
-				return Literal(Evaluate(CheckedCasts.WrapValue(folded, path)), value.Type);
+				return Literal(Evaluate(CheckedValues.WrapValue(folded, path)), value.Type);
 			}
 			catch (Exception ex) when (ex is NotSupportedException or NotImplementedException)
 			{
 				return value;
 			}
-			catch (Exception ex) when (ex is ArgumentException or FormatException or OverflowException or ArithmeticException or InvalidOperationException)
+			catch (Exception ex) when (ex is ArgumentException or FormatException or OverflowException or ArithmeticException or InvalidOperationException or NullReferenceException)
 			{
 				throw new QueryRequestException(path, DataErrors.Recognize(ex, []) is { } error ? DataErrors.Detail(error) : LibraryMessages.Of(ex, "This value can't be computed."), ex);
 			}

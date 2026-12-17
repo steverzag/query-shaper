@@ -73,6 +73,8 @@ namespace Steverzag.QueryShaper.EntityFrameworkCore.Specification.Tests
 			"""{ "groupBy": ["Flag"], "columns": ["Count()"], "having": [{ "field": "Sum(Id / 0)", "condition": "Equals", "value": 0 }, { "field": "Min(Id / 0)", "condition": "IsEmpty" }] }""",
 			"""{ "let": { "s": "Sum(Id / 0)", "m": { "selector": "Max(Id / 0)", "over": "all" } }, "columns": ["Id", ":s", ":m"] }""",
 			"""{ "let": { "s": "Sum(Id / 0)", "m": { "selector": "Max(Id / 0)", "over": "all" } }, "columns": [":s", ":m"], "order": [{ "field": ":s" }] }""",
+			"""{ "groupBy": ["Flag"], "columns": ["Average(Amount / 0)", "Average(Real / 0)", "Average(Single / 0)"] }""",
+			"""{ "let": { "a": "Average(Amount / 0)" }, "groupBy": ["Flag"], "columns": ["Count()", ":a"], "order": [{ "field": "Average(Amount / 0)" }, { "column": 0 }], "having": [{ "field": "Average(Real / 0)", "condition": "IsEmpty" }] }""",
 		];
 
 		private IQueryShaper Shaper()

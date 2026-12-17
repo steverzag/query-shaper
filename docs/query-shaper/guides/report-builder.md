@@ -373,6 +373,8 @@ b.AddRowSets(async (ReportContext ctx, string key, CancellationToken ct) =>
   (`InvalidOperationException`). Every column is usable: leave out one a client shouldn't see.
 - **Everything runs in memory,** so the Parse family works in filters, `groupBy`, `having`, `let` and orders as well
   as columns.
+- **A value one row can't give** is what the databases agree on, or a 400 at the part that has it. `Name|Substring(0, 12)` on a shorter name
+  is the text there is; a null start or length gives `null`. A date or a number out of range, or a negative length, is a 400.
 - **Text is compared ordinally**, by character code, the same on every server: "Tools" sorts before "apple". To order
   ignoring case, order by `Column|ToLower()`.
 - **Size.** A read takes up to `MaxRowSetRows` (50,000) rows; one more is a 400. `shaper.Limits` gives the caps so an
@@ -416,7 +418,9 @@ Blends hold their sides in server memory, so they're **off by default**: until t
 - **Errors** point into the side: `dataSource.blend[0].columns.Sales`.
 - **Limits:** `MaxBlendSides` (0, off), `MaxBlendSideRows` (10,000 a side), `MaxBlendRows` (20,000 joined rows,
   usually reached with keys that aren't unique). See [options](../reference/options-and-limits.md#report-builder).
-- **Text is compared ordinally** in the top layer, as in a row set.
+- **In the top layer, as in a row set,** text is compared ordinally, and a value one row can't give is what the databases agree on or a 400.
+- **The clock** is read once per side and once for the top layer, so `Now()` can differ between them by some milliseconds, and a side on a
+  database reads the database's clock. Don't join on it.
 
 ## Several databases
 

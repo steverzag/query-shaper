@@ -6,6 +6,9 @@ the EF family's tag, `queryshaper-entityframeworkcore-v<version>`.
 
 ## [Unreleased]
 
+### Fixed
+- The preset recognizes a square root, logarithm or `Substring` length the server refuses (errors 3623 and 537) as a request error.
+
 ## [0.19.0-preview] - 2026-12-17
 
 No change of its own: it moves with the EF family. Built against `Microsoft.EntityFrameworkCore.SqlServer` 10.0.15 on

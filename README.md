@@ -1,41 +1,53 @@
-# Steverzag lab: PropertySelectors and QueryShaper
+# PropertySelectors and QueryShaper
 
-This repository is the **experimentation lab** for two separate .NET libraries:
+Two .NET libraries for queries whose shape is chosen at run time, by a user or a saved report:
 
-- **Steverzag.PropertySelectors** (`src/Steverzag.PropertySelectors/`) is a small, dependency-free language that
-  turns strings like `"Phones.Id|Average()"` or `"(Amount + 2) * 3"` into SQL-translatable LINQ expressions.
-  → [docs/property-selectors/](docs/property-selectors/README.md)
-- **Steverzag.QueryShaper** (`src/Steverzag.QueryShaper/`) is a set of `IQueryable` extensions for filtering,
-  ordering, pagination, aggregation and mapping, all driven by PropertySelectors. EF Core-specific parts live in
-  `Steverzag.QueryShaper.EntityFrameworkCore`. Client requests (`QueryRequest`, bound from JSON) go through the
-  injected `IQueryShaper`, which validates them and applies the limits. The extension methods are for trusted
-  input built in code: don't pass client input to them directly.
-  → [docs/query-shaper/](docs/query-shaper/README.md)
+- **[Steverzag.QueryShaper](docs/query-shaper/README.md)** turns a client's JSON request (filters, a search, an order, a page; or a
+  report's columns, groups and sources) into one query the database runs, and checks it first: what a client may name, what the
+  database can run, how large a request may be.
+- **[Steverzag.PropertySelectors](docs/property-selectors/README.md)** is the small language its fields are written in. It turns text such
+  as `Address.City` or `Lines|Sum(Quantity * UnitPrice)` into a LINQ expression. It has no dependencies, and works on its own.
 
-Where things stand and what comes next: **[docs/ROADMAP.md](docs/ROADMAP.md)**.
-Architecture decisions: [docs/decisions.md](docs/decisions.md).
+## Install
 
-## Layout
+On EF Core, install the package for your database. It brings everything else:
 
-```
-src/     the libraries, which will become packages
-  Steverzag.PropertySelectors/
-  Steverzag.QueryShaper/
-  Steverzag.QueryShaper.EntityFrameworkCore/
-tests/   Steverzag.PropertySelectors.Tests/ (xUnit)
-samples/ QueryShaperSample/   minimal ASP.NET API over in-memory SQLite, end to end
-lab/     never packed
-  Data/        EF Core model on SQL Server, Bogus seed data
-  Sandbox/     scratch console app for trying things against the database
-  Benchmarks/  BenchmarkDotNet experiments
-docs/
+```shell
+dotnet add package Steverzag.QueryShaper.EntityFrameworkCore.Sqlite    # or .SqlServer, or .PostgreSql
 ```
 
-## Build and test
+For the selector language alone:
 
-```bash
+```shell
+dotnet add package Steverzag.PropertySelectors
+```
+
+QueryShaper targets .NET 10 and EF Core 10; PropertySelectors targets .NET 9.
+
+## Documentation
+
+- QueryShaper: [getting started](docs/query-shaper/getting-started.md), [all the docs](docs/query-shaper/README.md)
+- PropertySelectors: [getting started](docs/property-selectors/getting-started.md), [all the docs](docs/property-selectors/README.md)
+- [Upgrading to 1.0](docs/upgrading-to-1.0.md) from a preview
+- A sample API, end to end: [`samples/QueryShaperSample`](samples/QueryShaperSample)
+
+## Working on this repo
+
+```
+src/      the packages: PropertySelectors, QueryShaper, its EF Core add-on, one preset package per database,
+          and the test kit for other providers (Specification.Tests)
+tests/    PropertySelectors.Tests, QueryShaper.Tests, and ProviderTests (SQLite, SQL Server and PostgreSQL)
+samples/  a minimal ASP.NET Core API over SQLite
+lab/      experiments and benchmarks, never packed
+docs/     the docs, the decisions and the roadmap
+```
+
+```shell
 dotnet build Steverzag.Lab.sln
 dotnet test Steverzag.Lab.sln
 ```
 
-This requires the .NET 10 SDK. The sandbox app expects a SQL Server instance configured in `lab/Data/AppDbContext.cs`.
+It needs the .NET 10 SDK. `Steverzag.ProviderTests` starts SQL Server and PostgreSQL in containers, so Docker must be running;
+the other two test projects need nothing else. The sandbox in `lab/` expects the SQL Server set in `lab/Data/AppDbContext.cs`.
+
+Why things are the way they are: [docs/decisions.md](docs/decisions.md). What comes next: [docs/ROADMAP.md](docs/ROADMAP.md).

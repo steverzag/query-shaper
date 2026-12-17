@@ -61,6 +61,7 @@ namespace Steverzag.QueryShaper.EntityFrameworkCore
 			{
 				8115 or 232 or 220 => DataError.Overflow,
 				517 => DataError.DateOutOfRange,
+				537 or 3623 => DataError.InvalidArgument,
 				_ => null,
 			}
 			: null;

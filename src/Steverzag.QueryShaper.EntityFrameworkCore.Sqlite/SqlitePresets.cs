@@ -65,6 +65,9 @@ namespace Steverzag.QueryShaper.EntityFrameworkCore
 				new(typeof(DateTimeOffset), FilterCondition.LessThanOrEqual),
 			}.ToFrozenSet(),
 			FoldAccents = null,
+			// EF Core's own decimal functions on the connection: SQLite reports only their message.
+			RecognizeDataError = e => e is Microsoft.Data.Sqlite.SqliteException { SqliteErrorCode: 1 } && e.Message.Contains("too large or too small for a Decimal", StringComparison.Ordinal)
+				? DataError.Overflow : null,
 		};
 
 		private static SelectorPolicy Rewrite(SelectorPolicy policy)

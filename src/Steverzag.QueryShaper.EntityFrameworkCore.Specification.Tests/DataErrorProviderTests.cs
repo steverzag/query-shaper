@@ -1,5 +1,6 @@
 using System.Text.Json;
 using Microsoft.Extensions.DependencyInjection;
+using Steverzag.QueryShaper.Configuration;
 using Steverzag.QueryShaper.EntityFrameworkCore.Specification.Tests.Infrastructure;
 
 namespace Steverzag.QueryShaper.EntityFrameworkCore.Specification.Tests
@@ -64,6 +65,62 @@ namespace Steverzag.QueryShaper.EntityFrameworkCore.Specification.Tests
 					Assert.IsType<QueryRequestException>(error).Detail);
 			else
 				Assert.Null(error);
+		}
+
+		/// <summary>Finding R34: a database that can't compute it answers with a request error that lists the calls; one that can gives <c>null</c> or a text.</summary>
+		[Theory]
+		[InlineData("Sqrt(0 - Id)")]
+		[InlineData("Log(Id - Id)")]
+		[InlineData("Text|Substring(0, 0 - Id)")]
+		public async Task AValueAFunctionCantTake_IsARequestError(string column)
+		{
+			await using var context = fixture.CreateContext();
+
+			var error = await Record.ExceptionAsync(() => Shaper().TableAsync(context.Scalars, new TableRequest { Columns = ["Id", column] }));
+
+			if (error is not null)
+				Assert.EndsWith($" The request's calls that can do it: '{column}' at columns[1].", Assert.IsType<QueryRequestException>(error).Detail);
+		}
+
+		[Fact]
+		public async Task ADecimalOverflow_IsARequestError()
+		{
+			await using var context = fixture.CreateContext();
+
+			var ex = await Assert.ThrowsAsync<QueryRequestException>(() => Shaper().TableAsync(context.Scalars,
+				new TableRequest { Columns = ["Id", "Amount * 9999999999999999999999999999m"] }));
+
+			Assert.StartsWith("A value is out of range in the database", ex.Detail);
+		}
+
+		/// <summary>Finding R34: a row set gives what the three databases agree on.</summary>
+		[Theory]
+		[InlineData("Text|Substring(0, 50)", "A|Substring(0, 50)")]
+		[InlineData("Text|Substring(50)", "A|Substring(50)")]
+		[InlineData("Text|Substring(0, Id / 0)", "A|Substring(0, 1 / 0)")]
+		[InlineData("\"abc\"|Substring(Id / 0)", "\"abc\"|Substring(1 / 0)")]
+		[InlineData("Text|Substring(0, Id / (Id - Id))", "A|Substring(0, A|Length / (A|Length - A|Length))")]
+		[InlineData("Text|Replace(Text|Substring(0, 0), \"x\")", "A|Replace(A|Substring(0, 0), \"x\")")]
+		[InlineData("Text|Replace(\"a\", Text|Substring(0, Id / (Id - Id)))", "A|Replace(\"a\", A|Substring(0, A|Length / (A|Length - A|Length)))")]
+		[InlineData("Text|Contains(Text|Substring(0, Id / (Id - Id)))", "A|Contains(A|Substring(0, A|Length / (A|Length - A|Length)))")]
+		public async Task ARowSet_GivesWhatTheDatabaseGives(string column, string onRowSet)
+		{
+			await using var context = fixture.CreateContext();
+			var texts = context.Scalars.OrderBy(s => s.Id).Select(s => s.Text).ToList();
+			var shaper = new ServiceCollection().AddQueryShaper<RowSetOnly>(o => o.QueryPreset = fixture.Preset)
+				.BuildServiceProvider().GetRequiredService<IQueryShaper>();
+
+			var inDatabase = await shaper.TableAsync(context.Scalars.AsQueryable(), new TableRequest { Columns = [column], Order = [new TableOrder("Id")] });
+			var inMemory = await shaper.WithContext(new RowSet(["A"], [.. texts.Select(t => new string?[] { t })]))
+				.TableAsync(new TableRequest { DataSource = new TableDataSource { RowSet = "texts" }, Columns = [onRowSet] });
+
+			Assert.Equal(inDatabase.Rows.Select(r => r[0]), inMemory.Rows.Select(r => r[0]));
+		}
+
+		public sealed class RowSetOnly : QueryShaperConfiguration
+		{
+			protected override void OnConfiguring(QueryShaperConfigurationBuilder builder) => builder
+				.AddRowSets((RowSet texts, string _, CancellationToken _) => ValueTask.FromResult<RowSet?>(texts));
 		}
 
 		[Fact]

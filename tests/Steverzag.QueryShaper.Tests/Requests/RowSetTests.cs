@@ -390,6 +390,61 @@ namespace Steverzag.QueryShaper.Tests.Requests
 			Assert.Equal("page.size", page.Path);
 		}
 
+		/// <summary>Finding R34: past the end of a text there is nothing more to read, and a null argument gives null, as in a database.</summary>
+		[Theory]
+		[InlineData("A|Substring(0, 5)", "abcde", "ab", null)]
+		[InlineData("A|Substring(3)", "defgh", "", null)]
+		[InlineData("A|Substring(9, 2)", "", "", null)]
+		[InlineData("A|Substring(N|ParseInt())", "bcdefgh", null, null)]
+		[InlineData("A|Substring(0, 1 / 0)", null, null, null)]
+		[InlineData("A|Replace(A|Substring(0, 0), \"x\")", "abcdefgh", "ab", null)]
+		[InlineData("If(A|Contains(N) == true, \"y\", \"n\")", "n", "n", "n")]
+		public async Task AText_IsReadAsADatabaseReadsIt(string column, string? first, string? second, string? third)
+		{
+			var context = Context(("t", new RowSet(["A", "N"], [["abcdefgh", "1"], ["ab", null], [null, "0"]])));
+
+			var page = await Table($$"""{ "dataSource": { "rowSet": "t" }, "columns": [{{JsonSerializer.Serialize(column)}}] }""", context);
+
+			Assert.Equal([first, second, third], page.Rows.Select(r => (string?)r[0]));
+		}
+
+		/// <summary>Finding R34: a value that can't be computed for one row is a 400 at the part that has it.</summary>
+		[Theory]
+		[InlineData("A|Substring(0, N|ParseInt())", "Substring()'s length can't be negative, and a row gives -1.")]
+		[InlineData("A|Substring(N|ParseInt(), 1)", "Substring()'s start can't be negative, and a row gives -1.")]
+		[InlineData("A|IndexOf(M)", "IndexOf() needs a text to look for, and a row gives null.")]
+		[InlineData("DateTime(\"2000-01-01\")|AddYears(N|ParseInt() * 5000)", "A date is out of range: a date function (AddDays(), AddMonths(), …) gives a date its type can't hold.")]
+		[InlineData("N|ParseDecimal() * 9999999999999999999999999999m * 10", "A value is out of range: a cast (ToInt(), ToLong()) or the arithmetic gives a number that doesn't fit its type.")]
+		public async Task AValueOneRowCantGive_IsA400_AtItsPart(string selector, string detail)
+		{
+			var context = Context(("t", new RowSet(["A", "N", "M"], [["abc", "0", "a"], ["abc", "-1", null]])));
+			var text = JsonSerializer.Serialize(selector);
+			async Task<(string, string)> Error(string rest)
+			{
+				var ex = await Rejected($$"""{ "dataSource": { "rowSet": "t" }, {{rest}} }""", context);
+				return (ex.Path, ex.Detail);
+			}
+
+			Assert.Equal(("columns[1]", detail), await Error($$""" "columns": ["A", {{text}}]"""));
+			Assert.Equal(("groupBy", detail), await Error($$""" "groupBy": [{{text}}], "columns": ["Count()"]"""));
+			Assert.Equal(("order", detail), await Error($$""" "columns": ["A"], "order": [{ "field": {{text}} }]"""));
+			Assert.Equal(("filters", detail), await Error($$""" "columns": ["A"], "filters": [{ "field": {{text}}, "condition": "IsNotEmpty" }]"""));
+		}
+
+		[Fact]
+		public async Task ABlend_ReadsTextsAsADatabaseDoes_AndNamesThePartThatFails()
+		{
+			var context = Context(("t", new RowSet(["A"], [["abc"], ["a"]])));
+			string Request(string column) => $$"""{ "dataSource": { "blend": [{ "as": "t", "dataSource": { "rowSet": "t" }, "columns": { "A": "A" } }] }, "columns": ["{{column}}"] }""";
+			var shaper = Shaper(o => o.MaxBlendSides = 2);
+
+			var page = await Table(Request("t.A|Substring(0, 2)"), context, shaper);
+			var error = await Rejected(Request("t.A|Substring(0, 1 - t.A|Length)"), context, shaper);
+
+			Assert.Equal(["ab", "a"], page.Rows.Select(r => r[0]));
+			Assert.Equal(("columns[0]", "Substring()'s length can't be negative, and a row gives -2."), (error.Path, error.Detail));
+		}
+
 		/// <summary>Finding N32: over rows in memory, the clock is read once for the whole query, as a database reads it.</summary>
 		[Theory]
 		[InlineData("Now()")]

@@ -6119,3 +6119,16 @@ source of its type. One query could mix two presets, `o.QueryPreset` was ignored
    the first under `o.QueryPreset` too would stop an app with two databases whose map is only used in its own store; it fails when used.
 
 **Considered:** documenting the old rule; throwing when no store is picked (it rejects apps that only need `o.QueryPreset`).
+
+### 151: In memory, a value one row can't give is what the databases agree on, or a 400 (2026-12-17)
+**Status:** accepted (owner, 2026-12-17); built 2026-12-17. Settles R34. Extends 119.
+**Context:** on an upload or a blend, `Name|Substring(0, 12)` with one shorter name was a 500 for the whole report. SQLite, SQL Server and
+PostgreSQL return the text there is.
+**Decision:**
+1. Over rows QueryShaper reads in memory (row sets, a blend's top layer), where the three databases agree on a result, it's the result:
+   `Substring` past the end, a null argument, `Replace` of an empty text, `Contains` and its kind of `null`.
+2. Where they don't, or fail, it's a 400 at the part that has it: a negative start or length, a date or a number out of range. `IndexOf` of
+   `null` too, as its type can't hold the `null` a database gives.
+3. PropertySelectors on its own keeps C#'s behavior (138), and so does a list an app passes itself.
+4. `DataError.InvalidArgument`: a value a function can't take, on a database. SQLSTATE `22011`, `2201E`, `2201F`; SQL Server's 537 and 3623.
+**Considered:** a 400 for a short text (closer to C#, but one name still blocks a report that works on a database).

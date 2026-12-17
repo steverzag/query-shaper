@@ -14,5 +14,8 @@ namespace Steverzag.QueryShaper
 		/// 0 to 15 for any other number.
 		/// </summary>
 		DigitsOutOfRange,
+
+		/// <summary>A function got a value it can't take: the square root of a negative number, the logarithm of zero, a negative length.</summary>
+		InvalidArgument,
 	}
 }

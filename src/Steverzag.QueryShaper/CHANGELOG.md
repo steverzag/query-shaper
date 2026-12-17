@@ -9,6 +9,20 @@ range it depends on. Releases are tagged `queryshaper-v<version>`.
 
 ## [Unreleased]
 
+### Added
+- `DataError.InvalidArgument` (decision 151): a function got a value it can't take. The square root of a negative number, the logarithm of
+  zero and a negative length in `Substring` are a 400 on SQL Server and PostgreSQL, where they were a 500.
+
+### Changed
+- On an upload or a blend, a value .NET can't compute for one row no longer fails the whole table with a 500 (decision 151). Where the
+  databases agree on a result, it's that one: `Substring` past the end of a text gives the text there is, a null argument gives `null`,
+  `Replace` of an empty text changes nothing, and `Contains`, `StartsWith` and `EndsWith` of `null` are `false`. Anything else is a 400 at the part
+  that has it: a date or a number out of range, a negative start or length.
+
+### Fixed
+- `Substring` with a start or length that is always `null` (`Substring(0, Number / 0)`) gives `null`, on a database too. It was a 500.
+- `Average` of a `decimal`, `double` or `float` that is always `null` gives `null`, as `Min` and `Max` do. It was a 500 on SQL Server and PostgreSQL.
+
 ## [0.19.0-preview] - 2026-12-17
 
 One rule picks the preset for a whole query, and the fixes from the demos' `0.18.2-preview` reports. Depends on

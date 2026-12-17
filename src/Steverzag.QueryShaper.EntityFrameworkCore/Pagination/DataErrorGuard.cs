@@ -13,10 +13,14 @@ namespace Steverzag.QueryShaper.EntityFrameworkCore
 		private const string DigitsDetail =
 			"The digits to round to are out of range: they must be from 0 to 28 for a decimal, and from 0 to 15 for any other number.";
 
+		private const string ArgumentDetail =
+			"In the database, a function got a value it can't take, such as the square root of a negative number, the logarithm of zero, or a negative length in Substring().";
+
 		private static string Detail(DataError error) => error switch
 		{
 			DataError.DateOutOfRange => DateDetail,
 			DataError.DigitsOutOfRange => DigitsDetail,
+			DataError.InvalidArgument => ArgumentDetail,
 			_ => OverflowDetail,
 		};
 

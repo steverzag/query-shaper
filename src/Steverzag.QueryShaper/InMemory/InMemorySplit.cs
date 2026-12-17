@@ -54,7 +54,7 @@ namespace Steverzag.QueryShaper
 
 		public InMemoryTable Build()
 		{
-			var values = Expression.NewArrayInit(typeof(object), _columns.Select(c => Expression.Convert(c, typeof(object))));
+			var values = Expression.NewArrayInit(typeof(object), _columns.Select(c => Expression.Convert(CheckedValues.WrapValue(c, "columns"), typeof(object))));
 			var compute = Expression.Lambda<Func<object?[][], int, object?[]>>(values, _rows, _index).Compile();
 			return new InMemoryTable(compute, _before, _after) { NeighborColumns = _neighbors };
 		}

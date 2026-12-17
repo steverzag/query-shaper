@@ -8,6 +8,7 @@ namespace Steverzag.QueryShaper
 		{
 			DataError.DateOutOfRange => "A date is out of range: a date function (AddDays(), AddMonths(), …) gives a date its type can't hold.",
 			DataError.DigitsOutOfRange => "The digits to round to are out of range: they must be from 0 to 28 for a decimal, and from 0 to 15 for any other number.",
+			DataError.InvalidArgument => "A function got a value it can't take, such as the square root of a negative number, the logarithm of zero, or a negative length in Substring().",
 			_ => "A value is out of range: a cast (ToInt(), ToLong()) or the arithmetic gives a number that doesn't fit its type.",
 		};
 
@@ -34,6 +35,7 @@ namespace Steverzag.QueryShaper
 			OverflowException => DataError.Overflow,
 			DbException { SqlState: "22003" } => DataError.Overflow,
 			DbException { SqlState: "22008" } => DataError.DateOutOfRange,
+			DbException { SqlState: "22011" or "2201E" or "2201F" } => DataError.InvalidArgument,
 			ArgumentOutOfRangeException { ParamName: "value" or "months" or "years" } => DataError.DateOutOfRange,
 			ArgumentOutOfRangeException { ParamName: "digits" or "decimals" } => DataError.DigitsOutOfRange,
 			_ => null,

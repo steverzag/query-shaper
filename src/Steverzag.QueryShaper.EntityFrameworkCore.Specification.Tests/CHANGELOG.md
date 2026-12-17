@@ -6,6 +6,9 @@ the EF family's tag, `queryshaper-entityframeworkcore-v<version>`.
 
 ## [Unreleased]
 
+### Added
+- Values a function can't take, a `decimal` overflow, averages of `null`, and texts read on a row set as on the database.
+
 ## [0.19.0-preview] - 2026-12-17
 
 Packed with the EF family; published with 1.0. Built on `net10.0` against xUnit 2.9.2 (`xunit.assert`,

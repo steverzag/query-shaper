@@ -3,13 +3,21 @@ using Steverzag.PropertySelectors;
 
 namespace Steverzag.QueryShaper
 {
-	// An aggregate of a value that is always null reads nothing: Sum gives 0, Min and Max give null.
-	internal static class NullAggregates
+	// A value that is always null is settled here: Sum of one gives 0, Min, Max and Average give null, and so does Substring to one.
+	internal static class NullValues
 	{
 		public static SelectorPolicy Settled { get; } = SelectorPolicy.All
 			.RewriteBuiltIn(SelectorDefaults.SumAggregateFunction, _ => true, e => Settle(e, zero: true))
 			.RewriteBuiltIn(SelectorDefaults.MinAggregateFunction, _ => true, e => Settle(e, zero: false))
-			.RewriteBuiltIn(SelectorDefaults.MaxAggregateFunction, _ => true, e => Settle(e, zero: false));
+			.RewriteBuiltIn(SelectorDefaults.MaxAggregateFunction, _ => true, e => Settle(e, zero: false))
+			.RewriteBuiltIn(SelectorDefaults.AvgAggregateFunction, _ => true, e => Settle(e, zero: false))
+			.RewriteBuiltIn(SelectorDefaults.StringSubstring, _ => true, SettleSubstring);
+
+		private static Expression SettleSubstring(Expression substring)
+			=> substring is MethodCallExpression call
+				&& call.Arguments.Any(a => a is UnaryExpression { NodeType: ExpressionType.Convert, Operand: var given } && ConstantValues.IsAlwaysNull(given))
+					? Expression.Constant(null, typeof(string))
+					: substring;
 
 		private static Expression Settle(Expression aggregate, bool zero)
 		{
