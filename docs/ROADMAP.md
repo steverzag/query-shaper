@@ -2508,7 +2508,9 @@ reflection where possible, and go through every trick in the book.
     `0.18.2-preview`; PropertySelectors stays at `0.14.1-preview`. Ranges `[0.14.1-preview, 0.15.0-a)` and `[0.18.2-preview, 0.19.0-a)`. No
     suppressions. Release tests: PropertySelectors 3179 (6 skipped), QueryShaper 2106 (1 skipped), provider tests 1724. The packed
     packages read `Id / 0` alone and group by `If(1 > 0, 1, Id)` and `Today()` in a throwaway app.
-  - [ ] 8r. Publish (owner), tag, raise the QueryShaper family's baseline to `0.18.2-preview`, move both demos.
+  - [x] 8r. Published (owner, 2026-12-17); the QueryShaper family's baseline raised to `0.18.2-preview`; all 7 repack clean.
+  - [ ] 8s. Demo recheck: briefs `docs/demos/shapely-lens-0.18.2-brief.md` and `shapely-shop-0.18.2-brief.md` written 2026-12-17, tried on
+    throwaway copies (package bump only, all tests pass). To send; findings from R33 and N32.
   - [ ] 8d. Brief `shapely-lens` and `shapely-shop` (both on PropertySelectors `0.11.0-preview` / QueryShaper
     `0.15.0-preview`): the upgrade guide `docs/upgrading-to-1.0.md` covers every change since; Lens must set
     `MaxBlendSides` for its blends (122). Findings logged in their ROADMAP sections.
