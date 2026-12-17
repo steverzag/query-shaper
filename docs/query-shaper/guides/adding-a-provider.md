@@ -12,7 +12,7 @@ provider test kit, `Steverzag.QueryShaper.EntityFrameworkCore.Specification.Test
 
 | Member | Says |
 |---|---|
-| `Policy` | The members and functions the database runs: hide what it can't translate (`Except`, `ExceptFunctions`), and give a built-in the database's own version where it runs it another way (`RewriteBuiltIn`). Inline values it can't take as parameters (`InlineValuesOf`). |
+| `Policy` | The members and functions the database runs: hide what it can't translate (`Except`, `ExceptFunctions`), and give a built-in the database's own version where it runs it another way (`RewriteBuiltIn`). A rewrite can refuse a call by throwing a `SelectorParseException`, for what depends on an argument's type: it's a 400 at that part of the request. Inline values it can't take as parameters (`InlineValuesOf`). |
 | `UnsortableTypes` | The types it can't `ORDER BY`. |
 | `UnsupportedConditions` | The filter conditions it gets wrong or can't run on a type, as `UnsupportedCondition(type, condition)`. |
 | `FoldAccents` | How to fold a column's accents for a search with `ignoreAccents`, or `null` when it can't. |

@@ -51,6 +51,7 @@ namespace Steverzag.ProviderTests
 	public sealed class SqliteMapTests(SqliteFixture fixture) : MapProviderTests<SqliteFixture>(fixture);
 	public sealed class SqliteColumnFreeRoundTests(SqliteFixture fixture) : ColumnFreeRoundProviderTests<SqliteFixture>(fixture);
 	public sealed class SqliteDataErrorTests(SqliteFixture fixture) : DataErrorProviderTests<SqliteFixture>(fixture);
+	public sealed class SqliteBooleanAggregateTests(SqliteFixture fixture) : BooleanAggregateProviderTests<SqliteFixture>(fixture);
 	public sealed class SqliteDateTimeFilterTests(SqliteFixture fixture) : DateTimeFilterProviderTests<SqliteFixture>(fixture);
 
 	public sealed class SqliteCursorPaginationTests(SqliteFixture fixture) : CursorPaginationProviderTests<SqliteFixture>(fixture);

@@ -40,6 +40,9 @@ namespace Steverzag.QueryShaper.EntityFrameworkCore.Specification.Tests.Infrastr
 		/// <summary>Computed decimal values compare and order (SQLite stores decimals as text and can't).</summary>
 		public virtual bool ComparesComputedDecimals => true;
 
+		/// <summary><c>Max</c> and <c>Min</c> run on a <see cref="Guid"/> (PostgreSQL has neither for a <c>uuid</c>, so its preset rejects them).</summary>
+		public virtual bool HasGuidExtremes => true;
+
 		/// <summary>Nulls sort after every value in ascending order (PostgreSQL); SQLite and SQL Server sort them first.</summary>
 		public virtual bool NullsSortHigh => false;
 

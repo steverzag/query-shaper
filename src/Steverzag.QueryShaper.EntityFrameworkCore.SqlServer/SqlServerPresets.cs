@@ -36,7 +36,7 @@ namespace Steverzag.QueryShaper.EntityFrameworkCore
 		/// The SQL Server preset. Members: one date or time member deep, members of all five date and time types. It sorts
 		/// every type and runs every condition. <c>Diff…</c> runs through <c>DATEDIFF</c> (whole minutes, then the rest in
 		/// microseconds), and on a <see cref="DateTimeOffset"/> <c>DiffMonths</c> / <c>DiffYears</c> read its parts
-		/// <c>AT TIME ZONE 'UTC'</c>. Accents are folded with the <see cref="AccentInsensitiveCollation"/> collation. Decimal
+		/// <c>AT TIME ZONE 'UTC'</c>. <c>Max</c> and <c>Min</c> of a <see cref="bool"/> run over 1 and 0. Accents are folded with the <see cref="AccentInsensitiveCollation"/> collation. Decimal
 		/// values are written into the query (<see cref="SelectorPolicy.InlineValuesOf"/>): SQL Server would round a decimal
 		/// parameter to the scale EF gives it, such as <c>decimal(18,2)</c>.
 		/// </summary>
@@ -51,7 +51,9 @@ namespace Steverzag.QueryShaper.EntityFrameworkCore
 					.Only<DateOnly>(d => d.Year, d => d.Month, d => d.Day, d => d.DayOfYear, d => d.DayNumber)
 					.Only<TimeOnly>(t => t.Hour, t => t.Minute, t => t.Second, t => t.Millisecond, t => t.Microsecond, t => t.Nanosecond)
 					.Only<TimeSpan>(t => t.Hours, t => t.Minutes, t => t.Seconds, t => t.Milliseconds, t => t.Microseconds, t => t.Nanoseconds),
-				(policy, name) => policy.RewriteBuiltIn(name, _ => true, DateDifference.Instance.Visit)),
+				(policy, name) => policy.RewriteBuiltIn(name, _ => true, DateDifference.Instance.Visit))
+				.RewriteBuiltIn(SelectorDefaults.MaxAggregateFunction, _ => true, BooleanExtremes.Rewrite)
+				.RewriteBuiltIn(SelectorDefaults.MinAggregateFunction, _ => true, BooleanExtremes.Rewrite),
 			FoldAccents = text => Expression.Call(Collate, EfFunctions, text, Expression.Constant(AccentInsensitiveCollation)),
 			RecognizeDataError = DataErrorOf,
 		};

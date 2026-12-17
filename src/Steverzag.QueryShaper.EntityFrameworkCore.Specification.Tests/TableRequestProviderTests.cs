@@ -150,5 +150,19 @@ namespace Steverzag.QueryShaper.EntityFrameworkCore.Specification.Tests
 
 		private static object?[][] Normalize(IReadOnlyList<object?[]> rows)
 			=> [.. rows.Select(row => row.Select(v => v is double d ? Math.Round(d, 6) : v is float f ? Math.Round(f, 3) : v).ToArray())];
+
+		/// <summary>Finding R36: an always-null aggregate of a row's collection is a key by cursor too.</summary>
+		[Fact]
+		public async Task AnAlwaysNullKey_IsReadByCursor()
+		{
+			await using var context = fixture.CreateContext();
+			var request = new TableRequest { GroupBy = ["Contracts|Max(Amount / 0)", "Id"], Columns = ["Count()"], Page = new PageRequest(Size: 2) };
+
+			var first = await Shaper().CursorTableAsync(context.Leads, request);
+			var second = await Shaper().CursorTableAsync(context.Leads, request with { Page = new PageRequest(Size: 2) { After = first.NextCursor } });
+
+			Assert.Equal([[null, 1, 1], [null, 2, 1]], first.Rows);
+			Assert.Equal([[null, 3, 1], [null, 4, 1]], second.Rows);
+		}
 	}
 }

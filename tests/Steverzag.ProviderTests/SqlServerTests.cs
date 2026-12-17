@@ -53,6 +53,7 @@ namespace Steverzag.ProviderTests
 	public sealed class SqlServerMapTests(SqlServerFixture fixture) : MapProviderTests<SqlServerFixture>(fixture);
 	public sealed class SqlServerColumnFreeRoundTests(SqlServerFixture fixture) : ColumnFreeRoundProviderTests<SqlServerFixture>(fixture);
 	public sealed class SqlServerDataErrorTests(SqlServerFixture fixture) : DataErrorProviderTests<SqlServerFixture>(fixture);
+	public sealed class SqlServerBooleanAggregateTests(SqlServerFixture fixture) : BooleanAggregateProviderTests<SqlServerFixture>(fixture);
 	public sealed class SqlServerDateTimeFilterTests(SqlServerFixture fixture) : DateTimeFilterProviderTests<SqlServerFixture>(fixture);
 
 	public sealed class SqlServerCursorPaginationTests(SqlServerFixture fixture) : CursorPaginationProviderTests<SqlServerFixture>(fixture);

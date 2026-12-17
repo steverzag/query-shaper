@@ -375,6 +375,7 @@ b.AddRowSets(async (ReportContext ctx, string key, CancellationToken ct) =>
   as columns.
 - **A value one row can't give** is what the databases agree on, or a 400 at the part that has it. `Name|Substring(0, 12)` on a shorter name
   is the text there is; a null start or length gives `null`. A date or a number out of range, or a negative length, is a 400.
+  A whole number that overflows (`Quantity * 2000000000`) is a 400 too, never a wrong number.
 - **Text is compared ordinally**, by character code, the same on every server: "Tools" sorts before "apple". To order
   ignoring case, order by `Column|ToLower()`.
 - **Size.** A read takes up to `MaxRowSetRows` (50,000) rows; one more is a 400. `shaper.Limits` gives the caps so an

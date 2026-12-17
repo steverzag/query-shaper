@@ -451,7 +451,7 @@ namespace Steverzag.QueryShaper
 			{
 				var rowPlan = TableRequests.PlanRows<T>(request, _policy, _options, names);
 				var tieBreaker = DefaultOrder<T>() ?? AppOrder<T>(fallbackOrder, "The fallback order");
-				if (!rowPlan.ReadsRow)
+				if (!rowPlan.ReadsRow && source.Provider is not EnumerableQuery)
 				{
 					if (tieBreaker is not { Count: > 0 })
 					{

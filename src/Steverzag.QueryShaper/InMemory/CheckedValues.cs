@@ -60,9 +60,16 @@ namespace Steverzag.QueryShaper
 			return node.Update(node.Object, [source!, .. rest!]);
 		}
 
+		protected override Expression VisitBinary(BinaryExpression node)
+			=> base.VisitBinary(node) is BinaryExpression visited ? CheckedArithmetic.Of(visited) : node;
+
 		protected override Expression VisitUnary(UnaryExpression node)
 		{
 			var visited = base.VisitUnary(node);
+			if (visited is UnaryExpression { NodeType: ExpressionType.Negate } negate)
+			{
+				return CheckedArithmetic.Of(negate);
+			}
 			if (visited is not UnaryExpression { NodeType: ExpressionType.ConvertChecked } convert
 				|| (convert.Type != typeof(int) && convert.Type != typeof(long)))
 			{

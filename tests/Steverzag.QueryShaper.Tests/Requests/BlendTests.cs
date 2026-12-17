@@ -610,5 +610,35 @@ namespace Steverzag.QueryShaper.Tests.Requests
 			Assert.DoesNotContain(completed.Functions, f => f.Function.Name == "Sign");
 			Assert.Contains(completed.Functions, f => f.Function.Name == "Sqrt");
 		}
+
+		/// <summary>Finding R37: columns that read no row need no key here, as the rows are already in memory.</summary>
+		[Theory]
+		[InlineData("1", 1)]
+		[InlineData("p.Stock / 0", null)]
+		public async Task AColumnThatReadsNoRow_IsGivenForEveryRow(string column, object? value)
+		{
+			var page = await Table(Request($$"""
+				"columns": ["{{column}}"]
+				""", Stock, Budget()));
+
+			Assert.Equal([value, value, value, value], Rows(page).Select(r => r[0]));
+		}
+
+		[Fact]
+		public async Task NowAlone_IsOneValueForEveryRow()
+		{
+			var page = await Table(Request("""
+				"columns": ["Now()"]
+				""", Stock, Budget()));
+
+			Assert.Equal(4, page.TotalCount);
+			Assert.Single(Rows(page).Select(r => r[0]).Distinct());
+		}
+
+		[Fact]
+		public async Task AWholeNumberThatOverflows_IsARequestError()
+			=> Assert.Equal("columns[0]", (await Rejected(Request("""
+				"columns": ["b.Budget * 9000000000000000000"]
+				""", Stock, Budget()))).Path);
 	}
 }

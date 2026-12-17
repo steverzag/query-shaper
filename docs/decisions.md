@@ -6147,3 +6147,23 @@ had to know which form (`Z` or not) each field wants, and the wrong one was a 50
 **Limits:** a union's own filters still need the form its columns take (`Z` on a `timestamptz`), and so does a date written in a selector
 (`DateTime("2026-01-01T00:00:00Z")`).
 **Considered:** a 400 that names the form to send (the client still has to know each field's); the server's time zone (a hidden choice).
+
+### 153: `Max` and `Min` of a `bool` run on every database (2026-12-17)
+**Status:** accepted (owner, 2026-12-17); built 2026-12-17. Settles R35.
+**Context:** `Max(IsGift)` asks whether any is a gift, `Min(IsGift)` whether all are. SQLite and memory answer; SQL Server and PostgreSQL have no
+such aggregate, so it was a 500. PostgreSQL has none for a `Guid` either.
+**Decision:**
+1. The SQL Server and PostgreSQL presets run it over 1 and 0 and cast the result back. A `null` is skipped and no rows give `null`, as in memory.
+2. `Max` and `Min` of a `Guid` are a 400 on PostgreSQL: the highest id means little, and a cast to text would be a hidden cost.
+3. The preset refuses it from the rewrite, with a `SelectorParseException`: a function rule sees the rows `Max` works on, not its argument.
+**Considered:** a 400 that says to write `Max(If(IsGift, 1, 0)) == 1` (a question SQLite and uploads answer would fail on the other two).
+
+### 154: A whole number that overflows in memory is a 400 (2026-12-17)
+**Status:** accepted (owner, 2026-12-17); built 2026-12-17. Extends 151.
+**Context:** `Number * 2000000000` fails on SQL Server and PostgreSQL (a 400), but on an upload or a blend C# wraps it around, and the
+report shows a wrong number with no sign of it.
+**Decision:**
+1. Over rows QueryShaper reads in memory, `+`, `-`, `*` and unary `-` on `int`, `long`, `uint` and `ulong` are checked: a 400 at the part that has it.
+2. So is a value QueryShaper computes itself before the query: a column, a key or a `let` made only of literals, on any source.
+3. PropertySelectors on its own, and a list an app passes itself, keep C#'s behavior (138, 151.3).
+**Limit:** literals inside a value a database computes (`Number + 2000000000 * 2`) are computed by EF, in C#, and still wrap.

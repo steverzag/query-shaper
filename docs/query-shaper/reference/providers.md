@@ -200,6 +200,8 @@ In short:
 | `Round` with digits on a `double` | yes | yes | in `numeric` |
 | `Diff…` on `DateTime` | to about a millisecond | exact | exact |
 | `Diff…` and `Add…` on `DateTimeOffset` | refused | yes | yes |
+| `Max` and `Min` of a `bool` (any, all) | yes | over 1 and 0 | over 1 and 0 |
+| `Max` and `Min` of a `Guid` | yes | yes | refused |
 
 ## Search
 

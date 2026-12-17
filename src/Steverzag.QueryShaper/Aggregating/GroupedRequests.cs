@@ -97,13 +97,13 @@ namespace Steverzag.QueryShaper
 			{
 				var text = groupBy[i] ?? throw new QueryRequestException($"groupBy[{i}]", "A key can't be null.");
 				var key = ParseAt(() => Parse<T>(policy, text, names), $"groupBy[{i}]");
-				var value = SelectorExpressions.CreateMemberAccess(row, key);
+				var value = ParseAt(() => SelectorExpressions.CreateMemberAccess(row, key), $"groupBy[{i}]");
 				if (KeyProblem(value.Type) is { } problem)
 				{
 					throw new QueryRequestException($"groupBy[{i}]", $"'{text}' can't be a key: {problem}");
 				}
 				var settled = inMemory ? ConstantValues.Settle(value, $"groupBy[{i}]") : value;
-				if (inMemory && ConstantValues.IsConstant(settled) && (settled is not ConstantExpression || settled != value || FilledAfterReading(value)))
+				if (inMemory && ConstantValues.IsConstant(settled) && (settled is not ConstantExpression { Value: not null } || settled != value || FilledAfterReading(value)))
 				{
 					filledKeys[i] = settled;
 					key = (PropertySelector<T>)"0";
@@ -173,7 +173,7 @@ namespace Steverzag.QueryShaper
 		{
 			try
 			{
-				return SelectorExpressions.CreateMemberAccess(root, selector);
+				return ParseAt(() => SelectorExpressions.CreateMemberAccess(root, selector), path);
 			}
 			catch (InMemoryColumnException ex)
 			{
@@ -270,7 +270,7 @@ namespace Steverzag.QueryShaper
 			Expression value;
 			try
 			{
-				value = SelectorExpressions.CreateMemberAccess(root, selector);
+				value = ParseAt(() => SelectorExpressions.CreateMemberAccess(root, selector), path);
 			}
 			catch (InMemoryColumnException ex)
 			{
@@ -400,7 +400,7 @@ namespace Steverzag.QueryShaper
 			}
 		}
 
-		private static PropertySelector<T> ParseAt<T>(Func<PropertySelector<T>> parse, string path)
+		private static TResult ParseAt<TResult>(Func<TResult> parse, string path)
 		{
 			try
 			{

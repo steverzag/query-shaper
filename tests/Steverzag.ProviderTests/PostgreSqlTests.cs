@@ -20,6 +20,8 @@ namespace Steverzag.ProviderTests
 
 		public override bool ComputedDigitsCanOverflow => true;
 
+		public override bool HasGuidExtremes => false;
+
 		public override bool NullsSortHigh => true;
 
 		public override string? AccentFoldingSql => "unaccent(w.\"Text\")";
@@ -52,6 +54,7 @@ namespace Steverzag.ProviderTests
 	public sealed class PostgreSqlMapTests(PostgreSqlFixture fixture) : MapProviderTests<PostgreSqlFixture>(fixture);
 	public sealed class PostgreSqlColumnFreeRoundTests(PostgreSqlFixture fixture) : ColumnFreeRoundProviderTests<PostgreSqlFixture>(fixture);
 	public sealed class PostgreSqlDataErrorTests(PostgreSqlFixture fixture) : DataErrorProviderTests<PostgreSqlFixture>(fixture);
+	public sealed class PostgreSqlBooleanAggregateTests(PostgreSqlFixture fixture) : BooleanAggregateProviderTests<PostgreSqlFixture>(fixture);
 	public sealed class PostgreSqlDateTimeFilterTests(PostgreSqlFixture fixture) : DateTimeFilterProviderTests<PostgreSqlFixture>(fixture);
 
 	public sealed class PostgreSqlCursorPaginationTests(PostgreSqlFixture fixture) : CursorPaginationProviderTests<PostgreSqlFixture>(fixture);

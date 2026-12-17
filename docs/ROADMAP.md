@@ -2531,9 +2531,11 @@ reflection where possible, and go through every trick in the book.
       databases return the text there is), `Replace` of an empty text, decimal overflow and dates out of range. A null argument
       (`Substring(0, Number / 0)`) is a 500 on the databases too, and so are a negative length, `Sqrt` of a negative and `Log(0)` on
       SQL Server and PostgreSQL. Memory now gives what the databases agree on, else a 400 (owner).
-    - [ ] **R35** (prototyped 2026-12-17: `Max` of 1 and 0 gives the right rows on the three databases; to decide; bug, wider than reported): `Max` / `Min` of a `bool` is a 500 on SQL Server and PostgreSQL, and of a `Guid` on PostgreSQL.
-    - [ ] **R36** (minor): `Lines|Max(Quantity / 0)` as a key is a 500 on SQL Server. Not reproduced here yet.
-    - [ ] **R37** (message): a blend with only constant columns is a 400 that names `JoinRow`. Not reproduced here yet.
+    - [x] **R35** (built 2026-12-17, 153; bug, wider than reported): `Max` / `Min` of a `bool` is a 500 on SQL Server and PostgreSQL, and of a `Guid` on PostgreSQL.
+    - [x] **R36** (built 2026-12-17; minor): `Lines|Max(Quantity / 0)` as a key was a 500 on SQL Server: a key already settled to `null` was sent to it.
+    - [x] **R37** (built 2026-12-17): a blend with only constant columns was a 400 that names `JoinRow`. Rows in memory need no key, so it works now.
+    - [x] Overflow of a whole number in memory is a 400 (found here, built 2026-12-17, 154).
+    - [ ] Noticed, after 1.0: literals multiplied inside a value a database computes (`Number + 2000000000 * 2`) wrap, since EF computes them in C#.
     Shop's is in (2026-12-17): 124/124, `.http` 148/148, 156 vendor checks, N32 and N33 fixed, no regression over 6,700 requests compared on
     both versions; nothing it would stop 1.0 for. Reproduced here on the three databases; not built:
     - [x] **N34** (built 2026-12-17; bug, wider than reported): `Average` of an always-`null` `decimal`, `double` or `float` is a 500 on PostgreSQL and SQL Server.

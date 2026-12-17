@@ -111,7 +111,7 @@ namespace Steverzag.QueryShaper
 			object? result;
 			try
 			{
-				result = Expression.Lambda<Func<object?>>(Expression.Convert(value, typeof(object))).Compile()();
+				result = Expression.Lambda<Func<object?>>(Expression.Convert(CheckedArithmetic.Instance.Visit(value)!, typeof(object))).Compile()();
 			}
 			catch (Exception ex) when (ex is ArgumentException or FormatException or OverflowException or ArithmeticException or InvalidOperationException)
 			{

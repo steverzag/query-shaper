@@ -8,6 +8,7 @@ the EF family's tag, `queryshaper-entityframeworkcore-v<version>`.
 
 ### Fixed
 - The preset recognizes a square root, logarithm or `Substring` length the server refuses (errors 3623 and 537) as a request error.
+- `Max` and `Min` of a `bool` run (decision 153): `Max(Flag)` was a 500.
 
 ## [0.19.0-preview] - 2026-12-17
 

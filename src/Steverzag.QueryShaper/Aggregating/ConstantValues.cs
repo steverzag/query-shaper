@@ -42,7 +42,7 @@ namespace Steverzag.QueryShaper
 			=> value is null ? Expression.Constant(null, type) : ParameterHolder.Parameter(value, type);
 
 		private static object? Evaluate(Expression value)
-			=> Expression.Lambda<Func<object?>>(Expression.Convert(value, typeof(object))).Compile(preferInterpretation: true)();
+			=> Expression.Lambda<Func<object?>>(Expression.Convert(CheckedArithmetic.Instance.Visit(value)!, typeof(object))).Compile(preferInterpretation: true)();
 
 		private sealed class Folder : ExpressionVisitor
 		{

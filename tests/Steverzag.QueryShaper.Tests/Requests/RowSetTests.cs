@@ -487,5 +487,41 @@ namespace Steverzag.QueryShaper.Tests.Requests
 			Assert.Equal("columns[0]", ex.Path);
 			Assert.Contains("'ToUpper' isn't available", ex.Detail);
 		}
+
+		// N is 3 in row 1 and 1 in row 2, so only row 1 overflows.
+		private const string Numbers = "\"dataSource\": { \"rowSet\": \"numbers\" }";
+
+		private static readonly RowSet NumberRows = new(["N"], [["3"], ["1"]]);
+
+		/// <summary>A whole number out of its type's range is a 400 at its part, as on a database, where C# wraps it around.</summary>
+		[Theory]
+		[InlineData("columns[0]", """ "columns": ["N|ParseInt() * 2000000000"] """)]
+		[InlineData("columns[0]", """ "columns": ["N|ParseInt() + 2147483645"] """)]
+		[InlineData("columns[0]", """ "columns": ["-2147483647 - N|ParseInt()"] """)]
+		[InlineData("columns[0]", """ "columns": ["N|ParseLong() * 9000000000000000000"] """)]
+		[InlineData("columns[0]", """ "columns": ["-((N|ParseInt()) - 3 - 2147483647 - 1)"] """)]
+		[InlineData("columns[0]", """ "columns": ["2000000000 * 2"] """)]
+		[InlineData("let.x", """ "let": { "x": "2000000000 * 2" }, "columns": ["N", ":x"] """)]
+		[InlineData("filters", """ "columns": ["N"], "filters": [{ "field": "N|ParseInt() * 2000000000", "condition": "GreaterThan", "value": 0 }] """)]
+		[InlineData("order", """ "columns": ["N"], "order": [{ "field": "N|ParseInt() * 2000000000" }] """)]
+		[InlineData("groupBy", """ "groupBy": ["N|ParseInt() * 2000000000"], "columns": ["Count()"] """)]
+		[InlineData("columns[0]", """ "groupBy": ["N"], "columns": ["Sum(N|ParseInt() * 2000000000)"] """)]
+		[InlineData("having", """ "groupBy": ["N"], "columns": ["Count()"], "having": [{ "field": "Max(N|ParseInt() * 2000000000)", "condition": "GreaterThan", "value": 0 }] """)]
+		[InlineData("columns[1]", """ "let": { "x": "Sum(N|ParseInt() * 2000000000)" }, "columns": ["N", ":x"] """)]
+		public async Task AWholeNumberThatOverflows_IsARequestError_AtItsPart(string path, string rest)
+		{
+			var ex = await Rejected($$"""{ {{Numbers}}, {{rest}} }""", Context(("numbers", NumberRows)));
+
+			Assert.StartsWith(path, ex.Path);
+			Assert.Contains("range", ex.Detail);
+		}
+
+		[Fact]
+		public async Task AWholeNumberInRange_IsComputedAsBefore()
+		{
+			var page = await Table($$"""{ {{Numbers}}, "columns": ["N|ParseInt() * 700000000", "-(N|ParseInt())", "N|ParseLong() * 2000000000", "N|ParseInt() * 2000000000.0"] }""", Context(("numbers", NumberRows)));
+
+			Assert.Equal([2_100_000_000, -3, 6_000_000_000L, 6_000_000_000d], Rows(page)[0]);
+		}
 	}
 }

@@ -11,6 +11,7 @@ range it depends on. Releases are tagged `queryshaper-v<version>`.
 
 ### Added
 - `QueryPreset.DateTimeKindOf` (decision 152): the kind of `DateTime` a database compares a field with. A filter value is converted to it.
+- A preset's rewrite of a built-in can refuse a call by throwing a `SelectorParseException`, in columns, keys and orders too (decision 153).
 - `DataError.InvalidArgument` (decision 151): a function got a value it can't take. The square root of a negative number, the logarithm of
   zero and a negative length in `Substring` are a 400 on SQL Server and PostgreSQL, where they were a 500.
 
@@ -19,10 +20,14 @@ range it depends on. Releases are tagged `queryshaper-v<version>`.
   databases agree on a result, it's that one: `Substring` past the end of a text gives the text there is, a null argument gives `null`,
   `Replace` of an empty text changes nothing, and `Contains`, `StartsWith` and `EndsWith` of `null` are `false`. Anything else is a 400 at the part
   that has it: a date or a number out of range, a negative start or length.
+- On an upload or a blend, a whole number that overflows (`Quantity * 2000000000`) is a 400 at its part, as on a database (decision 154). It
+  wrapped around to a wrong number. So is a column, a key or a `let` computed only from literals, on any source.
+- A blend whose columns read no row (`Now()`, `1`) gives them for every row, as an upload does. It was a 400 about the database.
 
 ### Fixed
 - `Substring` with a start or length that is always `null` (`Substring(0, Number / 0)`) gives `null`, on a database too. It was a 500.
 - `Average` of a `decimal`, `double` or `float` that is always `null` gives `null`, as `Min` and `Max` do. It was a 500 on SQL Server and PostgreSQL.
+- `Max` or `Min` of an always-`null` value over a row's collection (`Lines|Max(Quantity / 0)`) works as a group key on SQL Server. It was a 500.
 
 ## [0.19.0-preview] - 2026-12-17
 

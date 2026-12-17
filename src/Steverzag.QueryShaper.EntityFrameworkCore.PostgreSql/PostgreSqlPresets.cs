@@ -22,7 +22,8 @@ namespace Steverzag.QueryShaper.EntityFrameworkCore
 		/// <summary>
 		/// The PostgreSQL preset. Members: one date or time member deep, members of all five date and time types. It sorts
 		/// every type and runs every condition. <c>Round</c> on a <see cref="double"/> runs in <c>numeric</c>, which has
-		/// <c>round(numeric, int)</c>; like every database's <c>ROUND</c>, it rounds a half away from zero. Accents are folded with <c>unaccent()</c>, so the database needs the
+		/// <c>round(numeric, int)</c>; like every database's <c>ROUND</c>, it rounds a half away from zero. <c>Max</c> and <c>Min</c> of a <see cref="bool"/> run over 1 and 0, and of a
+		/// <see cref="Guid"/> are a request error. Accents are folded with <c>unaccent()</c>, so the database needs the
 		/// <c>unaccent</c> extension for a search that ignores accents. A <see cref="DateTime"/> filter value is sent as the kind its
 		/// field needs (<see cref="QueryPreset.DateTimeKindOf"/>); for a column, <c>MappedOnly</c> reads which from the model.
 		/// </summary>
@@ -39,10 +40,16 @@ namespace Steverzag.QueryShaper.EntityFrameworkCore
 					t => t.TotalDays, t => t.TotalHours, t => t.TotalSeconds, t => t.TotalMilliseconds)
 				.RewriteBuiltIn(SelectorDefaults.MathRound, _ => true, RoundInNumeric.Instance.Visit)
 				.RewriteBuiltIn(SelectorDefaults.ToInt, IsFractional, TruncateFirst)
-				.RewriteBuiltIn(SelectorDefaults.ToLong, IsFractional, TruncateFirst),
+				.RewriteBuiltIn(SelectorDefaults.ToLong, IsFractional, TruncateFirst)
+				.RewriteBuiltIn(SelectorDefaults.MaxAggregateFunction, _ => true, built => Extreme(SelectorDefaults.MaxAggregateFunction, built))
+				.RewriteBuiltIn(SelectorDefaults.MinAggregateFunction, _ => true, built => Extreme(SelectorDefaults.MinAggregateFunction, built)),
 			FoldAccents = text => Expression.Call(Unaccent, Expression.Property(null, typeof(EF), nameof(EF.Functions)), text),
 			DateTimeKindOf = TimestampKinds.NoModel.Of,
 		};
+
+		private static Expression Extreme(string function, Expression built) => built.Type == typeof(Guid?)
+			? throw new SelectorParseException($"'{function}' isn't available for a Guid value.", function)
+			: BooleanExtremes.Rewrite(built);
 
 		private static bool IsFractional(Type? type) => type == typeof(double) || type == typeof(float) || type == typeof(decimal);
 
