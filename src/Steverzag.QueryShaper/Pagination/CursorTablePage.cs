@@ -16,7 +16,7 @@ namespace Steverzag.QueryShaper
 			Func<IReadOnlyList<object?>, string> encode, InMemoryTable? inMemory)
 		{
 			Columns = [.. columns];
-			Rows = rows;
+			Rows = ClockOnce.Read(rows);
 			PageSize = pageSize;
 			_valueCount = valueCount;
 			_encode = encode;

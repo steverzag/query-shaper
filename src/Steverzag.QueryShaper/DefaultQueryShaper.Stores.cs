@@ -41,8 +41,13 @@ namespace Steverzag.QueryShaper
 		private DefaultQueryShaper In(Store? store, object? context, bool pick = false)
 		{
 			var options = store is null ? _rootOptions : _rootOptions.WithPreset(store.Preset);
-			var policy = options.QueryPreset?.Policy is { IsAll: false } preset ? _appPolicy.And(preset) : _appPolicy;
-			return new DefaultQueryShaper(this, policy, context, options, store: store, switchStore: true, pickStore: pick);
+			return new DefaultQueryShaper(this, RequestPolicy(_appPolicy, options.QueryPreset), context, options, store: store, switchStore: true, pickStore: pick);
+		}
+
+		private static SelectorPolicy RequestPolicy(SelectorPolicy app, QueryPreset? preset)
+		{
+			var policy = app.And(NullAggregates.Settled);
+			return preset is null ? policy : policy.And(preset.Policy);
 		}
 
 		private DefaultQueryShaper InStoreOf(IReadOnlyList<UnionBranch> branches)

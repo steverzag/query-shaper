@@ -6,6 +6,12 @@ the EF family's tag, `queryshaper-entityframeworkcore-v<version>`.
 
 ## [Unreleased]
 
+### Added
+- Aggregates of a value that is always `null` (`Sum(Number / 0)`) are in the suite, in every part of a request.
+
+### Changed
+- `ComputedDigitsOutOfRange_WhereNoRowIsRead_AreARequestError` expects the precise message for the column.
+
 ## [0.18.2-preview] - 2026-12-17
 
 Packed with the EF family; published with 1.0. Built on `net10.0` against xUnit 2.9.2 (`xunit.assert`,

@@ -21,7 +21,7 @@ namespace Steverzag.QueryShaper
 			ArgumentNullException.ThrowIfNull(columns);
 			ArgumentNullException.ThrowIfNull(rows);
 			Columns = [.. columns];
-			_rows = rows;
+			_rows = ClockOnce.Read(rows);
 			_inMemory = inMemory;
 		}
 

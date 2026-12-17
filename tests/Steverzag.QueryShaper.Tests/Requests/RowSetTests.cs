@@ -390,6 +390,35 @@ namespace Steverzag.QueryShaper.Tests.Requests
 			Assert.Equal("page.size", page.Path);
 		}
 
+		/// <summary>Finding N32: over rows in memory, the clock is read once for the whole query, as a database reads it.</summary>
+		[Theory]
+		[InlineData("Now()")]
+		[InlineData("UtcNow()")]
+		[InlineData("Now()|AddDays(1)")]
+		public async Task TheClock_IsReadOncePerQuery(string clock)
+		{
+			var context = Context(("big", new RowSet(["N"], [.. Enumerable.Range(0, 5000).Select(i => new[] { i.ToString(CultureInfo.InvariantCulture) })])));
+
+			var groups = await Table($$"""{ "dataSource": { "rowSet": "big" }, "groupBy": ["{{clock}}"], "columns": ["Count()"] }""", context);
+			var rows = await Table($$"""{ "dataSource": { "rowSet": "big" }, "columns": ["N", "{{clock}}"], "page": { "size": 100 } }""", context);
+			var list = Shaper().Table(Enumerable.Range(0, 5000).Select(i => new Product { Id = i }).AsQueryable(), new TableRequest { GroupBy = [clock], Columns = ["Count()"] });
+
+			Assert.Equal(5000, Assert.Single(groups.Rows)[1]);
+			Assert.Single(rows.Rows.Select(r => r[1]).Distinct());
+			Assert.Equal(5000, Assert.Single(list.Rows)[1]);
+		}
+
+		/// <summary>Finding N33: a value that reads no row names what was wrong, as one that reads the row does.</summary>
+		[Theory]
+		[InlineData("3000000000|ToInt()", "A value is out of the range of ToInt(): it doesn't fit in an int.")]
+		[InlineData("2.5m|Round(50 + 49)", "The digits to round to must be from 0 to 28 for a decimal, not 99.")]
+		public async Task AValueThatReadsNoRow_FailsWithThePreciseMessage(string column, string detail)
+		{
+			var ex = await Rejected($$"""{ "dataSource": { "rowSet": "spends" }, "columns": ["Month", "{{column}}"] }""");
+
+			Assert.Equal(("columns[1]", detail), (ex.Path, ex.Detail));
+		}
+
 		[Fact]
 		public void ASecondResolver_Throws()
 			=> Assert.Throws<InvalidOperationException>(() => new ServiceCollection().AddQueryShaper<TwoRowSetResolversConfiguration>());

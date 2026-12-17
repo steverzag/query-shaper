@@ -21,7 +21,7 @@ namespace Steverzag.QueryShaper
 
 			try
 			{
-				return Literal(Evaluate(folded), value.Type);
+				return Literal(Evaluate(CheckedCasts.WrapValue(folded, path)), value.Type);
 			}
 			catch (Exception ex) when (ex is NotSupportedException or NotImplementedException)
 			{
@@ -34,6 +34,9 @@ namespace Steverzag.QueryShaper
 		}
 
 		public static bool IsConstant(Expression settled) => InMemoryFunctions.IsLiteral(settled);
+
+		public static bool IsAlwaysNull(Expression value)
+			=> (!value.Type.IsValueType || Nullable.GetUnderlyingType(value.Type) is not null) && Folder.IsNull(new Folder().Visit(value)!);
 
 		private static Expression Literal(object? value, Type type)
 			=> value is null ? Expression.Constant(null, type) : ParameterHolder.Parameter(value, type);
@@ -87,7 +90,7 @@ namespace Steverzag.QueryShaper
 
 			private static Expression As(Expression value, Type type) => value.Type == type ? value : Expression.Convert(value, type);
 
-			private static bool IsNull(Expression value) => TryEvaluate(value, out var result) && result is null;
+			public static bool IsNull(Expression value) => TryEvaluate(value, out var result) && result is null;
 
 			private static bool TryEvaluate(Expression value, out object? result)
 			{
@@ -137,7 +140,7 @@ namespace Steverzag.QueryShaper
 
 			protected override Expression VisitMember(MemberExpression node)
 			{
-				_found |= node.Expression is null && (!IsKnown(node.Member) || IsClock(node.Member));
+				_found |= ClockOnce.IsClock(node) || (node.Expression is null && !IsKnown(node.Member));
 				return base.VisitMember(node);
 			}
 
@@ -148,10 +151,6 @@ namespace Steverzag.QueryShaper
 			}
 
 			private static bool IsKnown(MemberInfo member) => member.DeclaringType is { } type && Known.Contains(type.Assembly);
-
-			private static bool IsClock(MemberInfo member)
-				=> (member.DeclaringType == typeof(DateTime) || member.DeclaringType == typeof(DateTimeOffset))
-					&& member.Name is nameof(DateTime.Now) or nameof(DateTime.UtcNow) or nameof(DateTime.Today);
 
 			private static bool IsRandom(MethodInfo method)
 				=> method.DeclaringType == typeof(Random)

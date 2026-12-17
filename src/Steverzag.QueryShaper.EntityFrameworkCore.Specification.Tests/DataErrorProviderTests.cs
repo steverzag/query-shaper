@@ -46,7 +46,7 @@ namespace Steverzag.QueryShaper.EntityFrameworkCore.Specification.Tests
 			var atColumn = await Assert.ThrowsAsync<QueryRequestException>(() => Shaper().TableAsync(context.Moments, column));
 			var inFilter = await Assert.ThrowsAsync<QueryRequestException>(() => Shaper().TableAsync(context.Moments, filter));
 
-			Assert.Equal(("columns[1]", detail), (atColumn.Path, atColumn.Detail));
+			Assert.Equal(("columns[1]", "The digits to round to must be from 0 to 15 for a double, not 99."), (atColumn.Path, atColumn.Detail));
 			Assert.Equal(("", detail + " The request's Round() calls: 'Round(2.5, 50 + 49)' at filters[0].field."), (inFilter.Path, inFilter.Detail));
 		}
 

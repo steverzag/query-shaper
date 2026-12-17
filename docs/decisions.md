@@ -5383,6 +5383,12 @@ author writes `If(Orders == 0, null, Revenue / Orders)`.
 6. `DivisionProviderTests` in the kit holds each provider to it: `int`, `double` and `decimal` divided by a value
    that's zero on one row give `null` there and the in-memory values elsewhere, and `x / y == null` filters in SQL.
 
+**Amended (owner, 2026-12-17, finding R33):**
+7. In a request, `Sum` of a value that is always `null` is `0`, and `Min` and `Max` are `null`, with nothing read: what rows in memory give.
+   Some databases refuse an aggregate of a bare `NULL`. The rule is the core's, since it's true of any source; a version per preset was
+   considered. The app's own selectors (maps, default orders) don't have it. `Max(If(Flag, Id / 0, Id / 0))` and
+   `Max(DateOnly("2000-01-01"))` still fail on SQL Server: after 1.0.
+
 ### 121: A client reads only messages the libraries wrote (2026-12-09)
 **Status:** accepted (owner, 2026-12-09). Prerelease sprint, theme 7, message style. To build.
 **Context:** the style is consistent (one or two sentences, what's wrong then what to do, names in single quotes,

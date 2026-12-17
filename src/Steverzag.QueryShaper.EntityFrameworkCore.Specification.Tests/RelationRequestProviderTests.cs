@@ -64,6 +64,8 @@ namespace Steverzag.QueryShaper.EntityFrameworkCore.Specification.Tests
 		public static readonly TheoryData<string> Requests =
 		[
 			"""{ "dataSource": { "source": "Leads" }, "columns": ["Id", "Visits|Count()", "Visits|Max(At)", "Tours|Sum(Fee)"] }""",
+			"""{ "dataSource": { "source": "Leads" }, "columns": ["Id", "Tours|Sum(Fee / 0)", "Tours|Max(Fee / 0)"], "order": [{ "column": 1 }] }""",
+			"""{ "dataSource": { "source": "Leads" }, "columns": ["Id"], "filters": [{ "field": "Tours|Sum(Fee / 0)", "condition": "Equals", "value": 0 }, { "field": "Tours|Min(Fee / 0)", "condition": "IsEmpty" }] }""",
 			"""
 			{ "dataSource": { "source": "Leads" },
 			  "filters": [{ "field": "Visits|Count()", "condition": "GreaterThan", "value": 0 }],

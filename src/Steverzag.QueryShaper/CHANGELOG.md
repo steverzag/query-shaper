@@ -9,6 +9,14 @@ range it depends on. Releases are tagged `queryshaper-v<version>`.
 
 ## [Unreleased]
 
+### Fixed
+- `Sum`, `Min` and `Max` of a value that is always `null` (`Sum(Id / 0)`, `Lines|Max(Quantity / 0)`) give `0`, `null` and `null`, as
+  in memory, in every part of a request. On SQL Server they were a 500, and some were one on PostgreSQL.
+- Over rows in memory (row sets, blends, lists), a table reads the clock once, as a database does: `Now()` as a `groupBy` key gives
+  one group, and as a column the same value in every row. It was read once per row.
+- A column, key or order that reads no row and can't be computed says what was wrong again ("it doesn't fit in an int", "from 0 to
+  28 for a decimal, not 99"), on a database too. `0.18.2-preview` listed every possible cause.
+
 ## [0.18.2-preview] - 2026-12-17
 
 Fixes from the demos' `0.18.1-preview` reports. Depends on Steverzag.PropertySelectors `[0.14.1-preview, 0.15.0-a)`, as before.

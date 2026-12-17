@@ -67,6 +67,12 @@ namespace Steverzag.QueryShaper.EntityFrameworkCore.Specification.Tests
 			"""{ "let": { "z": "0" }, "groupBy": ["Flag", "Id / :z"], "columns": ["Count()"], "order": [{ "column": 1 }, { "column": 0 }] }""",
 			"""{ "groupBy": ["Id / 0 == 1"], "columns": ["Count()"] }""",
 			"""{ "groupBy": ["If(1 > 0, 1, Id)"], "columns": ["Count() / 0", "Count()"], "order": [{ "column": 1 }, { "field": "Count() / 0" }] }""",
+			"""{ "groupBy": ["Flag"], "columns": ["Sum(Id / 0)", "Min(Id / 0)", "Max(1 / 0)", "Sum(Real / 0)", "Sum(Id / 0) + Count()", "Average(Id / 0)"] }""",
+			"""{ "let": { "z": "0" }, "groupBy": ["Flag"], "columns": ["Sum(Id / :z)", "Max(If(1 > 0, Id / 0, Id))"] }""",
+			"""{ "groupBy": ["Flag"], "columns": ["Count()"], "order": [{ "field": "Sum(Id / 0)" }, { "field": "Max(Id / 0)" }, { "column": 0, "direction": "Descending" }] }""",
+			"""{ "groupBy": ["Flag"], "columns": ["Count()"], "having": [{ "field": "Sum(Id / 0)", "condition": "Equals", "value": 0 }, { "field": "Min(Id / 0)", "condition": "IsEmpty" }] }""",
+			"""{ "let": { "s": "Sum(Id / 0)", "m": { "selector": "Max(Id / 0)", "over": "all" } }, "columns": ["Id", ":s", ":m"] }""",
+			"""{ "let": { "s": "Sum(Id / 0)", "m": { "selector": "Max(Id / 0)", "over": "all" } }, "columns": [":s", ":m"], "order": [{ "field": ":s" }] }""",
 		];
 
 		private IQueryShaper Shaper()

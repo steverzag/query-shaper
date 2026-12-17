@@ -68,7 +68,7 @@ columns[1].
 - In memory (row sets, a blend's top layer), a cast or a `Round`'s digits out of range is a 400 at the part that has it
   (`columns[1]`).
 - A `let` value computed in memory maps the same way, at its path (`let.far`).
-- **Division by zero isn't an error:** it gives `null`, in memory and in every database.
+- **Division by zero isn't an error:** it gives `null`, in memory and in every database. `Sum` skips nulls, so `Sum(Price / 0)` is `0`.
 - A query you run yourself, outside the readers, gets the provider's exception. SQLite rarely fails at all: arithmetic
   past a `long` becomes a real, and date arithmetic past its range gives `null`.
 

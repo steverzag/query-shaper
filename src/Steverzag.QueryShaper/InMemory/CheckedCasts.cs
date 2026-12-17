@@ -9,6 +9,8 @@ namespace Steverzag.QueryShaper
 
 		private string _path = "columns";
 
+		internal static Expression WrapValue(Expression value, string path) => new CheckedCasts { _path = path }.Visit(value);
+
 		internal static Expression Wrap(Expression rows, IReadOnlyList<TableColumn> columns, bool exactColumns)
 		{
 			var visitor = new CheckedCasts();

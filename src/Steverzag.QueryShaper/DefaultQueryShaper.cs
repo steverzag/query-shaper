@@ -365,9 +365,7 @@ namespace Steverzag.QueryShaper
 				throw new InvalidOperationException(
 					$"{nameof(QueryShaperOptions)}: the {nameof(QueryShaperOptions.QueryPreset)} has startup steps that haven't run (such as MappedOnly<TDbContext>()); register the shaper with AddQueryShaper.");
 			}
-			_policy = _options.QueryPreset?.Policy is { IsAll: false } preset
-				? _options.SelectorPolicy.And(preset)
-				: _options.SelectorPolicy;
+			_policy = RequestPolicy(_options.SelectorPolicy, _options.QueryPreset);
 			_unboundPolicy = _policy;
 			_appPolicy = _options.SelectorPolicy;
 			_rootOptions = _options;
