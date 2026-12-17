@@ -2491,8 +2491,10 @@ reflection where possible, and go through every trick in the book.
     higher minimums matter, since NuGet takes the lowest version a range allows. No suppressions. Release tests:
     PropertySelectors 3179 (6 skipped), QueryShaper 2105 (1 skipped), provider tests 1670. The packed packages refuse the crashing
     text in a throwaway app. Parser speed: same as `0.14.0-preview` in alternating runs, same allocations.
-  - [ ] 8n. Publish (owner), tag, raise the baselines to `0.14.1-preview` and `0.18.1-preview`, deprecate the older versions on nuget.org
-    (critical bugs), move both demos.
+  - [x] 8n. Published (owner, 2026-12-16); baselines raised to `0.14.1-preview` and `0.18.1-preview`; all 7 repack clean.
+  - [ ] 8o. Deprecate the versions with the crash on nuget.org (owner).
+  - [ ] 8p. Demo recheck: briefs `docs/demos/shapely-lens-0.18.1-brief.md` and `shapely-shop-0.18.1-brief.md` written 2026-12-16, tried on
+    throwaway copies (package bump only, all tests pass). To send, then take the reports (Lens from R31, shop from N30).
   - [ ] 8d. Brief `shapely-lens` and `shapely-shop` (both on PropertySelectors `0.11.0-preview` / QueryShaper
     `0.15.0-preview`): the upgrade guide `docs/upgrading-to-1.0.md` covers every change since; Lens must set
     `MaxBlendSides` for its blends (122). Findings logged in their ROADMAP sections.
