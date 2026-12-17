@@ -6,6 +6,11 @@ the EF family's tag, `queryshaper-entityframeworkcore-v<version>`.
 
 ## [Unreleased]
 
+## [0.19.1-preview] - 2026-12-17
+
+Built against `Npgsql.EntityFrameworkCore.PostgreSQL` 10.0.4 on `net10.0`; depends on
+Steverzag.QueryShaper.EntityFrameworkCore `0.19.1-preview`.
+
 ### Fixed
 - A `DateTime` filter value works with `Z`, with an offset and with neither, on every field (decision 152). Each field took one form, and the
   other was a 500: `"2026-11-20"` on a `timestamptz` column, `"2026-11-20T00:00:00Z"` on `.Date` of a `DateTimeOffset`. One with neither is

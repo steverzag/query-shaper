@@ -11,6 +11,12 @@ against and the Steverzag.QueryShaper range it depends on. Releases are tagged
 
 ## [Unreleased]
 
+## [0.19.1-preview] - 2026-12-17
+
+`MappedOnly` helps PostgreSQL read date filters, and QueryShaper's fixes: see its `[0.19.1-preview]` notes. Built against EF Core 10
+(`Microsoft.EntityFrameworkCore` 10.0.15) on `net10.0`. Depends on Steverzag.QueryShaper `[0.19.1-preview, 0.20.0-a)`. A patch;
+package validation passes against `0.19.0-preview`.
+
 ### Added
 - `IDateTimeKinds` (decision 152), for a provider package whose database refuses one kind of `DateTime`: `MappedOnly` gives it the model.
 

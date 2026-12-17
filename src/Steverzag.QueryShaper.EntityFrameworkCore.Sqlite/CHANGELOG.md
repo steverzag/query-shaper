@@ -6,6 +6,11 @@ the EF family's tag, `queryshaper-entityframeworkcore-v<version>`.
 
 ## [Unreleased]
 
+## [0.19.1-preview] - 2026-12-17
+
+Built against `Microsoft.EntityFrameworkCore.Sqlite` 10.0.15 on `net10.0`; depends on
+Steverzag.QueryShaper.EntityFrameworkCore `0.19.1-preview`.
+
 ### Fixed
 - The preset recognizes a `decimal` computed past its range as a request error.
 

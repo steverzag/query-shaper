@@ -186,7 +186,7 @@ Changes with no rename, which a test of yours may notice.
 | Invalid options, and a map or default order the preset can't run, failed when the shaper was first resolved: the app started, and its shaper requests were 500s | The host doesn't start | Decision 145. ASP.NET Core and any generic host, with nothing to call: an eager `GetRequiredService<IQueryShaper>()` after `Build()` can go. With no host, still the first resolve. `MappedOnly<TDbContext>()` builds the EF model at host start. |
 | The async readers resumed on the caller's synchronization context | `ConfigureAwait(false)` everywhere | Code after `await shaper.TableAsync(…)` in a UI app (WPF, WinForms) is back on its context as usual; only the libraries' own continuations changed. |
 | No trimming annotations | `[RequiresUnreferencedCode]` and `[RequiresDynamicCode]` on the entry points | Decision 128. An app that trims or publishes AOT sees the warnings; the libraries make no AOT promise. |
-| On an upload or a blend, a value .NET couldn't compute for one row was a 500 | What the databases give, or a 400 at the part | Decision 151. `Substring` past the end gives the text there is, as in SQL. A date or a number out of range, or a negative length, is a 400. |
+| On an upload or a blend, a value .NET couldn't compute for one row was a 500 | What the databases give, or a 400 at the part | Decision 151. `Substring` past the end gives the text there is, as in SQL. A date or a number out of range, or a negative length, is a 400. So is a whole number that overflows, which wrapped around to a wrong number (decision 154). |
 
 ## From an older preview
 

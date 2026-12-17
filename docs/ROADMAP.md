@@ -2543,6 +2543,10 @@ reflection where possible, and go through every trick in the book.
     - [x] **N35** (built 2026-12-17, 152; bug, wider than reported), PostgreSQL: a date filter value works with `Z` or without it, depending on the column, and the other form
       is a 500. A plain `DateTime` (`timestamptz`) needs `Z`: `"2026-11-20"` fails. `.Date` of a `DateTimeOffset` needs none. Both work now (owner).
     - [x] **N36** (docs, done): each side of a blend reads its own clock.
+  - [x] **8w. Patch preview** for R34 to R37, N34 to N36 and the overflow (packed 2026-12-17, not published): QueryShaper and the EF family
+    `0.19.1-preview`; PropertySelectors stays at `0.14.1-preview`. Ranges `[0.14.1-preview, 0.15.0-a)` and `[0.19.1-preview, 0.20.0-a)`. No
+    suppressions. Release tests: PropertySelectors 3179 (6 skipped), QueryShaper 2152 (1 skipped), provider tests 1884. The packed
+    packages checked in a throwaway app: R34, N34 and the overflow.
   - [ ] 8d. Brief `shapely-lens` and `shapely-shop` (both on PropertySelectors `0.11.0-preview` / QueryShaper
     `0.15.0-preview`): the upgrade guide `docs/upgrading-to-1.0.md` covers every change since; Lens must set
     `MaxBlendSides` for its blends (122). Findings logged in their ROADMAP sections.

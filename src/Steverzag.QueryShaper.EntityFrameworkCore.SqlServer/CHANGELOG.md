@@ -6,6 +6,11 @@ the EF family's tag, `queryshaper-entityframeworkcore-v<version>`.
 
 ## [Unreleased]
 
+## [0.19.1-preview] - 2026-12-17
+
+Built against `Microsoft.EntityFrameworkCore.SqlServer` 10.0.15 on `net10.0`; depends on
+Steverzag.QueryShaper.EntityFrameworkCore `0.19.1-preview`.
+
 ### Fixed
 - The preset recognizes a square root, logarithm or `Substring` length the server refuses (errors 3623 and 537) as a request error.
 - `Max` and `Min` of a `bool` run (decision 153): `Max(Flag)` was a 500.

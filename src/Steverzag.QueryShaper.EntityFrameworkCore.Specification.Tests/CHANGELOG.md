@@ -6,6 +6,11 @@ the EF family's tag, `queryshaper-entityframeworkcore-v<version>`.
 
 ## [Unreleased]
 
+## [0.19.1-preview] - 2026-12-17
+
+Packed with the EF family; published with 1.0. Built on `net10.0` against xUnit 2.9.2 (`xunit.assert`,
+`xunit.extensibility.core`); depends on Steverzag.QueryShaper.EntityFrameworkCore `0.19.1-preview`.
+
 ### Added
 - `DateTimeFilterProviderTests`: a date filter value in every form. A provider package adds its subclass.
 - `BooleanAggregateProviderTests`: `Max` and `Min` of a `bool` and of a `Guid`. `ProviderFixture.HasGuidExtremes` says whether the database has the second.

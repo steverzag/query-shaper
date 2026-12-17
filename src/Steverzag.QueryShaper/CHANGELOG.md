@@ -9,6 +9,12 @@ range it depends on. Releases are tagged `queryshaper-v<version>`.
 
 ## [Unreleased]
 
+## [0.19.1-preview] - 2026-12-17
+
+The fixes from the demos' `0.19.0-preview` reports: values .NET or the database can't compute are a 400 at their part, or the
+result the databases give. Depends on Steverzag.PropertySelectors `[0.14.1-preview, 0.15.0-a)`, as before. Targets `net10.0` only. A
+patch; package validation passes against `0.19.0-preview`.
+
 ### Added
 - `QueryPreset.DateTimeKindOf` (decision 152): the kind of `DateTime` a database compares a field with. A filter value is converted to it.
 - A preset's rewrite of a built-in can refuse a call by throwing a `SelectorParseException`, in columns, keys and orders too (decision 153).
