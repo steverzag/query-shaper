@@ -2466,7 +2466,27 @@ reflection where possible, and go through every trick in the book.
     suppressions deleted; all 7 repack clean.
   - [ ] 8j. Demo recheck: briefs `docs/demos/shapely-lens-0.18-brief.md` and `shapely-shop-0.18-brief.md` written 2026-12-16,
     their steps tried on throwaway copies (Lens 259/260, the one failure pins R9; shop 124/124). Lens's stores were missing
-    from its code again. To send, then take the reports (Lens from R26, shop from N27).
+    from its code again. Sent 2026-12-16. **Both reports in 2026-12-16: no regressions** (Lens 277/277, 22 saved reports and 30
+    `.http` the same; shop 124/124, `.http` 148/148, 156 vendor checks). Both stores use the app's whole context as their
+    database. Findings, in each demo's `docs/FINDINGS.md`, none decided yet:
+    - [ ] **N27** (bug, 0.17 too; the shop wants it before 1.0): a comparison (`1 > 0`) or a literal `let` as the only `groupBy` key is a
+      500 on an EF source (`GroupBy(o => @p)`).
+    - [ ] **N28** (rough edge): a store with a preset and no `o.QueryPreset`: unbound shapers have no rules and nothing says so. Asks for
+      a startup warning.
+    - [ ] **N29** (message): `Subtotal|Round(50 + 49)` on PostgreSQL blames a cast.
+    - [ ] **R26** (docs): the `RoundAway` recipe in `configuration.md` needs its `double` overload: `2.5|RoundAway(0)` is a 400.
+    - [ ] **R27** (docs): the changelog's `Price|Round(50 + 49)` is a 400 only where it runs in .NET.
+    - [ ] **R28** (bug, minor): grouped completion inside `Count(` offers the aggregates.
+    - [ ] **R29** (message): `RoundAway(-1)` in memory is reported as "Round()'s digits".
+    - [ ] **R30** (docs): "Several databases" doesn't mention making the context the store's database.
+  - [x] **8k. Stack overflow on an invalid nested argument** (found 2026-12-16, from a CI failure of 2026-12-11): the registry parsed a
+    failed argument again inside the `catch`, which keeps the failed parse on the stack, so ~12 nested calls (~80 characters)
+    ended the process on a 1.5 MB stack, through a QueryShaper filter too. The second parse and the per-level rethrows
+    are outside their `catch` now. Tests: `SelectorLimitsTests.AnErrorInNestedArguments_DoesNotExhaustTheStack`, two more
+    shapes in `ParserPropertyTests`. The CI failure itself was `SelectorLimitsTests` raising the global limits in parallel with
+    the property tests; it runs alone now.
+  - [ ] 8l. Publish the fix before 1.0: PropertySelectors, and QueryShaper with a higher minimum, since NuGet takes the lowest
+    PropertySelectors a range allows.
   - [ ] 8d. Brief `shapely-lens` and `shapely-shop` (both on PropertySelectors `0.11.0-preview` / QueryShaper
     `0.15.0-preview`): the upgrade guide `docs/upgrading-to-1.0.md` covers every change since; Lens must set
     `MaxBlendSides` for its blends (122). Findings logged in their ROADMAP sections.
