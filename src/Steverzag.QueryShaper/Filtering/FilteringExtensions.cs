@@ -220,7 +220,7 @@ namespace Steverzag.QueryShaper.Linq
 			}
 			else if (propertyType == typeof(DateTime) && !isInOrNotInCondition)
 			{
-				Expression Value() => ParameterHolder.Parameter(ReadTemporal(filter, propertyType, v => (DateTime)v), propertyExpression.Type);
+				Expression Value() => ParameterHolder.Parameter(ParameterHolder.For(propertyExpression, ReadTemporal(filter, propertyType, v => (DateTime)v)), propertyExpression.Type);
 				return filter.Condition switch
 				{
 					FilterCondition.GreaterThan => Expression.GreaterThan(propertyExpression, Value()),
@@ -434,6 +434,11 @@ namespace Steverzag.QueryShaper.Linq
 			// or Enumerable.Contains can't be called with it.
 			var itemType = propertyExpression.Type;
 			var list = CreateTypedValueList(itemType, valuesList, filter);
+			for (var i = 0; i < list.Count; i++)
+			{
+				if (list[i] is DateTime date)
+					list[i] = ParameterHolder.For(propertyExpression, date);
+			}
 
 			if (ParameterHolder.UsesScalarParameters(itemType))
 				return ParameterHolder.AnyEquals(list, propertyExpression);

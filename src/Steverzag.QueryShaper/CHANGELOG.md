@@ -10,6 +10,7 @@ range it depends on. Releases are tagged `queryshaper-v<version>`.
 ## [Unreleased]
 
 ### Added
+- `QueryPreset.DateTimeKindOf` (decision 152): the kind of `DateTime` a database compares a field with. A filter value is converted to it.
 - `DataError.InvalidArgument` (decision 151): a function got a value it can't take. The square root of a negative number, the logarithm of
   zero and a negative length in `Substring` are a 400 on SQL Server and PostgreSQL, where they were a 500.
 

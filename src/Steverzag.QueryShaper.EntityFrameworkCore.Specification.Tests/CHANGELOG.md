@@ -7,6 +7,7 @@ the EF family's tag, `queryshaper-entityframeworkcore-v<version>`.
 ## [Unreleased]
 
 ### Added
+- `DateTimeFilterProviderTests`: a date filter value in every form. A provider package adds its subclass.
 - Values a function can't take, a `decimal` overflow, averages of `null`, and texts read on a row set as on the database.
 
 ## [0.19.0-preview] - 2026-12-17

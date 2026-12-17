@@ -61,7 +61,12 @@ namespace Steverzag.QueryShaper.EntityFrameworkCore
 		{
 			ArgumentNullException.ThrowIfNull(preset);
 			ArgumentNullException.ThrowIfNull(model);
-			return preset with { Policy = Optional(Mapped(preset.Policy, model), model), Navigations = Navigations(model, preset.Navigations) };
+			return preset with
+			{
+				Policy = Optional(Mapped(preset.Policy, model), model),
+				Navigations = Navigations(model, preset.Navigations),
+				DateTimeKindOf = preset.DateTimeKindOf?.Target is IDateTimeKinds kinds ? kinds.With(model).Of : preset.DateTimeKindOf,
+			};
 		}
 
 		private static IModel ModelOf<TDbContext>(IServiceProvider services)

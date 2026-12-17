@@ -155,6 +155,23 @@ culture-invariant:
 
 Anything else (`15/03/2024`, a space instead of `T`, `9:30`, `24:00`) is rejected with the expected format.
 
+#### Dates and the user's day
+
+A date with no `Z` or offset doesn't say whose day it is. If your app stores its dates in UTC, `"2026-11-20"` is the UTC day, which in
+Madrid (an hour ahead) starts at 01:00. An order placed there at 00:30 on the 20th is stored as the 19th at 23:30, so it isn't in
+`CreatedAt >= "2026-11-20"`.
+
+Only the client knows the user's time zone, so it sends the start and the end of the user's day with the offset:
+
+```json
+"filters": [
+  { "field": "CreatedAt", "condition": "GreaterThanOrEqual", "value": "2026-11-20T00:00:00+01:00" },
+  { "field": "CreatedAt", "condition": "LessThan", "value": "2026-11-21T00:00:00+01:00" }
+]
+```
+
+Don't use `CreatedAt.Date` for this: the database works out that day itself, whatever the client sends.
+
 **Length.** A text value longer than `MaxValueLength` (1,000 characters) is rejected, each text in a list on its own.
 
 **A missing value** (`null`) works only with `IsEmpty` and `IsNotEmpty`. With `Equals`, `NotEquals` or a comparison it's

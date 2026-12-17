@@ -29,6 +29,7 @@ either direction.
 | `UnsupportedConditions` | The filter conditions it can't run correctly on a type. A filter that uses one is a 400 at `filters[i].condition`. |
 | `FoldAccents` | How it folds accents for a search configured with `ignoreAccents`; `null` when it can't, and then a shaper with such a search fails to start. |
 | `Navigations` | Which members a join may follow. Set by `MappedOnly`. |
+| `DateTimeKindOf` | For a database that refuses one kind of `DateTime`: which one a field is compared with. Filter values are converted to it. Only PostgreSQL's preset sets it. |
 | `RecognizeDataError` | Recognizes the database's own errors for a failure caused by the data (an overflow), so a read turns it into a 400. See [errors](../concepts/errors.md#the-datas). |
 
 A preset is a record: change one part with `with`.
@@ -226,8 +227,11 @@ any `LIKE '%x%'`.
 ## Values
 
 - **Dates on PostgreSQL.** Npgsql writes only a UTC `DateTime` to a `timestamptz`, so a date literal needs `Z`
-  (`DateTime("2026-01-01T00:00:00Z")`), and `Now()` against a UTC column fails: use `UtcNow()`. A filter value with `Z` or
-  an offset is converted to UTC for you.
+  (`DateTime("2026-01-01T00:00:00Z")`), and `Now()` against a UTC column fails: use `UtcNow()`. A filter value
+  works with `Z`, with an offset or with neither: the preset sends it as its field needs, and one with neither is read as UTC. For a
+  column, `MappedOnly` reads from the model whether it has a time zone; without it, a column's value is sent as it was written,
+  as in a union's own filters.
+  See [dates and the user's day](requests.md#dates-and-the-users-day).
 - **Decimals on SQL Server.** SQL Server would round a `decimal` parameter to the scale EF gives it (`decimal(18,2)`),
   so `SqlServerPresets.Default` writes `decimal` values into the query instead (`InlineValuesOf(typeof(decimal))`). Each
   distinct value compiles its own query.

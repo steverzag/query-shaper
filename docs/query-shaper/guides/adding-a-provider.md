@@ -16,6 +16,7 @@ provider test kit, `Steverzag.QueryShaper.EntityFrameworkCore.Specification.Test
 | `UnsortableTypes` | The types it can't `ORDER BY`. |
 | `UnsupportedConditions` | The filter conditions it gets wrong or can't run on a type, as `UnsupportedCondition(type, condition)`. |
 | `FoldAccents` | How to fold a column's accents for a search with `ignoreAccents`, or `null` when it can't. |
+| `DateTimeKindOf` | Only if the provider refuses one kind of `DateTime`: which kind each field is compared with. Implement `IDateTimeKinds` to read the columns from the model too. |
 | `RecognizeDataError` | Its own error codes for a value out of range (`DataError.Overflow`, `DataError.DateOutOfRange`). The SQL standard's `SQLSTATE` codes are recognized without it. |
 
 `Navigations` is filled by `MappedOnly`, so a preset leaves it alone.

@@ -6,6 +6,11 @@ the EF family's tag, `queryshaper-entityframeworkcore-v<version>`.
 
 ## [Unreleased]
 
+### Fixed
+- A `DateTime` filter value works with `Z`, with an offset and with neither, on every field (decision 152). Each field took one form, and the
+  other was a 500: `"2026-11-20"` on a `timestamptz` column, `"2026-11-20T00:00:00Z"` on `.Date` of a `DateTimeOffset`. One with neither is
+  read as UTC. For columns, use `MappedOnly`.
+
 ## [0.19.0-preview] - 2026-12-17
 
 No change of its own: it moves with the EF family. Built against `Npgsql.EntityFrameworkCore.PostgreSQL` 10.0.4 on

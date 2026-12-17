@@ -6132,3 +6132,18 @@ PostgreSQL return the text there is.
 3. PropertySelectors on its own keeps C#'s behavior (138), and so does a list an app passes itself.
 4. `DataError.InvalidArgument`: a value a function can't take, on a database. SQLSTATE `22011`, `2201E`, `2201F`; SQL Server's 537 and 3623.
 **Considered:** a 400 for a short text (closer to C#, but one name still blocks a report that works on a database).
+
+### 152: A date filter value is sent as the kind its field takes (2026-12-17)
+**Status:** accepted (owner, 2026-12-17); built 2026-12-17. Settles N35.
+**Context:** PostgreSQL has a timestamp with a time zone and one without, and Npgsql refuses a `DateTime` of the other's kind. A client
+had to know which form (`Z` or not) each field wants, and the wrong one was a 500. SQL Server and SQLite take both.
+**Decision:**
+1. `QueryPreset.DateTimeKindOf` says which kind a field is compared with, and the core converts the value. A value with `Z` or an offset
+   is converted to UTC; one with neither is read as UTC there. The core names no database.
+2. PostgreSQL's preset answers for computed fields (`.Date`, `UtcDateTime`, `Now()`, `Max(…)`), and for columns from the model `MappedOnly`
+   reads. A field it doesn't know gets the value as written, as before.
+   `MappedOnly` gives the model to a public `IDateTimeKinds`, so another provider package can do the same.
+3. The library guesses no time zone. A user's own day is two moments with offsets, which the client sends (documented).
+**Limits:** a union's own filters still need the form its columns take (`Z` on a `timestamptz`), and so does a date written in a selector
+(`DateTime("2026-01-01T00:00:00Z")`).
+**Considered:** a 400 that names the form to send (the client still has to know each field's); the server's time zone (a hidden choice).

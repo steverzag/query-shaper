@@ -106,7 +106,7 @@ namespace Steverzag.QueryShaper
 
 		public SelectorPolicy Policy => _policy;
 
-		private TResult WithValues<TResult>(Func<TResult> build) => ParameterHolder.Using(_policy.InlinedTypes, build);
+		private TResult WithValues<TResult>(Func<TResult> build) => ParameterHolder.Using(_policy.InlinedTypes, _options.QueryPreset?.DateTimeKindOf, build);
 
 		public IReadOnlyList<SourceDescription> DescribeSources(int depth = 2)
 		{

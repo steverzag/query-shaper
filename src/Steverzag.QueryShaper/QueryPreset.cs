@@ -104,6 +104,15 @@ namespace Steverzag.QueryShaper
 		/// </summary>
 		public Func<Exception, DataError?>? RecognizeDataError { get; init; }
 
+		/// <summary>
+		/// The kind of <see cref="DateTime"/> the engine compares a field with, for an engine that refuses the other one:
+		/// receives the field's expression, and returns <see cref="DateTimeKind.Utc"/>, <see cref="DateTimeKind.Unspecified"/>, or
+		/// <see langword="null"/> when either works or the field isn't known. A client's filter value is given that kind: one with
+		/// <c>Z</c> or an offset is converted to UTC, and one without is read as UTC. <see langword="null"/> (the default) sends
+		/// every value as it was read.
+		/// </summary>
+		public Func<Expression, DateTimeKind?>? DateTimeKindOf { get; init; }
+
 		private ImmutableArray<Func<IServiceProvider, QueryPreset, QueryPreset>> StartupSteps { get; init; } = [];
 
 		/// <summary>

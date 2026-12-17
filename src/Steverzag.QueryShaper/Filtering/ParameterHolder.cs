@@ -22,19 +22,29 @@ namespace Steverzag.QueryShaper
 		[ThreadStatic]
 		private static IReadOnlySet<Type>? _inlined;
 
-		internal static T Using<T>(IReadOnlySet<Type> inlined, Func<T> build)
+		[ThreadStatic]
+		private static Func<Expression, DateTimeKind?>? _dateTimeKindOf;
+
+		internal static T Using<T>(IReadOnlySet<Type> inlined, Func<Expression, DateTimeKind?>? dateTimeKindOf, Func<T> build)
 		{
-			var previous = _inlined;
+			var (previous, previousKindOf) = (_inlined, _dateTimeKindOf);
 			_inlined = inlined.Count == 0 ? null : inlined;
+			_dateTimeKindOf = dateTimeKindOf;
 			try
 			{
 				return build();
 			}
 			finally
 			{
-				_inlined = previous;
+				(_inlined, _dateTimeKindOf) = (previous, previousKindOf);
 			}
 		}
+
+		// The value for a comparison with the field, as the kind the engine takes there. A UTC value keeps its clock time.
+		internal static DateTime For(Expression field, DateTime value)
+			=> _dateTimeKindOf?.Invoke(field) is { } kind
+				? DateTime.SpecifyKind(value.Kind == DateTimeKind.Local ? value.ToUniversalTime() : value, kind)
+				: value;
 
 		private static bool Inlined(Type type) => _inlined is { } inlined && inlined.Contains(Nullable.GetUnderlyingType(type) ?? type);
 

@@ -11,6 +11,12 @@ against and the Steverzag.QueryShaper range it depends on. Releases are tagged
 
 ## [Unreleased]
 
+### Added
+- `IDateTimeKinds` (decision 152), for a provider package whose database refuses one kind of `DateTime`: `MappedOnly` gives it the model.
+
+### Changed
+- `MappedOnly` also tells the PostgreSQL preset which `DateTime` columns have a time zone (decision 152).
+
 ## [0.19.0-preview] - 2026-12-17
 
 No change of its own: it brings QueryShaper's, one break included, see its `[0.19.0-preview]` notes. Built against EF Core 10

@@ -52,6 +52,7 @@ namespace Steverzag.ProviderTests
 	public sealed class PostgreSqlMapTests(PostgreSqlFixture fixture) : MapProviderTests<PostgreSqlFixture>(fixture);
 	public sealed class PostgreSqlColumnFreeRoundTests(PostgreSqlFixture fixture) : ColumnFreeRoundProviderTests<PostgreSqlFixture>(fixture);
 	public sealed class PostgreSqlDataErrorTests(PostgreSqlFixture fixture) : DataErrorProviderTests<PostgreSqlFixture>(fixture);
+	public sealed class PostgreSqlDateTimeFilterTests(PostgreSqlFixture fixture) : DateTimeFilterProviderTests<PostgreSqlFixture>(fixture);
 
 	public sealed class PostgreSqlCursorPaginationTests(PostgreSqlFixture fixture) : CursorPaginationProviderTests<PostgreSqlFixture>(fixture);
 
