@@ -8,7 +8,7 @@
 
   <PropertyGroup>
     <IsPackable>true</IsPackable>
-    <VersionPrefix>0.18.2</VersionPrefix>
+    <VersionPrefix>0.19.0</VersionPrefix>
     <VersionSuffix>preview</VersionSuffix>
     <Authors>steverzag</Authors>
     <Copyright>Copyright (c) 2026 steverzag</Copyright>
@@ -25,7 +25,7 @@
     <SymbolPackageFormat>snupkg</SymbolPackageFormat>
 
     <EnablePackageValidation>true</EnablePackageValidation>
-    <PackageValidationBaselineVersion>0.18.2-preview</PackageValidationBaselineVersion>
+    <PackageValidationBaselineVersion>0.19.0-preview</PackageValidationBaselineVersion>
   </PropertyGroup>
 
   <PropertyGroup Condition="'$(GITHUB_ACTIONS)' == 'true'">

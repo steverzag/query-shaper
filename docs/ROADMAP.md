@@ -2518,6 +2518,13 @@ reflection where possible, and go through every trick in the book.
     - [x] **R33** (bug, wider than reported): `Sum` / `Min` / `Max` of a value that is always `null` was a 500 on SQL Server in every part of a
       request, and on PostgreSQL for `Sum`, and for `Min` / `Max` in `having`. A rule in the core (`NullAggregates`, 120.7; owner). Unreleased.
       After 1.0, on SQL Server: `Max(If(Flag, Id / 0, Id / 0))` and `Max(DateOnly("2000-01-01"))`.
+  - [x] **8t. Preview** for decision 150 and N32, N33, R33 (packed 2026-12-17, not published): QueryShaper and the EF family
+    `0.19.0-preview` (one behavior break); PropertySelectors stays at `0.14.1-preview`. Ranges `[0.14.1-preview, 0.15.0-a)` and
+    `[0.19.0-preview, 0.20.0-a)`. No suppressions. Release tests: PropertySelectors 3179 (6 skipped), QueryShaper 2113 (1 skipped), provider
+    tests 1748. The packed packages checked in a throwaway app: R33, N32, and a map in and out of a store.
+  - [x] 8u. Published (owner, 2026-12-17); the QueryShaper family's baseline raised to `0.19.0-preview`; all 7 repack clean.
+  - [ ] 8v. Demo recheck, meant as the last before 1.0: briefs `docs/demos/shapely-lens-0.19-brief.md` and `shapely-shop-0.19-brief.md` written
+    2026-12-17, tried on throwaway copies (package bump only: Lens 291, shop 124 pass). To send; findings from R34 and N34.
   - [ ] 8d. Brief `shapely-lens` and `shapely-shop` (both on PropertySelectors `0.11.0-preview` / QueryShaper
     `0.15.0-preview`): the upgrade guide `docs/upgrading-to-1.0.md` covers every change since; Lens must set
     `MaxBlendSides` for its blends (122). Findings logged in their ROADMAP sections.

@@ -9,6 +9,12 @@ range it depends on. Releases are tagged `queryshaper-v<version>`.
 
 ## [Unreleased]
 
+## [0.19.0-preview] - 2026-12-17
+
+One rule picks the preset for a whole query, and the fixes from the demos' `0.18.2-preview` reports. Depends on
+Steverzag.PropertySelectors `[0.14.1-preview, 0.15.0-a)`, as before. Targets `net10.0` only. One break, in behavior (a minor under
+decision 032); no API change, and package validation passes against `0.18.2-preview`.
+
 ### Breaking
 - Maps, default orders, and the fallback orders and unique keys you pass use the same preset as the rest of the query (decision 150): the
   store's you picked with `WithContext` or `InStore`, otherwise `o.QueryPreset`. In no store, they used the preset of the only store

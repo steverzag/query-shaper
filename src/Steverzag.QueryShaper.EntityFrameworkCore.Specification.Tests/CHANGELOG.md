@@ -6,6 +6,11 @@ the EF family's tag, `queryshaper-entityframeworkcore-v<version>`.
 
 ## [Unreleased]
 
+## [0.19.0-preview] - 2026-12-17
+
+Packed with the EF family; published with 1.0. Built on `net10.0` against xUnit 2.9.2 (`xunit.assert`,
+`xunit.extensibility.core`); depends on Steverzag.QueryShaper.EntityFrameworkCore `0.19.0-preview`.
+
 ### Added
 - Aggregates of a value that is always `null` (`Sum(Number / 0)`) are in the suite, in every part of a request.
 

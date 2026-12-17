@@ -11,6 +11,12 @@ against and the Steverzag.QueryShaper range it depends on. Releases are tagged
 
 ## [Unreleased]
 
+## [0.19.0-preview] - 2026-12-17
+
+No change of its own: it brings QueryShaper's, one break included, see its `[0.19.0-preview]` notes. Built against EF Core 10
+(`Microsoft.EntityFrameworkCore` 10.0.15) on `net10.0`. Depends on Steverzag.QueryShaper `[0.19.0-preview, 0.20.0-a)`. Package
+validation passes against `0.18.2-preview`.
+
 ## [0.18.2-preview] - 2026-12-17
 
 No change of its own: it brings QueryShaper's fixes, see its `[0.18.2-preview]` notes. Built against EF Core 10
