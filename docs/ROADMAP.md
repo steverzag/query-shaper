@@ -2456,14 +2456,17 @@ reflection where possible, and go through every trick in the book.
     - [x] QueryShaper: `AddFunction`, in every request position and in the app's own selectors (2026-12-16).
     - [x] A preset's `OverrideFunction` (was `WithVersion`), and the startup checks (2026-12-16).
     - [x] Provider tests, docs, and the rounding advice corrected (2026-12-16).
-  - [x] **8h. Another preview** for 144–148 and the 0.17 findings (packed 2026-12-16, not published): PropertySelectors
+  - [x] **8h. Another preview** for 144–148 and the 0.17 findings (2026-12-16): PropertySelectors
     `0.14.0-preview`, QueryShaper and the EF family `0.18.0-preview`. Ranges `[0.14.0-preview, 0.15.0-a)` and
     `[0.18.0-preview, 0.19.0-a)`. Suppressions: QueryShaper 10 (stores, relations, the `grouped` and `let` arguments),
     none elsewhere. Release tests: PropertySelectors 3170 (6 skipped), QueryShaper 2102 (1 skipped), provider tests 1622.
     Benchmarks in `lab/Benchmarks/Results/2026-12-16-preview`: allocations within 6% of `2026-12-11-step6`; times lower, but
     from a quieter machine, so no speedup is claimed. The kit is packed, not published.
-  - [ ] 8i. Publish (owner), tag, raise the baselines to `0.14.0-preview` and `0.18.0-preview`, delete the suppressions.
-  - [ ] 8j. Brief both demos on `0.18.0-preview` (stores are the big move) and take their reports.
+  - [x] 8i. Published and tagged (owner, 2026-12-16); baselines raised to `0.14.0-preview` and `0.18.0-preview`,
+    suppressions deleted; all 7 repack clean.
+  - [ ] 8j. Demo recheck: briefs `docs/demos/shapely-lens-0.18-brief.md` and `shapely-shop-0.18-brief.md` written 2026-12-16,
+    their steps tried on throwaway copies (Lens 259/260, the one failure pins R9; shop 124/124). Lens's stores were missing
+    from its code again. To send, then take the reports (Lens from R26, shop from N27).
   - [ ] 8d. Brief `shapely-lens` and `shapely-shop` (both on PropertySelectors `0.11.0-preview` / QueryShaper
     `0.15.0-preview`): the upgrade guide `docs/upgrading-to-1.0.md` covers every change since; Lens must set
     `MaxBlendSides` for its blends (122). Findings logged in their ROADMAP sections.
