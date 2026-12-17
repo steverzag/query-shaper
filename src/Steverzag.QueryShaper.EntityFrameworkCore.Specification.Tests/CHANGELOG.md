@@ -7,6 +7,7 @@ the EF family's tag, `queryshaper-entityframeworkcore-v<version>`.
 ## [Unreleased]
 
 ### Added
+- `DateTimeFilterProviderTests` covers `.DateTime` of a `DateTimeOffset` inside functions, with `In` and in `having`.
 - A negative `Substring` length on a column with a maximum length, and a `decimal` that .NET can't hold, are in the suite. The `Scalar` entity
   has a `Label` column for it.
 

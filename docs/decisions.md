@@ -6167,3 +6167,17 @@ report shows a wrong number with no sign of it.
 2. So is a value QueryShaper computes itself before the query: a column, a key or a `let` made only of literals, on any source.
 3. PropertySelectors on its own, and a list an app passes itself, keep C#'s behavior (138, 151.3).
 **Limit:** literals inside a value a database computes (`Number + 2000000000 * 2`) are computed by EF, in C#, and still wrap.
+
+### 155: A filter reads `.DateTime` of a `DateTimeOffset` as `UtcDateTime` on PostgreSQL (2026-12-17)
+**Status:** accepted (owner, 2026-12-17); built 2026-12-17. Settles N37; amends 152.
+**Context:** 152 gives each field's value one kind. EF sends `AtOffset.DateTime` as a `timestamp` on its own and as a `timestamptz` inside `Max`,
+`If` or `AddDays`, so no kind fits both, and 0.19.1 made those filters a 500.
+**Decision:**
+1. `QueryPreset.ComparableDateTime` gives the form of a field to compare with a value; the core asks it before `DateTimeKindOf`. Filters
+   and `having` use it. Columns, keys and orders keep the field as written. Rows in memory have no preset, so nothing changes there.
+2. PostgreSQL's preset answers `UtcDateTime`: the same moment there, since a `timestamptz` is read in UTC, and always a `timestamptz`.
+3. Next to a `timestamp` (a column, `.Date` of a `DateTimeOffset`, `Now()`) or a date of unknown kind, the field stays as written: Npgsql refuses to mix
+   the two, and those filters worked.
+4. `IDateTimeKinds.Comparable` does it with the model's columns, and returns the field itself by default.
+**Limits:** an aggregate that mixes the two (`Max(If(Paid, ShippedAt.DateTime, PlainColumn))`) is still a 500.
+**Considered:** the same form in cursors, which have a 500 of their own (N41): with a session time zone other than UTC it skipped rows.

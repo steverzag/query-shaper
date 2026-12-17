@@ -9,6 +9,9 @@ range it depends on. Releases are tagged `queryshaper-v<version>`.
 
 ## [Unreleased]
 
+### Added
+- `QueryPreset.ComparableDateTime` (decision 155): the form of a `DateTime` field a database can compare with a filter value.
+
 ### Fixed
 - On an upload or a blend, a value out of range in a filter, `having`, key or order has the place of that part as its path
   (`filters[1].field`, `having[0].field`, `groupBy[1]`, `order[0].field`), as a wrong selector there does. It was only the list: `filters`. A column

@@ -6,7 +6,8 @@ namespace Steverzag.QueryShaper.EntityFrameworkCore
 	/// <summary>
 	/// For a provider package whose database refuses one kind of <see cref="DateTime"/>: a rule for
 	/// <see cref="QueryPreset.DateTimeKindOf"/> that also reads the model's columns. Set the preset's
-	/// <see cref="QueryPreset.DateTimeKindOf"/> to its <see cref="Of"/>, and <c>MappedOnly</c> gives it the model.
+	/// <see cref="QueryPreset.DateTimeKindOf"/> to its <see cref="Of"/>, and <see cref="QueryPreset.ComparableDateTime"/> to its
+	/// <see cref="Comparable"/> if it has one. <c>MappedOnly</c> gives both the model.
 	/// </summary>
 	public interface IDateTimeKinds
 	{
@@ -19,5 +20,12 @@ namespace Steverzag.QueryShaper.EntityFrameworkCore
 		/// <param name="field">The field's expression.</param>
 		/// <returns>The kind, or <see langword="null"/> when either works or the field isn't known.</returns>
 		DateTimeKind? Of(Expression field);
+
+		/// <summary>
+		/// The form of a field the database can compare with a value, for <see cref="QueryPreset.ComparableDateTime"/>. The field itself by default.
+		/// </summary>
+		/// <param name="field">The field's expression.</param>
+		/// <returns>An expression of the same type that gives the same moment.</returns>
+		Expression Comparable(Expression field) => field;
 	}
 }

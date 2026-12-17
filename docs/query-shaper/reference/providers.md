@@ -30,6 +30,7 @@ either direction.
 | `FoldAccents` | How it folds accents for a search configured with `ignoreAccents`; `null` when it can't, and then a shaper with such a search fails to start. |
 | `Navigations` | Which members a join may follow. Set by `MappedOnly`. |
 | `DateTimeKindOf` | For a database that refuses one kind of `DateTime`: which one a field is compared with. Filter values are converted to it. Only PostgreSQL's preset sets it. |
+| `ComparableDateTime` | The form of a `DateTime` field to compare with a filter value. PostgreSQL's preset reads `.DateTime` of a `DateTimeOffset` as `UtcDateTime`, the same moment there. |
 | `RecognizeDataError` | Recognizes the database's own errors for a failure caused by the data (an overflow), so a read turns it into a 400. See [errors](../concepts/errors.md#the-datas). |
 
 A preset is a record: change one part with `with`.

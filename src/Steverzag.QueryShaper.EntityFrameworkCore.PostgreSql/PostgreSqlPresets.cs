@@ -45,6 +45,7 @@ namespace Steverzag.QueryShaper.EntityFrameworkCore
 				.RewriteBuiltIn(SelectorDefaults.MinAggregateFunction, _ => true, built => Extreme(SelectorDefaults.MinAggregateFunction, built)),
 			FoldAccents = text => Expression.Call(Unaccent, Expression.Property(null, typeof(EF), nameof(EF.Functions)), text),
 			DateTimeKindOf = TimestampKinds.NoModel.Of,
+			ComparableDateTime = TimestampKinds.NoModel.Comparable,
 		};
 
 		private static Expression Extreme(string function, Expression built) => built.Type == typeof(Guid?)

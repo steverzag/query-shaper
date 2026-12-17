@@ -6,6 +6,10 @@ the EF family's tag, `queryshaper-entityframeworkcore-v<version>`.
 
 ## [Unreleased]
 
+### Fixed
+- A filter on `.DateTime` of a `DateTimeOffset` inside `Max`, `If` or `AddDays`, or with `In` on a nullable one, works (decision 155). It was a 500
+  in every form since `0.19.1-preview`. So does one next to a `timestamptz` column, as in `If(Paid, ShippedAt.DateTime, CreatedAt)`.
+
 ## [0.19.1-preview] - 2026-12-17
 
 Built against `Npgsql.EntityFrameworkCore.PostgreSQL` 10.0.4 on `net10.0`; depends on

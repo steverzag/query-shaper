@@ -40,6 +40,42 @@ namespace Steverzag.QueryShaper.EntityFrameworkCore
 					? DateTimeKind.Utc
 					: DateTimeKind.Unspecified;
 
+		// EF sends DateTimeOffset.DateTime as a timestamp in some places and as a timestamptz in others, so no kind of value fits
+		// them all. UtcDateTime is the same moment, always a timestamptz. Npgsql refuses to mix the two, so it stays next to a timestamp.
+		public Expression Comparable(Expression field) => new ClockTimes(this).Rewrite(field);
+
+		private sealed class ClockTimes(TimestampKinds kinds) : ExpressionVisitor
+		{
+			private bool _found;
+			private bool _mixed;
+
+			public Expression Rewrite(Expression field)
+			{
+				var rewritten = Visit(field);
+				return _found && !_mixed ? rewritten : field;
+			}
+
+			protected override Expression VisitMember(MemberExpression node)
+			{
+				if (node.Member.DeclaringType == typeof(DateTimeOffset) && node.Member.Name == nameof(DateTimeOffset.DateTime))
+				{
+					_found = true;
+					return Expression.Property(Visit(node.Expression)!, nameof(DateTimeOffset.UtcDateTime));
+				}
+				if (IsDateTime(node.Type) && Nullable.GetUnderlyingType(node.Member.DeclaringType!) is null)
+					_mixed |= kinds.OfMember(node) is not DateTimeKind.Utc;
+				return base.VisitMember(node);
+			}
+
+			protected override Expression VisitConstant(ConstantExpression node)
+			{
+				_mixed |= node.Value is DateTime { Kind: not DateTimeKind.Utc };
+				return node;
+			}
+		}
+
+		private static bool IsDateTime(Type type) => (Nullable.GetUnderlyingType(type) ?? type) == typeof(DateTime);
+
 		public DateTimeKind? Of(Expression field) => field switch
 		{
 			UnaryExpression { NodeType: ExpressionType.Convert } convert => Of(convert.Operand),

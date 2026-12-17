@@ -51,6 +51,12 @@ namespace Steverzag.QueryShaper.EntityFrameworkCore.Specification.Tests
 		[InlineData("MaybeAtOffset.Value.Date")]
 		[InlineData("AtOffset.DateTime")]
 		[InlineData("AtOffset.UtcDateTime")]
+		[InlineData("MaybeAtOffset.DateTime")]
+		[InlineData("AtOffset.DateTime|AddDays(0)")]
+		[InlineData("MaybeAtOffset.DateTime|AddDays(0)")]
+		[InlineData("If(Id > 0, AtOffset.DateTime, AtOffset.DateTime)")]
+		[InlineData("If(Id > 1, AtOffset.DateTime, AtOffset.Date)")]
+		[InlineData("MaybeAtOffset.DateTime|Coalesce(AtOffset.DateTime)")]
 		[InlineData("Now()")]
 		[InlineData("Today()")]
 		[InlineData("UtcNow()")]
@@ -61,11 +67,14 @@ namespace Steverzag.QueryShaper.EntityFrameworkCore.Specification.Tests
 			if (field.Contains("Offset", StringComparison.Ordinal) && Record.Exception(() => shaper.Policy.Parse<Moment>(field)) is not null)
 				return;
 
-			var counts = new List<int>();
-			foreach (var form in Forms)
-				counts.Add((await shaper.TableAsync(context.Moments, new TableRequest { Columns = ["Id"], Filters = Node(field, FilterCondition.GreaterThanOrEqual, form), Order = [new TableOrder("Id")] })).TotalCount);
+			async Task<int> Count(FilterCondition condition, FilterValue value)
+				=> (await shaper.TableAsync(context.Moments, new TableRequest { Columns = ["Id"], Filters = Node(field, condition, value), Order = [new TableOrder("Id")] })).TotalCount;
 
-			Assert.NotEqual(0, counts[0]);
+			var counts = new List<(int From, int In)>();
+			foreach (var form in Forms)
+				counts.Add((await Count(FilterCondition.GreaterThanOrEqual, form), await Count(FilterCondition.In, new List<object> { form })));
+
+			Assert.NotEqual(0, counts[0].From);
 			Assert.Single(counts.Distinct());
 		}
 
@@ -82,6 +91,26 @@ namespace Steverzag.QueryShaper.EntityFrameworkCore.Specification.Tests
 				counts.Add((await shaper.TableAsync(context.Moments, new TableRequest { GroupBy = ["At"], Columns = ["Count()"], Having = Node(field, FilterCondition.GreaterThanOrEqual, form) })).TotalCount);
 
 			Assert.Equal([2, 2, 2], counts);
+		}
+
+		/// <summary>Finding N37: an aggregate of a <see cref="DateTimeOffset"/>'s clock time, where the preset allows it.</summary>
+		[Theory]
+		[InlineData("Max(AtOffset.DateTime)")]
+		[InlineData("Min(MaybeAtOffset.DateTime)")]
+		[InlineData("Max(AtOffset.DateTime)|AddDays(0)")]
+		public async Task AHaving_OfAnOffsetsDateTime_TakesEveryForm(string field)
+		{
+			await using var context = fixture.CreateContext();
+			var shaper = Shaper(context);
+			if (Record.Exception(() => shaper.Policy.Parse<Moment>("AtOffset.DateTime")) is not null)
+				return;
+
+			var counts = new List<int>();
+			foreach (var form in Forms)
+				counts.Add((await shaper.TableAsync(context.Moments, new TableRequest { GroupBy = ["Id"], Columns = ["Count()"], Having = Node(field, FilterCondition.GreaterThanOrEqual, form) })).TotalCount);
+
+			Assert.NotEqual(0, counts[0]);
+			Assert.Single(counts.Distinct());
 		}
 	}
 }

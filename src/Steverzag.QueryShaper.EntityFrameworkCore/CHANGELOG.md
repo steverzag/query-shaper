@@ -11,6 +11,9 @@ against and the Steverzag.QueryShaper range it depends on. Releases are tagged
 
 ## [Unreleased]
 
+### Added
+- `IDateTimeKinds.Comparable` (decision 155): the form of a field to compare with a filter value, with the columns of the model `MappedOnly` reads.
+
 ## [0.19.1-preview] - 2026-12-17
 
 `MappedOnly` helps PostgreSQL read date filters, and QueryShaper's fixes: see its `[0.19.1-preview]` notes. Built against EF Core 10

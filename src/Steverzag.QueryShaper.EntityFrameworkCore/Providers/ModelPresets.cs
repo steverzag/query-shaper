@@ -66,6 +66,7 @@ namespace Steverzag.QueryShaper.EntityFrameworkCore
 				Policy = Optional(Mapped(preset.Policy, model), model),
 				Navigations = Navigations(model, preset.Navigations),
 				DateTimeKindOf = preset.DateTimeKindOf?.Target is IDateTimeKinds kinds ? kinds.With(model).Of : preset.DateTimeKindOf,
+				ComparableDateTime = preset.ComparableDateTime?.Target is IDateTimeKinds forms ? forms.With(model).Comparable : preset.ComparableDateTime,
 			};
 		}
 

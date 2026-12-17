@@ -2558,13 +2558,15 @@ reflection where possible, and go through every trick in the book.
     - [x] **R40** (friction, minor): in memory, a value out of range in a filter, `having`, order or key had the list's path, without the index. `RequestPart` marks each part while planning; `CheckedValues` reads it.
     - The known limit on literals covers aggregates too: `Max(2000000000 * 2)` wraps on the three databases.
     Shop's is in (2026-12-17): 124/124, `.http` 148/148, 6,700 requests compared, N34 to N36 fixed; N37 would stop 1.0. Reproduced here; not built:
-    - [ ] **N37** (regression of 0.19.1, from N35's fix), PostgreSQL: a filter on `.DateTime` of a `DateTimeOffset` inside `Max`, `If`, `AddDays`, or with
+    - [x] **N37** (built 2026-12-17, 155; regression of 0.19.1, from N35's fix), PostgreSQL: a filter on `.DateTime` of a `DateTimeOffset` inside `Max`, `If`, `AddDays`, or with
       `In` on a nullable one, is a 500 in every form. EF casts it back to `timestamptz` in some places and not in others, so no single kind is right.
       `UtcDateTime` is the same time there and never fails: reading `.DateTime` as it, in filters, fixed all 52 failing cases of a grid of
       about 850 and changed no other result.
     - [ ] **N38** (rough edge): `NaN` and infinity, computed in memory or from literals only, can't be written by `System.Text.Json`: a 500 in the app.
     - [ ] **N39** (rough edge), PostgreSQL: a date it can hold and .NET can't (`CreatedAt|AddYears(9000)`) is a 500 (`InvalidCastException`).
     - [x] **N40** is R40.
+    - [ ] **N41** (found here while building N37; old, not in the demos), PostgreSQL: a cursor ordered by `UtcDateTime`, or by `.DateTime` of a nullable
+      `DateTimeOffset`, is a 500 on the second page. N37's rewrite isn't the fix: with a session time zone other than UTC it skips rows.
   - [ ] 8d. Brief `shapely-lens` and `shapely-shop` (both on PropertySelectors `0.11.0-preview` / QueryShaper
     `0.15.0-preview`): the upgrade guide `docs/upgrading-to-1.0.md` covers every change since; Lens must set
     `MaxBlendSides` for its blends (122). Findings logged in their ROADMAP sections.

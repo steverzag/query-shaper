@@ -25,20 +25,26 @@ namespace Steverzag.QueryShaper
 		[ThreadStatic]
 		private static Func<Expression, DateTimeKind?>? _dateTimeKindOf;
 
-		internal static T Using<T>(IReadOnlySet<Type> inlined, Func<Expression, DateTimeKind?>? dateTimeKindOf, Func<T> build)
+		[ThreadStatic]
+		private static Func<Expression, Expression>? _comparableDateTime;
+
+		internal static T Using<T>(IReadOnlySet<Type> inlined, QueryPreset? preset, Func<T> build)
 		{
-			var (previous, previousKindOf) = (_inlined, _dateTimeKindOf);
+			var (previous, previousKindOf, previousComparable) = (_inlined, _dateTimeKindOf, _comparableDateTime);
 			_inlined = inlined.Count == 0 ? null : inlined;
-			_dateTimeKindOf = dateTimeKindOf;
+			(_dateTimeKindOf, _comparableDateTime) = (preset?.DateTimeKindOf, preset?.ComparableDateTime);
 			try
 			{
 				return build();
 			}
 			finally
 			{
-				(_inlined, _dateTimeKindOf) = (previous, previousKindOf);
+				(_inlined, _dateTimeKindOf, _comparableDateTime) = (previous, previousKindOf, previousComparable);
 			}
 		}
+
+		internal static Expression Comparable(Expression field)
+			=> _comparableDateTime is { } comparable && (Nullable.GetUnderlyingType(field.Type) ?? field.Type) == typeof(DateTime) ? comparable(field) : field;
 
 		// The value for a comparison with the field, as the kind the engine takes there. A UTC value keeps its clock time.
 		internal static DateTime For(Expression field, DateTime value)
