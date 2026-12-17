@@ -2504,6 +2504,11 @@ reflection where possible, and go through every trick in the book.
     - [x] **N30** (regression from N27's fix): `Now()` / `Today()` as a `groupBy` key read the app's clock, and the same column the database's.
     - [x] **N31** (message): the missing-preset hint names the type `WithContext` needs, and leaves it out where binding wouldn't pick
       the store (a store that reads its database out of a larger context).
+  - [x] **8q. Patch preview** for N30, N31, R31 and R32 (packed 2026-12-17, not published): QueryShaper and the EF family
+    `0.18.2-preview`; PropertySelectors stays at `0.14.1-preview`. Ranges `[0.14.1-preview, 0.15.0-a)` and `[0.18.2-preview, 0.19.0-a)`. No
+    suppressions. Release tests: PropertySelectors 3179 (6 skipped), QueryShaper 2106 (1 skipped), provider tests 1724. The packed
+    packages read `Id / 0` alone and group by `If(1 > 0, 1, Id)` and `Today()` in a throwaway app.
+  - [ ] 8r. Publish (owner), tag, raise the QueryShaper family's baseline to `0.18.2-preview`, move both demos.
   - [ ] 8d. Brief `shapely-lens` and `shapely-shop` (both on PropertySelectors `0.11.0-preview` / QueryShaper
     `0.15.0-preview`): the upgrade guide `docs/upgrading-to-1.0.md` covers every change since; Lens must set
     `MaxBlendSides` for its blends (122). Findings logged in their ROADMAP sections.

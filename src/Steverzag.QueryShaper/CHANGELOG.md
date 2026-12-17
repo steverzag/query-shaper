@@ -9,6 +9,11 @@ range it depends on. Releases are tagged `queryshaper-v<version>`.
 
 ## [Unreleased]
 
+## [0.18.2-preview] - 2026-12-17
+
+Fixes from the demos' `0.18.1-preview` reports. Depends on Steverzag.PropertySelectors `[0.14.1-preview, 0.15.0-a)`, as before.
+Targets `net10.0` only. Fixes only (a patch under decision 032); package validation passes against `0.18.1-preview`.
+
 ### Fixed
 - A `groupBy` key that reads the clock (`Now()`, `Today()|AddDays(1)`) is read in the database again, as the same column is.
   In `0.18.1-preview` it was the app's clock, so with the two in different time zones the key and the column disagreed.
@@ -20,6 +25,8 @@ range it depends on. Releases are tagged `queryshaper-v<version>`.
 ### Changed
 - The hint for a query that ran with no preset names the type to bind with `WithContext`, and offers it only when binding that
   type picks the store.
+- A `groupBy` key that reads no row is computed in .NET only when every call in it is .NET's or these libraries'. One that calls
+  your own helper method, from a function you added, is left to the query provider again, as before `0.18.1-preview`.
 
 ## [0.18.1-preview] - 2026-12-16
 

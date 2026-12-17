@@ -6,6 +6,11 @@ the EF family's tag, `queryshaper-entityframeworkcore-v<version>`.
 
 ## [Unreleased]
 
+## [0.18.2-preview] - 2026-12-17
+
+Packed with the EF family; published with 1.0. Built on `net10.0` against xUnit 2.9.2 (`xunit.assert`,
+`xunit.extensibility.core`); depends on Steverzag.QueryShaper.EntityFrameworkCore `0.18.2-preview`.
+
 ### Added
 - Group keys that read the clock, and columns, keys and orders that name a field but are the same for every row, are in the suite.
 
