@@ -6,6 +6,11 @@ the EF family's tag, `queryshaper-entityframeworkcore-v<version>`.
 
 ## [Unreleased]
 
+## [0.18.1-preview] - 2026-12-16
+
+No change of its own: it moves with the EF family, which brings a crash fix. Built against `Microsoft.EntityFrameworkCore.Sqlite` 10.0.15 on
+`net10.0`; depends on Steverzag.QueryShaper.EntityFrameworkCore `0.18.1-preview`.
+
 ## [0.18.0-preview] - 2026-12-16
 
 A preview before 1.0. No change of its own: it moves with the EF family. Built against `Microsoft.EntityFrameworkCore.Sqlite` 10.0.15 on

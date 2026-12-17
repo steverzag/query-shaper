@@ -11,6 +11,12 @@ against and the Steverzag.QueryShaper range it depends on. Releases are tagged
 
 ## [Unreleased]
 
+## [0.18.1-preview] - 2026-12-16
+
+Clearer errors from the demos' `0.18.0-preview` reports, and QueryShaper's crash fix: see its `[0.18.1-preview]` notes. Built against
+EF Core 10 (`Microsoft.EntityFrameworkCore` 10.0.15) on `net10.0`. Depends on Steverzag.QueryShaper `[0.18.1-preview, 0.19.0-a)`. A
+patch; package validation passes against `0.18.0-preview`.
+
 ### Changed
 - A number out of range in the database also lists the request's `Round()` calls with computed digits. PostgreSQL takes
   `Price|Round(50 + 49)` and gives a number .NET can't hold; the message blamed casts only.

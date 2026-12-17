@@ -2486,8 +2486,13 @@ reflection where possible, and go through every trick in the book.
     shapes in `ParserPropertyTests`. The CI failure itself was `SelectorLimitsTests` raising the global limits in parallel with
     the property tests; it runs alone now.
   - [ ] 8m. Discuss before 1.0: maps and default orders take the preset of their type's only store when no store is picked (134).
-  - [ ] 8l. Publish the fix before 1.0: PropertySelectors, and QueryShaper with a higher minimum, since NuGet takes the lowest
-    PropertySelectors a range allows.
+  - [x] **8l. Patch preview** for 8k and the 0.18 findings (packed 2026-12-16, not published): PropertySelectors `0.14.1-preview`,
+    QueryShaper and the EF family `0.18.1-preview`. Ranges `[0.14.1-preview, 0.15.0-a)` and `[0.18.1-preview, 0.19.0-a)`: the
+    higher minimums matter, since NuGet takes the lowest version a range allows. No suppressions. Release tests:
+    PropertySelectors 3179 (6 skipped), QueryShaper 2105 (1 skipped), provider tests 1670. The packed packages refuse the crashing
+    text in a throwaway app. Parser speed: same as `0.14.0-preview` in alternating runs, same allocations.
+  - [ ] 8n. Publish (owner), tag, raise the baselines to `0.14.1-preview` and `0.18.1-preview`, deprecate the older versions on nuget.org
+    (critical bugs), move both demos.
   - [ ] 8d. Brief `shapely-lens` and `shapely-shop` (both on PropertySelectors `0.11.0-preview` / QueryShaper
     `0.15.0-preview`): the upgrade guide `docs/upgrading-to-1.0.md` covers every change since; Lens must set
     `MaxBlendSides` for its blends (122). Findings logged in their ROADMAP sections.

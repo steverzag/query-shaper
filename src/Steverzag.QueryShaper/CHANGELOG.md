@@ -9,11 +9,20 @@ range it depends on. Releases are tagged `queryshaper-v<version>`.
 
 ## [Unreleased]
 
+## [0.18.1-preview] - 2026-12-16
+
+**Update to this version if clients send you requests:** it requires the Steverzag.PropertySelectors that fixes a crash any of them
+can cause. Also the fixes from the demos' `0.18.0-preview` reports. Depends on Steverzag.PropertySelectors
+`[0.14.1-preview, 0.15.0-a)`. Targets `net10.0` only. Fixes and one additive member (a patch under decision 032); package
+validation passes against `0.18.0-preview`.
+
 ### Added
 - `IQueryShaperPipeline.PresetHint(rowType)`, which the paging extensions ask for what to add to a query that ran with no preset
   and couldn't be translated (decision 149).
 
 ### Fixed
+- **Security:** a short selector in a request, within the default limits, could end the process with a stack overflow. Fixed in
+  Steverzag.PropertySelectors `0.14.1-preview`, now the lowest version accepted.
 - A `groupBy` with only keys that read no row and aren't plain literals (`1 > 0`, a `let` literal,
   `DateTime("2026-01-01")|Year`) was a 500 on an EF Core source. Such a key is computed in .NET now, and gives one group, as a
   literal does. One that can't be computed is a 400 at `groupBy[n]`.

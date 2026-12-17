@@ -6,6 +6,16 @@ the EF family's tag, `queryshaper-entityframeworkcore-v<version>`.
 
 ## [Unreleased]
 
+## [0.18.1-preview] - 2026-12-16
+
+Packed with the EF family; published with 1.0. Built on `net10.0` against xUnit 2.9.2 (`xunit.assert`,
+`xunit.extensibility.core`); depends on Steverzag.QueryShaper.EntityFrameworkCore `0.18.1-preview`.
+
+### Added
+- `ProviderFixture.ComputedDigitsCanOverflow`: whether the database's `ROUND` takes any number of digits and gives a number .NET
+  can't hold, as PostgreSQL's does. `false` by default.
+- Group keys that read no row, and the message for computed `Round()` digits, are in the suite.
+
 ## [0.18.0-preview] - 2026-12-16
 
 Packed with the EF family; published with 1.0. Built on `net10.0` against xUnit 2.9.2 (`xunit.assert`,
