@@ -9,8 +9,16 @@ range it depends on. Releases are tagged `queryshaper-v<version>`.
 
 ## [Unreleased]
 
-Stores own their sources and relations (decision 144). Moving a configuration:
-[Upgrading to 1.0, Stores](../../docs/upgrading-to-1.0.md#stores).
+## [0.18.0-preview] - 2026-12-16
+
+A preview before 1.0. Stores own their sources and relations (decision 144), the shaper's checks stop the host when it
+starts (145), and an app can add its own functions (148); plus the fixes from the demos' `0.17.0-preview` reports.
+Depends on Steverzag.PropertySelectors `[0.14.0-preview, 0.15.0-a)`. Targets `net10.0` only. A minor release under
+decision 032 (it breaks); package validation passes against `0.17.0-preview`, with the changes
+listed in `CompatibilitySuppressions.xml`.
+
+Moving from an earlier preview: [Upgrading to 1.0](../../docs/upgrading-to-1.0.md), one guide for every package. For the
+stores, start at its [Stores](../../docs/upgrading-to-1.0.md#stores) section.
 
 ### Breaking
 - Every named source is in a store. `AddSource`, `AddRelationMany` and `AddRelationOne` move from

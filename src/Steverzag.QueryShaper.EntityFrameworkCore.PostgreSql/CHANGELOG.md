@@ -6,6 +6,14 @@ the EF family's tag, `queryshaper-entityframeworkcore-v<version>`.
 
 ## [Unreleased]
 
+## [0.18.0-preview] - 2026-12-16
+
+A preview before 1.0. No change of its own: it moves with the EF family. Built against `Npgsql.EntityFrameworkCore.PostgreSQL` 10.0.4 on
+`net10.0`; depends on Steverzag.QueryShaper.EntityFrameworkCore `0.18.0-preview`.
+
+Moving from an earlier preview: [Upgrading to 1.0](../../docs/upgrading-to-1.0.md), one guide for every package,
+with the old and new names side by side.
+
 ## [0.17.0-preview] - 2026-12-11
 
 A preview before 1.0. Built against `Npgsql.EntityFrameworkCore.PostgreSQL` 10.0.4 on `net10.0`; depends on

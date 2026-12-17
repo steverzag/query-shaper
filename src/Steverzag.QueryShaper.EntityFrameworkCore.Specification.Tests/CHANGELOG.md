@@ -6,6 +6,22 @@ the EF family's tag, `queryshaper-entityframeworkcore-v<version>`.
 
 ## [Unreleased]
 
+## [0.18.0-preview] - 2026-12-16
+
+Packed with the EF family; published with 1.0. Built on `net10.0` against xUnit 2.9.2 (`xunit.assert`,
+`xunit.extensibility.core`); depends on Steverzag.QueryShaper.EntityFrameworkCore `0.18.0-preview`.
+
+Moving from an earlier preview: [Upgrading to 1.0](../../docs/upgrading-to-1.0.md), one guide for every package,
+with the old and new names side by side.
+
+### Added
+- `DataErrorProviderTests`: a `Round` with computed digits out of range is a 400 that lists the request's `Round()` calls
+  (decision 146).
+- `MathTranslationProviderTests`: `Round` with its digits read from a member or computed.
+
+### Changed
+- The join, relation and union tests declare their sources and relations in a store (decision 144).
+
 ## [0.17.0-preview] - 2026-12-11
 
 Packed with the EF family; published with 1.0. Built on `net10.0` against xUnit 2.9.2 (`xunit.assert`,

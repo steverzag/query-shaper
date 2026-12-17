@@ -11,6 +11,21 @@ against and the Steverzag.QueryShaper range it depends on. Releases are tagged
 
 ## [Unreleased]
 
+## [0.18.0-preview] - 2026-12-16
+
+A preview before 1.0. Built against EF Core 10 (`Microsoft.EntityFrameworkCore` 10.0.15) on `net10.0`. Depends on
+Steverzag.QueryShaper `[0.18.0-preview, 0.19.0-a)` and moves with its minor; package validation passes against
+`0.17.0-preview` with no suppressions. QueryShaper's breaking changes (stores, checks at host start) reach the app through this
+package: see its `[0.18.0-preview]` notes.
+
+Moving from an earlier preview: [Upgrading to 1.0](../../docs/upgrading-to-1.0.md), one guide for every package,
+with the old and new names side by side.
+
+### Changed
+- A `Round` whose computed digits are out of .NET's range, where EF computes it in .NET, is a 400 that lists the request's
+  `Round()` calls (decision 146). Before, it was a 500.
+- `MappedOnly<TDbContext>()` reads the EF model when the host starts (decision 145), not on the first request.
+
 ## [0.17.0-preview] - 2026-12-11
 
 A preview before 1.0. Built against EF Core 10 (`Microsoft.EntityFrameworkCore` 10.0.15) on `net10.0`. Depends on

@@ -20,6 +20,13 @@ The model (`Order`, `Customer`, `OrderLine`) and the requests are in `Baseline/B
 dotnet run -c Release -- --filter '*Baseline*' --exporters github json --artifacts Results/<date>-<label>
 ```
 
+On the .NET 11 SDK, `dotnet run` can hang while BenchmarkDotNet builds. Build first and run the program itself:
+
+```
+dotnet build -c Release
+DOTNET_CLI_USE_MSBUILD_SERVER=0 MSBUILDDISABLENODEREUSE=1 ./bin/Release/net10.0/Benchmarks.exe --filter '*Baseline*' --exporters json --artifacts Results/<date>-<label>
+```
+
 `--filter '*Selector*'` (or any class name) runs one class. A quick check that every benchmark still runs, after an
 API change:
 

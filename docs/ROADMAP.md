@@ -1204,10 +1204,11 @@ Its findings are numbered R1, R2, … (the shop's are N); the full write-up is i
   Tests: `QueryDescriptionTests` (depth 0, 6 bad-depth cases, the cap), `JoinTests` and `BlendTests` (depth 0 on aliases,
   columns, row sets, blends; the 400s). Docs: the describing section of `query-shaper.md`, `IQueryShaper` docs,
   changelog `[Unreleased]` (Breaking and Added).
-- **R6–R10 were never logged here** (found 2026-12-16; Lens had listed them in its FINDINGS since 0.13). Not decided yet:
-- [ ] **R6. Null placement is server-wide** (missing feature). `OrderNulls` is one option for every request. Wants a
+- **R6–R10 were never logged here** (found 2026-12-16; Lens had listed them in its FINDINGS since 0.13). R8–R10 done;
+  R6 and R7 are for after 1.0 (owner, 2026-12-16): both can be added without breaking anyone.
+- [ ] **R6 (after 1.0). Null placement is server-wide** (missing feature). `OrderNulls` is one option for every request. Wants a
   `nulls` per order, null meaning the option's.
-- [ ] **R7. `ValidateAsync` stops at the first problem** (API friction). Wants a form that returns every independent
+- [ ] **R7 (after 1.0). `ValidateAsync` stops at the first problem** (API friction). Wants a form that returns every independent
   problem with its path, without throwing.
 - [x] **R8 (built 2026-12-16: `let` on `CompleteAsync`, `CompleteWithInMemoryAsync`, `DescribeSource` and `DescribeSourceAsync`; a
   separate `Names` list). Completion and descriptions don't know the request's `let`** (API friction). `:total|` can't be completed, and
@@ -2455,6 +2456,14 @@ reflection where possible, and go through every trick in the book.
     - [x] QueryShaper: `AddFunction`, in every request position and in the app's own selectors (2026-12-16).
     - [x] A preset's `OverrideFunction` (was `WithVersion`), and the startup checks (2026-12-16).
     - [x] Provider tests, docs, and the rounding advice corrected (2026-12-16).
+  - [x] **8h. Another preview** for 144–148 and the 0.17 findings (packed 2026-12-16, not published): PropertySelectors
+    `0.14.0-preview`, QueryShaper and the EF family `0.18.0-preview`. Ranges `[0.14.0-preview, 0.15.0-a)` and
+    `[0.18.0-preview, 0.19.0-a)`. Suppressions: QueryShaper 10 (stores, relations, the `grouped` and `let` arguments),
+    none elsewhere. Release tests: PropertySelectors 3170 (6 skipped), QueryShaper 2102 (1 skipped), provider tests 1622.
+    Benchmarks in `lab/Benchmarks/Results/2026-12-16-preview`: allocations within 6% of `2026-12-11-step6`; times lower, but
+    from a quieter machine, so no speedup is claimed. The kit is packed, not published.
+  - [ ] 8i. Publish (owner), tag, raise the baselines to `0.14.0-preview` and `0.18.0-preview`, delete the suppressions.
+  - [ ] 8j. Brief both demos on `0.18.0-preview` (stores are the big move) and take their reports.
   - [ ] 8d. Brief `shapely-lens` and `shapely-shop` (both on PropertySelectors `0.11.0-preview` / QueryShaper
     `0.15.0-preview`): the upgrade guide `docs/upgrading-to-1.0.md` covers every change since; Lens must set
     `MaxBlendSides` for its blends (122). Findings logged in their ROADMAP sections.
