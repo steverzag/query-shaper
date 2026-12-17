@@ -1,4 +1,5 @@
 using System.Text.Json;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Steverzag.QueryShaper.EntityFrameworkCore.Specification.Tests.Infrastructure;
 using Steverzag.QueryShaper;
@@ -56,6 +57,16 @@ namespace Steverzag.QueryShaper.EntityFrameworkCore.Specification.Tests
 			"""{ "groupBy": ["1 > 0", "Flag"], "columns": ["Count()"], "having": [{ "field": "Count()", "condition": "GreaterThan", "value": 0 }] }""",
 			"""{ "let": { "x": "5" }, "groupBy": [":x + 1"], "columns": ["Count()"], "order": [{ "field": "Count()" }] }""",
 			"""{ "groupBy": ["If(1 > 0, \"a\", \"b\")"], "columns": ["Count()"] }""",
+			"""{ "columns": ["Id / 0"] }""",
+			"""{ "let": { "z": "0" }, "columns": ["Id / :z", "1"] }""",
+			"""{ "columns": ["(Id / 0)|Coalesce(0)", "-(Id / 0)"], "page": { "index": 2, "size": 2 } }""",
+			"""{ "columns": ["If(1 > 0, 1, Id)", "Flag || 1 > 0", "Flag && 1 < 0"] }""",
+			"""{ "columns": ["Id", "Id / 0"], "order": [{ "column": 1 }, { "column": 0, "direction": "Descending" }] }""",
+			"""{ "columns": ["Id"], "order": [{ "field": "Id / 0 > Number" }, { "field": "Id / 0" }] }""",
+			"""{ "groupBy": ["Id / 0"], "columns": ["Count()"] }""",
+			"""{ "let": { "z": "0" }, "groupBy": ["Flag", "Id / :z"], "columns": ["Count()"], "order": [{ "column": 1 }, { "column": 0 }] }""",
+			"""{ "groupBy": ["Id / 0 == 1"], "columns": ["Count()"] }""",
+			"""{ "groupBy": ["If(1 > 0, 1, Id)"], "columns": ["Count() / 0", "Count()"], "order": [{ "column": 1 }, { "field": "Count() / 0" }] }""",
 		];
 
 		private IQueryShaper Shaper()
@@ -97,6 +108,25 @@ namespace Steverzag.QueryShaper.EntityFrameworkCore.Specification.Tests
 			var page = await Shaper().CursorTableAsync(context.Scalars, request);
 
 			Assert.Equal([value, fixture.Scalars.Count], Assert.Single(page.Rows));
+		}
+
+		/// <summary>Finding N30: the clock isn't a constant. A key that reads it is read where a column is, in the database.</summary>
+		[Theory]
+		[InlineData("Now()")]
+		[InlineData("UtcNow()")]
+		[InlineData("Today()")]
+		[InlineData("Now()|Year")]
+		[InlineData("Today()|AddDays(1)")]
+		public async Task AKeyThatReadsTheClock_IsReadInTheDatabase(string key)
+		{
+			var request = JsonSerializer.Deserialize<TableRequest>($$"""{ "groupBy": ["{{key}}"], "columns": ["Count()"] }""", Web)!;
+			await using var context = fixture.CreateContext();
+
+			var sql = Shaper().QueryTable(context.Scalars, request).Rows.ToQueryString();
+			var table = await Shaper().TableAsync(context.Scalars, request);
+
+			Assert.Matches("(?i)now|getdate|getutcdate|sysdatetime|current_timestamp", sql);
+			Assert.Equal(fixture.Scalars.Count, Assert.Single(table.Rows)[1]);
 		}
 
 		[Fact]

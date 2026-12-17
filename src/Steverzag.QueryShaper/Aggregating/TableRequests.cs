@@ -97,7 +97,7 @@ namespace Steverzag.QueryShaper
 					throw new QueryRequestException(path, $"'{text}' can't be a column: {problem}");
 				}
 				plan.Selectors.Add(selector);
-				plan.Values.Add(value);
+				plan.Values.Add(ConstantValues.Settle(value, path));
 				plan.Computed.Add(InMemoryFunctions.HasMarker(value));
 				plan.Columns.Add(new TableColumn(text, TableColumnKind.Value, value.Type));
 			}
@@ -116,6 +116,8 @@ namespace Steverzag.QueryShaper
 				if (field is null)
 				{
 					GroupedRequests.RejectComputedOrder(plan.Computed[column], plan.Columns[column], i);
+					if (ConstantValues.IsConstant(plan.Values[column]))
+						continue;
 					plan.Order.Add(new OrderParameters<T>(plan.Selectors[column], direction));
 					plan.OrderNames.Add((plan.Columns[column].Selector, $"order[{i}].column"));
 					continue;
@@ -130,7 +132,9 @@ namespace Steverzag.QueryShaper
 				{
 					throw new QueryRequestException(path, ex.Message, ex);
 				}
-				GroupedRequests.OrderValue(plan.Row, selector, field, path, options);
+				var value = GroupedRequests.OrderValue(plan.Row, selector, field, path, options);
+				if (ConstantValues.IsConstant(ConstantValues.Settle(value, path)))
+					continue;
 				plan.Order.Add(new OrderParameters<T>(selector, direction));
 				plan.OrderNames.Add((field, path));
 			}

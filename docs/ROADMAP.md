@@ -2494,7 +2494,16 @@ reflection where possible, and go through every trick in the book.
   - [x] 8n. Published (owner, 2026-12-16); baselines raised to `0.14.1-preview` and `0.18.1-preview`; all 7 repack clean.
   - [ ] 8o. Deprecate the versions with the crash on nuget.org (owner).
   - [ ] 8p. Demo recheck: briefs `docs/demos/shapely-lens-0.18.1-brief.md` and `shapely-shop-0.18.1-brief.md` written 2026-12-16, tried on
-    throwaway copies (package bump only, all tests pass). To send, then take the reports (Lens from R31, shop from N30).
+    throwaway copies (package bump only, all tests pass). Sent 2026-12-16. Both reports are in.
+    Lens's (2026-12-16): 283/283, 22 reports identical, `.http` 33 the same on both versions, crash fixed, R26–R30 closed. Built, unreleased:
+    - [x] **R31** (bug, wider than reported): a value that names a field but is always the same (`Id / 0`, `If(1 > 0, 1, Id)`,
+      `Flag || 1 > 0`) was a 500 as the only column on all three databases, and as a key or an order on SQL Server. EF simplifies it
+      to a constant; `ConstantValues` now finds it while planning.
+    - [x] **R32** (minor): a column that reads no row and can't be computed fails at its path.
+    Shop's is in (2026-12-16): 124/124, `.http` 148/148, 156 vendor checks, crash and N27, N29 fixed; nothing severe for 1.0. Built, unreleased:
+    - [x] **N30** (regression from N27's fix): `Now()` / `Today()` as a `groupBy` key read the app's clock, and the same column the database's.
+    - [x] **N31** (message): the missing-preset hint names the type `WithContext` needs, and leaves it out where binding wouldn't pick
+      the store (a store that reads its database out of a larger context).
   - [ ] 8d. Brief `shapely-lens` and `shapely-shop` (both on PropertySelectors `0.11.0-preview` / QueryShaper
     `0.15.0-preview`): the upgrade guide `docs/upgrading-to-1.0.md` covers every change since; Lens must set
     `MaxBlendSides` for its blends (122). Findings logged in their ROADMAP sections.

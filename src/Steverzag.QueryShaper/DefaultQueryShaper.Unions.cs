@@ -324,7 +324,7 @@ namespace Steverzag.QueryShaper
 					{
 						throw new QueryRequestException(columnPath, InMemoryInBranch<T>(shaper._policy, rewritten) ?? ex.Message, ex);
 					}
-					values[alias] = GroupedRequests.BuildColumn(row, selector, rewritten, columnPath);
+					values[alias] = ConstantValues.Settle(GroupedRequests.BuildColumn(row, selector, rewritten, columnPath), columnPath);
 				}
 
 				var key = keyOf(row);

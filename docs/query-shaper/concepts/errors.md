@@ -43,7 +43,7 @@ message, in an exception of the same type with the original as its `InnerExcepti
 
 ```text
 This query of Product ran with no preset, so nothing checked what the database can run. The store 'AppDb' has a source of
-Product: to use its preset, call InStore("AppDb"), or WithContext with the store's database. For every query in no store, set
+Product: to use its preset, call InStore("AppDb"), or WithContext with its AppDb. For every query in no store, set
 QueryShaperOptions.QueryPreset.
 ```
 

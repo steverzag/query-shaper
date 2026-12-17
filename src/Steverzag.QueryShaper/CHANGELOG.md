@@ -9,6 +9,18 @@ range it depends on. Releases are tagged `queryshaper-v<version>`.
 
 ## [Unreleased]
 
+### Fixed
+- A `groupBy` key that reads the clock (`Now()`, `Today()|AddDays(1)`) is read in the database again, as the same column is.
+  In `0.18.1-preview` it was the app's clock, so with the two in different time zones the key and the column disagreed.
+- A value that names a field but is the same for every row (`Id / 0`, `If(1 > 0, 1, Id)`, `Flag || 1 > 0`) works wherever a table
+  takes a selector. As the only column it was a 500 on every database, and as a `groupBy` key or an order it was one on SQL Server.
+- A column, key or order that reads no row and can't be computed (`2.5m|RoundAway(-1)`, digits out of range in a function of your own)
+  fails at its path. A column gave an empty path and, for a function of your own, no name.
+
+### Changed
+- The hint for a query that ran with no preset names the type to bind with `WithContext`, and offers it only when binding that
+  type picks the store.
+
 ## [0.18.1-preview] - 2026-12-16
 
 **Update to this version if clients send you requests:** it requires the Steverzag.PropertySelectors that fixes a crash any of them

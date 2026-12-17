@@ -300,8 +300,32 @@ namespace Steverzag.QueryShaper.Tests.Requests
 			{
 				var ex = await Failure(read);
 				Assert.EndsWith("This query of Product ran with no preset, so nothing checked what the database can run. The store 'TestDbContext' has a source of Product: "
-					+ "to use its preset, call InStore(\"TestDbContext\"), or WithContext with the store's database. For every query in no store, set QueryShaperOptions.QueryPreset.", ex.Message);
+					+ "to use its preset, call InStore(\"TestDbContext\"). For every query in no store, set QueryShaperOptions.QueryPreset.", ex.Message);
 				Assert.Contains("could not be translated", ex.InnerException!.Message);
+			}
+		}
+
+		public sealed class WholeContextConfiguration : QueryShaperConfiguration
+		{
+			protected override void OnConfiguring(QueryShaperConfigurationBuilder b) => b
+				.ConfigureDefaultOrder<Product>([new(nameof(Product.Id))])
+				.Store("Shop", (TwoDatabases c) => c, StorePresets.Strict, s => s.AddSource("Products", c => c.Sales.Products));
+		}
+
+		/// <summary>Finding N31: it names the type to bind, and only when binding it picks the store.</summary>
+		[Fact]
+		public async Task TheHint_OffersWithContext_WithTheTypeThatPicksTheStore()
+		{
+			using var context = Database.CreateContext();
+			var table = new TableRequest { GroupBy = [Untranslatable], Columns = ["Count()"] };
+			var shaper = Shaper<WholeContextConfiguration>(_ => { });
+
+			var ex = await Failure(() => shaper.WithContext(context).TableAsync(context.Products, table));
+			Assert.Contains("call InStore(\"Shop\"), or WithContext with its TwoDatabases. For", ex.Message);
+
+			foreach (var fixedShaper in new[] { shaper.InStore("Shop"), shaper.WithContext(new TwoDatabases(context, new OtherContext("acme"))) })
+			{
+				Assert.DoesNotContain("no preset", (await Failure(() => fixedShaper.TableAsync(context.Products, table))).Message);
 			}
 		}
 

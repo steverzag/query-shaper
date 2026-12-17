@@ -24,10 +24,15 @@ namespace Steverzag.QueryShaper
 
 			var row = TypeDisplay.Name(rowType);
 			var which = stores is [var only]
-				? $"The store '{only.Name}' has a source of {row}: to use its preset, call InStore(\"{only.Name}\"), or WithContext with the store's database."
+				? $"The store '{only.Name}' has a source of {row}: to use its preset, call InStore(\"{only.Name}\"){BindingOf(only)}."
 				: $"The stores {string.Join(", ", stores.Select(s => $"'{s.Name}'"))} have sources of {row}: to use one's preset, call InStore with its name.";
 			return $"This query of {row} ran with no preset, so nothing checked what the database can run. {which} For every query in no store, set {nameof(QueryShaperOptions)}.{nameof(QueryShaperOptions.QueryPreset)}.";
 		}
+
+		private string BindingOf(Store store)
+			=> store.ContextType == store.DatabaseType && _sources.Stores.Count(s => s.DatabaseType == store.DatabaseType) == 1
+				? $", or WithContext with its {TypeDisplay.Name(store.DatabaseType)}"
+				: string.Empty;
 
 		private DefaultQueryShaper Pick(Store store) => _storePicked && store == _store ? this : In(store, _context, pick: true);
 

@@ -36,16 +36,18 @@ namespace Steverzag.QueryShaper.EntityFrameworkCore.Specification.Tests
 		}
 
 		[Fact]
-		public async Task ComputedDigitsOutOfRange_WhereNoRowIsRead_AreARequestError_ThatListsTheRounds()
+		public async Task ComputedDigitsOutOfRange_WhereNoRowIsRead_AreARequestError()
 		{
+			const string detail = "The digits to round to are out of range: they must be from 0 to 28 for a decimal, and from 0 to 15 for any other number.";
 			await using var context = fixture.CreateContext();
-			var table = JsonSerializer.Deserialize<TableRequest>("""{ "columns": ["Id", "Round(2.5, 50 + 49)"] }""", Web)!;
+			var column = JsonSerializer.Deserialize<TableRequest>("""{ "columns": ["Id", "Round(2.5, 50 + 49)"] }""", Web)!;
+			var filter = JsonSerializer.Deserialize<TableRequest>("""{ "columns": ["Id"], "filters": [{ "field": "Round(2.5, 50 + 49)", "condition": "Equals", "value": 1 }] }""", Web)!;
 
-			var ex = await Assert.ThrowsAsync<QueryRequestException>(() => Shaper().TableAsync(context.Moments, table));
+			var atColumn = await Assert.ThrowsAsync<QueryRequestException>(() => Shaper().TableAsync(context.Moments, column));
+			var inFilter = await Assert.ThrowsAsync<QueryRequestException>(() => Shaper().TableAsync(context.Moments, filter));
 
-			Assert.Equal("", ex.Path);
-			Assert.Equal("The digits to round to are out of range: they must be from 0 to 28 for a decimal, and from 0 to 15 for any other number."
-				+ " The request's Round() calls: 'Round(2.5, 50 + 49)' at columns[1].", ex.Detail);
+			Assert.Equal(("columns[1]", detail), (atColumn.Path, atColumn.Detail));
+			Assert.Equal(("", detail + " The request's Round() calls: 'Round(2.5, 50 + 49)' at filters[0].field."), (inFilter.Path, inFilter.Detail));
 		}
 
 		/// <summary>Finding N29: a database that takes the digits can give a number .NET can't hold, and the message names the Round().</summary>

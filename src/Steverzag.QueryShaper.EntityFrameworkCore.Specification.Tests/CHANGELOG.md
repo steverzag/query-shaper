@@ -6,6 +6,12 @@ the EF family's tag, `queryshaper-entityframeworkcore-v<version>`.
 
 ## [Unreleased]
 
+### Added
+- Group keys that read the clock, and columns, keys and orders that name a field but are the same for every row, are in the suite.
+
+### Changed
+- `ComputedDigitsOutOfRange_WhereNoRowIsRead_AreARequestError` (was `…_ThatListsTheRounds`) expects the column's path.
+
 ## [0.18.1-preview] - 2026-12-16
 
 Packed with the EF family; published with 1.0. Built on `net10.0` against xUnit 2.9.2 (`xunit.assert`,

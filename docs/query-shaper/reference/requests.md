@@ -280,8 +280,9 @@ The parts apply in this order, all in the database unless a column needs [in-mem
 - **Stable order.** With `groupBy`, the keys not ordered already follow the request's order. Without it, the default
   order (on EF Core, the primary key) breaks ties.
 - **Literal columns.** A column that is a literal other than a number, string or `bool` (`DateOnly("2026-01-01")`, a
-  `Guid`, an enum) is filled in after reading, the same on every database. A `groupBy` key that reads no row (a
-  literal, `1 > 0`, a `let` value) puts every row in one group: `"groupBy": ["\"All\""]` gives one row over the whole result.
+  `Guid`, an enum) is filled in after reading, the same on every database. A `groupBy` key that is the same for
+  every row (a literal, `1 > 0`, a `let` value, `Id / 0`) puts every row in one group, computed in .NET (`Now()` and `Today()` are read in the
+  database, as in a column): `"groupBy": ["\"All\""]` gives one row over the whole result.
 - **Errors** are at the part: `columns[0]`, `groupBy[1]`, `having[0].field`, `order[0].column`, with messages that say
   what to do ("'Quantity' gives one value per row (IEnumerable<int>), not one per group. Aggregate it, for example
   'Quantity|Sum()'.").

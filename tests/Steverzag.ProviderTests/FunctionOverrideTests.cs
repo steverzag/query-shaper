@@ -24,9 +24,13 @@ namespace Steverzag.ProviderTests
 		// Every database can run it as written, so no preset overrides it.
 		public static readonly SelectorFunction Label = SelectorFunction.Define("Label", (string text, int number) => text.ToUpper() + "-" + number);
 
+		// Only a database can run it.
+		public static readonly SelectorFunction Matches = SelectorFunction.Define("Matches", (string text, string pattern) => EF.Functions.Like(text, pattern));
+
 		protected override void OnConfiguring(QueryShaperConfigurationBuilder builder) => builder
 			.AddFunction(RoundAway)
 			.AddFunction(Label)
+			.AddFunction(Matches)
 			.AddMap<Scalar, RoundedScalar>(m => m.ForMember(s => s.Rounded, "Real|RoundAway(1)"))
 			.ConfigureDefaultOrder<Scalar>([new("Real|RoundAway(1)"), new("Id")]);
 	}
@@ -82,6 +86,29 @@ namespace Steverzag.ProviderTests
 			Assert.Equal([(3, -0.8, 3.0), (2, 9.3, 3.0), (1, 10.5, 3.0)], rows.Select(r => ((int)r[0]!, Convert.ToDouble(r[1]), (double)r[2]!)));
 
 			Assert.Equal([-3.0, 9.5, 10.3], shaper.Map<Scalar, RoundedScalar>(context.Scalars).Select(s => s.Rounded).ToList().Order());
+		}
+
+		[Fact]
+		public void AFunctionOnlyTheDatabaseRuns_IsLeftToIt_ThoughItReadsNoRow()
+		{
+			using var context = fixture.CreateContext();
+
+			var rows = Shaper().Table(context.Scalars, new TableRequest { Columns = ["Id", "\"abc\"|Matches(\"a%\")"] }).Rows;
+
+			Assert.All(rows, r => Assert.True(Convert.ToBoolean(r[1])));
+		}
+
+		/// <summary>Finding R32: the digits written in an app's own function, on a value that reads no row.</summary>
+		[Theory]
+		[InlineData("2.5m|RoundAway(-1)")]
+		[InlineData("If(1 > 0, 2.5m|RoundAway(-1), Amount)")]
+		public async Task WrittenDigitsOutOfRange_FailAtTheColumn(string column)
+		{
+			await using var context = fixture.CreateContext();
+
+			var ex = await Assert.ThrowsAsync<QueryRequestException>(() => Shaper().TableAsync(context.Scalars, new TableRequest { Columns = ["Id", column] }));
+
+			Assert.Equal("columns[1]", ex.Path);
 		}
 
 		[Fact]
