@@ -11,6 +11,13 @@ against and the Steverzag.QueryShaper range it depends on. Releases are tagged
 
 ## [Unreleased]
 
+### Changed
+- A number out of range in the database also lists the request's `Round()` calls with computed digits. PostgreSQL takes
+  `Price|Round(50 + 49)` and gives a number .NET can't hold; the message blamed casts only.
+- A query an endpoint passes that EF Core can't translate says so when it ran with no preset while a store has a source of
+  its rows: the exception names the store to pick with `InStore` (decision 149). It's still a server error of the same type, with
+  EF Core's as the `InnerException`.
+
 ## [0.18.0-preview] - 2026-12-16
 
 A preview before 1.0. Built against EF Core 10 (`Microsoft.EntityFrameworkCore` 10.0.15) on `net10.0`. Depends on

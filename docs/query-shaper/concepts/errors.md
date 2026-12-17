@@ -37,6 +37,16 @@ configured, a page over rows nothing orders. They're `InvalidOperationException`
 ([when the checks run](../guides/configuration.md#when-the-checks-run)), and otherwise when the call is made. Let those
 be 500s: they're bugs to fix, not requests to answer.
 
+One is easy to miss: an endpoint's own query on a shaper in no store, with the preset only on the store. It runs with no
+database rules, and fails only for a selector the database can't run. The EF add-on's readers then add what to do to EF Core's
+message, in an exception of the same type with the original as its `InnerException`:
+
+```text
+This query of Product ran with no preset, so nothing checked what the database can run. The store 'AppDb' has a source of
+Product: to use its preset, call InStore("AppDb"), or WithContext with the store's database. For every query in no store, set
+QueryShaperOptions.QueryPreset.
+```
+
 ## The data's
 
 Some failures come from the data, not the request's shape: a sum past what its type holds, a date moved past its

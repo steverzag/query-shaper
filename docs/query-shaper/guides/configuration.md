@@ -41,12 +41,15 @@ orders. Descriptions and completion list it.
 
 ```csharp
 public static readonly SelectorFunction RoundAway = SelectorFunction
-    .Define("RoundAway", (decimal value, int digits) => Math.Round(value, digits, MidpointRounding.AwayFromZero));
+    .Define("RoundAway", (decimal value, int digits) => Math.Round(value, digits, MidpointRounding.AwayFromZero))
+    .Overload((double value, int digits) => Math.Round(value, digits, MidpointRounding.AwayFromZero));
 
 b.AddFunction(RoundAway)        // "Total|RoundAway(1)"
  .AddMap<Order, OrderDto>(m => m.ForMember(d => d.Total, "Total|RoundAway(1)"));
 ```
 
+- **Cover each type a request can pipe into it.** A `double` column, or a piped number such as `2.5|RoundAway(0)`, is a
+  `double`: with only the `decimal` overload it's a 400.
 - **Add functions first.** Maps, searches and default orders are checked when they're registered, so one that comes before
   its function fails with "Unknown function".
 - **Clients can call it**, as they can a built-in. To hide it, use
@@ -62,7 +65,9 @@ translate fails when the query runs. Where a database can't run it, or runs it d
 
 ```csharp
 b.Store((AppDb db) => db,
-    SqlServerPresets.Default.OverrideFunction(RoundAway, (decimal value, int digits) => Math.Round(value, digits)),
+    SqlServerPresets.Default
+        .OverrideFunction(RoundAway, (decimal value, int digits) => Math.Round(value, digits))
+        .OverrideFunction(RoundAway, (double value, int digits) => Math.Round(value, digits)),
     s => …);
 ```
 

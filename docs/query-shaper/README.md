@@ -59,7 +59,7 @@ LINQ.
 
 Methods named `Query…` build a checked query that hasn't run; the readers named by what they return (`Page`,
 `CursorPage`, `Table` and the `…Async` forms) run it. The steps the readers use to finish a request (`ForPaging`,
-`ForCursor`, `ResolvePage`, `ResolveGroupPage`, `DataErrorOf`) are on `IQueryShaperPipeline` in
+`ForCursor`, `ResolvePage`, `ResolveGroupPage`, `DataErrorOf`, `PresetHint`) are on `IQueryShaperPipeline` in
 `Steverzag.QueryShaper.Extensibility`, which the registered shaper implements: an endpoint doesn't call them, but a
 hand-written shaper or a decorator implements them so the readers work on it.
 

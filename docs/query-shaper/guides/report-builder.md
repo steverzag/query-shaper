@@ -208,6 +208,9 @@ shaper.TableAsync(db.Leads, request, ct);                                       
 | after `InStore<TDb>()` or `InStore("name")`, bound | the store's | yes |
 | after `InStore`, not bound | the store's | no, they need the context |
 
+Forget to pick the store, with no `o.QueryPreset`, and ordinary requests still work; a selector the database can't run is then
+a 500, whose message names the store to pick.
+
 `InStore<TDb>()` throws when no store, or more than one, is on `TDb`. A store picked with `InStore` stays picked when
 the shaper is bound again. `DescribeFields<T>`, `Complete<T>` and `Policy` follow the current store too.
 
@@ -431,6 +434,9 @@ b.Store((ReportContext c) => c.Sales, SqlServerPresets.Default.MappedOnly<SalesD
 
 Across a blend's sides any mix works, read one after another. A source's factory gets only its store's database, so to
 scope one database's rows by ids of another, read the ids before binding and put them on the context, or blend the two.
+Or make the whole context the store's database, `Store((ReportContext c) => c, preset, …)`, and read the ids in an async
+factory: they're read only when a request uses that source. The compiler then no longer keeps the store's sources to one
+database; a relation, join or union between two is a 400.
 See [providers](../reference/providers.md#stores).
 
 ## Column types of unions and blends

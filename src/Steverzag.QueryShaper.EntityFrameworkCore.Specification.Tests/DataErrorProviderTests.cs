@@ -44,8 +44,24 @@ namespace Steverzag.QueryShaper.EntityFrameworkCore.Specification.Tests
 			var ex = await Assert.ThrowsAsync<QueryRequestException>(() => Shaper().TableAsync(context.Moments, table));
 
 			Assert.Equal("", ex.Path);
-			Assert.Equal("A Round()'s digits are out of range: they must be from 0 to 28 for a decimal, and from 0 to 15 for any other number."
+			Assert.Equal("The digits to round to are out of range: they must be from 0 to 28 for a decimal, and from 0 to 15 for any other number."
 				+ " The request's Round() calls: 'Round(2.5, 50 + 49)' at columns[1].", ex.Detail);
+		}
+
+		/// <summary>Finding N29: a database that takes the digits can give a number .NET can't hold, and the message names the Round().</summary>
+		[Fact]
+		public async Task ComputedDigits_OnAColumn_AreReadOrBlamed()
+		{
+			await using var context = fixture.CreateContext();
+			var table = JsonSerializer.Deserialize<TableRequest>("""{ "columns": ["Id", "Amount|Round(50 + 49)", "Amount|Round(2)"] }""", Web)!;
+
+			var error = await Record.ExceptionAsync(() => Shaper().TableAsync(context.Scalars, table));
+
+			if (fixture.ComputedDigitsCanOverflow)
+				Assert.EndsWith(" The request's Round() calls with computed digits, which can do it too: 'Amount|Round(50 + 49)' at columns[1].",
+					Assert.IsType<QueryRequestException>(error).Detail);
+			else
+				Assert.Null(error);
 		}
 
 		[Fact]

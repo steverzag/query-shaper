@@ -18,6 +18,8 @@ namespace Steverzag.ProviderTests
 
 		public override bool UtcOnlyTimestamps => true;
 
+		public override bool ComputedDigitsCanOverflow => true;
+
 		public override bool NullsSortHigh => true;
 
 		public override string? AccentFoldingSql => "unaccent(w.\"Text\")";

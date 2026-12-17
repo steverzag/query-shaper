@@ -270,6 +270,63 @@ namespace Steverzag.QueryShaper.Tests.Requests
 			Assert.NotEmpty((await Direct(shaper, "Score")).Rows);
 		}
 
+		// ---- a forgotten preset (finding N28, decision 149)
+
+		private const string Untranslatable = "Price|Ceiling()";
+
+		private static async Task<Exception> Failure(Func<Task> read)
+		{
+			var ex = await Record.ExceptionAsync(read);
+			Assert.IsType<InvalidOperationException>(ex);
+			Assert.Contains("could not be translated", ex.Message);
+			return ex;
+		}
+
+		[Fact]
+		public async Task AnUntranslatableQuery_ThatRanWithNoPreset_NamesTheStoreToPick()
+		{
+			using var context = Database.CreateContext();
+			var shaper = Shaper<TwoDatabasesConfiguration>(_ => { });
+			var table = new TableRequest { GroupBy = [Untranslatable], Columns = ["Count()"] };
+			var query = new QueryRequest { Filters = [new ConditionNode { Field = Untranslatable, Condition = FilterCondition.GreaterThan, Value = 0 }] };
+
+			foreach (var read in new Func<Task>[]
+			{
+				() => shaper.TableAsync(context.Products, table),
+				() => shaper.CursorTableAsync(context.Products, table),
+				() => shaper.PageAsync(context.Products, query),
+				() => shaper.CursorPageAsync(context.Products, query),
+			})
+			{
+				var ex = await Failure(read);
+				Assert.EndsWith("This query of Product ran with no preset, so nothing checked what the database can run. The store 'TestDbContext' has a source of Product: "
+					+ "to use its preset, call InStore(\"TestDbContext\"), or WithContext with the store's database. For every query in no store, set QueryShaperOptions.QueryPreset.", ex.Message);
+				Assert.Contains("could not be translated", ex.InnerException!.Message);
+			}
+		}
+
+		[Fact]
+		public async Task TheHint_ListsSeveralStores_AndIsOnlyForAForgottenPreset()
+		{
+			using var context = Database.CreateContext();
+			var table = new TableRequest { GroupBy = [Untranslatable], Columns = ["Count()"] };
+			Task<Exception> Read(IQueryShaper shaper) => Failure(() => shaper.TableAsync(context.Products, table));
+
+			Assert.Contains("The stores 'TestDbContext', 'Strict', 'Shifted', 'Plain' have sources of Product", (await Read(Shaper(o => o.QueryPreset = null))).Message);
+
+			Assert.DoesNotContain("no preset", (await Read(Shaper())).Message);
+			Assert.DoesNotContain("no preset", (await Read(Shaper(o => o.QueryPreset = null).InStore("Plain"))).Message);
+			Assert.DoesNotContain("no preset", (await Read(Shaper<AccentStoreConfiguration>(_ => { }))).Message);
+		}
+
+		[Fact]
+		public void ValidatingATable_OverAnInMemoryList_HasNoPreset()
+		{
+			var products = new[] { new Product { Id = 1, Score = 4 } }.AsQueryable();
+
+			Shaper(o => o.QueryPreset = StorePresets.Strict).Validate(products, new TableRequest { Columns = ["Score|Sqrt()"] });
+		}
+
 		// ---- the store's database
 
 		public sealed record TwoDatabases(TestDbContext Sales, OtherContext Other);

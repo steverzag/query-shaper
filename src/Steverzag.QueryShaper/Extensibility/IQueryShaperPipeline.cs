@@ -89,6 +89,16 @@ namespace Steverzag.QueryShaper.Extensibility
 		/// <param name="exception">The exception the read threw.</param>
 		/// <returns>What the data ran into, or <see langword="null"/>.</returns>
 		DataError? DataErrorOf(Exception exception) => DataErrors.Recognize(exception, []);
+
+		/// <summary>
+		/// What to tell the developer when a query of these rows, passed by an endpoint, couldn't be translated: that it ran
+		/// with no preset, and which stores have one for it. <see langword="null"/> when a preset was in effect, or no store
+		/// has a source of these rows. The paging extensions add it to the exception, which stays a server error. By default,
+		/// <see langword="null"/>.
+		/// </summary>
+		/// <param name="rowType">The type of the query's rows.</param>
+		/// <returns>The hint, or <see langword="null"/>.</returns>
+		string? PresetHint(Type rowType) => null;
 	}
 
 	/// <summary>Gets the <see cref="IQueryShaperPipeline"/> of a shaper.</summary>

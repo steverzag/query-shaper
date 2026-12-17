@@ -7,7 +7,7 @@ namespace Steverzag.QueryShaper
 		public static string Detail(DataError error) => error switch
 		{
 			DataError.DateOutOfRange => "A date is out of range: a date function (AddDays(), AddMonths(), …) gives a date its type can't hold.",
-			DataError.DigitsOutOfRange => "A Round()'s digits are out of range: they must be from 0 to 28 for a decimal, and from 0 to 15 for any other number.",
+			DataError.DigitsOutOfRange => "The digits to round to are out of range: they must be from 0 to 28 for a decimal, and from 0 to 15 for any other number.",
 			_ => "A value is out of range: a cast (ToInt(), ToLong()) or the arithmetic gives a number that doesn't fit its type.",
 		};
 

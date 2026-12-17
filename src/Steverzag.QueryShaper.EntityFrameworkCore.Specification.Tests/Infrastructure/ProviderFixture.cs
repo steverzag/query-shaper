@@ -34,6 +34,9 @@ namespace Steverzag.QueryShaper.EntityFrameworkCore.Specification.Tests.Infrastr
 		/// <summary>Date arithmetic past its type's range fails (SQLite gives null instead).</summary>
 		public virtual bool FailsOnDateOutOfRange => true;
 
+		/// <summary>Whether the database takes any number of digits in <c>ROUND</c>, and gives a number .NET can't hold.</summary>
+		public virtual bool ComputedDigitsCanOverflow => false;
+
 		/// <summary>Computed decimal values compare and order (SQLite stores decimals as text and can't).</summary>
 		public virtual bool ComparesComputedDecimals => true;
 

@@ -135,7 +135,7 @@ namespace Steverzag.QueryShaper.Tests.Configuration
 		[InlineData("N|ParseDecimal()|ToDouble()|RoundAway(N|ParseInt() + 20)", "15 for a double, not 22")]
 		public async Task RoundingDigits_OutOfRange_AreARequestError_OnARowSetAndABlend(string column, string range)
 		{
-			var detail = $"Round()'s digits must be from 0 to {range}.";
+			var detail = $"The digits to round to must be from 0 to {range}.";
 
 			var sheet = await Assert.ThrowsAsync<QueryRequestException>(() => Rows($$"""{ "dataSource": { "rowSet": "sheet" }, "columns": ["N", "{{column}}"] }"""));
 			Assert.Equal(("columns[1]", detail), (sheet.Path, sheet.Detail));

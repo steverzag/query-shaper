@@ -1,4 +1,5 @@
 using Steverzag.PropertySelectors;
+using Steverzag.PropertySelectors.Metadata;
 using Steverzag.QueryShaper.Configuration;
 
 namespace Steverzag.QueryShaper
@@ -13,6 +14,19 @@ namespace Steverzag.QueryShaper
 		{
 			ArgumentNullException.ThrowIfNull(name);
 			return Pick(_sources.StoreOf(name));
+		}
+
+		public string? PresetHint(Type rowType)
+		{
+			ArgumentNullException.ThrowIfNull(rowType);
+			if (_store is not null || _options.QueryPreset is not null || _sources.StoresOf(rowType) is not { Count: > 0 } stores)
+				return null;
+
+			var row = TypeDisplay.Name(rowType);
+			var which = stores is [var only]
+				? $"The store '{only.Name}' has a source of {row}: to use its preset, call InStore(\"{only.Name}\"), or WithContext with the store's database."
+				: $"The stores {string.Join(", ", stores.Select(s => $"'{s.Name}'"))} have sources of {row}: to use one's preset, call InStore with its name.";
+			return $"This query of {row} ran with no preset, so nothing checked what the database can run. {which} For every query in no store, set {nameof(QueryShaperOptions)}.{nameof(QueryShaperOptions.QueryPreset)}.";
 		}
 
 		private DefaultQueryShaper Pick(Store store) => _storePicked && store == _store ? this : In(store, _context, pick: true);

@@ -11,7 +11,7 @@ namespace Steverzag.QueryShaper.EntityFrameworkCore
 			"A date is out of range in the database: a date function (AddDays(), AddMonths(), …) in the request gives a date its type can't hold.";
 
 		private const string DigitsDetail =
-			"A Round()'s digits are out of range: they must be from 0 to 28 for a decimal, and from 0 to 15 for any other number.";
+			"The digits to round to are out of range: they must be from 0 to 28 for a decimal, and from 0 to 15 for any other number.";
 
 		private static string Detail(DataError error) => error switch
 		{
@@ -20,7 +20,10 @@ namespace Steverzag.QueryShaper.EntityFrameworkCore
 			_ => OverflowDetail,
 		};
 
-		public static async Task<T> Guard<T>(IQueryShaper shaper, Func<DataError, string> hint, Func<Task<T>> read)
+		private static bool IsUntranslated(Exception ex)
+			=> ex is NotSupportedException || (ex is InvalidOperationException && ex.Message.Contains("could not be translated", StringComparison.Ordinal));
+
+		public static async Task<T> Guard<T>(IQueryShaper shaper, Func<DataError, string> hint, Func<Task<T>> read, Type? rowType = null)
 		{
 			try
 			{
@@ -29,6 +32,11 @@ namespace Steverzag.QueryShaper.EntityFrameworkCore
 			catch (Exception ex) when (ex is not QueryRequestException && QueryShaperPipeline.For(shaper).DataErrorOf(ex) is { } error)
 			{
 				throw new QueryRequestException("", Detail(error) + hint(error), ex);
+			}
+			catch (Exception ex) when (rowType is not null && IsUntranslated(ex) && QueryShaperPipeline.For(shaper).PresetHint(rowType) is { } presetHint)
+			{
+				var message = $"{ex.Message}{Environment.NewLine}{presetHint}";
+				throw ex is NotSupportedException ? new NotSupportedException(message, ex) : new InvalidOperationException(message, ex);
 			}
 		}
 	}

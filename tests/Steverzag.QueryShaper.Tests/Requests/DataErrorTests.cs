@@ -100,7 +100,7 @@ namespace Steverzag.QueryShaper.Tests.Requests
 			var ex = Assert.Throws<QueryRequestException>(() => shaper.QueryTable(SeedData.Products().AsQueryable(), request));
 
 			Assert.Equal("let.r", ex.Path);
-			Assert.StartsWith("A Round()'s digits are out of range", ex.Detail);
+			Assert.StartsWith("The digits to round to are out of range", ex.Detail);
 		}
 
 		[Fact]

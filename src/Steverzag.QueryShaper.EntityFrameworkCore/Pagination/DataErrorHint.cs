@@ -91,13 +91,42 @@ namespace Steverzag.QueryShaper.EntityFrameworkCore
 				DataError.DigitsOutOfRange => (Round(), "Round() calls"),
 				_ => (Cast(), "casts"),
 			};
-			var found = all.Where(f => pattern.IsMatch(Quoted().Replace(f.Text, "\"\""))).ToList();
+			var hint = List(all, what, text => pattern.IsMatch(text));
+			return error == DataError.Overflow ? hint + List(all, "Round() calls with computed digits, which can do it too", HasComputedDigits) : hint;
+		}
+
+		private static string List(List<(string Path, string Text)> all, string what, Func<string, bool> matches)
+		{
+			var found = all.Where(f => matches(Quoted().Replace(f.Text, "\"\""))).ToList();
 			if (found.Count == 0)
 				return string.Empty;
 			var listed = string.Join(", ", found.Take(MaxListed).Select(f => $"'{f.Text}' at {f.Path}"));
 			var more = found.Count > MaxListed ? $", and {found.Count - MaxListed} more" : string.Empty;
 			return $" The request's {what}: {listed}{more}.";
 		}
+
+		private static bool HasComputedDigits(string text) => Round().Matches(text).Any(round =>
+		{
+			var start = round.Index + round.Length;
+			var (depth, last, arguments) = (0, start, 1);
+			for (var i = start; i < text.Length; i++)
+			{
+				if (text[i] == '(')
+					depth++;
+				else if (text[i] == ')' && depth-- == 0)
+				{
+					var piped = text[..round.Index].TrimEnd().EndsWith(SelectorDefaults.PropertyDelimiter, StringComparison.Ordinal);
+					var digits = text[last..i].Trim();
+					return arguments + (piped ? 1 : 0) > 1 && digits.Length > 0 && !digits.All(char.IsAsciiDigit);
+				}
+				else if (text[i] == ',' && depth == 0)
+				{
+					arguments++;
+					last = i + 1;
+				}
+			}
+			return false;
+		});
 
 		[GeneratedRegex($@"(?<![\w.])(?:{SelectorDefaults.ToInt}|{SelectorDefaults.ToLong})\s*\(", RegexOptions.IgnoreCase)]
 		private static partial Regex Cast();

@@ -296,9 +296,9 @@ namespace Steverzag.QueryShaper.Tests.Requests
 		}
 
 		[Theory]
-		[InlineData("b.N|Round(b.D)", "Round()'s digits must be from 0 to 28 for a decimal, not 40.")]
-		[InlineData("b.N|Round(b.D - 50)", "Round()'s digits must be from 0 to 28 for a decimal, not -10.")]
-		[InlineData("b.N|ToDouble()|Round(50 + 49)", "Round()'s digits must be from 0 to 15 for a double, not 99.")]
+		[InlineData("b.N|Round(b.D)", "The digits to round to must be from 0 to 28 for a decimal, not 40.")]
+		[InlineData("b.N|Round(b.D - 50)", "The digits to round to must be from 0 to 28 for a decimal, not -10.")]
+		[InlineData("b.N|ToDouble()|Round(50 + 49)", "The digits to round to must be from 0 to 15 for a double, not 99.")]
 		public async Task ComputedDigitsOutOfRange_PointAtTheColumn(string column, string detail)
 		{
 			var set = new RowSet(["N", "D"], [["1.2345", "40"]]);

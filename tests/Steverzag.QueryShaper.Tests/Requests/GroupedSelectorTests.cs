@@ -57,6 +57,7 @@ namespace Steverzag.QueryShaper.Tests.Requests
 			}
 			Assert.Empty(await Start(source, grouped: false));
 			Assert.Empty(await Start(source, "Sum("));
+			Assert.Empty(await Start(source, "Count("));
 		}
 
 		[Theory]

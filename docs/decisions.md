@@ -6081,3 +6081,23 @@ be added later.
 - A typed object per overload: the compiler would check an override's types, but one function becomes several variables.
 - A generic-math lambda: EF can't translate it.
 - For rounding alone: presets that strip `AwayFromZero` from a rewritten built-in, or a switch; this covers it and more.
+
+### 149: A query that ran with no preset says so when it fails (2026-12-16)
+**Status:** accepted (owner, 2026-12-16); built 2026-12-16. Settles N28; keeps 144.17.
+**Context:** with the preset on the store and no `o.QueryPreset`, an endpoint's own query on an unbound shaper has no
+database rules and nothing says so. The shop's 96 tests passed, and one selector was a 500.
+**Decision:**
+1. The preset is the one the app picks: the current store's (`WithContext`, `InStore`), otherwise `o.QueryPreset`. A row type
+   picks nothing.
+2. When EF Core can't translate an endpoint's query, no preset was in effect and a store has a source of its rows, the async
+   readers add a hint to the message that names the store and how to pick it. The exception keeps its type
+   (`InvalidOperationException`, `NotSupportedException`), with the original inside. It stays a 500: the client did nothing wrong.
+3. `new QueryPreset()` counts as a preset: the app said it wants no rules.
+4. The shaper answers through `IQueryShaperPipeline.PresetHint(rowType)`, which returns null by default.
+
+**Considered:** taking the preset of the only store that has a source of the row type. Built, then reverted (owner, 2026-12-16):
+rules chosen out of sight, which change when another store adds that type, and which override an `o.QueryPreset` set on
+purpose. A startup warning (a new logging dependency, and noise for an app that only names sources). Refusing to start without
+`o.QueryPreset` (a line those apps don't need).
+**Open:** maps and default orders still take the preset of their type's only store when none is picked (134), with the same
+weakness when a second store is added. To discuss before 1.0.

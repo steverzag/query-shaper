@@ -102,9 +102,10 @@ namespace Steverzag.QueryShaper
 				{
 					throw new QueryRequestException($"groupBy[{i}]", $"'{text}' can't be a key: {problem}");
 				}
-				if (inMemory && FilledAfterReading(value))
+				var constant = inMemory ? ConstantKey(value, $"groupBy[{i}]") : null;
+				if (constant is not null || (inMemory && FilledAfterReading(value)))
 				{
-					filledKeys[i] = value;
+					filledKeys[i] = constant ?? value;
 					key = (PropertySelector<T>)"0";
 				}
 				keys.Add(key);
@@ -136,7 +137,7 @@ namespace Steverzag.QueryShaper
 			}
 
 			var computed = Enumerable.Range(0, plan.Columns.Count).Select(i => InMemoryFunctions.HasMarker(plan.Column(i))).ToList();
-			if (computed.Contains(true) || (inMemory && Enumerable.Range(0, plan.Columns.Count).Select(plan.Column).Any(FilledAfterReading)))
+			if (computed.Contains(true) || filledKeys.Count > 0 || (inMemory && Enumerable.Range(0, plan.Columns.Count).Select(plan.Column).Any(FilledAfterReading)))
 			{
 				var values = Enumerable.Range(0, plan.Columns.Count).Select(plan.Column).ToList();
 				var split = Split(plan.Group, values, plan.Columns,
@@ -152,6 +153,41 @@ namespace Steverzag.QueryShaper
 					"A column reads neighbor rows, so the table needs an order: order by a column, or group by a key that can be ordered.");
 			}
 			return plan;
+		}
+
+		// EF Core turns a key that reads no row into a parameter, which it can't group by.
+		private static ConstantExpression? ConstantKey(Expression value, string path)
+		{
+			if (value is ConstantExpression || FreeParameters.Of(value).Count > 0 || InMemoryFunctions.HasMarker(value) || QueryFinder.Finds(value))
+				return null;
+
+			try
+			{
+				return Expression.Constant(Expression.Lambda<Func<object?>>(Expression.Convert(value, typeof(object))).Compile()(), value.Type);
+			}
+			catch (Exception ex) when (ex is ArgumentException or FormatException or OverflowException or ArithmeticException or InvalidOperationException)
+			{
+				throw new QueryRequestException(path, DataErrors.Recognize(ex, []) is { } error ? DataErrors.Detail(error) : LibraryMessages.Of(ex, "This value can't be computed."), ex);
+			}
+		}
+
+		private sealed class QueryFinder : ExpressionVisitor
+		{
+			private bool _found;
+
+			public static bool Finds(Expression expression)
+			{
+				var finder = new QueryFinder();
+				finder.Visit(expression);
+				return finder._found;
+			}
+
+			public override Expression? Visit(Expression? node)
+			{
+				if (node is not null && typeof(IQueryable).IsAssignableFrom(node.Type))
+					_found = true;
+				return _found ? node : base.Visit(node);
+			}
 		}
 
 		internal static bool FilledAfterReading(Expression value)

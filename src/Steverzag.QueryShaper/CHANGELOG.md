@@ -9,6 +9,22 @@ range it depends on. Releases are tagged `queryshaper-v<version>`.
 
 ## [Unreleased]
 
+### Added
+- `IQueryShaperPipeline.PresetHint(rowType)`, which the paging extensions ask for what to add to a query that ran with no preset
+  and couldn't be translated (decision 149).
+
+### Fixed
+- A `groupBy` with only keys that read no row and aren't plain literals (`1 > 0`, a `let` literal,
+  `DateTime("2026-01-01")|Year`) was a 500 on an EF Core source. Such a key is computed in .NET now, and gives one group, as a
+  literal does. One that can't be computed is a 400 at `groupBy[n]`.
+- `CompleteAsync` offers nothing inside a function that takes no more arguments (`Count(` with `grouped: true` offered the
+  aggregates).
+- `Validate` of a table over an in-memory list checked it against the preset; it has none, as when it's read.
+
+### Changed
+- Digits out of range in a function of your own are no longer reported as `Round()`'s: "The digits to round to must be from
+  0 to 28 for a decimal, not -1."
+
 ## [0.18.0-preview] - 2026-12-16
 
 A preview before 1.0. Stores own their sources and relations (decision 144), the shaper's checks stop the host when it
@@ -55,8 +71,8 @@ stores, start at its [Stores](../../docs/upgrading-to-1.0.md#stores) section.
   when the bound context doesn't say which.
 - `SourceHandle<TDb, T>`, a registered source to relate rows to.
 - A relation to rows that aren't a named source, from a function.
-- `DataError.DigitsOutOfRange` (decision 146): a `Round` whose digits, read from a member or computed, are out of .NET's
-  range is a 400 (`Price|Round(50 + 49)`), with a rounding mode in a function of your own too. Before, it was a 500. A `switch` over `DataError` needs the new value.
+- `DataError.DigitsOutOfRange` (decision 146): a `Round` whose digits, read from a member or computed, are out of
+  .NET's range is a 400 where it runs in .NET (a row set, a blend, `Round(2.5, 50 + 49)`), with a rounding mode in a function of your own too. Before, it was a 500. A `switch` over `DataError` needs the new value.
 
 ### Changed
 - A map, default order, fallback order or unique key that reads a member the preset hides says so: "Property 'Price' on

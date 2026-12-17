@@ -131,7 +131,8 @@ services.AddQueryShaper<ReportsConfig>(o => o.QueryPreset = ReportsConfig.Preset
 ```
 
 A preset set only on the store leaves an unbound shaper (`shaper.PageAsync(db.Leads, …)`) with no database rules, and
-one set only on `o.QueryPreset` doesn't reach named sources.
+one set only on `o.QueryPreset` doesn't reach named sources. Without rules, a selector the database can't run is a 500, whose
+message [names the store to pick](../concepts/errors.md).
 
 | Your app | Use |
 |---|---|

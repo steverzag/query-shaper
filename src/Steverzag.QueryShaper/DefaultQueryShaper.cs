@@ -436,7 +436,7 @@ namespace Steverzag.QueryShaper
 		{
 			ArgumentNullException.ThrowIfNull(request);
 			RejectSource(request);
-			QueryTable(source, request, fallbackOrder: null, stableOrder: false);
+			(InMemoryShaper(source) ?? this).QueryTable(source, request, fallbackOrder: null, stableOrder: false);
 		}
 
 		private TableQuery QueryTable<T>(IQueryable<T> source, TableRequest request, IReadOnlyList<OrderParameters>? fallbackOrder, bool stableOrder)

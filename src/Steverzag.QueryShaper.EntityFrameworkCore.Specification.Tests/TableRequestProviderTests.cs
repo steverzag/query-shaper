@@ -45,6 +45,17 @@ namespace Steverzag.QueryShaper.EntityFrameworkCore.Specification.Tests
 			"""{ "groupBy": ["Level", "DateOnly(\"2000-01-01\")", "TimeOnly(\"10:30\")"], "columns": ["Count()"], "order": [{ "column": 1 }, { "column": 0, "direction": "Descending" }] }""",
 			"""{ "groupBy": ["DateTimeOffset(\"2000-01-01T00:00:00+02:00\")", "Flag"], "columns": ["Count()"] }""",
 			"""{ "groupBy": ["\"All\""], "columns": ["Count()"] }""",
+			"""{ "groupBy": ["1 > 0"], "columns": ["Count()"] }""",
+			"""{ "groupBy": ["1 > 0"] }""",
+			"""{ "let": { "x": "5" }, "groupBy": [":x"], "columns": ["Count()", "Number|Sum()"] }""",
+			"""{ "let": { "n": "Count()" }, "groupBy": [":n"], "columns": ["Count()"] }""",
+			"""{ "let": { "d": "DateOnly(\"2000-01-01\")" }, "groupBy": [":d"], "columns": ["Count()"], "order": [{ "column": 0 }] }""",
+			"""{ "groupBy": ["DateOnly(\"2000-01-01\")|AddDays(1)"], "columns": ["Count()"] }""",
+			"""{ "groupBy": ["DateTime(\"2000-01-01\")|Year"], "columns": ["Count()"] }""",
+			"""{ "let": { "x": "5" }, "groupBy": ["1 > 0", ":x", "2.5|Round(0)"], "columns": ["Count()"], "order": [{ "column": 1 }, { "column": 2 }] }""",
+			"""{ "groupBy": ["1 > 0", "Flag"], "columns": ["Count()"], "having": [{ "field": "Count()", "condition": "GreaterThan", "value": 0 }] }""",
+			"""{ "let": { "x": "5" }, "groupBy": [":x + 1"], "columns": ["Count()"], "order": [{ "field": "Count()" }] }""",
+			"""{ "groupBy": ["If(1 > 0, \"a\", \"b\")"], "columns": ["Count()"] }""",
 		];
 
 		private IQueryShaper Shaper()
@@ -71,6 +82,32 @@ namespace Steverzag.QueryShaper.EntityFrameworkCore.Specification.Tests
 			Assert.Equal(memory.TotalCount, database.TotalCount);
 			Assert.NotEmpty(database.Rows);
 			Assert.Equal(Normalize(memory.Rows), Normalize(database.Rows));
+		}
+
+		/// <summary>Finding N27: a key that reads no row is computed in .NET, so its page by cursor has the one group too.</summary>
+		[Theory]
+		[InlineData("1 > 0", true)]
+		[InlineData(":x", 5)]
+		[InlineData("1", 1)]
+		public async Task AConstantKey_PagesByCursor(string key, object value)
+		{
+			var request = JsonSerializer.Deserialize<TableRequest>($$"""{ "let": { "x": "5" }, "groupBy": ["{{key}}"], "columns": ["Count()"], "page": { "size": 2 } }""", Web)!;
+			await using var context = fixture.CreateContext();
+
+			var page = await Shaper().CursorTableAsync(context.Scalars, request);
+
+			Assert.Equal([value, fixture.Scalars.Count], Assert.Single(page.Rows));
+		}
+
+		[Fact]
+		public async Task AConstantKeyThatCantBeComputed_IsARequestError_AtTheKey()
+		{
+			var request = JsonSerializer.Deserialize<TableRequest>("""{ "groupBy": ["Flag", "3000000000|ToInt()"], "columns": ["Count()"] }""", Web)!;
+			await using var context = fixture.CreateContext();
+
+			var ex = await Assert.ThrowsAsync<QueryRequestException>(() => Shaper().TableAsync(context.Scalars, request));
+
+			Assert.Equal("groupBy[1]", ex.Path);
 		}
 
 		private static object?[][] Normalize(IReadOnlyList<object?[]> rows)

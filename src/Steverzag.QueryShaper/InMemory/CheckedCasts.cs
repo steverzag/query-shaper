@@ -90,7 +90,7 @@ namespace Steverzag.QueryShaper
 			=> digits is >= 0 and <= 15 ? Math.Round(value, digits, mode) : throw DigitsOutOfRange(path, digits, "15 for a double");
 
 		private static QueryRequestException DigitsOutOfRange(string path, int digits, string range)
-			=> new(path, $"Round()'s digits must be from 0 to {range}, not {digits.ToString(System.Globalization.CultureInfo.InvariantCulture)}.");
+			=> new(path, $"The digits to round to must be from 0 to {range}, not {digits.ToString(System.Globalization.CultureInfo.InvariantCulture)}.");
 
 		private static bool IsGroups(Type type)
 			=> type.IsGenericType && type.GetGenericArguments()[0] is { IsGenericType: true } element
