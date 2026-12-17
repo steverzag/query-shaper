@@ -36,34 +36,10 @@ namespace Steverzag.QueryShaper
 			var variables = new RequestVariables<T>(SelectorNames.Empty, fingerprint);
 			foreach (var (name, variable) in let)
 			{
-				if (!SelectorNames.IsValidName(name))
-				{
-					throw new QueryRequestException(name, $"'{name}' isn't a valid variable name: use a letter or '_', then letters, digits or '_'.");
-				}
-				if (variable?.Selector is not { } text)
-				{
-					throw new QueryRequestException(name, "A variable needs a selector.");
-				}
-
-				var rows = Expression.Parameter(typeof(IEnumerable<T>), "rows");
-				Expression value;
-				try
-				{
-					value = SelectorExpressions.CreateMemberAccess(rows, GroupedRequests.Parse<IEnumerable<T>>(policy, text, null));
-				}
-				catch (SelectorParseException ex)
-				{
-					throw new QueryRequestException(name, ex.Message, ex);
-				}
-
+				var (value, rows) = Read(name, variable, policy);
 				if (!Reads(value, rows))
 				{
 					variables.ForFilters = AddValue(variables.ForFilters, name, value);
-				}
-				else if (value.Type != typeof(byte[]) && SelectorExpressions.TryGetEnumerableElementType(value.Type, out var element) && element is not null)
-				{
-					throw new QueryRequestException(name,
-						$"'{text}' is a collection of {TypeDisplay.Name(element)} values. A variable is one value: a literal, or an aggregate over the rows such as Sum(Quantity) or Count().");
 				}
 				else if (variable.Over == VariableRows.All)
 				{
@@ -76,6 +52,42 @@ namespace Steverzag.QueryShaper
 				}
 			}
 			return variables;
+		}
+
+		public static SelectorNames AddType(SelectorNames names, string name, QueryVariable? variable, SelectorPolicy policy)
+		{
+			var (value, rows) = Read(name, variable, policy);
+			return Reads(value, rows) ? names.Add(name, Expression.Default(value.Type)) : AddValue(names, name, value);
+		}
+
+		private static (Expression Value, ParameterExpression Rows) Read(string name, QueryVariable? variable, SelectorPolicy policy)
+		{
+			if (!SelectorNames.IsValidName(name))
+			{
+				throw new QueryRequestException(name, $"'{name}' isn't a valid variable name: use a letter or '_', then letters, digits or '_'.");
+			}
+			if (variable?.Selector is not { } text)
+			{
+				throw new QueryRequestException(name, "A variable needs a selector.");
+			}
+
+			var rows = Expression.Parameter(typeof(IEnumerable<T>), "rows");
+			Expression value;
+			try
+			{
+				value = SelectorExpressions.CreateMemberAccess(rows, GroupedRequests.Parse<IEnumerable<T>>(policy, text, null));
+			}
+			catch (SelectorParseException ex)
+			{
+				throw new QueryRequestException(name, ex.Message, ex);
+			}
+
+			if (Reads(value, rows) && value.Type != typeof(byte[]) && SelectorExpressions.TryGetEnumerableElementType(value.Type, out var element) && element is not null)
+			{
+				throw new QueryRequestException(name,
+					$"'{text}' is a collection of {TypeDisplay.Name(element)} values. A variable is one value: a literal, or an aggregate over the rows such as Sum(Quantity) or Count().");
+			}
+			return (value, rows);
 		}
 
 		public SelectorNames Complete(IQueryable<T> filteredRows)

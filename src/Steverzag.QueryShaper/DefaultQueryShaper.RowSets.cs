@@ -46,13 +46,13 @@ namespace Steverzag.QueryShaper
 			_ = await QueryDataSourceAsync(request, fallbackOrder: null, readRows: false, cancellationToken).ConfigureAwait(false);
 		}
 
-		public async ValueTask<SelectorContinuations> CompleteAsync(TableDataSource dataSource, string prefix, bool grouped = false, CancellationToken cancellationToken = default)
-			=> await CompleteOnAsync(dataSource, prefix, grouped, inMemory: false, cancellationToken).ConfigureAwait(false);
+		public async ValueTask<SelectorContinuations> CompleteAsync(TableDataSource dataSource, string prefix, bool grouped = false, IReadOnlyDictionary<string, QueryVariable>? let = null, CancellationToken cancellationToken = default)
+			=> await CompleteOnAsync(dataSource, prefix, grouped, inMemory: false, let, cancellationToken).ConfigureAwait(false);
 
-		public async ValueTask<SelectorContinuations> CompleteWithInMemoryAsync(TableDataSource dataSource, string prefix, bool grouped = false, CancellationToken cancellationToken = default)
-			=> await CompleteOnAsync(dataSource, prefix, grouped, inMemory: true, cancellationToken).ConfigureAwait(false);
+		public async ValueTask<SelectorContinuations> CompleteWithInMemoryAsync(TableDataSource dataSource, string prefix, bool grouped = false, IReadOnlyDictionary<string, QueryVariable>? let = null, CancellationToken cancellationToken = default)
+			=> await CompleteOnAsync(dataSource, prefix, grouped, inMemory: true, let, cancellationToken).ConfigureAwait(false);
 
-		public async ValueTask<QueryDescription> DescribeSourceAsync(TableDataSource dataSource, string? from = null, int depth = 2, bool grouped = false, CancellationToken cancellationToken = default)
+		public async ValueTask<QueryDescription> DescribeSourceAsync(TableDataSource dataSource, string? from = null, int depth = 2, bool grouped = false, IReadOnlyDictionary<string, QueryVariable>? let = null, CancellationToken cancellationToken = default)
 		{
 			ArgumentNullException.ThrowIfNull(dataSource);
 			from ??= string.Empty;
@@ -64,48 +64,51 @@ namespace Steverzag.QueryShaper
 			var resolved = await ResolveAsync(dataSource, cancellationToken).ConfigureAwait(false);
 			if (!ReferenceEquals(resolved, this))
 			{
-				return await resolved.DescribeSourceAsync(dataSource, from, depth, grouped, cancellationToken).ConfigureAwait(false);
+				return await resolved.DescribeSourceAsync(dataSource, from, depth, grouped, let, cancellationToken).ConfigureAwait(false);
 			}
 			if (dataSource.Blend is null && dataSource.RowSet is null)
 			{
-				return DescribeDataSource(dataSource, from, depth, grouped);
+				return DescribeDataSource(dataSource, from, depth, grouped, let);
 			}
-			var described = (await DescribeInMemoryRows(dataSource, from, Math.Max(depth, 1), grouped, cancellationToken).ConfigureAwait(false))
+			var described = (await DescribeInMemoryRows(dataSource, from, Math.Max(depth, 1), grouped, let, cancellationToken).ConfigureAwait(false))
 				.Of(dataSource.Blend is null ? DataSourceKind.RowSet : DataSourceKind.Blend);
 			return depth == 0 ? described.With(from, []) : described;
 		}
 
-		private async ValueTask<QueryDescription> DescribeInMemoryRows(TableDataSource dataSource, string from, int depth, bool grouped, CancellationToken cancellationToken)
+		private async ValueTask<QueryDescription> DescribeInMemoryRows(TableDataSource dataSource, string from, int depth, bool grouped, IReadOnlyDictionary<string, QueryVariable>? let, CancellationToken cancellationToken)
 		{
 			if (dataSource.Blend is not null)
 			{
 				RequireRowSetContext();
-				return await DescribeBlend(dataSource, from, depth, grouped, cancellationToken).ConfigureAwait(false);
+				return await DescribeBlend(dataSource, from, depth, grouped, let, cancellationToken).ConfigureAwait(false);
 			}
 			var key = CheckRowSet(dataSource);
 			RequireRowSetContext();
 			var columns = (await LoadRowSet(key, cancellationToken).ConfigureAwait(false)).Columns;
-			return from.Length == 0
-				? QueryDescriber.OfRowSet(columns, from, _options.InMemory(_appPolicy))
-				: DescribeRowSetSelector(columns, from, depth, grouped);
+			if (from.Length == 0)
+			{
+				return QueryDescriber.OfRowSet(columns, from, _options.InMemory(_appPolicy));
+			}
+			var variables = RowSetVariables(columns, let);
+			return variables.Read(() => DescribeRowSetSelector(columns, from, depth, grouped, variables.Names));
 		}
 
-		private QueryDescription DescribeRowSetSelector(IReadOnlyList<string> columns, string from, int depth, bool grouped)
+		private QueryDescription DescribeRowSetSelector(IReadOnlyList<string> columns, string from, int depth, bool grouped, SelectorNames names)
 		{
 			var slots = Slots(columns);
-			var names = slots.ToDictionary(s => s.Value, s => s.Key, StringComparer.Ordinal);
+			var columnOf = slots.ToDictionary(s => s.Value, s => s.Key, StringComparer.Ordinal);
 			QueryDescription described;
 			try
 			{
 				var rewritten = UnionAliases.Rewrite(from, slots, "from", UnknownRowSetColumn);
 				described = DescribeOn(grouped ? GroupOf(typeof(TextRow)) : typeof(TextRow), _appPolicy.And(RowSetFilter(slots, index: false)), _options.InMemory(_appPolicy),
-					searchable: true, rewritten, depth, InMemoryFunctions.RowFunctions);
+					searchable: true, rewritten, depth, names, InMemoryFunctions.RowFunctions);
 			}
 			catch (QueryRequestException ex)
 			{
 				throw Unslot(ex, columns);
 			}
-			string Back(string selector) => SlotName().Replace(selector, m => names.GetValueOrDefault(m.Value, m.Value));
+			string Back(string selector) => SlotName().Replace(selector, m => columnOf.GetValueOrDefault(m.Value, m.Value));
 			if (grouped)
 			{
 				return described.OnGroup(from, typeof(TextRow), Back);
@@ -113,28 +116,39 @@ namespace Steverzag.QueryShaper
 			return described.With(from, [.. described.Fields.Select(f => f.Renamed(f.Name, Back))]);
 		}
 
-		private async ValueTask<SelectorContinuations> CompleteOnAsync(TableDataSource dataSource, string prefix, bool grouped, bool inMemory, CancellationToken cancellationToken)
+		private async ValueTask<SelectorContinuations> CompleteOnAsync(TableDataSource dataSource, string prefix, bool grouped, bool inMemory, IReadOnlyDictionary<string, QueryVariable>? let, CancellationToken cancellationToken)
 		{
 			ArgumentNullException.ThrowIfNull(dataSource);
 			ArgumentNullException.ThrowIfNull(prefix);
 			var resolved = await ResolveAsync(dataSource, cancellationToken).ConfigureAwait(false);
 			if (!ReferenceEquals(resolved, this))
 			{
-				return await resolved.CompleteOnAsync(dataSource, prefix, grouped, inMemory, cancellationToken).ConfigureAwait(false);
+				return await resolved.CompleteOnAsync(dataSource, prefix, grouped, inMemory, let, cancellationToken).ConfigureAwait(false);
 			}
 			if (dataSource.Blend is not null)
 			{
 				RequireRowSetContext();
-				return await CompleteBlend(dataSource, prefix, grouped, inMemory, cancellationToken).ConfigureAwait(false);
+				return await CompleteBlend(dataSource, prefix, grouped, inMemory, let, cancellationToken).ConfigureAwait(false);
 			}
 			if (dataSource.RowSet is null)
 			{
-				return CompleteOn(dataSource, prefix, grouped, inMemory);
+				return CompleteOn(dataSource, prefix, grouped, inMemory, let);
 			}
 			var key = CheckRowSet(dataSource);
 			RequireRowSetContext();
 			var columns = (await LoadRowSet(key, cancellationToken).ConfigureAwait(false)).Columns;
-			return CompleteRowSet(columns, prefix, grouped, inMemory);
+			var variables = RowSetVariables(columns, let);
+			return variables.Read(() => CompleteRowSet(columns, prefix, grouped, inMemory, variables.Names));
+		}
+
+		private VariableTypes RowSetVariables(IReadOnlyList<string> columns, IReadOnlyDictionary<string, QueryVariable>? let)
+		{
+			var slots = Slots(columns);
+			using (InMemoryFunctions.EverythingInMemory())
+			{
+				return VariableTypes.Of(typeof(TextRow), let, _appPolicy.And(RowSetFilter(slots, index: false)), _options,
+					(text, path) => UnionAliases.Rewrite(text, slots, path, UnknownRowSetColumn), ex => Unslot(ex, columns));
+			}
 		}
 
 		private void RequireRowSetContext()
@@ -251,14 +265,14 @@ namespace Steverzag.QueryShaper
 				: table;
 		}
 
-		private SelectorContinuations CompleteRowSet(IReadOnlyList<string> columns, string prefix, bool grouped, bool inMemory)
+		private SelectorContinuations CompleteRowSet(IReadOnlyList<string> columns, string prefix, bool grouped, bool inMemory, SelectorNames names)
 		{
 			var slots = Slots(columns);
-			var names = slots.ToDictionary(s => s.Value, s => s.Key, StringComparer.Ordinal);
-			var filter = RowSetFilter(slots, index: false);
+			var columnOf = slots.ToDictionary(s => s.Value, s => s.Key, StringComparer.Ordinal);
+			var filter = _appPolicy.And(RowSetFilter(slots, index: false));
 			var root = grouped ? GroupOf(typeof(TextRow)) : typeof(TextRow);
 			var set = inMemory ? InMemoryFunctions.Set : InMemoryFunctions.RowFunctions;
-			SelectorContinuations Run(string text) => AtPrefix(() => filter.CompleteWith(root, UnionAliases.Rewrite(text, slots, "prefix", UnknownRowSetColumn), set));
+			SelectorContinuations Run(string text) => AtPrefix(() => filter.Complete(root, UnionAliases.Rewrite(text, slots, "prefix", UnknownRowSetColumn), names, set));
 
 			var partial = TrailingName().Match(prefix) is { Success: true } name && UnionAliases.IsHead(prefix, name.Index) ? name.Value : null;
 			var next = Run(partial is null ? prefix : prefix[..^partial.Length]);
@@ -278,8 +292,8 @@ namespace Steverzag.QueryShaper
 
 			return WithoutRowFunctions(next, typeof(TextRow)) with
 			{
-				Prefix = SlotName().Replace(next.Prefix, m => names.GetValueOrDefault(m.Value, m.Value)),
-				Members = [.. next.Members.Select(m => names.TryGetValue(m.Name, out var column) ? m with { Name = column, Text = column } : m)],
+				Prefix = SlotName().Replace(next.Prefix, m => columnOf.GetValueOrDefault(m.Value, m.Value)),
+				Members = [.. next.Members.Select(m => columnOf.TryGetValue(m.Name, out var column) ? m with { Name = column, Text = column } : m)],
 			};
 		}
 

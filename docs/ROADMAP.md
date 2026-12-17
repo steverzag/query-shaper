@@ -1209,7 +1209,8 @@ Its findings are numbered R1, R2, … (the shop's are N); the full write-up is i
   `nulls` per order, null meaning the option's.
 - [ ] **R7. `ValidateAsync` stops at the first problem** (API friction). Wants a form that returns every independent
   problem with its path, without throwing.
-- [ ] **R8. Completion and descriptions don't know the request's `let`** (API friction). `:total|` can't be completed, and
+- [x] **R8 (built 2026-12-16: `let` on `CompleteAsync`, `CompleteWithInMemoryAsync`, `DescribeSource` and `DescribeSourceAsync`; a
+  separate `Names` list). Completion and descriptions don't know the request's `let`** (API friction). `:total|` can't be completed, and
   `OrderedAt.Date >= :since` can't be described. Wants the variables as an argument.
 - [x] **R9 (built 2026-12-16: the aggregates at a grouped start, `grouped` on `DescribeSource` and `DescribeSourceAsync`). A grouped selector can't be started or described** (missing feature). Grouped completion offers no aggregate
   before the first word, and `DescribeSource` reads a row only, so `having` on `Count()` gets no type or conditions.

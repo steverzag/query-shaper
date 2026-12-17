@@ -114,21 +114,21 @@ namespace Steverzag.QueryShaper
 			return [.. _sources.All.Select(s => new SourceDescription(s.Name, s.Store.Name, s.Use(new SourceDescriber(In(s), from: null, depth))))];
 		}
 
-		public QueryDescription DescribeSource(string name, string? from = null, int depth = 2, bool grouped = false)
+		public QueryDescription DescribeSource(string name, string? from = null, int depth = 2, bool grouped = false, IReadOnlyDictionary<string, QueryVariable>? let = null)
 		{
 			ArgumentNullException.ThrowIfNull(name);
 			var source = _sources.Find(name) ?? throw UnknownSource(name);
+			QueryDescriber.CheckDepth(depth, from, _options);
 			if (grouped)
 			{
-				QueryDescriber.CheckDepth(depth, from, _options);
-				return In(source).DescribeGroup(source, joined: null, GroupedFrom(from), depth);
+				GroupedFrom(from);
 			}
-			return source.Use(new SourceDescriber(In(source), from, depth));
+			return In(source).DescribeNamed(source, joined: null, from ?? string.Empty, depth, grouped, let);
 		}
 
-		private sealed class SourceDescriber(DefaultQueryShaper shaper, string? from, int depth) : ISourceTypeUser<QueryDescription>
+		private sealed class SourceDescriber(DefaultQueryShaper shaper, string? from, int depth, SelectorNames? names = null) : ISourceTypeUser<QueryDescription>
 		{
-			public QueryDescription Use<T>() => shaper.DescribeFields<T>(from, depth);
+			public QueryDescription Use<T>() => shaper.DescribeFields<T>(from, depth, names);
 		}
 
 		private TableQuery QueryNamedTable(TableRequest request, Func<IQueryable, IReadOnlyList<OrderParameters>?>? fallbackOrder, bool stableOrder)
@@ -224,8 +224,10 @@ namespace Steverzag.QueryShaper
 			}
 		}
 
-		public QueryDescription DescribeFields<T>(string? from = null, int depth = 2) =>
-			QueryDescriber.DescribeFields<T>(_policy, _options, IsSearchable<T>(), from, depth, RelationOf, IsJoinable);
+		public QueryDescription DescribeFields<T>(string? from = null, int depth = 2) => DescribeFields<T>(from, depth, names: null);
+
+		private QueryDescription DescribeFields<T>(string? from, int depth, SelectorNames? names) =>
+			QueryDescriber.DescribeFields<T>(_policy, _options, IsSearchable<T>(), from, depth, RelationOf, IsJoinable, names: names);
 
 		public ColumnsDescription DescribeColumns<TIn, TOut>() =>
 			QueryDescriber.DescribeColumns<TIn>(_policy, _options, IsSearchable<TIn>(), _mapper is Mapper mapper ? mapper.Describe<TIn, TOut>(PresetPolicyOf(typeof(TIn))) : _mapper.Describe<TIn, TOut>());

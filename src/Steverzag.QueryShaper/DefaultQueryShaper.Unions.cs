@@ -1,6 +1,7 @@
 using System.Linq.Expressions;
 using Steverzag.PropertySelectors;
 using Steverzag.PropertySelectors.Metadata;
+using Steverzag.PropertySelectors.Registration;
 using Steverzag.QueryShaper.Configuration;
 using Steverzag.QueryShaper.Linq;
 
@@ -123,18 +124,27 @@ namespace Steverzag.QueryShaper
 			return new UnionShape(slots, toSlot, toAlias, [.. slots.Keys], filter, searchable);
 		}
 
-		private QueryDescription DescribeUnion(TableDataSource dataSource, string from, int depth, bool grouped)
+		private QueryDescription DescribeUnion(TableDataSource dataSource, string from, int depth, bool grouped, IReadOnlyDictionary<string, QueryVariable>? let)
 		{
 			var shape = ShapeOfUnion(dataSource);
+			var variables = VariablesOf(shape, let);
+			return variables.Read(() => DescribeUnion(shape, from, depth, grouped, variables.Names));
+		}
+
+		private VariableTypes VariablesOf(UnionShape shape, IReadOnlyDictionary<string, QueryVariable>? let)
+			=> VariableTypes.Of(typeof(UnionRow), let, shape.Filter, _options, (text, path) => UnionAliases.Rewrite(text, shape.ToSlot, path), ex => UnionAliases.Unslot(ex, shape.Slots));
+
+		private QueryDescription DescribeUnion(UnionShape shape, string from, int depth, bool grouped, SelectorNames names)
+		{
 			QueryDescription described;
 			try
 			{
 				var rewritten = from.Length == 0 ? from : UnionAliases.Rewrite(from, shape.ToSlot, "from");
 				if (grouped)
 				{
-					return DescribeOn(GroupOf(typeof(UnionRow)), shape.Filter, _options, shape.Searchable, rewritten, depth).OnGroup(from, typeof(UnionRow), shape.Back);
+					return DescribeOn(GroupOf(typeof(UnionRow)), shape.Filter, _options, shape.Searchable, rewritten, depth, names).OnGroup(from, typeof(UnionRow), shape.Back);
 				}
-				described = QueryDescriber.DescribeFields<UnionRow>(shape.Filter, _options, shape.Searchable, rewritten, depth);
+				described = QueryDescriber.DescribeFields<UnionRow>(shape.Filter, _options, shape.Searchable, rewritten, depth, names: names);
 			}
 			catch (QueryRequestException ex)
 			{
@@ -147,16 +157,23 @@ namespace Steverzag.QueryShaper
 			return described.With(from, fields);
 		}
 
-		private SelectorContinuations CompleteUnion(TableDataSource dataSource, string prefix, bool grouped, bool inMemory)
+		private SelectorContinuations CompleteUnion(TableDataSource dataSource, string prefix, bool grouped, bool inMemory, IReadOnlyDictionary<string, QueryVariable>? let)
 		{
 			var shape = ShapeOfUnion(dataSource);
+			var variables = VariablesOf(shape, let);
+			return variables.Read(() => CompleteUnion(shape, prefix, grouped, inMemory, variables.Names));
+		}
+
+		private static SelectorContinuations CompleteUnion(UnionShape shape, string prefix, bool grouped, bool inMemory, SelectorNames names)
+		{
+			FunctionSet[] sets = inMemory ? [InMemoryFunctions.Set] : [];
 			var root = grouped ? GroupOf(typeof(UnionRow)) : typeof(UnionRow);
 			SelectorContinuations Run(string text)
 			{
 				try
 				{
 					var rewritten = UnionAliases.Rewrite(text, shape.ToSlot, "prefix");
-					return AtPrefix(() => inMemory ? shape.Filter.CompleteWith(root, rewritten, InMemoryFunctions.Set) : shape.Filter.Complete(root, rewritten));
+					return AtPrefix(() => shape.Filter.Complete(root, rewritten, names, sets));
 				}
 				catch (QueryRequestException ex)
 				{

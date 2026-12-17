@@ -24,8 +24,9 @@ Stores own their sources and relations (decision 144). Moving a configuration:
 - On a shaper bound to a store's own database, a query an endpoint passes is checked against that store's preset instead of
   `QueryPreset`. Bound to a context that holds several databases, it gets relations only after `InStore`.
 - `SourceDescription.Store` is never null.
-- `DescribeSource` and `DescribeSourceAsync` take a `grouped` argument. A cancellation token passed by position needs its name:
-  `DescribeSourceAsync(dataSource, from, depth, cancellationToken: ct)`.
+- `DescribeSource` and `DescribeSourceAsync` take `grouped` and `let` arguments, and `CompleteAsync` and
+  `CompleteWithInMemoryAsync` take `let`. A cancellation token passed by position needs its name:
+  `CompleteAsync(dataSource, prefix, grouped, cancellationToken: ct)`.
 - A configuration the shaper refuses (invalid options, a map or default order the preset can't run, `ignoreAccents` on a
   preset that can't fold accents, a startup step that fails) stops the host when it starts. Before, the app started and
   every request that used the shaper failed (decision 145). `MappedOnly<TDbContext>()` reads the model then too.
@@ -39,6 +40,8 @@ Stores own their sources and relations (decision 144). Moving a configuration:
 - `DescribeSource(…, grouped: true)` and `DescribeSourceAsync(…, grouped: true)` describe a grouped column or a `having` field:
   its type, conditions and functions.
 - `CompleteAsync(…, grouped: true)` offers the aggregates (`Count()`, `Sum(`) at the start of a selector.
+- Those calls read the request's variables (`let`): `:total|` is completed by its type, `OrderedAt.Date >= :since` can be
+  described, and completion lists the variables in `Names`.
 - `MappingConfiguration.ForMember` takes the selector as text, so a map can call those functions.
 - `IQueryShaper.InStore<TDb>()` and `InStore(name)`: a shaper whose own queries use a store's preset and relations, for
   when the bound context doesn't say which.
@@ -50,6 +53,9 @@ Stores own their sources and relations (decision 144). Moving a configuration:
 ### Changed
 - A map, default order, fallback order or unique key that reads a member the preset hides says so: "Property 'Price' on
   'Product' is not allowed. The preset hides it." (decision 147). It said "was not found", as a client still reads.
+
+### Fixed
+- Completing a row set follows `o.SelectorPolicy`: it offered functions the policy hides. A request was already refused.
 
 ### Removed
 - The startup checks of relation targets and of sources without a preset (decision 137): what they caught no longer

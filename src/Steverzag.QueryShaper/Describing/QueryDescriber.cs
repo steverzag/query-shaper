@@ -8,8 +8,9 @@ namespace Steverzag.QueryShaper
 {
 	internal static class QueryDescriber
 	{
-		internal static QueryDescription DescribeFields<T>(SelectorPolicy policy, QueryShaperOptions options, bool searchable, string? from, int depth, Func<Type, string, RelationKind?>? relationOf = null, Func<Type, string, Type, bool>? joinable = null, FunctionSet[]? sets = null)
+		internal static QueryDescription DescribeFields<T>(SelectorPolicy policy, QueryShaperOptions options, bool searchable, string? from, int depth, Func<Type, string, RelationKind?>? relationOf = null, Func<Type, string, Type, bool>? joinable = null, FunctionSet[]? sets = null, SelectorNames? names = null)
 		{
+			names ??= SelectorNames.Empty;
 			from ??= string.Empty;
 			CheckDepth(depth, from, options);
 
@@ -18,27 +19,27 @@ namespace Steverzag.QueryShaper
 			if (from.Length == 0)
 			{
 				var visitedRoot = new HashSet<Type> { typeof(T) };
-				var rootFields = Fields<T>(policy, options, Next<T>(policy, string.Empty, sets)!, depth, visitedRoot, relationOf, joinable, sets);
+				var rootFields = Fields<T>(policy, options, Next<T>(policy, string.Empty, sets, names)!, depth, visitedRoot, relationOf, joinable, sets, names);
 				return new QueryDescription(typeof(T), from, null, false, false, [], [], [], rootFields, searchable, limits);
 			}
 
 			Type chainType;
 			try
 			{
-				chainType = TypeOf(sets is null ? policy.Parse<T>(from) : policy.Parse<T>(from, SelectorNames.Empty, sets));
+				chainType = TypeOf(sets is null ? policy.Parse<T>(from, names) : policy.Parse<T>(from, names, sets));
 			}
 			catch (SelectorParseException ex)
 			{
 				throw new QueryRequestException("from", ex.Message, ex);
 			}
 
-			var next = Next<T>(policy, from + ".", sets);
+			var next = Next<T>(policy, from + ".", sets, names);
 			if (next is null || next.Members.Count == 0)
-				next = Next<T>(policy, from + SelectorDefaults.PropertyDelimiter, sets) ?? next;
+				next = Next<T>(policy, from + SelectorDefaults.PropertyDelimiter, sets, names) ?? next;
 
 			var visited = new HashSet<Type> { MembersType(chainType) };
-			var fields = next is null || depth == 0 ? [] : Fields<T>(policy, options, next, depth, visited, relationOf, joinable, sets);
-			return new QueryDescription(typeof(T), from, chainType, IsSortable(chainType, options), GroupedRequests.IsGroupable(chainType), Conditions(chainType, options), FunctionsAfter<T>(policy, from, chainType, sets), OperatorCatalog.After(chainType, policy), fields, searchable, limits);
+			var fields = next is null || depth == 0 ? [] : Fields<T>(policy, options, next, depth, visited, relationOf, joinable, sets, names);
+			return new QueryDescription(typeof(T), from, chainType, IsSortable(chainType, options), GroupedRequests.IsGroupable(chainType), Conditions(chainType, options), FunctionsAfter<T>(policy, from, chainType, sets, names), OperatorCatalog.After(chainType, policy), fields, searchable, limits);
 		}
 
 		internal static void CheckDepth(int depth, string? from, QueryShaperOptions options)
@@ -150,7 +151,7 @@ namespace Steverzag.QueryShaper
 				MaxDescribeDepth = options.MaxDescribeDepth,
 			};
 
-		private static List<FieldDescription> Fields<T>(SelectorPolicy policy, QueryShaperOptions options, SelectorContinuations next, int depth, HashSet<Type> visited, Func<Type, string, RelationKind?>? relationOf, Func<Type, string, Type, bool>? joinable, FunctionSet[]? sets)
+		private static List<FieldDescription> Fields<T>(SelectorPolicy policy, QueryShaperOptions options, SelectorContinuations next, int depth, HashSet<Type> visited, Func<Type, string, RelationKind?>? relationOf, Func<Type, string, Type, bool>? joinable, FunctionSet[]? sets, SelectorNames names)
 		{
 			var separator = next.Separator switch
 			{
@@ -169,29 +170,29 @@ namespace Steverzag.QueryShaper
 
 				if (depth > 1 && visited.Add(membersType))
 				{
-					if (Next<T>(policy, selector + ".", sets) is { } below)
-						children = Fields<T>(policy, options, below, depth - 1, visited, relationOf, joinable, sets);
+					if (Next<T>(policy, selector + ".", sets, names) is { } below)
+						children = Fields<T>(policy, options, below, depth - 1, visited, relationOf, joinable, sets, names);
 					visited.Remove(membersType);
 				}
 				else
 				{
-					hasMore = Next<T>(policy, selector + ".", sets) is { Members.Count: > 0 };
+					hasMore = Next<T>(policy, selector + ".", sets, names) is { Members.Count: > 0 };
 				}
 
 				fields.Add(new FieldDescription(
 					member.Name, selector, member.MemberType, member.ChainType, IsSortable(member.ChainType, options), GroupedRequests.IsGroupable(member.ChainType), Conditions(member.ChainType, options),
-					FunctionsAfter<T>(policy, selector, member.ChainType, sets), OperatorCatalog.After(member.ChainType, policy), children, hasMore, relationOf?.Invoke(MembersType(next.ChainType ?? typeof(T)), member.Name),
+					FunctionsAfter<T>(policy, selector, member.ChainType, sets, names), OperatorCatalog.After(member.ChainType, policy), children, hasMore, relationOf?.Invoke(MembersType(next.ChainType ?? typeof(T)), member.Name),
 					joinable: joinable?.Invoke(MembersType(next.ChainType ?? typeof(T)), member.Name, member.MemberType) ?? false));
 			}
 
 			return fields;
 		}
 
-		private static SelectorContinuations? Next<T>(SelectorPolicy policy, string prefix, FunctionSet[]? sets)
+		private static SelectorContinuations? Next<T>(SelectorPolicy policy, string prefix, FunctionSet[]? sets, SelectorNames names)
 		{
 			try
 			{
-				return sets is null ? policy.Complete<T>(prefix) : policy.CompleteWith<T>(prefix, sets);
+				return policy.Complete<T>(prefix, names, sets ?? []);
 			}
 			catch (Exception ex) when (ex is SelectorParseException or ArgumentException)
 			{
@@ -207,11 +208,11 @@ namespace Steverzag.QueryShaper
 		private static List<FunctionMatch> FunctionsAfter(Type type, SelectorPolicy policy) =>
 			[.. FunctionCatalog.After(type, policy).Where(match => match.Function.HasGenericForm)];
 
-		private static List<FunctionMatch> FunctionsAfter<T>(SelectorPolicy policy, string selector, Type type, FunctionSet[]? sets)
+		private static List<FunctionMatch> FunctionsAfter<T>(SelectorPolicy policy, string selector, Type type, FunctionSet[]? sets, SelectorNames names)
 		{
 			if (sets is null)
 				return FunctionsAfter(type, policy);
-			var next = Next<T>(policy, $"({selector}){SelectorDefaults.PropertyDelimiter}", sets);
+			var next = Next<T>(policy, $"({selector}){SelectorDefaults.PropertyDelimiter}", sets, names);
 			return next is null ? FunctionsAfter(type, policy) : [.. next.Functions.Where(match => match.Function.HasGenericForm)];
 		}
 

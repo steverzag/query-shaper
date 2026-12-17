@@ -213,6 +213,13 @@ namespace Steverzag.QueryShaper
 		/// Whether the text is a grouped table's column or <c>having</c> field, read on a group of rows; <see langword="false"/>
 		/// (the default) for one read on a row: a column without <c>groupBy</c>, a filter, an order or a <c>groupBy</c> key.
 		/// </param>
+		/// <param name="let">
+		/// The request's variables (<see cref="TableRequest.Let"/>), so the text may use them as <c>:name</c>; <see langword="null"/>
+		/// (the default) for none. A variable that isn't valid is ignored unless the text uses it: then it's a
+		/// <see cref="QueryRequestException"/> at <c>let.name</c>. They are listed in
+		/// <see cref="PropertySelectors.Metadata.SelectorContinuations.Names"/> with their types, wherever they can be written; a filter
+		/// can't use one computed over the filtered rows, which only running or validating the request checks.
+		/// </param>
 		/// <param name="cancellationToken">Passed to the source's factory and the row set resolver.</param>
 		/// <returns>What can follow the prefix.</returns>
 		/// <exception cref="QueryRequestException">
@@ -229,23 +236,28 @@ namespace Steverzag.QueryShaper
 		/// var column = await shaper.WithContext(db).CompleteAsync(dataSource, "Average(v.", grouped: true, cancellationToken: ct);  // the same, in a grouped column
 		/// </code>
 		/// </example>
-		ValueTask<PropertySelectors.Metadata.SelectorContinuations> CompleteAsync(TableDataSource dataSource, string prefix, bool grouped = false, CancellationToken cancellationToken = default) =>
+		ValueTask<PropertySelectors.Metadata.SelectorContinuations> CompleteAsync(TableDataSource dataSource, string prefix, bool grouped = false, IReadOnlyDictionary<string, QueryVariable>? let = null, CancellationToken cancellationToken = default) =>
 			throw new NotSupportedException($"{GetType().Name} doesn't implement {nameof(CompleteAsync)}.");
 
 		/// <summary>
 		/// What can be written next in a table column being typed, for the rows of a data source: as
-		/// <see cref="CompleteAsync(TableDataSource, string, bool, CancellationToken)"/>, with the in-memory functions too, as
+		/// <see cref="CompleteAsync(TableDataSource, string, bool, IReadOnlyDictionary{string, QueryVariable}?, CancellationToken)"/>, with the in-memory functions too, as
 		/// <see cref="CompleteWithInMemory(Type, string)"/> lists them.
 		/// </summary>
 		/// <param name="dataSource">The data source, as the request sends it.</param>
 		/// <param name="prefix">The text typed so far.</param>
 		/// <param name="grouped">Whether the column is a grouped table's, read on a group of rows; <see langword="false"/> by default.</param>
+		/// <param name="let">
+		/// The request's variables (<see cref="TableRequest.Let"/>), so the text may use them as <c>:name</c>; <see langword="null"/>
+		/// (the default) for none. A variable that isn't valid is ignored unless the text uses it: then it's a
+		/// <see cref="QueryRequestException"/> at <c>let.name</c>.
+		/// </param>
 		/// <param name="cancellationToken">Passed to the source's factory and the row set resolver.</param>
 		/// <returns>What can follow the prefix.</returns>
-		/// <exception cref="QueryRequestException">As for <see cref="CompleteAsync(TableDataSource, string, bool, CancellationToken)"/>.</exception>
-		/// <exception cref="InvalidOperationException">As for <see cref="CompleteAsync(TableDataSource, string, bool, CancellationToken)"/>.</exception>
+		/// <exception cref="QueryRequestException">As for <see cref="CompleteAsync(TableDataSource, string, bool, IReadOnlyDictionary{string, QueryVariable}?, CancellationToken)"/>.</exception>
+		/// <exception cref="InvalidOperationException">As for <see cref="CompleteAsync(TableDataSource, string, bool, IReadOnlyDictionary{string, QueryVariable}?, CancellationToken)"/>.</exception>
 		/// <exception cref="NotSupportedException">The implementation doesn't support named sources.</exception>
-		ValueTask<PropertySelectors.Metadata.SelectorContinuations> CompleteWithInMemoryAsync(TableDataSource dataSource, string prefix, bool grouped = false, CancellationToken cancellationToken = default) =>
+		ValueTask<PropertySelectors.Metadata.SelectorContinuations> CompleteWithInMemoryAsync(TableDataSource dataSource, string prefix, bool grouped = false, IReadOnlyDictionary<string, QueryVariable>? let = null, CancellationToken cancellationToken = default) =>
 			throw new NotSupportedException($"{GetType().Name} doesn't implement {nameof(CompleteWithInMemoryAsync)}.");
 
 		/// <summary>
@@ -356,7 +368,7 @@ namespace Steverzag.QueryShaper
 			throw new NotSupportedException($"{GetType().Name} doesn't implement {nameof(QueryCursorTableAsync)}.");
 
 		/// <summary>
-		/// Describes the rows of a data source as <see cref="DescribeSource(string, string?, int, bool)"/> does its source, with
+		/// Describes the rows of a data source as <see cref="DescribeSource(string, string?, int, bool, IReadOnlyDictionary{string, QueryVariable}?)"/> does its source, with
 		/// one more field per join: the alias, marked with <see cref="FieldDescription.Join"/>, whose fields are the joined
 		/// side's, written after it (<c>v.Page</c>). A row set is described as one text field per column, named as the app
 		/// named it.
@@ -377,6 +389,11 @@ namespace Steverzag.QueryShaper
 		/// <c>Count()</c> or <c>Sum(Price)</c>; <see langword="false"/> (the default) for one read on a row. It needs a
 		/// <paramref name="from"/>: without one, it's a <see cref="QueryRequestException"/> at <c>from</c>.
 		/// </param>
+		/// <param name="let">
+		/// The request's variables (<see cref="TableRequest.Let"/>), so the text may use them as <c>:name</c>; <see langword="null"/>
+		/// (the default) for none. A variable that isn't valid is ignored unless the text uses it: then it's a
+		/// <see cref="QueryRequestException"/> at <c>let.name</c>.
+		/// </param>
 		/// <param name="cancellationToken">Passed to the source's factory and the row set resolver.</param>
 		/// <returns>The description. Each call builds a new one.</returns>
 		/// <exception cref="QueryRequestException">
@@ -385,17 +402,17 @@ namespace Steverzag.QueryShaper
 		/// <paramref name="from"/> doesn't parse under the policy (path <c>from</c>).
 		/// </exception>
 		/// <exception cref="QueryRequestException"><paramref name="depth"/> is negative, past <see cref="QueryShaperOptions.MaxDescribeDepth"/>, or 0 with no <paramref name="from"/>. The path is <c>depth</c>.</exception>
-		/// <exception cref="InvalidOperationException">As for <see cref="CompleteAsync(TableDataSource, string, bool, CancellationToken)"/>.</exception>
+		/// <exception cref="InvalidOperationException">As for <see cref="CompleteAsync(TableDataSource, string, bool, IReadOnlyDictionary{string, QueryVariable}?, CancellationToken)"/>.</exception>
 		/// <exception cref="NotSupportedException">The implementation doesn't support named sources.</exception>
 		/// <example>
 		/// <code>
 		/// var dataSource = new TableDataSource { Source = "Contacts", Join = [new() { Relation = "Visits", As = "v", Kind = JoinKind.Left }] };
 		/// var fields = (await shaper.WithContext(db).DescribeSourceAsync(dataSource, cancellationToken: ct)).Fields;
 		/// // Contact's fields, then "v" (Join: Left) with "v.Page", "v.At", …
-		/// var having = await shaper.WithContext(db).DescribeSourceAsync(dataSource, "Count()", depth: 0, grouped: true, ct);  // int, and its conditions
+		/// var having = await shaper.WithContext(db).DescribeSourceAsync(dataSource, "Count()", depth: 0, grouped: true, cancellationToken: ct);  // int, and its conditions
 		/// </code>
 		/// </example>
-		ValueTask<QueryDescription> DescribeSourceAsync(TableDataSource dataSource, string? from = null, int depth = 2, bool grouped = false, CancellationToken cancellationToken = default) =>
+		ValueTask<QueryDescription> DescribeSourceAsync(TableDataSource dataSource, string? from = null, int depth = 2, bool grouped = false, IReadOnlyDictionary<string, QueryVariable>? let = null, CancellationToken cancellationToken = default) =>
 			throw new NotSupportedException($"{GetType().Name} doesn't implement {nameof(DescribeSourceAsync)}.");
 
 		/// <summary>
@@ -495,11 +512,16 @@ namespace Steverzag.QueryShaper
 		/// <c>Count()</c> or <c>Sum(Price)</c>; <see langword="false"/> (the default) for one read on a row. It needs a
 		/// <paramref name="from"/>: without one, it's a <see cref="QueryRequestException"/> at <c>from</c>.
 		/// </param>
+		/// <param name="let">
+		/// The request's variables (<see cref="TableRequest.Let"/>), so the text may use them as <c>:name</c>; <see langword="null"/>
+		/// (the default) for none. A variable that isn't valid is ignored unless the text uses it: then it's a
+		/// <see cref="QueryRequestException"/> at <c>let.name</c>.
+		/// </param>
 		/// <returns>The description. Each call builds a new one.</returns>
 		/// <exception cref="QueryRequestException">No source has that name (path <c>source</c>), or <paramref name="from"/> doesn't parse under the policy (path <c>from</c>).</exception>
 		/// <exception cref="QueryRequestException"><paramref name="depth"/> is negative, past <see cref="QueryShaperOptions.MaxDescribeDepth"/>, or 0 with no <paramref name="from"/>. The path is <c>depth</c>.</exception>
 		/// <exception cref="NotSupportedException">The implementation doesn't support named sources.</exception>
-		QueryDescription DescribeSource(string name, string? from = null, int depth = 2, bool grouped = false) =>
+		QueryDescription DescribeSource(string name, string? from = null, int depth = 2, bool grouped = false, IReadOnlyDictionary<string, QueryVariable>? let = null) =>
 			throw new NotSupportedException($"{GetType().Name} doesn't implement {nameof(DescribeSource)}.");
 	}
 }

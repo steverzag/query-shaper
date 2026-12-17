@@ -460,9 +460,9 @@ A report builder offers the fields of the rows it's building, aliases included. 
 
 ```csharp
 app.MapPost("/reports/complete", (CompleteBody body, AppDb db, IQueryShaper shaper, CancellationToken ct) =>
-    shaper.WithContext(db).CompleteAsync(body.DataSource, body.Prefix, body.Grouped, ct));
+    shaper.WithContext(db).CompleteAsync(body.DataSource, body.Prefix, body.Grouped, body.Let, ct));
 
-record CompleteBody(TableDataSource DataSource, string Prefix, bool Grouped);
+record CompleteBody(TableDataSource DataSource, string Prefix, bool Grouped, Dictionary<string, QueryVariable>? Let);
 ```
 
 - **`CompleteAsync(dataSource, prefix, grouped)`** (and `CompleteWithInMemoryAsync` for a table column) offers the
@@ -475,6 +475,11 @@ record CompleteBody(TableDataSource DataSource, string Prefix, bool Grouped);
 - **`DescribeSourceAsync(dataSource, from, depth)`** describes the source plus one field per alias (with
   `FieldDescription.Join`), a union as its columns, a row set as its columns, a blend as its aliases and their columns.
   `from` takes any selector on them (`At.Year`, `Spend|ParseDecimal()`), described with the type it builds.
+- **Variables.** Pass the request's `let` to either call, and the text can use `:name`: `:total|` is completed by the
+  variable's type, and `OrderedAt.Date >= :since` is described as a `bool` with its conditions. Completion lists the
+  variables in `Names`, with their types, wherever a value can start. Nothing is queried. While a variable is half written,
+  everything else still works: it isn't listed, and using it is a 400 at `let.<name>`. A filter can't use a variable computed
+  over the filtered rows, but completion lists it there too, since it doesn't know which field is being typed.
 - **What can be joined.** Every field has `Joinable`: whether a join from its row would follow it. A join picker offers
   the source's joinable fields, then an alias's.
 - **The catalog.** `shaper.DescribeSources()` lists each named source's fields; `DescribeSource(name, from)` goes one

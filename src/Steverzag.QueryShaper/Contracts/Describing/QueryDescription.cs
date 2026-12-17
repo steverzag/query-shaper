@@ -160,7 +160,7 @@ namespace Steverzag.QueryShaper
 		public RelationKind? Relation { get; }
 
 		/// <summary>
-		/// Whether the field is a join's alias, as <see cref="IQueryShaper.DescribeSourceAsync(TableDataSource, string?, int, bool, CancellationToken)"/>
+		/// Whether the field is a join's alias, as <see cref="IQueryShaper.DescribeSourceAsync(TableDataSource, string?, int, bool, IReadOnlyDictionary{string, QueryVariable}?, CancellationToken)"/>
 		/// lists it: the join's kind, <see cref="JoinKind.Left"/> when the side's fields may be <see langword="null"/>, or
 		/// <see langword="null"/> for any other field. The alias's <see cref="Fields"/> are the joined side's, written after
 		/// it (<c>v.Page</c>).

@@ -4,6 +4,7 @@ using System.Linq.Expressions;
 using System.Reflection;
 using System.Text;
 using System.Text.RegularExpressions;
+using Steverzag.PropertySelectors;
 using Steverzag.PropertySelectors.Metadata;
 using Steverzag.QueryShaper.Configuration;
 using Steverzag.QueryShaper.Linq;
@@ -590,14 +591,28 @@ namespace Steverzag.QueryShaper
 			return replaced.Replace(nameof(UnionRow), "side", StringComparison.Ordinal);
 		}
 
-		private async ValueTask<SelectorContinuations> CompleteBlend(TableDataSource dataSource, string prefix, bool grouped, bool inMemory, CancellationToken cancellationToken)
+		private async ValueTask<SelectorContinuations> CompleteBlend(TableDataSource dataSource, string prefix, bool grouped, bool inMemory, IReadOnlyDictionary<string, QueryVariable>? let, CancellationToken cancellationToken)
 		{
 			CheckBlend(dataSource, null);
 			var sides = await PlanBlend(dataSource.Blend!, null, readRows: false, cancellationToken).ConfigureAwait(false);
+			var variables = BlendVariables(sides, let);
+			return variables.Read(() => CompleteBlend(sides, prefix, grouped, inMemory, variables.Names));
+		}
+
+		private VariableTypes BlendVariables(IReadOnlyList<BlendSidePlan> sides, IReadOnlyDictionary<string, QueryVariable>? let)
+		{
+			using (InMemoryFunctions.EverythingInMemory())
+			{
+				return VariableTypes.Of(BlendRows.RowType(sides.Count), let, _appPolicy, _options, (text, path) => RewriteBlend(text, path, sides, partialAt: null).Text, ex => Unpath(ex, sides));
+			}
+		}
+
+		private SelectorContinuations CompleteBlend(IReadOnlyList<BlendSidePlan> sides, string prefix, bool grouped, bool inMemory, SelectorNames names)
+		{
 			var rowType = BlendRows.RowType(sides.Count);
 			var root = grouped ? GroupOf(rowType) : rowType;
 			var set = inMemory ? InMemoryFunctions.Set : InMemoryFunctions.RowFunctions;
-			SelectorContinuations Run(string text) => AtPrefix(() => _appPolicy.CompleteWith(root, text, set));
+			SelectorContinuations Run(string text) => AtPrefix(() => _appPolicy.Complete(root, text, names, set));
 
 			var trailing = TrailingReference().Match(prefix);
 			var partialAt = trailing.Success && UnionAliases.IsHead(prefix, trailing.Index) ? trailing.Index : (int?)null;
@@ -611,6 +626,8 @@ namespace Steverzag.QueryShaper
 				var slots = side.Columns.ToDictionary(c => c.Slot, c => c.Name, StringComparer.Ordinal);
 				next = next with
 				{
+					Functions = [],
+					Names = [],
 					Members = [.. next.Members.Where(m => slots.ContainsKey(m.Name)).Select(m => m with { Name = slots[m.Name], Text = slots[m.Name] })],
 				};
 			}
@@ -637,7 +654,7 @@ namespace Steverzag.QueryShaper
 
 		private static bool IsSlotOrBranch(string name) => name == nameof(UnionRow.Branch) || SlotMember().IsMatch(name);
 
-		private async ValueTask<QueryDescription> DescribeBlend(TableDataSource dataSource, string from, int depth, bool grouped, CancellationToken cancellationToken)
+		private async ValueTask<QueryDescription> DescribeBlend(TableDataSource dataSource, string from, int depth, bool grouped, IReadOnlyDictionary<string, QueryVariable>? let, CancellationToken cancellationToken)
 		{
 			CheckBlend(dataSource, null);
 			var sides = await PlanBlend(dataSource.Blend!, null, readRows: false, cancellationToken).ConfigureAwait(false);
@@ -649,12 +666,18 @@ namespace Steverzag.QueryShaper
 				return QueryDescriber.OfBlend(described, from, _options.InMemory(_appPolicy));
 			}
 
+			var variables = BlendVariables(sides, let);
+			return variables.Read(() => DescribeBlendSelector(sides, from, depth, grouped, variables.Names));
+		}
+
+		private QueryDescription DescribeBlendSelector(IReadOnlyList<BlendSidePlan> sides, string from, int depth, bool grouped, SelectorNames names)
+		{
 			QueryDescription expression;
 			try
 			{
 				var rewritten = RewriteBlend(from, "from", sides, partialAt: null).Text;
 				var rowType = BlendRows.RowType(sides.Count);
-				expression = DescribeOn(grouped ? GroupOf(rowType) : rowType, _appPolicy, _options.InMemory(_appPolicy), searchable: false, rewritten, depth, InMemoryFunctions.RowFunctions);
+				expression = DescribeOn(grouped ? GroupOf(rowType) : rowType, _appPolicy, _options.InMemory(_appPolicy), searchable: false, rewritten, depth, names, InMemoryFunctions.RowFunctions);
 			}
 			catch (QueryRequestException ex)
 			{
