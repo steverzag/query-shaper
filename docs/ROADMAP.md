@@ -2549,7 +2549,22 @@ reflection where possible, and go through every trick in the book.
     packages checked in a throwaway app: R34, N34 and the overflow.
   - [x] 8x. Published (owner, 2026-12-17); the QueryShaper family's baseline raised to `0.19.1-preview`; all 7 repack clean.
   - [ ] 8y. Demo recheck, the last before 1.0: briefs `docs/demos/shapely-lens-0.19.1-brief.md` and `shapely-shop-0.19.1-brief.md` written
-    2026-12-17, tried on throwaway copies (package bump only: Lens 296, shop 124 pass). Not sent yet.
+    2026-12-17, tried on throwaway copies (package bump only: Lens 296, shop 124 pass). Sent 2026-12-17. Awaiting the reports (Lens from R38, shop from N37).
+    Lens's is in (2026-12-17): 296/296, 4,280 requests compared, R34 to R37 fixed, no regression, nothing it would stop 1.0 for. Reproduced
+    here and built 2026-12-17 (owner: all three before 1.0), unreleased:
+    - [x] **R38** (bug, minor): on SQL Server, a written negative length (`Number|Substring(0, -1)`) is a 500 on a column with a maximum length
+      (`nvarchar(20)`): error 536. On `nvarchar(max)`, the kit's column, it's 537, which the preset knows. 536 added, and such a column in the kit.
+    - [x] **R39** (bug, minor): on SQL Server, a `decimal` that fits the server's type but not .NET's is a 500 (`SqlTypeException`). A 400 on the others.
+    - [x] **R40** (friction, minor): in memory, a value out of range in a filter, `having`, order or key had the list's path, without the index. `RequestPart` marks each part while planning; `CheckedValues` reads it.
+    - The known limit on literals covers aggregates too: `Max(2000000000 * 2)` wraps on the three databases.
+    Shop's is in (2026-12-17): 124/124, `.http` 148/148, 6,700 requests compared, N34 to N36 fixed; N37 would stop 1.0. Reproduced here; not built:
+    - [ ] **N37** (regression of 0.19.1, from N35's fix), PostgreSQL: a filter on `.DateTime` of a `DateTimeOffset` inside `Max`, `If`, `AddDays`, or with
+      `In` on a nullable one, is a 500 in every form. EF casts it back to `timestamptz` in some places and not in others, so no single kind is right.
+      `UtcDateTime` is the same time there and never fails: reading `.DateTime` as it, in filters, fixed all 52 failing cases of a grid of
+      about 850 and changed no other result.
+    - [ ] **N38** (rough edge): `NaN` and infinity, computed in memory or from literals only, can't be written by `System.Text.Json`: a 500 in the app.
+    - [ ] **N39** (rough edge), PostgreSQL: a date it can hold and .NET can't (`CreatedAt|AddYears(9000)`) is a 500 (`InvalidCastException`).
+    - [x] **N40** is R40.
   - [ ] 8d. Brief `shapely-lens` and `shapely-shop` (both on PropertySelectors `0.11.0-preview` / QueryShaper
     `0.15.0-preview`): the upgrade guide `docs/upgrading-to-1.0.md` covers every change since; Lens must set
     `MaxBlendSides` for its blends (122). Findings logged in their ROADMAP sections.

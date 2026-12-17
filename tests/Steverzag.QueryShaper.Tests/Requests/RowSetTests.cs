@@ -240,13 +240,13 @@ namespace Steverzag.QueryShaper.Tests.Requests
 			Assert.Equal(("columns[1]", "A value is out of the range of ToInt(): it doesn't fit in an int."), (column.Path, column.Detail));
 
 			var key = await Rejected("""{ "dataSource": { "rowSet": "n" }, "groupBy": ["A|ParseLong()|ToInt()"], "columns": ["Count()"] }""", context);
-			Assert.Equal("groupBy", key.Path);
+			Assert.Equal("groupBy[0]", key.Path);
 
 			var filter = await Rejected("""{ "dataSource": { "rowSet": "n" }, "filters": [{ "field": "A|ParseLong()|ToInt()", "condition": "GreaterThan", "value": 0 }], "columns": ["A"] }""", context);
-			Assert.Equal("filters", filter.Path);
+			Assert.Equal("filters[0].field", filter.Path);
 
 			var order = await Rejected("""{ "dataSource": { "rowSet": "n" }, "columns": ["A|ParseLong()|ToInt()"], "order": [{ "column": 0 }] }""", context);
-			Assert.Equal("order", order.Path);
+			Assert.Equal("order[0].column", order.Path);
 		}
 
 		[Fact]
@@ -426,9 +426,9 @@ namespace Steverzag.QueryShaper.Tests.Requests
 			}
 
 			Assert.Equal(("columns[1]", detail), await Error($$""" "columns": ["A", {{text}}]"""));
-			Assert.Equal(("groupBy", detail), await Error($$""" "groupBy": [{{text}}], "columns": ["Count()"]"""));
-			Assert.Equal(("order", detail), await Error($$""" "columns": ["A"], "order": [{ "field": {{text}} }]"""));
-			Assert.Equal(("filters", detail), await Error($$""" "columns": ["A"], "filters": [{ "field": {{text}}, "condition": "IsNotEmpty" }]"""));
+			Assert.Equal(("groupBy[0]", detail), await Error($$""" "groupBy": [{{text}}], "columns": ["Count()"]"""));
+			Assert.Equal(("order[0].field", detail), await Error($$""" "columns": ["A"], "order": [{ "field": {{text}} }]"""));
+			Assert.Equal(("filters[0].field", detail), await Error($$""" "columns": ["A"], "filters": [{ "field": {{text}}, "condition": "IsNotEmpty" }]"""));
 		}
 
 		[Fact]
@@ -502,11 +502,11 @@ namespace Steverzag.QueryShaper.Tests.Requests
 		[InlineData("columns[0]", """ "columns": ["-((N|ParseInt()) - 3 - 2147483647 - 1)"] """)]
 		[InlineData("columns[0]", """ "columns": ["2000000000 * 2"] """)]
 		[InlineData("let.x", """ "let": { "x": "2000000000 * 2" }, "columns": ["N", ":x"] """)]
-		[InlineData("filters", """ "columns": ["N"], "filters": [{ "field": "N|ParseInt() * 2000000000", "condition": "GreaterThan", "value": 0 }] """)]
-		[InlineData("order", """ "columns": ["N"], "order": [{ "field": "N|ParseInt() * 2000000000" }] """)]
-		[InlineData("groupBy", """ "groupBy": ["N|ParseInt() * 2000000000"], "columns": ["Count()"] """)]
+		[InlineData("filters[0].field", """ "columns": ["N"], "filters": [{ "field": "N|ParseInt() * 2000000000", "condition": "GreaterThan", "value": 0 }] """)]
+		[InlineData("order[0].field", """ "columns": ["N"], "order": [{ "field": "N|ParseInt() * 2000000000" }] """)]
+		[InlineData("groupBy[0]", """ "groupBy": ["N|ParseInt() * 2000000000"], "columns": ["Count()"] """)]
 		[InlineData("columns[0]", """ "groupBy": ["N"], "columns": ["Sum(N|ParseInt() * 2000000000)"] """)]
-		[InlineData("having", """ "groupBy": ["N"], "columns": ["Count()"], "having": [{ "field": "Max(N|ParseInt() * 2000000000)", "condition": "GreaterThan", "value": 0 }] """)]
+		[InlineData("having[0].field", """ "groupBy": ["N"], "columns": ["Count()"], "having": [{ "field": "Max(N|ParseInt() * 2000000000)", "condition": "GreaterThan", "value": 0 }] """)]
 		[InlineData("columns[1]", """ "let": { "x": "Sum(N|ParseInt() * 2000000000)" }, "columns": ["N", ":x"] """)]
 		public async Task AWholeNumberThatOverflows_IsARequestError_AtItsPart(string path, string rest)
 		{
@@ -514,6 +514,26 @@ namespace Steverzag.QueryShaper.Tests.Requests
 
 			Assert.StartsWith(path, ex.Path);
 			Assert.Contains("range", ex.Detail);
+		}
+
+		/// <summary>Finding R40: the path has the place of the part that fails, the one a wrong selector there would have.</summary>
+		[Theory]
+		[InlineData("filters[1].filters[1].field", """ "columns": ["N"], "filters": [{ "field": "N", "condition": "IsNotEmpty" }, { "filters": [{ "field": "N", "condition": "IsNotEmpty" }, { "field": "N|ParseInt() * 2000000000", "condition": "GreaterThan", "value": 0 }] }] """)]
+		[InlineData("having[1].field", """ "groupBy": ["N"], "columns": ["Count()"], "having": [{ "field": "Count()", "condition": "GreaterThan", "value": 0 }, { "field": "Max(N|ParseInt() * 2000000000)", "condition": "GreaterThan", "value": 0 }] """)]
+		[InlineData("groupBy[1]", """ "groupBy": ["N", "N|ParseInt() * 2000000000"], "columns": ["Count()"] """)]
+		[InlineData("order[1].field", """ "columns": ["N"], "order": [{ "column": 0 }, { "field": "N|ParseInt() * 2000000000" }] """)]
+		[InlineData("order[2].field", """ "columns": ["N", "1"], "order": [{ "column": 1 }, { "column": 0 }, { "field": "N|ParseInt() * 2000000000" }] """)]
+		[InlineData("order[1].column", """ "columns": ["N", "N|ParseInt() * 2000000000"], "order": [{ "column": 0 }, { "column": 1 }] """)]
+		[InlineData("order[1].field", """ "groupBy": ["N"], "columns": ["Count()"], "order": [{ "column": 1 }, { "field": "Max(N|ParseInt() * 2000000000)" }] """)]
+		[InlineData("order[0].column", """ "groupBy": ["N"], "columns": ["Max(N|ParseInt() * 2000000000)"], "order": [{ "column": 1 }] """)]
+		[InlineData("columns[2]", """ "columns": ["N", "N|Previous(1)", "N|ParseInt() * 2000000000"], "order": [{ "column": 0 }] """)]
+		[InlineData("columns[1]", """ "columns": ["N", "(N|ParseInt())|Previous(1) + 2147483647"], "order": [{ "column": 0 }] """)]
+		[InlineData("columns[0]", """ "groupBy": ["N"], "columns": ["Max(N|ParseInt() * 2000000000)", "Count()|Previous(1)"], "order": [{ "column": 0 }] """)]
+		public async Task AValueOutOfRange_SaysWhichPart(string path, string rest)
+		{
+			var ex = await Rejected($$"""{ {{Numbers}}, {{rest}} }""", Context(("numbers", NumberRows)));
+
+			Assert.Equal(path, ex.Path);
 		}
 
 		[Fact]

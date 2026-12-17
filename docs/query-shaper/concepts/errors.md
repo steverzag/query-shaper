@@ -66,7 +66,7 @@ columns[1].
 - The SQL standard's codes (`SQLSTATE` `22003`, `22008`, `22011`, `2201E`, `2201F`) and .NET's own (`OverflowException`, date arithmetic past
   `DateTime.MaxValue`) are recognized everywhere. A preset recognizes its database's own errors with
   `RecognizeDataError` (SQL Server's error numbers are in `SqlServerPresets.Default`).
-- In memory (row sets, a blend's top layer), these are a 400 at the part that has it (`columns[1]`). A square root or a logarithm is the
+- In memory (row sets, a blend's top layer), these are a 400 at the part that has it (`columns[1]`, `filters[1].field`). A square root or a logarithm is the
   exception: there it's .NET's `NaN` or infinity.
 - A `let` value computed in memory maps the same way, at its path (`let.far`).
 - **Division by zero isn't an error:** it gives `null`, in memory and in every database. `Sum` skips nulls, so `Sum(Price / 0)` is `0`.

@@ -11,6 +11,7 @@ namespace Steverzag.QueryShaper
 		public int Before { get; } = before;
 		public int After { get; } = after;
 		public IReadOnlyList<int> NeighborColumns { get; init; } = [];
+		public IReadOnlyList<string> HiddenPaths { get; init; } = [];
 	}
 
 	internal sealed class InMemorySplit(ParameterExpression row)
@@ -19,15 +20,18 @@ namespace Steverzag.QueryShaper
 		private readonly ParameterExpression _index = Expression.Parameter(typeof(int), "i");
 		private readonly List<Expression> _hidden = [];
 		private readonly Dictionary<string, int> _hiddenByText = new(StringComparer.Ordinal);
-		private readonly List<Expression> _columns = [];
+		private readonly List<string> _hiddenPaths = [];
+		private readonly List<(Expression Value, string Path)> _columns = [];
 		private readonly List<int> _neighbors = [];
 		private int _before;
 		private int _after;
+		private string _path = "columns";
 
 		public IReadOnlyList<Expression> Hidden => _hidden;
 
-		public (Type Type, int Before, int After) Add(Expression column)
+		public (Type Type, int Before, int After) Add(Expression column, string path)
 		{
+			_path = path;
 			if (MarkerInLambda.Finds(column))
 			{
 				throw new InMemoryColumnException(InsideArgument);
@@ -46,7 +50,7 @@ namespace Steverzag.QueryShaper
 			{
 				_neighbors.Add(_columns.Count);
 			}
-			_columns.Add(computed);
+			_columns.Add((computed, path));
 			_before = Math.Max(_before, rewriter.Before);
 			_after = Math.Max(_after, rewriter.After);
 			return (computed.Type, rewriter.Before, rewriter.After);
@@ -54,9 +58,9 @@ namespace Steverzag.QueryShaper
 
 		public InMemoryTable Build()
 		{
-			var values = Expression.NewArrayInit(typeof(object), _columns.Select(c => Expression.Convert(CheckedValues.WrapValue(c, "columns"), typeof(object))));
+			var values = Expression.NewArrayInit(typeof(object), _columns.Select(c => Expression.Convert(CheckedValues.WrapValue(c.Value, c.Path), typeof(object))));
 			var compute = Expression.Lambda<Func<object?[][], int, object?[]>>(values, _rows, _index).Compile();
-			return new InMemoryTable(compute, _before, _after) { NeighborColumns = _neighbors };
+			return new InMemoryTable(compute, _before, _after) { NeighborColumns = _neighbors, HiddenPaths = _hiddenPaths };
 		}
 
 		private Expression Hide(Expression expression, Expression index)
@@ -90,6 +94,7 @@ namespace Steverzag.QueryShaper
 			{
 				slot = _hidden.Count;
 				_hidden.Add(expression);
+				_hiddenPaths.Add(_path);
 				if (shareable)
 				{
 					_hiddenByText[text] = slot;

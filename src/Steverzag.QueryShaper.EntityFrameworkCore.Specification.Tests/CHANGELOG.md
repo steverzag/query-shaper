@@ -6,6 +6,10 @@ the EF family's tag, `queryshaper-entityframeworkcore-v<version>`.
 
 ## [Unreleased]
 
+### Added
+- A negative `Substring` length on a column with a maximum length, and a `decimal` that .NET can't hold, are in the suite. The `Scalar` entity
+  has a `Label` column for it.
+
 ## [0.19.1-preview] - 2026-12-17
 
 Packed with the EF family; published with 1.0. Built on `net10.0` against xUnit 2.9.2 (`xunit.assert`,

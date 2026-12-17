@@ -11,7 +11,7 @@ namespace Steverzag.QueryShaper
 		{
 			private readonly ParameterExpression _group = Expression.Parameter(typeof(IGrouping<GroupByKeys, T>), "g");
 			private readonly List<Expression> _aggregates = [];
-			private readonly List<(Expression Value, bool Descending)> _order = [];
+			private readonly List<(Expression Value, bool Descending, string? Path)> _order = [];
 
 			public required List<PropertySelector<T>> Keys { get; init; }
 			public required List<Type> KeyTypes { get; init; }
@@ -35,17 +35,17 @@ namespace Steverzag.QueryShaper
 
 			internal List<(Expression Value, OrderDirection Direction, string Name)> Orders { get; } = [];
 
-			internal void AddOrder(Expression value, OrderDirection direction, NullsPosition? nulls, string name)
+			internal void AddOrder(Expression value, OrderDirection direction, NullsPosition? nulls, string name, string path)
 			{
-				_order.AddRange(OrderKeys.For(value, direction, nulls));
+				_order.AddRange(OrderKeys.For(value, direction, nulls).Select(o => (o.Key, o.Descending, (string?)path)));
 				Orders.Add((value, direction, name));
 			}
 
-			internal void AddOrder(int column, OrderDirection direction, NullsPosition? nulls)
+			internal void AddOrder(int column, OrderDirection direction, NullsPosition? nulls, string? path = null)
 			{
 				if (!FilledKeys.ContainsKey(column))
 				{
-					_order.AddRange(OrderKeys.For(Column(column), direction, nulls));
+					_order.AddRange(OrderKeys.For(Column(column), direction, nulls).Select(o => (o.Key, o.Descending, path)));
 					Orders.Add((Column(column), direction, $"{Columns[column].Kind}:{Columns[column].Selector}"));
 				}
 			}
@@ -53,12 +53,13 @@ namespace Steverzag.QueryShaper
 			public IQueryable<IGrouping<GroupByKeys, T>> Order(IQueryable<IGrouping<GroupByKeys, T>> groups)
 			{
 				var query = groups;
+				var inMemory = groups.Provider is EnumerableQuery;
 				for (var i = 0; i < _order.Count; i++)
 				{
-					var (value, descending) = _order[i];
+					var (value, descending, path) = _order[i];
 					var method = (i == 0 ? "OrderBy" : "ThenBy") + (descending ? "Descending" : "");
 					var call = Expression.Call(typeof(Queryable), method, [_group.Type, value.Type], query.Expression,
-						Expression.Quote(Expression.Lambda(value, _group)));
+						Expression.Quote(Expression.Lambda(RequestPart.Mark(value, inMemory ? path : null), _group)));
 					query = (IQueryable<IGrouping<GroupByKeys, T>>)query.Provider.CreateQuery(call);
 				}
 				return query;
@@ -189,7 +190,7 @@ namespace Steverzag.QueryShaper
 				int reach;
 				try
 				{
-					var (type, before, after) = split.Add(values[i]);
+					var (type, before, after) = split.Add(values[i], path(i));
 					columns[i] = columns[i] with { Type = type };
 					reach = Math.Max(before, after);
 				}
@@ -245,7 +246,7 @@ namespace Steverzag.QueryShaper
 					RejectComputedOrder(computed[column], plan.Columns[column], i);
 					if (column >= plan.Keys.Count && ConstantValues.IsConstant(plan.Column(column)))
 						continue;
-					plan.AddOrder(column, direction, options.OrderNulls);
+					plan.AddOrder(column, direction, options.OrderNulls, $"order[{i}].{(order[i]!.Column is null ? "field" : "column")}");
 					continue;
 				}
 				var path = $"order[{i}].field";
@@ -253,7 +254,7 @@ namespace Steverzag.QueryShaper
 					"Order by the key as 'groupBy' writes it, or by a value read on the group's rows, such as 'Count()'.", names, inMemory: true);
 				var value = OrderValue(plan.Group, selector, field, path, options, perGroup: true);
 				if (!ConstantValues.IsConstant(ConstantValues.Settle(value, path)))
-					plan.AddOrder(value, direction, options.OrderNulls, "Field:" + field);
+					plan.AddOrder(value, direction, options.OrderNulls, "Field:" + field, path);
 			}
 
 			for (var key = 0; key < plan.Keys.Count; key++)

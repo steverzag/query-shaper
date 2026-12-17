@@ -180,6 +180,21 @@ namespace Steverzag.QueryShaper.Tests.Requests
 			Assert.Contains("'b' is a side of the blend", side.Detail);
 		}
 
+		/// <summary>Finding R40: a value out of range says which filter, in the blend's rows and in a side.</summary>
+		[Fact]
+		public async Task AValueOutOfRange_SaysWhichPart()
+		{
+			var top = await Rejected(Request("""
+				"columns": ["p.Stock"], "filters": [{ "field": "b.Budget", "condition": "GreaterThan", "value": 0 }, { "field": "b.Budget * 9000000000000000000", "condition": "GreaterThan", "value": 0 }]
+				""", Stock, Budget()));
+			Assert.Equal("filters[1].field", top.Path);
+
+			var side = await Rejected(Request("""
+				"columns": ["p.Stock"]
+				""", Stock, """{ "as": "b", "on": [["p.Category", "b.Category"]], "dataSource": { "rowSet": "budgets" }, "columns": { "Category": "Category" }, "filters": [{ "field": "Category", "condition": "IsNotEmpty" }, { "field": "Budget|ParseInt() * 2000000000", "condition": "GreaterThan", "value": 0 }] }"""));
+			Assert.Equal("dataSource.blend[1].filters[1].field", side.Path);
+		}
+
 		[Fact]
 		public async Task TopLayerErrors_AreInTheClientsTerms()
 		{

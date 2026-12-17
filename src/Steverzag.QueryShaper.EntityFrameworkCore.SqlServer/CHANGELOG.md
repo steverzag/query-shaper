@@ -6,6 +6,10 @@ the EF family's tag, `queryshaper-entityframeworkcore-v<version>`.
 
 ## [Unreleased]
 
+### Fixed
+- The preset recognizes as request errors a negative `Substring` length written in the request, on a column with a maximum length (error 536),
+  and a `decimal` the server computes that .NET's can't hold. Both were a 500.
+
 ## [0.19.1-preview] - 2026-12-17
 
 Built against `Microsoft.EntityFrameworkCore.SqlServer` 10.0.15 on `net10.0`; depends on

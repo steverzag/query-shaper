@@ -47,12 +47,13 @@ namespace Steverzag.QueryShaper.Linq
 		public static IQueryable<T> OrderBy<T>(this IQueryable<T> query, IEnumerable<OrderParameters> orderParameters)
 			=> query.OrderBy(orderParameters, nulls: null);
 
-		internal static IQueryable<T> OrderBy<T>(this IQueryable<T> query, IEnumerable<OrderParameters> orderParameters, NullsPosition? nulls)
+		internal static IQueryable<T> OrderBy<T>(this IQueryable<T> query, IEnumerable<OrderParameters> orderParameters, NullsPosition? nulls, IReadOnlyList<string>? paths = null)
 		{
 			if (orderParameters is null || !orderParameters.Any())
 				return query;
 
 			var isFirstIteration = true;
+			var index = 0;
 
 			foreach (var orderParam in orderParameters)
 			{
@@ -63,10 +64,12 @@ namespace Steverzag.QueryShaper.Linq
 				var paramExp = Expression.Parameter(typeof(T), name: "p");
 				var value = SelectorExpressions.CreateMemberAccess(paramExp, selector);
 
+				var path = index < paths?.Count ? paths[index] : null;
+				index++;
 				foreach (var (key, descending) in OrderKeys.For(value, orderParam.Direction, nulls))
 				{
 					var method = (isFirstIteration ? nameof(Queryable.OrderBy) : nameof(Queryable.ThenBy)) + (descending ? "Descending" : "");
-					query = Order(query, Expression.Lambda(key, paramExp), method);
+					query = Order(query, Expression.Lambda(RequestPart.Mark(key, path), paramExp), method);
 					isFirstIteration = false;
 				}
 			}

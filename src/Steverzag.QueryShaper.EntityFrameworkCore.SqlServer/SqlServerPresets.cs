@@ -1,3 +1,4 @@
+using System.Data.SqlTypes;
 using System.Linq.Expressions;
 using System.Reflection;
 using Microsoft.Data.SqlClient;
@@ -58,15 +59,15 @@ namespace Steverzag.QueryShaper.EntityFrameworkCore
 			RecognizeDataError = DataErrorOf,
 		};
 
-		private static DataError? DataErrorOf(Exception exception) => exception is SqlException sql
-			? sql.Number switch
-			{
-				8115 or 232 or 220 => DataError.Overflow,
-				517 => DataError.DateOutOfRange,
-				537 or 3623 => DataError.InvalidArgument,
-				_ => null,
-			}
-			: null;
+		private static DataError? DataErrorOf(Exception exception) => exception switch
+		{
+			SqlException { Number: 8115 or 232 or 220 } => DataError.Overflow,
+			SqlException { Number: 517 } => DataError.DateOutOfRange,
+			SqlException { Number: 536 or 537 or 3623 } => DataError.InvalidArgument,
+			// A decimal(38) the server computed and .NET's decimal can't hold.
+			SqlTypeException when !exception.Message.Contains(nameof(SqlDateTime), StringComparison.Ordinal) => DataError.Overflow,
+			_ => null,
+		};
 
 		private sealed class DateDifference : ExpressionVisitor
 		{

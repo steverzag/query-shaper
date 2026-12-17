@@ -68,20 +68,20 @@ namespace Steverzag.QueryShaper.Linq
 		}
 
 		// With a path, a failing condition is reported as a QueryRequestException at its place in the list.
-		internal static Expression<Func<T, bool>> CreateFilterLambda<T>(IEnumerable<FilterNode> nodes, string? path)
+		internal static Expression<Func<T, bool>> CreateFilterLambda<T>(IEnumerable<FilterNode> nodes, string? path, string? part = null)
 		{
 			var parameterExpressions = Expression.Parameter(typeof(T), name: "x");
-			return Expression.Lambda<Func<T, bool>>(CombineNodes(parameterExpressions, nodes, path), parameterExpressions);
+			return Expression.Lambda<Func<T, bool>>(CombineNodes(parameterExpressions, nodes, path, part), parameterExpressions);
 		}
 
-		private static Expression CombineNodes(ParameterExpression parameterExpressions, IEnumerable<FilterNode> nodes, string? path)
+		private static Expression CombineNodes(ParameterExpression parameterExpressions, IEnumerable<FilterNode> nodes, string? path, string? part)
 		{
 			Expression? combinedExpression = null;
 			var index = 0;
 			foreach (var node in nodes)
 			{
 				var nodePath = path is null ? null : $"{path}[{index}]";
-				var nodeExpression = BuildFilterExpression(parameterExpressions, node, nodePath);
+				var nodeExpression = BuildFilterExpression(parameterExpressions, node, nodePath, part);
 
 				combinedExpression = combinedExpression is null ? nodeExpression
 					: node.Connector == LogicalConnector.And ? Expression.AndAlso(combinedExpression, nodeExpression)
@@ -93,11 +93,11 @@ namespace Steverzag.QueryShaper.Linq
 			return combinedExpression!;
 		}
 
-		private static Expression BuildFilterExpression(ParameterExpression parameterExpressions, FilterNode node, string? path) => node switch
+		private static Expression BuildFilterExpression(ParameterExpression parameterExpressions, FilterNode node, string? path, string? part) => node switch
 		{
 			ConditionNode condition when path is null => CreateFilterConditionExpression(parameterExpressions, condition),
-			ConditionNode condition => BuildConditionExpression(parameterExpressions, condition, path),
-			GroupNode group => CombineNodes(parameterExpressions, group.Filters, path is null ? null : path + ".filters"),
+			ConditionNode condition => RequestPart.Mark(BuildConditionExpression(parameterExpressions, condition, path), part is null ? null : $"{part}{path}.field"),
+			GroupNode group => CombineNodes(parameterExpressions, group.Filters, path is null ? null : path + ".filters", part),
 			null => throw new ArgumentException("A filter list cannot contain null nodes."),
 			_ => throw new NotSupportedException($"Unknown filter node type {TypeDisplay.Name(node.GetType())}."),
 		};

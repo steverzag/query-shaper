@@ -405,7 +405,7 @@ namespace Steverzag.QueryShaper
 		public IQueryable<T> Filter<T>(IQueryable<T> source, IReadOnlyList<FilterNode> filters)
 			=> InMemoryShaper(source) is { } memory ? memory.Filter(source, filters) : Filter(source, filters, variables: null);
 
-		private IQueryable<T> Filter<T>(IQueryable<T> source, IReadOnlyList<FilterNode> filters, RequestVariables<T>? variables)
+		private IQueryable<T> Filter<T>(IQueryable<T> source, IReadOnlyList<FilterNode> filters, RequestVariables<T>? variables, string? part = null)
 		{
 			ArgumentNullException.ThrowIfNull(source);
 			ArgumentNullException.ThrowIfNull(filters);
@@ -416,7 +416,7 @@ namespace Steverzag.QueryShaper
 
 			EnsureWithinFilterLimit(filters, _options.MaxFilters);
 			var nodes = ValidateNodes<T>(filters, "", _policy, _options.MaxListValues, variables?.ForFilters, variables is null ? null : variables.Explain);
-			return source.Where(WithValues(() => FilteringExtensions.CreateFilterLambda<T>(nodes, path: "")));
+			return source.Where(WithValues(() => FilteringExtensions.CreateFilterLambda<T>(nodes, path: "", part)));
 		}
 
 		public TableQuery QueryTable<T>(IQueryable<T> source, TableRequest request, IReadOnlyList<OrderParameters>? fallbackOrder = null)
@@ -443,15 +443,16 @@ namespace Steverzag.QueryShaper
 			ArgumentNullException.ThrowIfNull(request);
 
 			var variables = Variables(source, request.Let);
+			var inMemory = source.Provider is EnumerableQuery;
 			var rows = Within("search", () => Search(source, request.Search));
-			rows = Within("filters", () => Filter(rows, request.Filters, variables));
+			rows = Within("filters", () => Filter(rows, request.Filters, variables, inMemory ? "filters" : null));
 			var names = variables?.Complete(rows);
 
 			if (request.GroupBy.Count == 0)
 			{
 				var rowPlan = TableRequests.PlanRows<T>(request, _policy, _options, names);
 				var tieBreaker = DefaultOrder<T>() ?? AppOrder<T>(fallbackOrder, "The fallback order");
-				if (!rowPlan.ReadsRow && source.Provider is not EnumerableQuery)
+				if (!rowPlan.ReadsRow && !inMemory)
 				{
 					if (tieBreaker is not { Count: > 0 })
 					{
@@ -462,7 +463,7 @@ namespace Steverzag.QueryShaper
 					PropertySelector<T> keySelector = field is OrderParameters<T> typed ? typed.Field : field.Field;
 					rowPlan.Key = SelectorExpressions.CreateMemberAccess(rowPlan.Row, keySelector);
 				}
-				return new TableQuery(rowPlan.Columns, rowPlan.Project(OrderTableRows(rows, rowPlan.Order, tieBreaker, stableOrder)), rowPlan.InMemory);
+				return new TableQuery(rowPlan.Columns, rowPlan.Project(OrderTableRows(rows, rowPlan.Order, tieBreaker, stableOrder, inMemory ? [.. rowPlan.OrderNames.Select(o => o.Path)] : null)), rowPlan.InMemory);
 			}
 
 			var plan = GroupedRequests.Plan<T>(request.GroupBy, request.Columns, request.Order, _policy, _options, names, inMemory: true);
@@ -481,11 +482,11 @@ namespace Steverzag.QueryShaper
 				EnsureWithinFilterLimit(having, _options.MaxFilters);
 				GroupedRequests.RejectKeysInHaving<T>(having, "", plan.GroupPolicy, _policy, names);
 				var nodes = ValidateNodes<IGrouping<GroupByKeys, T>>(having, "", plan.GroupPolicy, _options.MaxListValues, names);
-				return groups.Where(WithValues(() => FilteringExtensions.CreateFilterLambda<IGrouping<GroupByKeys, T>>(nodes, path: "")));
+				return groups.Where(WithValues(() => FilteringExtensions.CreateFilterLambda<IGrouping<GroupByKeys, T>>(nodes, path: "", groups.Provider is EnumerableQuery ? "having" : null)));
 			});
 		}
 
-		private IQueryable<T> OrderTableRows<T>(IQueryable<T> rows, List<OrderParameters<T>> order, IReadOnlyList<OrderParameters>? tieBreaker, bool stableOrder)
+		private IQueryable<T> OrderTableRows<T>(IQueryable<T> rows, List<OrderParameters<T>> order, IReadOnlyList<OrderParameters>? tieBreaker, bool stableOrder, IReadOnlyList<string>? paths)
 		{
 			IQueryable<T> query;
 			if (order.Count == 0)
@@ -496,7 +497,7 @@ namespace Steverzag.QueryShaper
 			{
 				var requested = order.Select(o => o.Field.ToString()).ToHashSet(StringComparer.Ordinal);
 				var extra = tieBreaker?.Where(t => !requested.Contains(SelectorText<T>(t))) ?? [];
-				query = rows.OrderBy([.. order, .. extra], _options.OrderNulls);
+				query = rows.OrderBy([.. order, .. extra], _options.OrderNulls, paths);
 			}
 			if (stableOrder && !IsOrdered(query.Expression))
 			{

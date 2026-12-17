@@ -72,6 +72,9 @@ namespace Steverzag.QueryShaper.EntityFrameworkCore.Specification.Tests
 		[InlineData("Sqrt(0 - Id)")]
 		[InlineData("Log(Id - Id)")]
 		[InlineData("Text|Substring(0, 0 - Id)")]
+		[InlineData("Text|Substring(0, -1)")]
+		[InlineData("Label|Substring(0, 0 - Id)")]
+		[InlineData("Label|Substring(0, -1)")]
 		public async Task AValueAFunctionCantTake_IsARequestError(string column)
 		{
 			await using var context = fixture.CreateContext();
@@ -89,6 +92,18 @@ namespace Steverzag.QueryShaper.EntityFrameworkCore.Specification.Tests
 
 			var ex = await Assert.ThrowsAsync<QueryRequestException>(() => Shaper().TableAsync(context.Scalars,
 				new TableRequest { Columns = ["Id", "Amount * 9999999999999999999999999999m"] }));
+
+			Assert.StartsWith("A value is out of range in the database", ex.Detail);
+		}
+
+		/// <summary>Finding R39: a database whose decimal is wider than .NET's gives a number .NET can't read.</summary>
+		[Fact]
+		public async Task ADecimalNetCantHold_IsARequestError()
+		{
+			await using var context = fixture.CreateContext();
+
+			var ex = await Assert.ThrowsAsync<QueryRequestException>(() => Shaper().TableAsync(context.Scalars,
+				new TableRequest { GroupBy = ["Flag"], Columns = ["Max((Id|ToDecimal()) * 70000000000000000000000000000m)"] }));
 
 			Assert.StartsWith("A value is out of range in the database", ex.Detail);
 		}

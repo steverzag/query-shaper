@@ -9,6 +9,11 @@ range it depends on. Releases are tagged `queryshaper-v<version>`.
 
 ## [Unreleased]
 
+### Fixed
+- On an upload or a blend, a value out of range in a filter, `having`, key or order has the place of that part as its path
+  (`filters[1].field`, `having[0].field`, `groupBy[1]`, `order[0].field`), as a wrong selector there does. It was only the list: `filters`. A column
+  of a table that uses `Previous` or `Next` has its place too.
+
 ## [0.19.1-preview] - 2026-12-17
 
 The fixes from the demos' `0.19.0-preview` reports: values .NET or the database can't compute are a 400 at their part, or the

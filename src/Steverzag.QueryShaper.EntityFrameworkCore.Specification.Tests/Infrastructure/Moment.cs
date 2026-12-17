@@ -91,6 +91,8 @@ namespace Steverzag.QueryShaper.EntityFrameworkCore.Specification.Tests.Infrastr
 		public decimal? MaybeAmount { get; set; }
 		public char Letter { get; set; }
 		public string Text { get; set; } = "";
+		[System.ComponentModel.DataAnnotations.MaxLength(20)]
+		public string Label { get; set; } = "label";
 		public Guid Code { get; set; }
 		public Level Level { get; set; }
 		public byte[] Blob { get; set; } = [];

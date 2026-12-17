@@ -1,5 +1,6 @@
 using System.Linq.Expressions;
 using Steverzag.PropertySelectors;
+using Steverzag.QueryShaper.Linq;
 
 namespace Steverzag.QueryShaper
 {
@@ -11,7 +12,7 @@ namespace Steverzag.QueryShaper
 
 		internal static Expression WrapValue(Expression value, string path) => Guarded(new CheckedValues { _path = path }.Visit(value), path);
 
-		internal static Expression Wrap(Expression rows, IReadOnlyList<TableColumn> columns, bool exactColumns)
+		internal static Expression Wrap(Expression rows, IReadOnlyList<TableColumn> columns, IReadOnlyList<string>? hidden)
 		{
 			var visitor = new CheckedValues();
 			if (rows is not MethodCallExpression { Method.Name: nameof(Queryable.Select) } select || select.Method.DeclaringType != typeof(Queryable)
@@ -23,7 +24,8 @@ namespace Steverzag.QueryShaper
 			var keys = columns.Count(c => c.Kind == TableColumnKind.Key);
 			var values = row.Expressions.Select((value, i) =>
 			{
-				visitor._path = !exactColumns || row.Expressions.Count != columns.Count ? "columns"
+				visitor._path = hidden is not null ? (i < hidden.Count ? hidden[i] : "columns")
+					: row.Expressions.Count != columns.Count ? "columns"
 					: i < keys ? $"groupBy[{i}]" : $"columns[{i - keys}]";
 				return Guarded(visitor.Visit(value), visitor._path);
 			}).ToList();
@@ -33,6 +35,9 @@ namespace Steverzag.QueryShaper
 
 		protected override Expression VisitMethodCall(MethodCallExpression node)
 		{
+			if (RequestPart.TryRead(node, out var part, out var partPath))
+				return At(partPath, part);
+
 			if (CheckedRounds.TryGetValue(node.Method, out var round))
 			{
 				var mode = node.Arguments.Count == 3 ? Visit(node.Arguments[2]) : Expression.Constant(MidpointRounding.ToEven);
@@ -58,6 +63,22 @@ namespace Steverzag.QueryShaper
 			var rest = node.Arguments.Skip(1).Select(argument => Guarded(Visit(argument)!)).ToList();
 			_path = saved;
 			return node.Update(node.Object, [source!, .. rest!]);
+		}
+
+		protected override MemberAssignment VisitMemberAssignment(MemberAssignment node)
+			=> node.Member.DeclaringType == typeof(GroupByKeys) && node.Member.Name.StartsWith(KeyPrefix, StringComparison.Ordinal)
+				? node.Update(At($"groupBy[{node.Member.Name[KeyPrefix.Length..]}]", node.Expression))
+				: base.VisitMemberAssignment(node);
+
+		private const string KeyPrefix = "GroupKey";
+
+		private Expression At(string path, Expression value)
+		{
+			var saved = _path;
+			_path = path;
+			var visited = Guarded(Visit(value)!, path);
+			_path = saved;
+			return visited;
 		}
 
 		protected override Expression VisitBinary(BinaryExpression node)
