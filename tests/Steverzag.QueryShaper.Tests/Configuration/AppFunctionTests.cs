@@ -297,6 +297,49 @@ namespace Steverzag.QueryShaper.Tests.Configuration
 			Assert.StartsWith("The QueryPreset overrides a function 'Tripled' that isn't the one added with AddFunction.", Error(sameName));
 		}
 
+		public sealed class MapInAStore : QueryShaperConfiguration
+		{
+			protected override void OnConfiguring(QueryShaperConfigurationBuilder builder) => builder
+				.AddFunction(AppFunctionsConfiguration.Tripled)
+				.AddMap<Product, FunctionProduct>(m => m.ForMember(p => p.Big, "Quantity|Tripled()"))
+				.Store("Shop", (TestDbContext db) => db, new QueryPreset().OverrideFunction(AppFunctionsConfiguration.Tripled, (int value) => -value), s => s
+					.AddSource("Products", db => db.Products));
+		}
+
+		public sealed class MapInAStoreOfALargerContext : QueryShaperConfiguration
+		{
+			protected override void OnConfiguring(QueryShaperConfigurationBuilder builder) => builder
+				.AddFunction(AppFunctionsConfiguration.Tripled)
+				.AddMap<Product, FunctionProduct>(m => m.ForMember(p => p.Big, "Quantity|Tripled()"))
+				.Store("Shop", (FunctionContextRows c) => c.Db, new QueryPreset().OverrideFunction(AppFunctionsConfiguration.Tripled, (int value) => -value), s => s
+					.AddSource("Products", db => db.Products));
+		}
+
+		/// <summary>The table in the configuration guide: which override of a function a map uses (decision 150).</summary>
+		[Fact]
+		public void AMap_UsesTheOverrideOfTheQuerysPreset()
+		{
+			using var context = Database.CreateContext();
+			ServiceProvider Provider<T>() where T : QueryShaperConfiguration, new() => new ServiceCollection()
+				.AddQueryShaper<T>(o => o.QueryPreset = new QueryPreset().OverrideFunction(AppFunctionsConfiguration.Tripled, (int value) => value + 1000))
+				.BuildServiceProvider();
+			int Hammer(IQueryable<FunctionProduct> rows) => Assert.Single(rows.ToList()).Big;
+
+			var services = Provider<MapInAStore>();
+			var shaper = services.GetRequiredService<IQueryShaper>();
+			var hammer = context.Products.Where(p => p.Name == "Hammer");
+			Assert.Equal(-100, Hammer(shaper.InStore("Shop").Map<Product, FunctionProduct>(hammer)));
+			Assert.Equal(-100, Hammer(shaper.WithContext(context).Map<Product, FunctionProduct>(hammer)));
+			Assert.Equal(1100, Hammer(shaper.Map<Product, FunctionProduct>(hammer)));
+			Assert.Equal(1100, Hammer(services.GetRequiredService<IMapper>().Map<Product, FunctionProduct>(hammer)));
+			Assert.Equal(300, Hammer(shaper.Map<Product, FunctionProduct>(hammer.ToList().AsQueryable())));
+
+			var larger = Provider<MapInAStoreOfALargerContext>().GetRequiredService<IQueryShaper>()
+				.WithContext(new FunctionContextRows(context, new RowSet(["N"], [])));
+			Assert.Equal(1100, Hammer(larger.Map<Product, FunctionProduct>(hammer)));
+			Assert.Equal(-100, Hammer(larger.InStore("Shop").Map<Product, FunctionProduct>(hammer)));
+		}
+
 		private sealed class Configured(Action<QueryShaperConfigurationBuilder> configure) : QueryShaperConfiguration
 		{
 			[ThreadStatic] private static Action<QueryShaperConfigurationBuilder>? _next;

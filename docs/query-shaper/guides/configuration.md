@@ -113,6 +113,33 @@ Code that maps a query it built itself injects `IMapper`, which `AddQueryShaper`
 app.MapGet("/people", (AppDb db, IMapper mapper) => db.People.Map<Person, PersonDto>(mapper));
 ```
 
+### Which preset a map uses
+
+A map belongs to no store. It's built under the preset of the query it's in, so one map can serve several databases, each with its own
+version of a function:
+
+```csharp
+b.AddFunction(RoundAway)
+ .AddMap<Product, ProductRow>(m => m.ForMember(r => r.Price, "Price|RoundAway(1)"))
+ .Store("Shop",  (ShopDb db) => db,  shopPreset,  s => …)    // each preset overrides RoundAway for its database
+ .Store("Sales", (SalesDb db) => db, salesPreset, s => …);
+```
+
+| Call | Preset |
+|---|---|
+| `shaper.InStore("Shop").Map<Product, ProductRow>(…)` | the store's |
+| `shaper.WithContext(shopDb).Map<Product, ProductRow>(…)` | the store's, when `ShopDb` is the database of exactly one store |
+| `shaper.WithContext(reports).Map<Product, ProductRow>(…)`, a context that holds several databases | `o.QueryPreset`; add `InStore` to pick one |
+| `shaper.Map<Product, ProductRow>(…)` | `o.QueryPreset` |
+| `IMapper` | `o.QueryPreset`, always |
+| any of them on the shaper, over a list in memory | none: a function's own lambda runs |
+
+- With no override in that preset, the function's own lambda is used.
+- `InStore` needs no bound context to map, so it's the direct way to say which preset.
+- `IMapper` can't know which database you read. With several, map with the shaper, in the store.
+- Under the wrong preset, the query fails if it uses something the database doesn't have, or EF Core computes the member in .NET
+  after reading the row.
+
 ## Search
 
 `ConfigureSearch<T>(lookups)` says where a request's `search` looks for `T`. A client can't choose the lookups.

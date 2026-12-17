@@ -230,7 +230,7 @@ namespace Steverzag.QueryShaper
 			QueryDescriber.DescribeFields<T>(_policy, _options, IsSearchable<T>(), from, depth, RelationOf, IsJoinable, names: names);
 
 		public ColumnsDescription DescribeColumns<TIn, TOut>() =>
-			QueryDescriber.DescribeColumns<TIn>(_policy, _options, IsSearchable<TIn>(), _mapper is Mapper mapper ? mapper.Describe<TIn, TOut>(PresetPolicyOf(typeof(TIn))) : _mapper.Describe<TIn, TOut>());
+			QueryDescriber.DescribeColumns<TIn>(_policy, _options, IsSearchable<TIn>(), _mapper is Mapper mapper ? mapper.Describe<TIn, TOut>(PresetPolicy) : _mapper.Describe<TIn, TOut>());
 
 		public SelectorContinuations Complete<T>(string prefix)
 		{
@@ -735,15 +735,14 @@ namespace Steverzag.QueryShaper
 			{
 				return memory.Map<TIn, TOut>(source);
 			}
-			return _mapper is Mapper mapper ? mapper.Map<TIn, TOut>(source, PresetPolicyOf(typeof(TIn))) : source.Map<TIn, TOut>(_mapper);
+			return _mapper is Mapper mapper ? mapper.Map<TIn, TOut>(source, PresetPolicy) : source.Map<TIn, TOut>(_mapper);
 		}
 
-		private SelectorPolicy PresetPolicyOf(Type type)
-			=> _sources.AppPolicy(_inMemory ? null : _store is null ? _sources.PresetOf(type, _options.QueryPreset) : _options.QueryPreset);
+		private SelectorPolicy PresetPolicy => _sources.AppPolicy(_inMemory ? null : _options.QueryPreset);
 
-		private IReadOnlyList<OrderParameters>? DefaultOrder<T>() => _defaultOrders.For<T>(PresetPolicyOf(typeof(T)));
+		private IReadOnlyList<OrderParameters>? DefaultOrder<T>() => _defaultOrders.For<T>(PresetPolicy);
 
-		private IReadOnlyList<OrderParameters>? AppOrder<T>(IReadOnlyList<OrderParameters>? order, string what) => AppOrders.Under<T>(order, PresetPolicyOf(typeof(T)), what);
+		private IReadOnlyList<OrderParameters>? AppOrder<T>(IReadOnlyList<OrderParameters>? order, string what) => AppOrders.Under<T>(order, PresetPolicy, what);
 
 		public DataError? DataErrorOf(Exception exception)
 			=> DataErrors.Recognize(exception, [_rootOptions.QueryPreset, .. _sources.Stores.Select(s => s.Preset)]);

@@ -115,8 +115,6 @@ namespace Steverzag.QueryShaper.Configuration
 
 		public List<Store> StoresOf(Type type) => [.. _stores.Values.Where(store => store.Sources.Any(s => s.ElementType == type))];
 
-		public QueryPreset? PresetOf(Type type, QueryPreset? appPreset) => StoresOf(type) is [var only] ? only.Preset : appPreset;
-
 		public Store StoreOf(string name) => _stores.GetValueOrDefault(name)
 			?? throw new InvalidOperationException($"There's no store named '{name}'.{StoreNames()}");
 

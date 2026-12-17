@@ -9,6 +9,12 @@ range it depends on. Releases are tagged `queryshaper-v<version>`.
 
 ## [Unreleased]
 
+### Breaking
+- Maps, default orders, and the fallback orders and unique keys you pass use the same preset as the rest of the query (decision 150): the
+  store's you picked with `WithContext` or `InStore`, otherwise `o.QueryPreset`. In no store, they used the preset of the only store
+  with a source of their type, even with `o.QueryPreset` set. If your preset is only on the store, set `o.QueryPreset` too or pick the
+  store. `IMapper` always uses `o.QueryPreset`. Requests on a named source don't change.
+
 ### Fixed
 - `Sum`, `Min` and `Max` of a value that is always `null` (`Sum(Id / 0)`, `Lines|Max(Quantity / 0)`) give `0`, `null` and `null`, as
   in memory, in every part of a request. On SQL Server they were a 500, and some were one on PostgreSQL.

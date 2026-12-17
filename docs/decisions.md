@@ -5741,7 +5741,7 @@ same text ran `round(::numeric)` in PostgreSQL. On 0.15 the interceptor had tran
    the app's code is trusted, and a map that reads a member hidden from some callers works for all of them.
 2. It covers a map's members (`ForMember` and same-name), default orders (`ConfigureDefaultOrder`), and the orders and
    unique keys an app passes per call (`fallbackOrder`, `uniqueKey`), wherever the shaper reads them.
-3. Which preset: in a store's shaper (a request on a store's source), the store's; elsewhere, the preset of the store
+3. (Amended by 150.) Which preset: in a store's shaper (a request on a store's source), the store's; elsewhere, the preset of the store
    whose sources read the type, when exactly one store does, and otherwise the app-wide `QueryPreset`. `IMapper`
    (injected) and `IQueryShaper.Map` follow the same rule, by the map's source type.
 4. Maps and default orders are built once per preset and cached; `AddMap` still checks the types at registration.
@@ -6105,5 +6105,17 @@ database rules and nothing says so. The shop's 96 tests passed, and one selector
 rules chosen out of sight, which change when another store adds that type, and which override an `o.QueryPreset` set on
 purpose. A startup warning (a new logging dependency, and noise for an app that only names sources). Refusing to start without
 `o.QueryPreset` (a line those apps don't need).
-**Open:** maps and default orders still take the preset of their type's only store when none is picked (134), with the same
-weakness when a second store is added. To discuss before 1.0.
+**Open, closed by 150:** maps and default orders still took the preset of their type's only store when none was picked (134).
+
+### 150: One rule picks the preset, for the client's selectors and the app's (2026-12-17)
+**Status:** accepted (owner, 2026-12-17); built 2026-12-17. Amends 134.3; completes 149.1.
+**Context:** in no store, a client's selectors used `o.QueryPreset`, but a map or default order used the preset of the only store with a
+source of its type. One query could mix two presets, `o.QueryPreset` was ignored there, and adding a second store changed it silently.
+**Decision:**
+1. The preset is the current store's (`WithContext`, `InStore`), otherwise `o.QueryPreset`, for every selector of a query: the
+   client's, maps, default orders, fallback orders and unique keys. The use of a preset is always explicit (owner).
+2. `IMapper` is in no store, so it uses `o.QueryPreset`.
+3. Startup checks stay as they were: a type in stores under each of those stores' presets, any other under `o.QueryPreset`. Checking
+   the first under `o.QueryPreset` too would stop an app with two databases whose map is only used in its own store; it fails when used.
+
+**Considered:** documenting the old rule; throwing when no store is picked (it rejects apps that only need `o.QueryPreset`).

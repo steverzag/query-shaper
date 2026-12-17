@@ -13,8 +13,8 @@ namespace Steverzag.QueryShaper.Configuration;
 /// </summary>
 /// <remarks>
 /// The one <c>AddQueryShaper</c> registers builds each map under a preset, so a map's selectors get the database's
-/// versions of the built-ins, as a client's selectors do: the preset of the store whose sources have the map's source
-/// type, when exactly one store has, or else the app-wide <see cref="QueryShaperOptions.QueryPreset"/>.
+/// versions of the built-ins, as a client's selectors do: <see cref="QueryShaperOptions.QueryPreset"/>. For a store's
+/// preset, map with <see cref="IQueryShaper.Map"/> on a shaper in that store.
 /// </remarks>
 [RequiresUnreferencedCode(TrimmingMessages.Unreferenced), RequiresDynamicCode(TrimmingMessages.Dynamic)]
 public sealed class Mapper : IMapper
@@ -40,10 +40,10 @@ public sealed class Mapper : IMapper
 	}
 
 	/// <inheritdoc/>
-	public IQueryable<TOut> Map<TIn, TOut>(IQueryable<TIn> source) => Map<TIn, TOut>(source, AppPolicy(typeof(TIn)));
+	public IQueryable<TOut> Map<TIn, TOut>(IQueryable<TIn> source) => Map<TIn, TOut>(source, AppPolicy());
 
 	/// <inheritdoc/>
-	public MapDescription Describe<TIn, TOut>() => Describe<TIn, TOut>(AppPolicy(typeof(TIn)));
+	public MapDescription Describe<TIn, TOut>() => Describe<TIn, TOut>(AppPolicy());
 
 	internal void UseOptions(IOptions<QueryShaperOptions> options, SourceCatalog sources)
 	{
@@ -61,8 +61,8 @@ public sealed class Mapper : IMapper
 
 	internal MapDescription Describe<TIn, TOut>(SelectorPolicy policy) => Get<TIn, TOut>().Under(policy).Description;
 
-	private SelectorPolicy AppPolicy(Type type)
-		=> _sources is null ? _options?.Value.QueryPreset?.Policy ?? SelectorPolicy.All : _sources.AppPolicy(_sources.PresetOf(type, _options?.Value.QueryPreset));
+	private SelectorPolicy AppPolicy()
+		=> _sources is null ? _options?.Value.QueryPreset?.Policy ?? SelectorPolicy.All : _sources.AppPolicy(_options?.Value.QueryPreset);
 
 	private RegisteredMap Get<TIn, TOut>()
 	{

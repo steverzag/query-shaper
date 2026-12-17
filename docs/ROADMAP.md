@@ -2485,7 +2485,8 @@ reflection where possible, and go through every trick in the book.
     are outside their `catch` now. Tests: `SelectorLimitsTests.AnErrorInNestedArguments_DoesNotExhaustTheStack`, two more
     shapes in `ParserPropertyTests`. The CI failure itself was `SelectorLimitsTests` raising the global limits in parallel with
     the property tests; it runs alone now.
-  - [ ] 8m. Discuss before 1.0: maps and default orders take the preset of their type's only store when no store is picked (134).
+  - [x] 8m. Maps and default orders took the preset of their type's only store when no store was picked (134). Now the same rule as the
+    client's selectors: the picked store's, otherwise `o.QueryPreset` (150, owner 2026-12-17). Breaking, so the next release is `0.19.0-preview`.
   - [x] **8l. Patch preview** for 8k and the 0.18 findings (packed 2026-12-16, not published): PropertySelectors `0.14.1-preview`,
     QueryShaper and the EF family `0.18.1-preview`. Ranges `[0.14.1-preview, 0.15.0-a)` and `[0.18.1-preview, 0.19.0-a)`: the
     higher minimums matter, since NuGet takes the lowest version a range allows. No suppressions. Release tests:

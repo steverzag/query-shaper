@@ -35,16 +35,19 @@ namespace Steverzag.QueryShaper.Tests.Configuration
 	{
 		protected override void OnConfiguring(QueryShaperConfigurationBuilder builder) => builder
 			.AddMap<Product, RoundedPrice>(m => m.ForMember(r => r.Rounded, "Price|Round()"))
+			.ConfigureDefaultOrder<Product>([new("Price|Round()")])
 			.Store("Shop", (TestDbContext db) => db, preset, s => s.AddSource("Products", db => db.Products));
 	}
 
 	public sealed class RoundedPriceInNegatingStoreConfiguration() : RoundedPriceInStoreConfiguration(NegatedRound.Preset);
 
+	public sealed class RoundedPriceInPlainStoreConfiguration() : RoundedPriceInStoreConfiguration(new QueryPreset());
+
 	public sealed class RoundedPriceInHidingStoreConfiguration() : RoundedPriceInStoreConfiguration(NegatedRound.HidesPrice);
 
 	/// <summary>
 	/// Decision 134: selectors the app writes in code (maps, default orders, fallback orders, unique keys) are parsed
-	/// under the preset of the store they read, not the caller's rules, and checked when the shaper is created.
+	/// under the preset of the query they're in, not the caller's rules, and checked when the shaper is created.
 	/// </summary>
 	public class AppSelectorPresetTests
 	{
@@ -199,15 +202,33 @@ namespace Steverzag.QueryShaper.Tests.Configuration
 		}
 
 		[Fact]
-		public void InAStoresOnlyApp_AMapUsesTheStoreOfItsSourceType()
+		public void AStoresPreset_IsUsedOnlyWhenTheStoreIsPicked()
 		{
 			using var services = Services<RoundedPriceInNegatingStoreConfiguration>(null);
+			var shaper = services.GetRequiredService<IQueryShaper>();
 
-			var viaShaper = services.GetRequiredService<IQueryShaper>().Map<Product, RoundedPrice>(Products).ToList();
-			var viaMapper = services.GetRequiredService<IMapper>().Map<Product, RoundedPrice>(Products).ToList();
+			Assert.Equal([1m, 3m, 2m], shaper.Map<Product, RoundedPrice>(Products).Select(r => r.Rounded).ToList());
+			Assert.Equal([1m, 3m, 2m], services.GetRequiredService<IMapper>().Map<Product, RoundedPrice>(Products).Select(r => r.Rounded).ToList());
+			Assert.Equal(["Low", "Mid", "High"], shaper.Query(Products, new QueryRequest()).Select(p => p.Name).ToList());
 
-			Assert.Equal([-1m, -3m, -2m], viaShaper.Select(r => r.Rounded));
-			Assert.Equal([-1m, -3m, -2m], viaMapper.Select(r => r.Rounded));
+			var picked = shaper.InStore("Shop");
+			Assert.Equal([-1m, -3m, -2m], picked.Map<Product, RoundedPrice>(Products).Select(r => r.Rounded).ToList());
+			Assert.Equal(["High", "Mid", "Low"], picked.Query(Products, new QueryRequest()).Select(p => p.Name).ToList());
+		}
+
+		/// <summary>Decision 150: in no store, the app's selectors use the preset the client's do.</summary>
+		[Fact]
+		public void InNoStore_TheAppsPresetIsUsed_WhateverTheStoreOfTheType()
+		{
+			using var services = new ServiceCollection()
+				.AddQueryShaper<RoundedPriceInPlainStoreConfiguration>(o => o.QueryPreset = NegatedRound.Preset)
+				.BuildServiceProvider();
+			var shaper = services.GetRequiredService<IQueryShaper>();
+
+			Assert.Equal([-1m, -3m, -2m], shaper.Map<Product, RoundedPrice>(Products).Select(r => r.Rounded).ToList());
+			Assert.Equal([-1m, -3m, -2m], services.GetRequiredService<IMapper>().Map<Product, RoundedPrice>(Products).Select(r => r.Rounded).ToList());
+			Assert.Equal(["High", "Mid", "Low"], shaper.Query(Products, new QueryRequest()).Select(p => p.Name).ToList());
+			Assert.Equal(["Low", "Mid", "High"], shaper.InStore("Shop").Query(Products, new QueryRequest()).Select(p => p.Name).ToList());
 		}
 
 		[Fact]

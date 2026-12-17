@@ -67,9 +67,10 @@ So the same text builds the same SQL wherever it's written. Maps and default ord
 one that reads a member or function the preset hides stops it, naming the map and member or the order, and saying that the
 preset hides it. A client that names a hidden member only reads that it "was not found", as for a misspelled one.
 
-For your code's selectors the preset is the [current store's](../guides/report-builder.md#a-query-of-your-own-in-a-store);
-in no store, it's the store's for a type that one store's sources read, and otherwise the app-wide `o.QueryPreset`.
-`IQueryShaper.Map` follows the same rule, and `IMapper`, which is in no store, its second half. The trusted layer (`Steverzag.QueryShaper.Linq` on your own
+The preset is the [current store's](../guides/report-builder.md#a-query-of-your-own-in-a-store), and in no store, `o.QueryPreset`. It's
+the same for a client's selectors and your code's: `IQueryShaper.Map` and a default order use a store's preset only when you pick the
+store, and `IMapper`, which is in no store, always uses `o.QueryPreset`. A map or default order whose type is in a store is checked at
+startup under that store's preset, and under `o.QueryPreset` when it's used. The trusted layer (`Steverzag.QueryShaper.Linq` on your own
 `IQueryable`) has no preset; parse with `preset.Policy.Parse<T>(text)` to get its versions there.
 
 An in-memory source (`list.AsQueryable()`, or a named source over one) is read under your rules with no preset, as
@@ -119,7 +120,7 @@ A preset is set in one of two places:
 | For | Set it on |
 |---|---|
 | requests that name a source, and queries your endpoint passes on a shaper bound to the store's database | the [store](../guides/report-builder.md#stores): `b.Store((AppDb db) => db, preset, s => …)` |
-| queries your endpoint passes on a shaper in no store | `o.QueryPreset` |
+| queries your endpoint passes on a shaper in no store, with their maps and default orders, and `IMapper` | `o.QueryPreset` |
 
 An app whose endpoints always pass their own query needs no store. One that does both with one database uses the same
 preset in both places:

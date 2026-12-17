@@ -208,7 +208,7 @@ shaper.TableAsync(db.Leads, request, ct);                                       
 | after `InStore<TDb>()` or `InStore("name")`, bound | the store's | yes |
 | after `InStore`, not bound | the store's | no, they need the context |
 
-Forget to pick the store, with no `o.QueryPreset`, and ordinary requests still work; a selector the database can't run is then
+Maps and default orders use that preset too. Forget to pick the store, with no `o.QueryPreset`, and ordinary requests still work; a selector the database can't run is then
 a 500, whose message names the store to pick.
 
 `InStore<TDb>()` throws when no store, or more than one, is on `TDb`. A store picked with `InStore` stays picked when
