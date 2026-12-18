@@ -13,11 +13,11 @@
     <Authors>steverzag</Authors>
     <Copyright>Copyright (c) 2026 steverzag</Copyright>
     <PackageLicenseExpression>MIT</PackageLicenseExpression>
-    <PackageProjectUrl>https://github.com/steverzag/steverzag-dotnet-querying</PackageProjectUrl>
-    <RepositoryUrl>https://github.com/steverzag/steverzag-dotnet-querying</RepositoryUrl>
+    <PackageProjectUrl>https://github.com/steverzag/query-shaper</PackageProjectUrl>
+    <RepositoryUrl>https://github.com/steverzag/query-shaper</RepositoryUrl>
     <RepositoryType>git</RepositoryType>
     <PackageReadmeFile>README.md</PackageReadmeFile>
-    <PackageReleaseNotes>https://github.com/steverzag/steverzag-dotnet-querying/blob/main/src/$(MSBuildProjectName)/CHANGELOG.md</PackageReleaseNotes>
+    <PackageReleaseNotes>https://github.com/steverzag/query-shaper/blob/main/src/$(MSBuildProjectName)/CHANGELOG.md</PackageReleaseNotes>
 
     <PublishRepositoryUrl>true</PublishRepositoryUrl>
     <EmbedUntrackedSources>true</EmbedUntrackedSources>

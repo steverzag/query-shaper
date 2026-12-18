@@ -24,7 +24,7 @@ QueryShaper has two public layers, and only one of them checks:
   them.
 
 Likewise in PropertySelectors: `policy.Parse<T>(text)` checks a policy; a plain conversion
-(`PropertySelector<T> s = text`) checks only the grammar and the [limits](../../property-selectors/reference/errors-and-limits.md#limits).
+(`PropertySelector<T> s = text`) checks only the grammar and the [limits](https://github.com/steverzag/property-selectors/blob/main/docs/property-selectors/reference/errors-and-limits.md#limits).
 
 ## What the libraries promise for client input
 

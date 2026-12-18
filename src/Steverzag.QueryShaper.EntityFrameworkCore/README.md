@@ -16,7 +16,7 @@ app.MapPost("/products/query", (QueryRequest request, AppDb db, IQueryShaper sha
 
 ## Documentation
 
-- [Getting started](https://github.com/steverzag/steverzag-dotnet-querying/blob/main/docs/query-shaper/getting-started.md)
-- [Providers and presets](https://github.com/steverzag/steverzag-dotnet-querying/blob/main/docs/query-shaper/reference/providers.md)
-- [Adding a provider](https://github.com/steverzag/steverzag-dotnet-querying/blob/main/docs/query-shaper/guides/adding-a-provider.md)
-- [All the docs](https://github.com/steverzag/steverzag-dotnet-querying/blob/main/docs/query-shaper/README.md)
+- [Getting started](https://github.com/steverzag/query-shaper/blob/main/docs/query-shaper/getting-started.md)
+- [Providers and presets](https://github.com/steverzag/query-shaper/blob/main/docs/query-shaper/reference/providers.md)
+- [Adding a provider](https://github.com/steverzag/query-shaper/blob/main/docs/query-shaper/guides/adding-a-provider.md)
+- [All the docs](https://github.com/steverzag/query-shaper/blob/main/docs/query-shaper/README.md)

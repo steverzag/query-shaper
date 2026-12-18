@@ -3,25 +3,21 @@
 Short records of architecture decisions. Add new entries at the bottom; never rewrite old ones.
 Supersede them with a new entry instead.
 
+Decisions 001 to 159 were made in the shared repository `steverzag/steverzag-dotnet-querying`, before the split into `steverzag/property-selectors` and
+`steverzag/query-shaper` (039, 2026-12-18). Both repositories keep the numbers; a decision that concerns only the other product is a
+one-line stub that links to it there. New decisions go on from 160, as `QS-160`, `QS-161`, and so on.
+
 ---
 
 ### 001: PropertySelectors has zero external dependencies
-**Status:** accepted
-**Why:** it is the foundation library. Any dependency it takes is forced on every consumer and on DataWorker.
+A property-selectors decision: see [its record](https://github.com/steverzag/property-selectors/blob/main/docs/decisions.md).
 
 ### 002: DataWorker depends on PropertySelectors, never the reverse
 **Status:** accepted
 **Why:** this keeps the selector language reusable outside of data fetching (mapping, reporting, UI metadata).
 
 ### 003: Function dispatch through an attribute-based `SelectorRegistry` (2026-07-19)
-**Status:** accepted
-**Context:** string → selector resolution used hardcoded switches in the implicit operators.
-**Decision:** each function selector carries `[SelectorToken(...)]` and is discovered by assembly scan.
-External assemblies call `RegisterAssembly`. Instantiation uses compiled factory delegates cached per closed type.
-`[ModuleInitializer]` registration was evaluated and dropped.
-**Not covered:** arithmetic, value literals and plain paths keep hardcoded dispatch on purpose. They work on
-different axes (structural grammar, ordered fallbacks, terminal default).
-**Future:** a source generator is the eventual answer for trimming/AOT.
+A property-selectors decision: see [its record](https://github.com/steverzag/property-selectors/blob/main/docs/decisions.md).
 
 ### 004: The repository is a lab, and libraries are carved out of it
 **Status:** accepted (2026-11-22)
@@ -181,492 +177,34 @@ JSON numbers no longer need to match the property's number kind. The seven numer
 became one. 008.3's statement that lists "match single values" now holds.
 
 ### 014: Min, Max and Avg are nullable, so an empty collection gives null (2026-11-24)
-**Status:** accepted; implemented (2026-11-24)
-**Context:** over a collection of non-nullable values, `AGGR_MIN`, `AGGR_MAX` and `AGGR_AVG` declared a non-nullable
-type (`int`, `double`). An empty collection broke that in two ways. In memory, `Enumerable.Min/Max/Average` threw
-"Sequence contains no elements". In SQL the aggregate is `NULL`, so mapping it into an `int` property registered fine
-and then failed when EF materialized the row ("Nullable object must have a value"). `ApplySelect` and ordering already
-worked, because they box the value or let SQL sort `NULL`.
-**Decision:** lift a non-nullable value element to its nullable form before aggregating
-(`x.Select(e => (int?)e).Max()`) and declare the nullable result type: `int` → `int?`, `DateTime` → `DateTime?`,
-`AVG` of `int` → `double?`. An empty collection gives `null` in memory and in SQL. `AGGR_SUM` is unchanged: an
-empty sum is 0 in memory, and EF Core wraps `SUM` in `COALESCE(…, 0)`. Reference elements (`string`) are unchanged;
-their `Min`/`Max` already return `null`.
-Rejected: turning an empty collection into `default(T)` (0 stars for a product with no reviews) is the kind of silent
-reinterpretation that 009 and 013 removed.
-**Consequence:** a breaking change in declared types. Code that reads these aggregates as non-nullable must use the
-nullable type. Mapping rule 010.9 now rejects `MIN`/`MAX`/`AVG` into a non-nullable destination at registration,
-instead of failing on the first row with an empty collection. Arithmetic on them stays nullable
-(`Numbers|$FN_AGGR_MAX + 1` is `int?`).
+A property-selectors decision: see [its record](https://github.com/steverzag/property-selectors/blob/main/docs/decisions.md).
 
 ### 015: `$FN_COALESCE` is a variadic function whose piped value is the first operand (2026-11-24)
-**Status:** accepted; implemented (2026-11-24)
-**Context:** since 014, `MIN`, `MAX` and `AVG` are nullable, so mapping `Reviews.Stars|$FN_AGGR_MAX` into an `int`
-property is rejected at registration (010.9). The selector language had no way to say "or 0 if empty", so the only
-workaround was an `int?` destination coalesced after the query. The same need shows up outside aggregates: "the last
-update, or the creation date if there was none".
-**Decision:**
-1. **One token, `$FN_COALESCE`, written in the dependent form.** The piped value is the first operand, and the
-   arguments are the fallbacks in order: `a|$FN_COALESCE(b, c, 0)` means `a ?? b ?? c ?? 0`.
-   - `Reviews.Stars|$FN_AGGR_MAX|$FN_COALESCE(0)` → `p.Reviews.Select(r => (int?)r.Stars).Max() ?? 0`, declared `int`.
-   - `LastUpdated|$FN_COALESCE(Created)` → `p.LastUpdated ?? p.Created`.
-2. **Every argument is a selector.** A default is just a value selector (`0`, `"n/a"`, `$VAL_DATETIME:…`), and a
-   fallback can be a property, a chain or a nested function. Arguments are resolved against the scope root, like the
-   arguments of the instance string functions (`STR_CONTAINS`).
-3. **Nullability.** Every operand except the last must be able to be null (`Nullable<>` or a reference type).
-   Otherwise the selector is rejected, because the operands after it can never be reached. This includes a
-   non-nullable piped value: `Quantity|$FN_COALESCE(0)` on an `int` is an error, not a no-op. C# rejects the same thing
-   (CS0019), and a silent no-op would hide a wrong assumption about the field.
-4. **Result type.** The underlying types are unified the way C#'s `??` does it. Numbers widen with
-   `GetWiderNumericType` (`int? ?? long` → `long`, `decimal? ?? 0` → `decimal`). Other types must match exactly
-   (`DateTime?` with `DateTime`, `string` with `string`). Anything else is rejected. The result is nullable if, and only
-   if, the last operand is nullable, so `a ?? b` with both nullable stays nullable and 010.9 still rejects it into a
-   non-nullable destination.
-5. **Expression shape.** A right fold, `Coalesce(o0, Coalesce(o1, … on))`, with each operand converted to the unified
-   type first. EF translates it to `COALESCE(a, COALESCE(b, 0))`, and in memory it short-circuits the same way.
-6. **Collections are rejected** as operands (`Phones.Number|$FN_COALESCE(…)`): coalescing a sequence has no meaning.
-7. **Delivery: literal defaults first, typed arguments later.** Function arguments are parsed as non-generic
-   selectors, so a property fallback has no type until the expression is built. With a literal last operand (the
-   main case) the declared type is exact when the selector is parsed. With a property fallback the declared type
-   (`Type`) is `null` until the expression is built, except for a reference-type subject such as `string`, whose
-   type can't change. 010.9 is unaffected, because the mapper checks the built expression's type. What the
-   limitation does block is chaining a function after a value-type coalesce with a property fallback, in the generic
-   form. Typed arguments (the root type passed down to argument parsing) are a separate roadmap item, shared with
-   type-aware overload resolution.
-
-**Considered:**
-- **The static form, `$FN_COALESCE(a, b, 0)`.** It reads like SQL, but the dependent form is enough: it covers every
-  case (each argument is a full selector, so `$FN_MATH_MAX(A|$FN_COALESCE(0), B)` works). It also fits the pipe, so a
-  default goes after an aggregate without wrapping it in parentheses, and the subject's type comes from the chain.
-  Allowing the static form at the head, as sugar for the same rule, is left open: it makes the token depend on its
-  position, and the language has no consistent rule yet for when a function takes its subject from the pipe or from
-  an argument (see 016).
-- **A mapper-only `ForMember(…, defaultValue: 0)`.** Simpler, but it only helps mapping, not filters, ordering or
-  `ApplySelect`.
-
-**Consequence:** the caller writes the default explicitly, which fits 009, 013 and 014: they removed *silent*
-defaults, not explicit ones. 010.9 accepts `…|$FN_COALESCE(0)` into a non-nullable destination. The function works
-anywhere a selector does. It is the first variadic function: one overload for any count ≥ 1, instead of listing each
-count by hand as `STR_CONCAT` does.
+A property-selectors decision: see [its record](https://github.com/steverzag/property-selectors/blob/main/docs/decisions.md).
 
 ### 016: When a function takes its subject from the pipe or from an argument (2026-11-24)
-**Status:** accepted and implemented (2026-11-24), as proposed below except §7 (revised) and §10 (deferred)
-**Context:** a function can get the value it operates on in two ways:
-- **Dependent:** the subject is the piped value, and the arguments are the extra inputs.
-  `Name|$FN_STR_CONTAINS("x")` → `p.Name.Contains("x")`. The arguments are resolved against the scope root
-  (`FindRootParameter`).
-- **Static:** the subject is one of the arguments, and the function is usually the head of its chain.
-  `$FN_MATH_ROUND(Price, 2)` → `Math.Round(p.Price, 2)`. The arguments are resolved against the target, which is the
-  root when the function is the head of the chain.
-
-There is no written rule for which a function uses. The functions as they stand:
-
-| Form | Functions |
-|---|---|
-| Dependent | aggregation (`AGGR_*`), element (`ELM_*`), ordering (`ORDER_*`, `THEN_ORDER_*`), `STR_LENGTH`, `TOUPPER`, `TOLOWER`, `TRIM`, `TRIMSTART`, `TRIMEND`, `SUBSTRING`, `INDEXOF`, `REPLACE`, `CONTAINS`, `STARTSWITH`, `ENDSWITH`, and `COALESCE` (015) |
-| Static | every `MATH_*`, `STR_CONCAT`, `STR_JOIN`, `STR_COMPARE`, `STR_ISNULLOREMPTY`, `STR_ISNULLORWHITESPACE`, `DT_ADD*` |
-| No subject | `DT_NOW`, `DT_UTCNOW`, `DT_TODAY` |
-
-The pattern behind it is "follow the shape of the .NET call": instance and extension methods are dependent, and
-static methods are static. `DT_ADD*` breaks that pattern: `DateTime.AddDays` is an instance method, but
-`$FN_DT_ADDDAYS(Created, 3)` takes its subject as an argument, while `Name|$FN_STR_TRIM` doesn't. A caller can't
-predict the form from the function's name, and `Price|$FN_MATH_ROUND` and `Created|$FN_DT_ADDDAYS(3)` look valid but
-are not supported.
-**To decide:**
-1. **The criterion.** Options: (a) follow .NET (then `DT_ADD*` becomes dependent); (b) follow the language's own
-   rule: anything with a single natural subject is dependent, and only functions whose operands are symmetric are
-   static (`CONCAT`, `MATH_MAX`, `MATH_POW`, `STR_COMPARE`); (c) support both forms for every function, with the rule
-   from 015: in the dependent form the piped value is the first argument (`Price|$FN_MATH_ROUND(2)` ≡
-   `$FN_MATH_ROUND(Price, 2)`).
-2. **If both forms are allowed, how the parser tells them apart.** At the head of a chain the target is the root
-   parameter, which must not become an operand. The selector needs to know whether it is the head; today it can't.
-3. **Typing.** In the dependent form the subject's type comes from the chain, but the arguments' types are unknown
-   when they're parsed. At the head of the chain the root type is known, so the arguments could be typed. Whatever
-   is chosen should fit typed arguments and type-aware overload resolution.
-4. **Migration.** Which existing functions change form, and whether the old form is kept as an alias until the
-   grammar is frozen.
-
-**Decision (proposed and accepted 2026-11-24):** option (c) in one direction only. Every function that has a subject accepts the piped
-form. The static form stays where it exists today and is not added anywhere else.
-1. **The rule: the piped value is the first argument.** This is 015's rule applied to every function.
-   `Price|$FN_MATH_ROUND(2)` ≡ `$FN_MATH_ROUND(Price, 2)`, and `Created|$FN_DT_ADDDAYS(3)` ≡
-   `$FN_DT_ADDDAYS(Created, 3)`. A caller who knows the static form knows the piped one: take the first argument
-   out and put it in front of `|`. The two forms build the same expression.
-2. **Which functions gain the piped form:** every function in the static row of the table that has a subject: all of
-   `MATH_*`, `STR_CONCAT`, `STR_COMPARE`, `STR_ISNULLOREMPTY`, `STR_ISNULLORWHITESPACE` and `DT_ADD*`. Symmetric
-   functions are included, even though they have no natural subject, because the rule is mechanical and needs no
-   exceptions: `A|$FN_MATH_MAX(B)` is `Math.Max(A, B)`, and `First|$FN_STR_CONCAT(" ", Last)` is
-   `string.Concat(First, " ", Last)`.
-3. **Which functions reject the piped form:**
-   - functions with no subject: `DT_NOW`, `DT_UTCNOW`, `DT_TODAY`;
-   - the literal constructors `DT_DATETIME`, `DT_DATEONLY`, `DT_TIMEONLY` (017.5), whose argument must be a string
-     literal;
-   - `STR_JOIN`. Its first argument is the separator, so the mechanical rule would make `Tags|$FN_STR_JOIN(", ")`
-     mean `string.Join(Tags, ", ")`. Rejected, not reordered: a special case would break the "take the first
-     argument out" reading.
-
-   The error says the function takes no piped value and shows its static form.
-   - *Implemented as (2026-11-24):* the `[SelectorToken]` attribute declares each function's piped form with a
-     `PipedForm` enum: `Target` (the default, the dependent functions), `FirstArgument` (§2) or `Rejected` (§3), plus
-     an optional `PipedHint` sentence for the rejection message. External selectors default to `Target`, which is
-     the behaviour they had before 016.
-4. **Dependent functions do not gain a static form.** `$FN_STR_TRIM(Name)` stays invalid. At the head of a chain a
-   dependent function takes the root as its subject, and QueryShaper relies on that (grouped `ApplySelect` writes
-   `$FN_AGGR_COUNT` to count the group). With a static form as well, the head would be ambiguous for overloaded
-   functions: on a `string` root, `$FN_STR_SUBSTRING(1, 2)` could be `root.Substring(1, 2)` or a subject `1` with
-   start `2`. Telling them apart needs typed arguments and type-aware overload resolution. This direction can be
-   reconsidered once both exist. The grammar freeze doesn't need it, because adding a form later breaks nothing.
-5. **Arguments resolve against the scope root in both forms.** In the piped form only the subject comes from the
-   pipe. The other arguments resolve the way a dependent function's arguments do (`FindRootParameter`):
-   `Details|$FN_MATH_ROUND(Precision)` reads `p.Precision`, not `p.Details.Precision`. Today a static function chained
-   after a `|` resolves its arguments against the piped value (`ExpressionUtils.CreateMemberAccess(target, …)`). No
-   test covers that, and it disagrees with every dependent function, so it changes.
-6. **How the parser tells the forms apart.** By position, not by argument count: a function that is not the first
-   part of its chain is piped. The chain loops in both implicit operators already know this (`result is null`), and
-   they pass it through `TryResolveGeneric`/`TryResolveNonGeneric`. A piped function gets a placeholder that stands
-   for the piped value as argument 0, so the existing overloads match unchanged.
-7. **Arguments are resolved by one shared helper, `ExpressionUtils.ResolveArgument`** (revised 2026-11-24 while
-   implementing). The placeholder becomes the piped value, and every other argument resolves against the scope root
-   recovered from the target with `FindRootParameter`, the way dependent functions already do it. The overload
-   signature (`Func<Expression, Expression>`) is unchanged, and so are the function files. The static helpers resolve
-   their arguments in only 8 places, all in the math, date and string `Implementations.cs`.
-   - *Originally proposed:* a new overload signature that receives the piped value and the root separately, a
-     one-line change in each of the 61 function files. Dropped because the helper does the same with 8 edits and no
-     mutable state.
-   - *Also rejected:* capturing the piped value in the base class for each build. It puts mutable state in records
-     that may be cached and shared.
-   - *Limit, shared with dependent functions:* the root is recovered from the target, so it is lost when the target
-     doesn't come from a parameter. In `$FN_DT_NOW|$FN_DT_ADDDAYS(Days)`, `Days` is looked up on `DateTime`.
-     Passing the real root down through `PropertyAccess` would fix both kinds, but it is a larger change.
-8. **Typing.** In the generic form the subject's type is the piped type (`currentIterationType`), which is known when
-   the selector is parsed. So `Created|$FN_DT_ADDDAYS(3)` declares its real type (`DateOnly`, `DateTimeOffset`)
-   right away. The static form still waits on typed arguments for that.
-9. **`ToString()` writes the form that was parsed.** Both forms are canonical, and the text round-trips as written.
-   Normalizing to one form would rewrite what a caller saved, for no gain.
-10. **The metadata tree** shows the piped form on every function that accepts it, so a UI can offer
-    `Price → Round` the same way it offers `Name → Trim`.
-    - *Deferred (2026-11-24):* the metadata tree lists only properties, not functions, so there is nothing yet to
-      add the piped form to. Moved to the Phase 4 item "Function metadata for UIs", which includes it.
-    - *Done (2026-11-26, decision 035):* the piped form comes from `FunctionCatalog.After(type)`, not from the tree.
-11. **The new date functions follow the same rule.** The parts (`DT_YEAR` …) and truncations (`DT_DATE` …) have
-    one natural subject, so they are written piped first, `Created|$FN_DT_YEAR`, with the static form
-    `$FN_DT_YEAR(Created)` as well, matching `DT_ADD*`. Two-date differences are symmetric, like `MATH_MAX`.
-
-**Considered:**
-- **(a) Follow .NET.** It's predictable for .NET developers, but `DT_ADD*` would have to move to the dependent form,
-  breaking `$FN_DT_ADDDAYS(Created, 3)`. And `Math.Round` stays static, so `Price|$FN_MATH_ROUND` would still fail.
-  The caller still needs to know where each .NET method lives.
-- **(b) Dependent for anything with one natural subject.** It reads best, but it moves most of `MATH_*` and
-  `DT_ADD*` to a new form, and "natural subject" is a judgement call the caller has to share (`MATH_POW`? `MATH_LOG`
-  with a base?).
-- **(c) in both directions.** It gives the most freedom, but it needs typed arguments to resolve the head ambiguity
-  (§4), so the grammar freeze would wait on that work. It can be added later without breaking anything.
-
-**Consequence:** a caller can write every function with a subject left to right: `Price|$FN_MATH_ROUND(2)`,
-`Created|$FN_DT_ADDDAYS(3)`, `Reviews.Stars|$FN_AGGR_MAX|$FN_COALESCE(0)`. Nothing that parses today stops parsing,
-except a static function chained after a `|` that relied on resolving its arguments against the piped value (§5),
-which no test covers. Work: the piped flag through the registry, the placeholder argument, a shared argument
-resolver in the static helpers (§7), `ToString()` and the metadata tree, and tests for each function in both forms,
-generic and non-generic. It does not depend on typed function arguments.
+A property-selectors decision: see [its record](https://github.com/steverzag/property-selectors/blob/main/docs/decisions.md).
 
 ### 017: Literals are written plainly; `$VAL_*:` specifiers are removed (2026-11-24)
-**Status:** accepted; implemented (2026-11-24)
-**Context:** a literal can be written in two ways. The original form is a specifier, `$VAL_INT:5` or
-`$VAL_DATETIME:2024-01-01T00:00:00`. Bare literals (`5`, `1.5`, `true`, `"text"`) came later, and the two now coexist.
-Fixing `ToString()` (Phase 3) showed what the specifier form costs:
-- **Its value has no end marker.** Everything after `$VAL_X:` belongs to the literal, so `$VAL_INT:10 - A` is read
-  as the int `10 - A`, and `-(A - $VAL_INT:10) / 2` fails the same way. As a function argument it can't contain a
-  comma or parentheses. Every place that scans structure (the pre-scan, the argument splitter, the arithmetic
-  tokenizer) would need its own rule for where the value ends.
-- **Two forms with different rules.** `$VAL_` values are read with the invariant culture, while bare numbers are read
-  with the current culture. So `A * 1.5` means `A * 15` on a machine set to es-ES, but `A * $VAL_DOUBLE:1.5` doesn't.
-
-Nothing outside PropertySelectors uses the specifiers (QueryShaper and the metadata tree don't), and nothing has
-shipped, so removing them costs only work, not compatibility.
-
-Specifiers really give only two things: an explicit type, and a value that may hold any character. Everything else is
-better done by bare literals, except dates and times. They can't be written bare: `2024-01-01` reads as subtraction,
-and a date-time and a date-only value would look the same.
-
-**Decision:**
-1. **Numbers are bare and read with the invariant culture.** An integer is `int` if it fits and `long` otherwise, as
-   in C#. A number with a `.` or an exponent is `double`. Suffixes pick other types: `L` for `long`, `m` for
-   `decimal`. `long` and `decimal` literals are new.
-2. **A minus sign directly in front of a number is part of the literal** wherever a unary minus could stand:
-   `A * -2` holds the int `-2`. Today it becomes a negation, which is typed `double` like all arithmetic. A minus
-   before anything else (`-A`, `-(A + B)`) is still negation.
-3. **Booleans are `true` and `false`.** Parsing stays case-insensitive, as today. `ToString()` writes lowercase.
-4. **Strings are quoted, and a `"` inside is doubled**: `"say ""hi"""` is `say "hi"`. The scanners that skip quoted
-   text need no change: a doubled quote closes the literal and reopens it at once, so the characters inside stay
-   skipped. Only the literal's value has to turn `""` into `"`.
-5. **Dates and times are constructor functions taking one quoted string**: `$FN_DT_DATETIME("2024-01-01T08:30:00")`,
-   `$FN_DT_DATEONLY("2024-01-01")` and `$FN_DT_TIMEONLY("08:30")`. They are named after the .NET types, not
-   `DT_DATE`/`DT_TIME`, so that those names stay free for the parts of a date (§9: `DT_DATE` as `DateTime.Date`). The
-   string is read with the invariant culture, and a date-time keeps its kind (`DateTimeStyles.RoundtripKind`: a
-   trailing `Z` stays UTC instead of being converted to local time). The argument must be a string literal, and it is
-   checked when the selector is parsed, so a bad date fails then and not when the expression is built. The result is
-   a constant, like any other literal.
-6. **`$VAL_*:` is removed, with no alias.** That means `ValueStart`, `ValuePrefix`, the seven value specifiers, and
-   the code paths that treat a `$VAL_` value as opaque. `SpecifierStart` and the non-generic parser's unused specifier
-   branch go too, which settles D5.
-7. **`ToString()` writes these forms** (§1–5). Every literal then reparses wherever it stands, which closes the
-   round-trip gap that the `ToString()` fix left open for doubles and dates.
-8. **The library formats literals for callers.** A public helper (name to be chosen, e.g.
-   `SelectorLiteral.Format(object)`) turns a .NET value into its literal text, so .NET code that builds selectors never
-   writes quoting or date formatting by hand. `ToString()` uses the same code.
-9. **Dates and times are a function family, and the goal is a broad catalog.** The three constructors are the first
-   step. The family should end up covering most of what callers do with dates in .NET, under the `DT_` prefix:
-   - **Construct:** `DT_DATETIME`, `DT_DATEONLY`, `DT_TIMEONLY` (this decision).
-   - **Current time:** `DT_NOW`, `DT_UTCNOW`, `DT_TODAY` (they exist).
-   - **Add:** `DT_ADDYEARS` … `DT_ADDMILLISECONDS` (they exist; their form, piped or static, waits for 016).
-   - **Parts:** `DT_YEAR`, `DT_MONTH`, `DT_DAY`, `DT_HOUR`, `DT_MINUTE`, `DT_SECOND`, `DT_MILLISECOND`,
-     `DT_DAYOFWEEK`, `DT_DAYOFYEAR`.
-   - **Truncate and convert:** `DT_DATE` (`DateTime.Date`), `DT_TIMEOFDAY`, `DT_TODATEONLY`, `DT_TOTIMEONLY`.
-   - **Differences:** days, hours and so on between two dates.
-
-   Each function should work on `DateTime`, `DateOnly` and `TimeOnly` wherever .NET has the member, and must
-   translate to SQL. Differences need care: the core can't reference EF Core (006), and providers translate
-   `(a - b).TotalDays` differently. The list is a target, not a contract, and it grows on the roadmap.
-
-**Considered:**
-- **Keep `$VAL_` and give its value an end** (stop at the operand's boundary). Rejected: each new context, such as
-  arguments, arithmetic or a future grammar feature, would need the boundary defined again. That is the class of bug
-  this decision removes.
-- **Keep `$VAL_` for code that generates selectors.** The argument for it: a client that builds selector text from a
-  value, such as a grid whose date picker writes `"$VAL_DATETIME:" + date.toISOString()`, only joins two strings. It
-  needs no escaping and no knowledge of the grammar. Rejected, for three reasons:
-  - **The ease is only apparent.** Because the value has no end, the generated text breaks as soon as it is not the
-    last token: inside arithmetic, or as an argument containing a comma or parenthesis. A generator has to know those
-    rules anyway.
-  - **Generating the new forms is just as easy.** A date is `'$FN_DT_DATETIME("' + iso + '")'`, and an ISO date never
-    contains a quote. A string needs one rule (double every `"`), and .NET callers get §8.
-  - **Values typed by end users don't belong in selector text.** A selector names *what* to read (fields, functions,
-    the occasional fixed constant). The values users type, such as a search term or a filter bound, travel as
-    QueryShaper filter values (`SearchValue`), which are never parsed as grammar. Building selector text from user
-    input is an injection risk under any literal syntax. The Phase 4 security note should say so.
-- **A prefix on the quote** (`d"2024-01-01"`, `t"08:30"`). It's shorter, but it is new grammar for the tokenizer and
-  the metadata tree. Constructor functions reuse the registry, argument parsing and metadata that already exist.
-- **Escaping with `\"`.** Rejected: it brings backslash rules (`\\`, and what `\n` means), and the scanners would have
-  to track escapes. Doubling needs neither.
-
-**Consequence:** a breaking change in the selector grammar, made before any release. Selectors using `$VAL_` must be
-rewritten (`$VAL_INT:5` → `5`, `$VAL_STR:x` → `"x"`, `$VAL_DATETIME:…` → `$FN_DT_DATETIME("…")`,
-`$VAL_DATE:…` → `$FN_DT_DATEONLY("…")`, `$VAL_TIME:…` → `$FN_DT_TIMEONLY("…")`). A bare number now
-means the same on every machine. The tests that pin `$VAL_` forms (mainly `ValueSelectorTests`, `SelectorDefaultsTests`
-and `DateSelectorTests`) are rewritten to the new forms.
+A property-selectors decision: see [its record](https://github.com/steverzag/property-selectors/blob/main/docs/decisions.md).
 
 ### 018: Function arguments are typed when the selector is parsed (2026-11-25)
-**Status:** accepted; implemented (2026-11-25)
-**Context:** every function argument was parsed in the non-generic form (`TryGetParameters` cast each one to
-`PropertySelector`), so in the generic form a property argument had no type until the expression was built. Effects:
-`$FN_DT_ADDDAYS(Day, 3)` declared `DateTime` while building `DateOnly` (and `DateTimeOffset` on a `DateTimeOffset`);
-`COALESCE` with a property fallback declared `null`, so a function chained after it failed in the generic form;
-`MATH_MAX`/`MATH_MIN` with a property argument declared `null`. It also blocks type-aware overload resolution and
-function metadata (Phase 4). Arguments don't all resolve against the same type: most functions resolve them against
-the scope root (`ExpressionUtils.ResolveArgument`), while the ordering functions resolve them against the element of
-their target inside a lambda.
-
-**Decision:**
-1. **In the generic form, arguments are parsed in the generic form against their scope type.** The registry parses
-   each argument as `PropertySelector<TScope>` through a delegate cached per scope type. Nested arguments,
-   arithmetic and literals inside an argument are typed by the same code that types the rest of the generic form.
-2. **Each function declares its argument scope** on `[SelectorToken]`: `Arguments = ArgumentScope.Root` (the
-   default) or `ArgumentScope.TargetElement` (the four ordering functions). The scope root is the generic form's
-   `T`, which `TryResolveGeneric` now receives next to the piped type. Inside an ordering argument the element
-   becomes the root for anything nested in it. If the target of a `TargetElement` function isn't a collection, its
-   arguments are parsed untyped, as before.
-3. **The non-generic form is unchanged.** It has no root type, so its property arguments stay untyped until the
-   expression is built. `ToGeneric<T>()` reparses the text and types them.
-4. **Errors move earlier in the generic form.** An unknown property inside an argument fails when the selector is
-   parsed (`InvalidOperationException`, "Property 'X' was not found on type 'T'"), like the head of a generic chain
-   already did. A coalesce mismatch with a property fallback is also rejected then.
-5. **Structural errors come first.** If typing an argument fails, the function is still built from the untyped
-   argument, so the argument-count and piped-form checks run and report their own messages. Only if the function is
-   valid is the argument error rethrown. Without this, `Inner|$FN_MATH_MAX(A, 1)` would report that `A` isn't on the
-   root, which hides the real mistake (the subject repeated as an argument).
-6. **No guessed types.** `DT_ADD*` declared `Parameters[0].Type ?? typeof(DateTime)`. It now declares the
-   subject's type or `null`, so the declared type is never wrong.
-7. **Type-aware overload resolution is a separate step.** Overloads still match by argument count. Typed arguments
-   are its prerequisite.
-
-**Considered:**
-- **Probe-building** each argument against `Expression.Parameter(scopeType)` and reading `.Type`. It's exact by
-  construction and a small change, but it builds expression trees while parsing, and stores the type next to the
-  argument instead of in it, so the argument is still an untyped selector.
-- **A separate type-inference pass.** It doesn't build anything, but it duplicates the builder's rules, and that
-  drift has already caused three bugs in Phase 3 (aggregates, math, arithmetic).
-- **Leaving arguments untyped** and only removing the `DateTime` guess. Fixes one bug and blocks the rest.
-
-**Consequence:** in the generic form every built-in function declares the type it builds, in both the piped and
-static forms (tests check declared = built for each). `ElementAt` reads its index through an `IIntegerLiteralSelector`
-interface, because the literal is now the generic record. External selectors default to `ArgumentScope.Root`, which
-matches `ResolveArgument`. A selector that resolves arguments elsewhere must declare its scope, or its arguments are
-typed against the wrong type and may be rejected when parsed.
+A property-selectors decision: see [its record](https://github.com/steverzag/property-selectors/blob/main/docs/decisions.md).
 
 ### 019: Function overloads are declared in signature tables and resolved by type (2026-11-25)
-**Status:** accepted; implemented (2026-11-25)
-**Context:** each function built only the overload for the argument count it was given (`InitializeOverloads`
-branched on `Parameters.Count`), and every parameter was declared as `typeof(PropertySelector)`. So nothing could
-list a function's overloads (Phase 4 metadata), type errors surfaced only at build time from helper-specific checks,
-and two overloads with the same count couldn't coexist. That last point is needed for a static form of the dependent
-functions (016.4), a `DT_ADD` taking a `TimeSpan`, date differences, and possibly `STR_CONTAINS(char)`. No built-in
-function has same-count overloads yet. Each function also computed its declared type by hand, separately from what it
-builds, and that drift had already caused several bugs.
-
-**Decision:**
-1. **Each function declares all its overloads up front** in a static table of `FunctionSignature`s, shared by the
-   generic and non-generic records. A signature has parameter constraints, an optional `Target` constraint (for
-   functions that work on the piped value), an optional variadic `Rest`, a result-type rule
-   `(targetType, argumentTypes) → Type?`, and `Bind`, which turns the arguments into the behaviour. `Bind` runs when
-   the overload is resolved, so it can also validate (the date literals parse their text there).
-2. **Constraints are kinds, not exact types:** `Any`, `Numeric`, `Integer`, `String`, `Bool`, `DateLike`,
-   `Collection`, `Of(type)`, and the literal-only `StringLiteral` and `IntegerLiteral`. A nullable type matches like
-   its underlying type.
-3. **Resolution:** by count first (no match → `ArgumentException`, now saying which counts are accepted), then by
-   constraints (no match → `InvalidOperationException` naming the argument, its type and what was expected). If one
-   candidate is left, it wins. Otherwise the C#-like rule applies: for each argument, an exact match beats an implicit
-   one (a C# implicit numeric conversion, or membership of a kind), which beats `Any`. The candidate that is no worse
-   anywhere and better somewhere wins. A remaining tie is an `InvalidOperationException` that names the candidates,
-   never "first declared wins".
-4. **When it runs:** when the selector is parsed if the known types settle it; otherwise, when the expression is
-   built, from the built argument types (the non-generic form, with candidates that constrain an untyped argument
-   differently). An unknown type doesn't defer resolution where every candidate has the same constraint.
-5. **The declared type comes from the table's result rule**, so it can't drift from the behaviour. The per-function
-   `SelectorType` and `InitSelectorTypeToApply` overrides are gone.
-6. **The build-time checks in the `Implementations` helpers stay** as a backstop until the tables are trusted, and
-   for the non-generic form.
-7. **Functions without a table keep count matching.** `InitializeOverloads` is now virtual with an empty default, so
-   external selectors written for the old model still work. *Superseded by 034 (2026-11-26): every function declares a
-   table, and the count-matching model is removed.*
-
-**Considered:**
-- **Constraints on the existing count-based overloads.** A smaller change per file, but it keeps the duplicated
-  generic/non-generic overload code and the hand-written declared types.
-- **Binding against .NET method groups** (`Math.Round`, `string.Substring`) with a binder. The smallest change for the
-  math, string and date functions, but it doesn't cover LINQ, the aggregates, `COALESCE` or custom functions. It also
-  works against deliberate deviations from .NET (decimals go through `double` because SQLite can't translate them).
-- **Deferring** until the first same-count overload is needed. Nothing breaks today, but the Phase 4 metadata and the
-  016.4 static form both wait on it.
-
-**Consequence:** in the generic form, type errors are reported when the selector is parsed, with messages that name
-the argument, the piped value or the target. Every built-in function's declared type is its built type. Writing the
-tables found three more declared-type bugs: ordering (`IOrderedQueryable` vs `IOrderedEnumerable`), generic
-`ElementAt` (the collection type instead of the element), and `DT_ADD*` on a nullable subject. A custom function
-declares a table by overriding `Signatures`. The tables are the input for the function metadata (Phase 4).
+A property-selectors decision: see [its record](https://github.com/steverzag/property-selectors/blob/main/docs/decisions.md).
 
 ### 020: `AGGR_COUNTDISTINCT` counts distinct non-null values; `SyntheticFunction` is removed (2026-11-25)
-**Status:** accepted; implemented (2026-11-25)
-**Context:** `$FN_AGGR_COUNTDISTINCT` was declared in `SelectorDefaults` with no selector behind it. The natural
-expression, `x.Distinct().Count()`, counts `null` as one value. EF Core translates it in two ways. Over a group it
-emits `COUNT(DISTINCT x)`, which skips `NULL`, so the same selector gave 2 in memory and 1 on SQLite for
-`[null, 200]`. Over a navigation it runs a `DISTINCT` subquery. `SyntheticFunction` was an empty internal record that
-nothing used, in the misspelt `SyntheticFuncions` folder.
-**Decision:** `AGGR_COUNTDISTINCT` takes no arguments, applies to a collection, returns `int`, and counts **distinct
-non-null values**, like SQL's `COUNT(DISTINCT x)`. When the element type can be null it builds
-`x.Where(e => e != null).Distinct().Count()`. For other element types it builds `x.Distinct().Count()`. Distinct
-values on a projection are written with the projection (`Reviews.Stars|$FN_AGGR_COUNTDISTINCT`), so there is no form
-that takes a selector argument. `SyntheticFunction` and its folder are deleted for now, because the stub had no design
-behind it. The feature itself is wanted: synthetic (composed) functions are planned for later, and the open questions
-are listed in the roadmap (Phase 6, "Synthetic functions"). The stub can be recovered from `f98d935`.
-Rejected: keeping .NET's semantics (null counts once). Grouped queries would disagree with memory on every provider,
-because `COUNT(DISTINCT)` skipping nulls is standard SQL.
-**Consequence:** in memory, `COUNTDISTINCT` differs from `Distinct().Count()` for nullable elements. That is
-documented in `property-selectors.md`. Tests cover both selector forms, nullable values and references, the
-per-row and grouped SQLite paths, and declared type = built type.
+A property-selectors decision: see [its record](https://github.com/steverzag/property-selectors/blob/main/docs/decisions.md).
 
 ### 021: Selector errors are `SelectorParseException`s with a position and token (2026-11-25)
-**Status:** accepted; implemented (2026-11-25)
-**Context:** a bad selector string failed with whichever exception the code that noticed it threw: `ArgumentException`
-for counts and literals, `InvalidOperationException` for types and unknown properties, `NotSupportedException` for
-unknown functions, and a bare `Exception` from the arithmetic tokenizer and parser ("Invalid char: #", "Missing ')'").
-Only the unbalanced-parenthesis check gave an index. A caller had to catch four types to turn a bad client selector
-into a 400, and couldn't tell the client where the problem was. An unknown property also read differently in the two
-forms: "was not found" when the generic form parsed it, and `Expression.PropertyOrField`'s "'X' is not a member of
-type …" when the non-generic form built it. The review also found input that was silently accepted: leftover
-arithmetic operands (`A * 2 3` dropped the `3`), unterminated strings, empty chain parts (`A||B`), empty arguments
-(`f(a,,b)`) and text after a function's closing parenthesis.
-**Decision:**
-1. A public `SelectorParseException : ArgumentException` (the same base as .NET's `RegexParseException`), with
-   `Detail`, `Selector`, `Position` (0-based, nullable) and `Token`. `Message` is `Detail` followed by
-   "Position N in '…'.", and names the token when `Detail` doesn't already. No error-code enum yet; one can be added
-   with the Phase 4 function metadata if UIs need it.
-2. **Everything found while parsing** is a `SelectorParseException`: syntax errors, unknown functions and properties,
-   literals, argument count and type errors, ambiguity and rejected pipes. Errors that helpers throw as
-   `ArgumentException`, `InvalidOperationException`, `NotSupportedException` or `FormatException` are converted
-   where the parser knows the position, so their wording is unchanged (`Detail`). `ArgumentNullException` and any
-   other exception type are not converted, because they mean a bug, not bad input.
-3. **Positions compose.** The chain split records each part's offset, function arguments record theirs, and
-   arithmetic tokens carry their position. An error from a nested parse is shifted into the outer text as it passes
-   through, so `$FN_MATH_MAX(Amount, $FN_MATH_SQRT(Missing))` points at `Missing` (35). Count and type errors point
-   at the function.
-4. **The non-generic form's unknown property** is found only when the expression is built. It is a
-   `SelectorParseException` with the generic form's message, with `Selector` set to the property path, since the
-   full text isn't available then.
-5. The silently accepted input above is now rejected, each with its own message.
-Rejected: deriving from `InvalidOperationException` (kept more existing tests passing, but a malformed string is an
-argument error) or `FormatException`; converting only syntax errors (callers would still catch several types).
-**Consequence:** a breaking change in exception types. Code that caught `InvalidOperationException` or
-`NotSupportedException` for a bad selector must catch `SelectorParseException` (or `ArgumentException`). Tests that
-compared exact messages now compare `Detail`. Build-time errors other than an unknown property, which only the
-non-generic form can hit, stay `InvalidOperationException`; making them `SelectorParseException`s too is a possible
-follow-up. A lone `"` used to be read as a property name and is now an unterminated string.
+A property-selectors decision: see [its record](https://github.com/steverzag/property-selectors/blob/main/docs/decisions.md).
 
 ### 022: A pipe separates selectors; the selector after it resolves against the piped value (2026-11-25)
-**Status:** accepted; implemented (2026-11-25)
-**Context:** the two forms disagreed on a property after a pipe. The non-generic form built each part on the
-expression so far, so `Created|$FN_DT_ADDDAYS(3)|Year` gave `x.Created.AddDays(3).Year`. The generic form created
-every property part as `PropertySelector<T>`, so it looked the property up on the root type: "Property 'Year' was
-not found on type 'Item'". That has been true since the generic form was added (`5e831bb`, 2026-05-24), and it has
-failed outright since `GetPropertyType` started throwing (`a8c7538`, 2026-06-07). A test pinned it as a known
-limitation (`ElementSelectorTests`), and another pinned its message (`SelectorParseExceptionTests`, "'Missing' was
-not found on type 'Order'" for `Lines|Missing`). `.` after a function was rejected with a generic message.
-`Phones|Number` failed in both forms: the generic form when it parsed the selector, the non-generic form when it
-built the expression.
-**Decision:**
-1. **`.` navigates inside one property selector**: member access, with projection over collections and lifting
-   over nullable structs. **`|` separates two selectors.** It exists because a function isn't a member of the value
-   before it (`Phones|$FN_AGGR_COUNT`), and a property after a function isn't part of a path
-   (`Phones|$FN_ELM_FIRST|Id`). The model was reviewed and kept. It keeps navigation, which always translates,
-   apart from operations, and it needs no method-call syntax.
-2. **A selector after `|` is resolved against the piped value's type, exactly as if that type were the root.** In
-   the generic form, a property part is a `PropertySelector<TPiped>`, created through a delegate cached per type.
-   If the piped type isn't known when the selector is parsed, the part is untyped and resolved when the expression
-   is built.
-3. Because of rule 2, `Address|City` is allowed and builds the same as `Address.City`. A collection piped into a
-   property projects: `Phones|Number` builds `Phones.Number` in both forms. `.` is the preferred way to write
-   navigation. Allowing these only turns errors into results, so nothing that worked before changes.
-4. `.` after a function (`$FN_ELM_FIRST.Number`, `$FN_DT_ADDDAYS(3).Year`) is rejected with a
-   `SelectorParseException` that points at the `.` and shows the piped form.
-5. Function arguments are unaffected: they still resolve against the scope root (016), or against the element for
-   the ordering functions (018).
-Rejected: allowing `.` after a function as well. It would give two spellings for the same step and mix navigation
-with operations. It could still be added at the Phase 4 grammar freeze without breaking anything. Also rejected:
-refusing a member after a function, which would remove chains that worked in the non-generic form.
-**Consequence:** `Lines|Missing` now reports the element type ("not found on type 'Line'"). The two tests that
-pinned the old behaviour were rewritten. In the non-generic form, an unknown property in a later part is reported
-when the expression is built, with a position relative to that part (021.4).
+A property-selectors decision: see [its record](https://github.com/steverzag/property-selectors/blob/main/docs/decisions.md).
 
 ### 023: At the start of a part, a collection's own members come before its elements (2026-11-25)
-**Status:** accepted; implemented (2026-11-25)
-**Context:** when a part started on a collection, the generic type resolver (`GetPropertyType`) always went to the
-element type first. The expression builder (`CreateMemberAccessRec`) tried the collection's own member first and
-only then projected. For a grouping this meant `PropertySelector<IGrouping<K, T>>` couldn't resolve `Key` ("not
-found on type 'Product'"), so QueryShaper's grouped `ApplySelect` used the non-generic form as a workaround and
-lost errors at parse time. With 022 a piped collection became reachable, and `Names|Length` on a `string[]`
-declared `IEnumerable<int>` but built the array's `int` length.
-**Decision:** the resolver follows the builder. At the **start of a part** (the root, or a piped value), a member is
-looked up on the value itself first. If it isn't there and the value is a collection, it's looked up on the
-elements, which projects. So `Key` on a grouping is its key, `Quantity` projects the rows, `Names|Length` is the
-array length and `Phones|Count` is the list's `Count`. **Inside a dotted path**, a collection still projects:
-`Names.Length` is each name's length. Grouped `ApplySelect` parses with `PropertySelector<IGrouping<GroupByKeys, T>>`.
-Rejected: element-first everywhere. It would mean changing the builder, which would break `Key` in the non-generic
-form and every grouped select. Also rejected: member-first inside dotted paths, which would change what
-`Names.Length` means today.
-**Consequence:** 022's "`Phones|Number` ≡ `Phones.Number`" holds only when the collection itself has no member with
-that name. When both have one (`Length`, `Count`), the piped and dotted forms differ, as documented in
-`property-selectors.md` ("Dot and pipe"). Nothing that worked changes: the generic form gains `Key` and collection
-members, and one wrong declared type is corrected. Grouped select errors now come from the generic parser, with
-positions in the whole selector.
+A property-selectors decision: see [its record](https://github.com/steverzag/property-selectors/blob/main/docs/decisions.md).
 
 ### 024: Decimal rounding is exact; SQLite gets an opt-in fallback through `double` (2026-11-25)
 **Status:** accepted; implemented (2026-11-25)
@@ -697,68 +235,13 @@ over `decimal` fail with "could not be translated", which is an error rather tha
 they have `double` precision on SQLite, as before.
 
 ### 025: `MAX`/`MIN` are a conditional that ignores nulls (2026-11-25)
-**Status:** accepted; implemented (2026-11-25). Supersedes 024.2.
-**Context:** `MATH_MAX`/`MATH_MIN` called `Math.Max`/`Min`. EF translates those to `GREATEST`/`LEAST`, which SQL
-Server only has from 2022 (compatibility level 160), so they didn't translate on older SQL Server whatever the type.
-SQL Server's `MAX` is an aggregate over rows, not a two-argument function. Over `decimal` they went through `double`
-(024.2), because SQLite's `decimal` `max()` compares text and returns wrong values with no error. Nulls behaved
-differently everywhere: a nullable operand was converted to non-nullable (throws in memory), PostgreSQL's
-`GREATEST` ignores nulls, and SQLite's `max()` returns null.
-**Decision:**
-1. `MAX`/`MIN` are built as a conditional, `a >= b ? a : b` (`<=` for `MIN`), over the operands widened to their
-   common numeric type as in arithmetic. Providers translate it as `CASE WHEN`, and on SQLite EF compares decimals with
-   `ef_compare`, so decimals are exact everywhere.
-2. **Nulls are ignored:** a null operand gives the other one, and the result is null only when both are. This matches
-   `GREATEST`/`LEAST` on SQL Server and PostgreSQL and the `AGGR_MAX`/`AGGR_MIN` aggregates. The null checks are only
-   built for a nullable operand.
-3. The result type is the common type, nullable only when both operand types are nullable.
-Rejected: keeping `Math.Max` and documenting SQL Server 2022+ (excludes a large share of SQL Server installs, and
-doesn't fix decimals); null if either is null, like arithmetic (less useful for "the later of two optional dates",
-and still reachable with `COALESCE`).
-**Consequence:** breaking changes in types and values. `MAX` on a `decimal` is `decimal` instead of `double`,
-`MAX(int?, int)` is `int`, and a null operand gives the other operand instead of throwing (in memory) or depending on
-the provider. Each operand appears twice in the SQL (three times when nullable), so an expensive operand such as a
-subquery may be evaluated more than once. In memory, `NaN` isn't propagated as `Math.Max` does it.
+A property-selectors decision: see [its record](https://github.com/steverzag/property-selectors/blob/main/docs/decisions.md).
 
 ### 026: A parenthesized group can start a chain; `|` binds tighter than arithmetic (2026-11-25)
-**Status:** accepted; implemented (2026-11-25).
-**Context:** `(Age + 1)|$FN_MATH_ROUND` failed in both forms, because the `(Age + 1)` part was read as a property
-name. The informal grammar already gave `|` a tighter binding than `+ - * /` (arithmetic operands are paths,
-literals or chains, so `A + B|$FN_X` is `A + (B|$FN_X)`), but it said nothing about a group in front of a pipe. The
-static form (`$FN_MATH_ROUND(Age + 1)`) covers functions that have one, but dependent functions (`COALESCE`) and a
-property after the value (`(A + B)|…|Member`) have no other way to receive a computed value.
-**Decision:**
-1. A parenthesized group is a primary, like a path or a literal, and a primary can start a chain:
-   `(Age + 1)|$FN_MATH_ROUND` ≡ `$FN_MATH_ROUND(Age + 1)`, `(Price * 3)|$FN_MATH_ROUND(2)` ≡ `$FN_MATH_ROUND(Price * 3, 2)`.
-2. Precedence is unchanged: `|` binds tighter than every arithmetic operator, so `A + B|$FN_X` stays `A + (B|$FN_X)`.
-   Groups nest: `((A + B)|$FN_MATH_ROUND) * 2`.
-3. The parts after the group follow decision 022: each one resolves against the type of the value piped into it.
-4. Both forms (generic and non-generic) accept it, with the same declared and built type.
-Rejected: static form only (dependent functions and members after the value would have no way to receive a
-computed value, and the error would only point to a workaround).
-**Consequence:** additive; nothing that parsed before changes meaning. A selector that starts with `(` is now always
-arithmetic, so one wrapped entirely in parentheses (`((Amount + 2) * 2)`), which used to fail as a property name, now
-works. An arithmetic segment followed by a pipe prints in parentheses, so `ToString()` round-trips. To freeze in the
-Phase 4 grammar spec.
+A property-selectors decision: see [its record](https://github.com/steverzag/property-selectors/blob/main/docs/decisions.md).
 
 ### 027: Arithmetic stays numeric-only; date and duration math goes through functions (2026-11-25)
-**Status:** accepted.
-**Context:** arithmetic accepts only numeric operands (`GetWiderNumericType` throws "Type DateTime is not numeric").
-The open question was whether to follow .NET's operator rules for dates and durations (`End - Start` → `TimeSpan`,
-`Start + Duration`, `Duration * 2`) before the Phase 4 grammar freeze. `TimeSpan` has no support yet (no literal, no
-parts), and translation varies by provider: without `EF.Functions` (006), plain date subtraction doesn't translate
-everywhere, and the grammar has no way to say so.
-**Decision:**
-1. For `0.1.0-preview`, `+ - * /` and unary `-` accept numeric operands only. A date or duration operand is
-   rejected, as today.
-2. Date math goes through functions in the date catalog: differences (`DT_DIFF*`), and an add that takes a
-   `TimeSpan` once that sub-family exists. Each function documents how providers translate it.
-3. Allowing date and duration operands later only relaxes a rule that throws today, so it can be revisited after the
-   preview as an additive change, once `TimeSpan` support and provider checks are in place.
-Rejected for now: operators with .NET's rules (depends on `TimeSpan` support that doesn't exist, and would freeze
-translation behaviour we haven't checked; taking operators back after release would be breaking).
-**Consequence:** no code change. The grammar spec states that arithmetic is numeric-only. The error for a date
-operand could point to the date functions once `DT_DIFF*` exists.
+A property-selectors decision: see [its record](https://github.com/steverzag/property-selectors/blob/main/docs/decisions.md).
 
 ### 028: Client filter values are query parameters; time-typed lists stay inlined (2026-11-25)
 **Status:** accepted; implemented (2026-11-25).
@@ -801,104 +284,10 @@ used to match `Guid.Empty` or null on a bad `Guid` string now throws. The JSON c
 condition's value as `value`.
 
 ### 030: Lexical rules for the grammar freeze: limits, case, `$`, escapes, the root (2026-11-25)
-**Status:** accepted; implemented (1–5); versioning settled by 032 (roadmap Phase 4, "Grammar freeze: lexical rules").
-**Context:** before freezing the grammar, its open points were checked against the parser and probed with about
-120 selectors through both forms. Most rules were already settled by the code. Five weren't, and the probe found that
-a long or deeply nested selector overflows the stack: 2,000 nested parentheses (4 KB), 1,000 nested functions
-(15 KB) or a flat sum of 3,000 terms (18 KB) crash the process, and .NET can't catch a stack overflow.
-**Decision:**
-1. **Limits, checked when the selector is parsed:** a maximum length (default 2,000 characters) and a maximum depth of
-   the selector tree (default 32), configurable, with the defaults in PropertySelectors itself so they hold without
-   QueryShaper. Depth counts the tree, not the parentheses, so a flat sum of n terms (a left-deep tree) has depth n.
-   The length is checked before anything else is scanned. Exceeding either is a `SelectorParseException`.
-2. **Property names and function tokens are case-sensitive**, in both forms. Today property lookup ignores case
-   (`age` finds `Age`), and two properties that differ only by case throw a raw `AmbiguousMatchException`.
-3. **`$` is reserved.** Anything starting with `$` that isn't a registered function is "Unknown function '…'", never
-   a property lookup. This also covers a wrongly cased token (`$fn_str_trim`) and the removed `$VAL_` forms.
-4. **A property name can be escaped**, so a property whose name is also a literal (`True`, `false`) is reachable.
-   Proposed form: a leading `@`, as with C# verbatim identifiers (`@True`). The arithmetic tokenizer already
-   accepts `@` at the start of an operand. To confirm when implemented.
-5. **Function arguments always resolve against the scope root, even when the chain starts with a literal or a
-   function without a subject.** Today `5|$FN_MATH_MAX(Age)`, `"x"|$FN_STR_CONCAT(Name)` and
-   `$FN_DT_NOW|$FN_DT_ADDDAYS(Age)` look the argument up on the piped value's type, because the root is searched for
-   inside the piped expression and a constant has none. Fix by passing the root down instead of searching for it;
-   if that turns out not to be possible, document it as a limit of the spec.
-**Consequence:** breaking for any caller that relied on case-insensitive property names, and for selectors longer or
-deeper than the limits. Still open for the freeze: what "frozen" promises for `0.1.0-preview` (versioning).
-**Implementation note (2026-11-25), 030.1:** implemented as `SelectorLimits` (`MaxLength`, `MaxDepth`). Three details
-were settled while building it:
-- **Parentheses count toward depth**, although they add no node to the tree. Otherwise nesting could hide in redundant
-  parentheses, which only the parser sees. The parentheses the tokenizer adds around a negated operand don't count.
-- **`MaxDepth` can't be set above 256** (`MaxDepthCeiling`). An error found deep down has to travel back up through
-  every level, and that has to fit on the stack too.
-- **A limit error carries the whole selector and no position**, instead of being re-wrapped at each level with an
-  offset. The text at fault is the selector as a whole.
-
-**Implementation note (2026-11-25), 030.3:** both chain loops (`PropertySelector.Chain`, `PropertySelector<T>.Chain`)
-now send any part that starts with `SelectorDefaults.ComplexSelectorStart` (`$`) to the registry, not only `$FN_`, so
-an unregistered token is `UnknownFunction` wherever it appears. Two details:
-- **A wrongly cased token names the registered one** ("Function names are case-sensitive: '$FN_STR_TRIM'."), found
-  with an ordinal-ignore-case scan of the registry that runs only on the error path.
-- **`SelectorDefaults.ArithmeticStart` and `ArithmeticOperation` are now `internal`.** `$ARITH_OPERATION` is only the
-  `PlainValue` sentinel of an arithmetic node; nothing parses or compares it, and it can no longer be written in a
-  selector. Breaking only for code that read the constants.
-
-**Implementation note (2026-11-25), 030.2:** both forms now look a member up through one resolver,
-`TypesExtensions.FindProperty`: public instance, non-indexed properties, exact (ordinal) name, walking from the type
-up its base types (and, for an interface, its inherited interfaces) and taking the first match. The generic form used
-it already, with `IgnoreCase`; the non-generic build (`ExpressionUtils.CreateMemberAccessRec`) used
-`Expression.Property(expression, name)`, which ignores case too. Three details:
-- **The two forms disagreed on visibility.** `Expression.Property(expression, name)` falls back to non-public
-  properties, so an `internal` property was reachable in the non-generic form only. Both forms now reject it.
-- **Walking the hierarchy fixes `new`.** A property hidden with `new` (same name in a base and a derived class) made
-  `GetProperty` and `Expression.Property` throw a raw `AmbiguousMatchException`; the most derived one wins now, as in
-  C#. Two properties that differ only by case did the same, and are now simply two properties.
-- **A wrongly cased name names the real one** ("Property names are case-sensitive: 'Age'."), like a wrongly cased
-  function token (030.3). The ignore-case scan runs only on the error path, in `TypesExtensions.PropertyNotFound`.
-
-**Implementation note (2026-11-25), 030.4:** the `@` form is confirmed (`SelectorDefaults.PropertyNameEscape`).
-Four details:
-- **The escape stays in `PlainValue` and is removed where a name is looked up.** Both lookups (`GetPropertyType`
-  in the generic form, `CreateMemberAccessRec` in the non-generic build) go through
-  `TypesExtensions.UnescapePropertyName`. So `ToString()` round-trips with no extra code, and error positions point
-  at the name itself, one past the `@`. The parser needs no change: a part starting with `@` is never a literal and
-  never a function, so it already reaches the property path.
-- **Per segment, not per part.** `Inner.@True` and `@Inner.@True` are allowed, as in C# (`a.@class`). Only the first
-  segment of a part can collide with a literal, but allowing it everywhere keeps the rule one sentence.
-- **Allowed on any name.** `@Age` is `Age`. Rejecting a "needless" escape would make callers know the literal list.
-- **Known gap:** a selector built in code with a literal-looking name (`new PropertySelector<T>("True")`) prints
-  `True`, which parses back as the literal. `ToString()` doesn't add the escape, because the base `SegmentToString`
-  is shared with the value selectors. Parsed selectors aren't affected.
+A property-selectors decision: see [its record](https://github.com/steverzag/property-selectors/blob/main/docs/decisions.md).
 
 ### 031: Function arguments resolve against the scope root; `:` is reserved for aliases (2026-11-25)
-**Status:** accepted. Part 1 confirms what is implemented; part 2 implemented (2026-11-25); part 3 is an experiment for later.
-**Context:** after the root-lost fix (030.5), the question was what an argument should resolve against when the chain
-has moved into something else: in `Phones|$FN_ELM_FIRST|Id|$FN_MATH_MIN(Id)` on `AppPerson`, is the argument's `Id`
-the phone's or the person's? The generic chain carries two types: the piped value's type (`currentIterationType`),
-which is the function's subject, the type of the piped placeholder and what a property part after `|` is looked up on
-(022); and the root type (`T`), which the arguments are typed against (018). Three options were weighed: (A)
-arguments against the root, (B) arguments against the piped value, (C) A plus an explicit way to name a value from
-the chain.
-**Decision:**
-1. **Keep A.** The chain moves the subject; every function argument resolves against the scope root, which is the
-   query's row type, wherever the function sits in the chain. The ordering functions are the exception: their arguments
-   resolve against the collection's element (018, `ArgumentScope.TargetElement`). So in the example above the
-   argument's `Id` is `AppPerson.Id`, and the phone's `Id` is reached through the chain (`…|Id|$FN_MATH_MIN(5)`).
-   Why: it keeps D7's equivalence `X|$FN_F(a)` ≡ `$FN_F(X, a)` (in the static form `a` can only mean the root's `a`),
-   and it serves the common case of combining a value with another column of the row (`Created|$FN_DT_ADDDAYS(TrialDays)`).
-   B was rejected: it breaks that equivalence and makes the column case impossible.
-2. **Reserve `:`** outside quoted strings, before the grammar freeze, so that aliases can be added later without
-   changing what any valid selector means. Today an unquoted `:` has no meaning (it is read as part of a property name
-   and fails as "not found").
-3. **Experiment for later: aliases** (option C). A chain step could be named and an argument could start from it, for
-   example `Phones|$FN_ELM_FIRST:a|Id|$FN_MATH_MIN(:a|Id - 1)`: `:a` after a step names its value, and `:a` at the start
-   of an argument refers to it. To settle when it's tried: the exact syntax, the scope of a name (inside the chain only,
-   or also in nested arguments), name rules, interaction with the ordering element scope, how the declared type flows
-   to the generic form, `ToString()`, and whether EF translates the repeated subexpression well (an alias is
-   re-evaluated, not stored, unless it's built with a `let`-style projection).
-**Consequence:** no behaviour change from part 1. Part 2 adds one rejection to the freeze work. The unused public
-`SelectorDefaults.ArithmeticOperationEncloser` (`"::"`) should go in the public-API audit, so it isn't mistaken for a
-use of the reserved character.
+A property-selectors decision: see [its record](https://github.com/steverzag/property-selectors/blob/main/docs/decisions.md).
 
 ### 032: What the grammar freeze promises: versioning for `0.1.0-preview` (2026-11-25)
 **Status:** accepted (2026-11-25). Closes the versioning point left open by 030.
@@ -946,123 +335,16 @@ today can't be given meaning later without a breaking release. The public-API au
 `0.1.0-preview`, because whatever is public then is under rule 2 from 0.1 onwards.
 
 ### 033: A literal can't follow `|` (2026-11-25)
-**Status:** accepted and implemented (2026-11-25).
-**Context:** writing the grammar spec (grammar 0.1) showed that a literal after a pipe was accepted in both forms and
-silently replaced the piped value: `Age|5` built `5`, `Name|"x"` built `"x"`. Nothing used it, and a selector like
-that is almost certainly a mistake (a missing function, or a value meant as an argument). Under 032, rejecting
-accepted text after `0.1.0-preview` would be breaking, so it had to be settled before the release.
-**Decision:** a literal (number, string or boolean) can only start a chain. After `|` it's a `SelectorParseException`,
-"A literal can't follow '|': it would discard the value before it.", positioned at the literal. This holds wherever
-a chain appears: at the top level, after a group (`(Age + 1)|5`), as an arithmetic operand (`Age + Name|"x"`) and as an
-argument (`$FN_MATH_MAX(Age|2, 1)`). A literal at the head of a chain keeps working (`5|$FN_MATH_SQRT`), and a property
-named like a literal is reached with `@` (`Inner|@True`, 030.4).
-**Implementation:** both chain loops (`PropertySelector.Chain`, `PropertySelector<T>.Chain`) throw
-`PropertySelectorUtils.LiteralAfterPipe` when a part after the first classifies as a literal. Group tails go through
-the same loops, so they need nothing extra. Tests: 36 in `LiteralAfterPipeTests`, both forms (all 22 rejections
-failed on the old code; the 14 allowed cases pass on both).
-**Consequence:** breaking only for selectors that relied on the replacement, which no test or doc example did.
-Giving a literal after `|` a meaning later stays possible as an additive change.
+A property-selectors decision: see [its record](https://github.com/steverzag/property-selectors/blob/main/docs/decisions.md).
 
 ### 034: A function's signatures are a static contract, and the table is the only model (2026-11-26)
-**Status:** accepted and implemented (2026-11-26).
-**Context:** the function metadata for UIs (Phase 4) has to list each function's overloads without creating it. The
-table was a `protected virtual` instance property, and the parameterless constructor runs overload resolution, so it
-throws for a function like `MATH_ROUND` that needs arguments. The built-ins kept the table in an `internal static
-Table`, a convention that external selectors couldn't follow. The count-matching model from before 019
-(`Overloads`, `InitializeOverloads`, `FunctionPropertySelectorOverload`) was still public, but no built-in used it.
-**Decision:**
-1. A public `IFunctionSignatures` interface with one `static abstract IReadOnlyList<FunctionSignature> Signatures`.
-   Both records of a function implement it and return the same table.
-2. The base records read the table through `FunctionSignatures.Of(GetType())`, cached per closed type. A selector
-   without the interface throws `InvalidOperationException` when constructed.
-3. `SelectorRegistry.Register` (and so `RegisterAssembly`) rejects a type without the interface with an
-   `ArgumentException`, before anything is registered.
-4. The count-matching model is removed: `Overloads`, `InitializeOverloads()` and `FunctionPropertySelectorOverload`.
-   This supersedes 019.7. `SelectorType` always comes from the table's result rule.
-**Considered:**
-- **A static `Signatures` found by naming convention.** No compile-time check, and a typo would only show at runtime.
-- **Creating the selector without running its constructor** (`RuntimeHelpers.GetUninitializedObject`) and reading the
-  virtual property. It works, but it relies on the property not touching instance state.
-- **Keeping the old model for external selectors.** Nothing outside the lab uses it before `0.1.0-preview`, and every
-  function in the catalog would then need an "unknown signatures" case.
-**Consequence:** breaking for an external selector written against the old model, which is acceptable before the first
-release. The function catalog (Phase 4) can read every registered function's table from its type alone. Tests: 70 in
-`FunctionSignaturesTests` (one table shared by both forms for every built-in, readable without an instance, the
-resolved `Signature` comes from it, and rejection at registration and construction). The `Overloads` asserts in the
-element and ordering tests now check `Signature`.
+A property-selectors decision: see [its record](https://github.com/steverzag/property-selectors/blob/main/docs/decisions.md).
 
 ### 035: The function catalog, function categories, and exact targets for `DT_ADD*` and `THEN_ORDER_*` (2026-11-26)
-**Status:** accepted and implemented (2026-11-26).
-**Context:** the Phase 4 item "Function metadata for UIs" (design agreed 2026-11-26). The property tree can't hold
-functions: they apply to a value's type, not to a property path, and a chain has no fixed length. Building the
-catalog showed that two tables accepted more than the functions support. Each `DT_ADD*` took any date-like type, so
-`Day|$FN_DT_ADDHOURS(1)` on a `DateOnly` and `$FN_DT_ADDSECONDS(OpensAt, 30)` on a `TimeOnly` failed only when built,
-with an `InvalidOperationException`. `THEN_ORDER_*` took any collection, so `Lines|$FN_THEN_ORDER_ASC(Amount)` failed
-when built with a raw `ArgumentException` from `Expression.Call`. A catalog read from those tables would offer them.
-**Decision:**
-1. **`FunctionCatalog`** (namespace `MetaData`), a static class over the registry:
-   - `All`: every registered function, ordered by token. `Find(token)`: one, or `null` (exact token, case-sensitive).
-   - A `FunctionDescriptor` has the token, category, piped form and hint, argument scope, which forms are registered,
-     and the signatures. The signatures are the non-generic record's table, or the generic one closed over `object`
-     when only that form is registered.
-   - `After(Type)`: the overloads that can follow a value of that type with `|`, as `FunctionMatch`es. Each match has
-     the arguments still to write (without the piped one) and the result type from the table's rule, given the piped
-     type and unknown other arguments; `null` when it depends on them. The rules are the parser's: the target must
-     match; for `PipedForm.FirstArgument` argument 0 must match too; `PipedForm.Rejected` is never listed; an overload
-     whose result rule rejects the type is left out.
-2. **`FunctionCategory`** on `[SelectorToken]` (`Category = …`): `Aggregation`, `Element`, `Ordering`, `Math`,
-   `String`, `Date`, `Null`, and `Other` as the default for custom functions. Every built-in sets one.
-3. **Each `DT_ADD*` accepts only the date types that have that method**, found by reflection the same way the call
-   is built. Its description lists them, so the parse error says what was expected ("must be a DateTime or
-   DateTimeOffset, not a TimeOnly").
-. **`ArgumentConstraint.Accepts(Type)`** (added the same day): true unless the constraint rejects the type, so a UI
-   can pick the properties that fit an argument. Literal-only constraints accept no type (`IsLiteral` says why).
-   `FunctionCatalog.After` uses it. `Match` stays public for now; whether it and `ConstraintMatch` become internal
-   is left to the public-API audit. Tests: 33 in `ArgumentConstraintAcceptsTests`.
-**Considered:**
-- **Functions as nodes of `SelectorsMetaDataTree`.** The tree would need every function under every node, and again
-  under each result, without end.
-- **Leaving the tables as they were and filtering in the catalog.** The catalog would then hold its own copy of the
-  rules, and the parse errors would stay late and raw.
-**Consequence:** 3 and 4 move errors from build time to parse time and make them `SelectorParseException`s. No selector
-that used to work is rejected. Tests: 43 in `FunctionCatalogTests`, including a cross-check that every match for
-twelve subjects (numbers, nullables, strings, dates, collections, an ordered collection) parses with sample arguments
-and declares the type the catalog reported. The two `THEN_ORDER_*` tests and the `DT_ADDSECONDS`-on-`TimeOnly` test
-that pinned the build-time error now expect the parse-time one, in both forms.
+A property-selectors decision: see [its record](https://github.com/steverzag/property-selectors/blob/main/docs/decisions.md).
 
 ### 036: The property tree follows the parser, flags collections, and carries display names (2026-11-26)
-**Status:** accepted and implemented (2026-11-26).
-**Context:** the last step of "Function metadata for UIs". A probe of `PropertiesExplorer<T>` showed that the tree
-didn't list what a selector can reach. Under a `List<Phone>` it listed `Capacity`, `Count` and the indexer `Item`
-(and `Item`'s properties); under an `int[]`, `Length`, `Rank` and `SyncRoot`. None of these parse: after the first
-segment a path projects over the elements (`Phones.Count` is "Property 'Count' was not found on type 'Phone'").
-Under a `DateTime?` it listed `HasValue` and `Value`, with the date parts under `Value`, while `Deleted.Year` is
-the form that works. Each node's `SelectorType` was the property's own type, but the parser lifts and projects:
-`Deleted.Year` declares `int?`, `Phones.Number` `IEnumerable<string>`, `Orders.Lines.Notes` `IEnumerable<string>`.
-A property whose type was already on the path (`Friends: List<Person>` on `Person`, `Deleted.Date`) was dropped.
-Nodes had no path, and `System.Type` doesn't serialize.
-**Decision:**
-1. Children follow the parser's lookup: a collection node lists its element's properties, a nullable node its
-   underlying type's. Indexers are skipped. Fields stay out (properties only, as for the non-generic form).
-2. Each node gets its `Path`, the selector text. A name that reads as a literal (`true`/`false` in any case) gets the
-   `@` escape (030.4).
-3. `SelectorType` is the type the path declares, computed by `TypesExtensions.GetPropertyType`, the same code the
-   parser uses, so the two can't drift.
-4. `IsCollection` and `ElementType` describe the node's own type, so `Phones.Number` is a collection of `string`.
-5. The cycle guard ends the walk instead of hiding the property: a type already on the path is listed as a leaf.
-6. Display names: a public `TypeDisplay.Name(Type)` writes C#-style names with keyword aliases (`int?`,
-   `List<Phone>`, `string[,]`). Nodes have `TypeName` and `ElementTypeName`, and `FunctionMatch` has
-   `ResultTypeName`. No built-in JSON shape: a caller maps to its own DTO. Error messages keep .NET names
-   (`String`, `Int32`), since they're read by developers.
-**Considered:**
-- **Keeping the property's own type on each node and adding the declared type beside it.** Two types per node, and
-  `After` needs the declared one anyway.
-- **Using .NET names (`Int32`) for display too**, to match the error messages. Names a UI shows its users should
-  read like the C# that declared the properties.
-**Consequence:** the tree's shape and types change for collections and nullable values, which nothing outside the
-tests used. Tests: 46 in `PropertiesExplorerTests` and `TypeDisplayTests`, including a cross-check that every
-node's path parses (generic form) and builds (both forms) to the node's type, and that every collection node is
-offered `AGGR_COUNT` by the catalog.
+A property-selectors decision: see [its record](https://github.com/steverzag/property-selectors/blob/main/docs/decisions.md).
 
 ### 037: Target frameworks and the production versioning model (2026-11-26)
 **Status:** accepted (2026-11-26). Settles D2.
@@ -2173,29 +1455,7 @@ so it can check the lookups itself.
 `MemberFilterRequestTests.TheConfiguredSearch_IsNotFiltered` became `…_SkipsHiddenLookups`.
 
 ### 061: `SelectorType` becomes `PartType` on a selector and `Type` on a tree node (2026-11-29)
-**Status:** accepted; implemented (2026-11-29).
-**Context:** `SelectorBase.SelectorType` is the type one part of the chain declares, `SelectorBase.Type` the type of
-the whole chain from that part on, and `SelectorsMetaDataTree.SelectorType` the type of the whole path. The same name
-meant a part on one type and a whole path on the other, and next to `Type` it read as "the selector's type". The
-Shapely Shop demo read the wrong one (finding 16). Newer API already avoids it: `MemberType` / `ChainType` in 057
-and 058.
-**Decision:**
-1. **`SelectorBase.SelectorType` → `PartType`.** Still `virtual` with an `internal init`; the XML docs give an example
-   (`Phones|$FN_AGGR_COUNT`: `List<Phone>` and `int`) and point each property at the other. The internal
-   `InitSelectorTypeToApply` became `InitPartType`.
-2. **`SelectorBase.Type` keeps its name.** It's what almost every caller wants, it's the name the docs and 018 use
-   ("declared type"), and the parts are an implementation detail most callers never walk.
-3. **`SelectorsMetaDataTree.SelectorType` → `Type`**, which is what it always meant (the whole path's type), and now
-   matches `SelectorBase.Type` and the node's own `TypeName`.
-4. **No obsolete aliases.** Pre-0.1, breaks are allowed in a minor (032), and an `[Obsolete] SelectorType` would keep
-   the confusing name in IntelliSense. Listed under **Breaking**; the two CP0002 errors are baseline-suppressed.
-**Considered:**
-- **`Type` → `ChainType`** too, to match 057/058. Consistent, but it breaks the member most callers use, and on a
-  selector "the type" unqualified already means the whole chain.
-- **Docs only.** No break, but the name stays easy to misread, and 0.1 is the cheapest time to change it.
-- **`DeclaredType`** for the part. The docs call `Type` the declared type, so it would move the confusion, not end it.
-**Consequence:** breaking for code that read either `SelectorType`. No behaviour change. Tests renamed (no new ones):
-the existing type assertions now read `PartType` or the tree's `Type`.
+A property-selectors decision: see [its record](https://github.com/steverzag/property-selectors/blob/main/docs/decisions.md).
 
 ### 062: A filter's `field` is checked by the shaper, like an order's (2026-11-29)
 **Status:** accepted; implemented (2026-11-29).
@@ -2232,40 +1492,7 @@ Tests: 8 in `SelectorErrorPathTests`; in `JsonBindingTests`, `AnInvalidSelector_
 `AnInvalidSelector_Binds_AndKeepsItsText_…`, plus one for `with`.
 
 ### 063: `AGGR_SUM`, `AVG`, `MIN` and `MAX` take a value computed per element (2026-11-29)
-**Status:** accepted; implemented (2026-11-29).
-**Context:** an aggregate could only run over a path, so an order's total (`SUM(quantity * unit_price)`) or an average
-of a per-row function couldn't be written, over a collection navigation or on a group: `(Quantity * UnitPrice)|$FN_AGGR_SUM`
-fails because `Quantity` is the whole column. The Shapely Shop demo added `SUMOF`/`AVGOF` through the extension API with
-`ArgumentScope.TargetElement` (finding 11).
-**Decision:**
-1. **One overload each, with one argument**, on `AGGR_SUM`, `AGGR_AVG`, `AGGR_MIN` and `AGGR_MAX`:
-   `Lines|$FN_AGGR_SUM(Quantity * UnitPrice)`. The four functions are now `ArgumentScope.TargetElement`, so the
-   argument is typed and built on the element, as an ordering key is. The forms without an argument are unchanged;
-   the scope only applies to arguments, and they had none.
-2. **Built as `Select` then the existing aggregate**: `target.Select(x => arg).Sum()`, with `MIN`/`MAX`/`AVG`'s lift to
-   nullable folded into the same lambda. So the result types and the empty-collection rule are 014's with the
-   argument's type in place of the element type.
-3. **The argument's constraint.** `SUM`/`AVG`: `int`, `long`, `float`, `double`, `decimal` or nullable, the types
-   `Enumerable.Sum` has an overload for ("an int, long, float, double or decimal"); a `short` is rejected when parsed
-   and can be widened with arithmetic. `MIN`/`MAX`: any value, as without an argument. The target of the new overload is
-   any collection, since the element needn't be numeric.
-4. **`COUNT` gets no overload.** `COUNT(predicate)` is a "count where", a different function.
-**Considered:**
-- **New tokens (`AGGR_SUMOF`, …)**, as in the demo. No overloading, but two names for one idea, and `FunctionCatalog`
-  UIs would show both.
-- **Making `(Quantity * UnitPrice)|$FN_AGGR_SUM` work** by lifting arithmetic over collections. It changes what
-  existing text means (an error today, but the rule "a path under a collection is a collection" would get an
-  exception) and it doesn't cover per-element functions.
-- **Promoting `short`/`byte` to `int`** for `SUM`. C# doesn't, and `Stock * 1` is short to write.
-**Consequence:** additive under the grammar contract (032.2), since the new text was rejected; internal types only,
-so package validation passes. `FunctionCatalog.After(List<string>)` now lists `SUM`/`AVG` with an argument.
-Translation checked on SQLite, SQL Server and PostgreSQL for `int`, `long`, `float`, `double`, `decimal`, nullable
-`decimal` and a piped `ROUND` after the aggregate. Tests: 22 in `ElementArgumentAggregationTests`, 4 in
-`ElementArgumentAggregateTests` (SQLite, group and navigation), 27 in `ElementArgumentAggregateProviderTests`; 3 existing
-tests updated (`SUM(Id)` is no longer an argument-count error; two catalog/description tests pick the overload).
-Found on the way: `ApplyGrouping` on a LINQ-to-objects source puts every row in its own group, because `GroupByKeys`
-compares by reference (EF translates the key, so databases are unaffected). Fixed the same day: `GroupByKeys` now
-is a `sealed record`, so its slots compare by value.
+A property-selectors decision: see [its record](https://github.com/steverzag/property-selectors/blob/main/docs/decisions.md).
 
 ### 064: Grouped requests from clients, through `IQueryShaper.ApplyGrouped` (2026-11-29)
 **Status:** accepted; implemented (2026-11-29).
@@ -2372,38 +1599,7 @@ follow-up from finding 3. On PostgreSQL, `DT_NOW` against a UTC column and `DT_N
 `Span` entity in the provider model).
 
 ### 066: Weeks are elapsed; months and years are complete calendar units (2026-11-29)
-**Status:** accepted; implemented (2026-11-29).
-**Context:** 065 covered days to seconds. Weeks have a fixed length, but months and years don't, so .NET has no
-`TotalMonths` and "months between two dates" has more than one meaning: calendar boundaries crossed (SQL Server's
-`DATEDIFF(month)`: Jan 31 to Feb 1 is 1), complete units elapsed (an age or a tenure: Jan 31 to Feb 28 is 0), or a
-fraction with no standard definition. Filters like "customers 18 or older" or "subscriptions running 12+ months" need
-complete units.
-**Decision:**
-1. **`DT_DIFFWEEKS`** is the day difference / 7, a `double`, like 065's functions and through the same fallback.
-2. **`DT_DIFFMONTHS` and `DT_DIFFYEARS` count complete units, as an `int`** (`int?` with a nullable side, as 065):
-   `(end.Year − start.Year) × 12 + (end.Month − start.Month)`, less one while the end's day of the month and time of day
-   haven't reached the start's (for a negative span, plus one while the start's haven't reached the end's, so it
-   counts toward zero). Years are complete months / 12. Same piped form and types as 065.
-3. **The rule compares the day and time of day, not `start.AddMonths(n) ≤ end`.** So a Feb 29 start completes its
-   year on Mar 1 in a non-leap year, and Jan 31 to Feb 28 is 0 months; PostgreSQL's `age()` agrees. .NET's `AddMonths`
-   clamps to the month's last day (Feb 28), but SQLite's date modifiers overflow instead (Jan 31 + 1 month is Mar 3), so
-   an `AddMonths` form wouldn't agree across providers.
-4. **A `DateOnly` compares days only. A `DateTimeOffset` is read through `UtcDateTime`**, so two values in different
-   offsets are compared on one calendar.
-5. **Built from date parts** (`Year`, `Month`, `Day`, `TimeOfDay`), which PostgreSQL translates for all three types and
-   every provider translates for `DateOnly`. Two gaps go to `UseDateDifferenceTranslation()`: SQL Server has no
-   `UtcDateTime`, so the fallback reads a `DateTimeOffset`'s parts through `EF.Functions.AtTimeZone(x, "UTC")`; SQLite
-   doesn't translate `TimeOfDay`, so it compares two of them as ticks since midnight (`x.Ticks - x.Date.Ticks`).
-   SQLite still has nothing for `DateTimeOffset`.
-**Considered:**
-- **Calendar boundaries (`DATEDIFF` style).** Simpler, and one SQL function on SQL Server, but an age computed that way
-  is a year too high until the birthday. It can be added later under its own tokens if asked for.
-- **A fractional month** (days / 30.44, or the fraction of the end's month). No definition that users and databases
-  share.
-**Consequence:** additive; package validation passes for all three packages. Tests: 35 more in
-`DateDifferenceSelectorTests` (135), and `DateDifferenceProviderTests` now has 108 per provider (324), with five more
-`Span` rows for the calendar cases (Jan 31 to Feb 28, Feb 29 to Feb 28 and Mar 1, an hour short of two months, a
-negative span), offsets that differ between start and end, and months/years with and without the fallback.
+A property-selectors decision: see [its record](https://github.com/steverzag/property-selectors/blob/main/docs/decisions.md).
 
 ### 067: An opt-in accent-insensitive search, folded by the EF add-on (2026-11-29)
 **Status:** accepted; implemented (2026-11-29).
@@ -2445,69 +1641,10 @@ accent overload (call `ApplyBaseFilter` then `ApplyFilters`). An index on the co
 a factory filter), 36 in `AccentSearchProviderTests` (12 per provider, a new `Word` entity in the provider model).
 
 ### 068: A custom function can be registered from its table alone (2026-11-29)
-**Status:** accepted; implemented (2026-11-29).
-**Context:** a custom function took one signature table and two records that differ only by genericity, each with
-`[SelectorToken]`, `IFunctionSignatures` and two constructors (019, 034). The Shapely Shop demo found that boilerplate
-(finding 6) and that the docs' `$FN_ACME_CLAMP` example used internal helpers (`ResultTypes.Fixed`,
-`Implementations.*`) a consumer can't call.
-**Decision:**
-1. **`SelectorRegistry.Register(token, signatures, options)`**, beside the type-based `Register` and `RegisterAssembly`.
-   The table is copied. The function parses in both forms through internal `TableFunctionSelector<T>` /
-   `TableFunctionSelector` records that carry the token and the table; nothing else about parsing, overload
-   resolution, errors or `ToString` changes.
-2. **`FunctionOptions`**, a record with the attribute's settings (`Piped`, `PipedHint`, `Arguments`, `Category`), so
-   options can be added later without breaking callers, which an optional parameter list wouldn't allow.
-3. **Registering again** with equal signatures (the same `FunctionSignature` instances) and equal options does nothing.
-   A different table, a token already held by selector types, or selector types for a token held by a table throws
-   `InvalidOperationException`, as a type conflict does.
-4. `FunctionCatalog` describes a table function from its options, with both forms available.
-5. The docs' example is rewritten against public API only (`$FN_ACME_PERCENT`), and `TableRegistrationTests` registers
-   the same function.
-**Considered:**
-- **A source generator** for the two records: no runtime change, but a second package to ship and maintain before
-  0.1, and the records would still exist. Phase 6 already has a generator for discovery.
-- **Making `ResultTypes` public:** a one-line lambda (`(_, _) => typeof(double)`) says the same, so the example uses
-  that.
-**Consequence:** additive; package validation passes. A table function's selectors are all one internal type, so code
-that told functions apart by `GetType()` can't; use the token (`FunctionCatalog`, `PlainValue`). 21 tests in
-`TableRegistrationTests`.
+A property-selectors decision: see [its record](https://github.com/steverzag/property-selectors/blob/main/docs/decisions.md).
 
 ### 069: Completion inside function arguments, string literals and arithmetic (2026-11-29)
-**Status:** accepted; implemented (2026-11-29).
-**Context:** `filter.Next<T>(prefix)` (057) threw `ArgumentException` when the text ended inside function arguments
-(`Reviews|$FN_ORDER_DESC(Cre`), a string literal or arithmetic (`Price * Pri`). Those are the places a grid's
-expression editor spends most of its time, and per-element aggregate arguments (063,
-`Lines|$FN_AGGR_SUM(Quantity * UnitPrice)`) made them more common.
-**Decision:**
-1. **Complete the selector the text ends in.** One scan keeps a stack of open parentheses (a function call when a
-   `$` token comes right before the `(`, otherwise a group). The selector being completed starts after the innermost
-   `(`, `,` or `+ - * /` (not the sign of an exponent, as in `1e-3`), and it is completed exactly as 057 completes a
-   whole selector: split at its last top-level `|` or `.`, the head parsed under the filter, each member listed only
-   when it parses there.
-2. **Its root is the scope the parser would use.** An operand and a group's content are read against the root, as
-   the arithmetic parser reads them. An argument is read against the function's `ArgumentScope`: the scope root
-   (which, inside an argument, is that argument's own scope) or, for `TargetElement` (ordering, aggregates), the
-   element of the function's target: the piped value, or the scope root for a call at the head of a chain. The parser
-   parses arguments as standalone selectors of that type under the same filter, with no piped source, so the members
-   listed are those a request would accept.
-3. **`SelectorContinuations.Argument`** (`SelectorArgument(Function, Index, ScopeType, Constraints)`) names the
-   innermost open function: the argument's index as written, its scope, and the constraints at that position across
-   the overloads, with the piped value counted for `PipedForm.FirstArgument`. Init-only properties, not new positional
-   parameters, so the record's constructor and `Deconstruct` don't change.
-4. **Nothing is offered** where only a literal fits (every constraint `IsLiteral`, e.g. `$FN_ELM_ATINDEX(`), where the
-   scope isn't known (a `TargetElement` function on a non-collection, or a function with no generic form), and inside
-   a string literal, which sets `InStringLiteral` with the text after the quote as `Partial`.
-5. **What is checked:** the selector being completed, and for each open function its token ("Unknown function") and
-   its piped value, which throw `SelectorParseException`. Earlier, complete arguments aren't parsed; the whole
-   selector checks them when it's sent.
-**Considered:**
-- **Checking each member by closing the text** (`…(Stars)` with the missing `)` added) and parsing the whole
-  selector: closest to a real request, but an incomplete call fails for its argument count or types
-  (`$FN_DT_DIFFDAYS(Sta` needs a second argument), so most candidates would be dropped.
-- **Filtering members by the position's constraints:** a member can lead to a matching value (`Customer.` then
-  `Age`), so only literal-only positions are emptied; the constraints are returned for the UI to use.
-**Consequence:** additive: those inputs threw before, and package validation passes. The old "not supported yet" test
-is replaced by 21 tests in `NestedSelectorCompletionTests`.
+A property-selectors decision: see [its record](https://github.com/steverzag/property-selectors/blob/main/docs/decisions.md).
 
 ### 070: No ASP.NET endpoint package; the app serves the description (2026-12-01)
 **Status:** accepted.
@@ -2654,41 +1791,7 @@ silently if the factory changed.
 answer equals the hand-combined filter's for several prefixes.
 
 ### 076: Null propagates through a selector chain (2026-12-01)
-**Status:** accepted; implemented (2026-12-01).
-**Context:** Shapely Shop findings N4 and N6. A selector's type said "never null" where SQL returned NULL: a math or
-`DT_ADD*` function on a nullable value (`…|$FN_AGGR_AVG|$FN_MATH_ROUND(2)` was `double`), a value behind an optional
-navigation (`Shipment.ShippedAt`). So `OrderNulls` (073) skipped them, `IsEmpty` wasn't offered or meant "equals 0", and
-the descriptions reported the wrong type. A probe of 35 selectors on SQLite and in memory showed the same in more
-places: string functions on a nullable string, a member after `ELM_FIRST` on objects, nullable math and date-add
-arguments. SQL gave NULL every time; in memory each one threw (`InvalidOperationException` or
-`NullReferenceException`). Arithmetic, date parts on a nullable struct (`Deleted.Year`) and `DT_DIFF*` already lifted.
-**Decision:**
-1. Null propagates like C#'s `?.`: a step whose input can be null gives null, and a value result becomes nullable. The
-   declared type (parse), the built type and the value agree, and match SQL.
-2. "Can be null" is: a `Nullable<T>`; a property whose C# nullable annotation says so (`Category? Parent`,
-   `string? Description`), read with `NullabilityInfoContext`; anything read through one; and `ELM_FIRST` / `ELM_LAST` /
-   `ELM_AT` on a collection of objects. Unannotated code counts as not null, so it keeps today's types. Collections
-   aren't lifted; a value read inside a collection's elements is lifted only by its own path (`Parts.Next.Id` is
-   `IEnumerable<int?>`).
-3. A function that handles null itself says so (`HandlesNull` on `SelectorTokenAttribute` / `FunctionOptions`) and is
-   called with the null: `COALESCE`, `STR_ISNULLOREMPTY`, `STR_ISNULLORWHITESPACE`, `STR_CONCAT`, `STR_COMPARE`,
-   `MATH_MAX`, `MATH_MIN`, `DT_DIFF*`. Any other function, custom ones included, is resolved against the non-null type
-   of a null-able piped value and its result is lifted.
-4. Math functions and `DT_ADD*` also lift on a nullable argument, in their builders and declared types.
-5. Built as a null check in front of the step (`x.P == null ? null : (int?)x.P.Id`); EF Core translates it on SQLite,
-   SQL Server and PostgreSQL (`NullOrderProviderTests`).
-**Considered:**
-- **Fixing N6 alone (math functions):** the probe found the same bug in five more places; a second breaking release
-  would follow.
-- **Treating every reference as nullable:** would make every value behind a required navigation nullable. The
-  annotations are what the model's author already wrote.
-- **Lifting only in QueryShaper** (an `IsEmpty` that also tests the navigation): leaves the types wrong for
-  descriptions, maps and in-memory evaluation.
-**Consequence:** a grammar change under 032 (declared and built types), so PropertySelectors 0.3 and QueryShaper 0.4,
-which pins its minor. Package validation passes (only additions to the API). Not covered: a nullable argument to a
-string function (`STR_SUBSTRING(MaybeIndex)`) still throws in memory. Tests: 58 in `NullPropagationTests`, 7 in
-`NullPropagationRequestTests`, 3 × 3 more in `NullOrderProviderTests`; six existing tests now expect the nullable
-types.
+A property-selectors decision: see [its record](https://github.com/steverzag/property-selectors/blob/main/docs/decisions.md).
 
 ### 077: Functions are written by name with `()`; the `$FN_` tokens are removed (2026-12-01)
 **Status:** accepted (2026-12-01); spec written as grammar 0.4 in `property-selectors.md`, not implemented.
@@ -2836,34 +1939,7 @@ demo. A one-off rewrite script in `lab/` (not shipped) maps tokens to names and 
 and section 6's "Readability of the `$FN_` token syntax".
 
 ### 078: Built-in functions are tables, and literals are one record (2026-12-02)
-**Status:** accepted; implemented (2026-12-02).
-**Context:** every built-in function was a pair of records, `XSelector<T>` and `XSelector`, with the same attribute
-copied on both. The generic record only held constructors and pointed at the non-generic record's table. Each literal
-type (`int`, `long`, `double`, `decimal`, `bool`, `string`) was a pair too. Table registration (decision 077.7)
-already gives a function both forms through one internal pair, `TableFunctionSelector<T>` / `TableFunctionSelector`,
-and `FunctionOptions` carries everything the attribute does. A function type has no behavior beyond its table and
-attribute: `PropertyAccess` and `SegmentToString` can't be overridden outside the library.
-**Decision:**
-1. Each built-in is a static class with its `Table` and a `BuiltInFunction Function` (name, table, options), listed in
-   `Registration/BuiltInFunctions.All`. `SelectorRegistry.Initialize` registers that list as built-ins; it no longer
-   scans the library's own assembly. `[SelectorToken]` and `RegisterAssembly` stay for custom functions.
-2. The family bases `ElementFunctionSelector<T>` and `OrderingFunctionSelector<T>` are deleted (they were empty).
-3. Literals are one internal pair, `LiteralSelector<T>` / `LiteralSelector`, holding the value as `object`. Code that
-   needs a kind matches the value (`ILiteralSelector { Value: int }`), replacing `IIntegerLiteralSelector` and
-   `IStringLiteralSelector`.
-4. The table-factory cache is keyed on the table instance (by reference) and the element type, and the table carries
-   its name, so parsing a function no longer allocates its name a second time.
-**Considered:**
-- **Non-generic segments, with `PropertySelector<T>` only as a typed front:** would remove the generic form of every
-  node, arithmetic included. But the generic chain's head, and every argument parsed in the generic form, has to be a
-  `PropertySelector<T>`, so the root couldn't also be the first segment. That breaks the public shape (`ChildSelector`,
-  the root's `PlainValue`, `with` copies) for little gain once functions and literals are single definitions.
-- **Removing the two-type extension path:** custom function types do nothing a table can't, but that's a public API
-  decision, left to the next API pass.
-**Consequence:** no public API or behavior change; expressions are identical. About 140 records removed. Parsing a
-function measured the same within noise, with one string allocation fewer on the table path; a literal boxes its value
-when parsed instead of when built. New built-ins need one line in `BuiltInFunctions.All`. Arithmetic stays a
-generic/non-generic pair (one node kind, logic already shared), and so would the planned condition nodes.
+A property-selectors decision: see [its record](https://github.com/steverzag/property-selectors/blob/main/docs/decisions.md).
 
 ### 079: Condition selectors (2026-12-03)
 **Status:** accepted (2026-12-03).
@@ -2913,44 +1989,7 @@ The roadmap's "Before 1.0" item proposed condition selectors; the open points we
 it as separate items.
 
 ### 080: Conditional values, `If` and `Switch` (2026-12-03)
-**Status:** accepted; implemented (2026-12-03).
-**Context:** with conditions (079), a selector can compute a `bool`, but not choose a value by one. Report buckets, a
-custom sort order and conditional aggregates need SQL's `CASE`. The roadmap's "Before 1.0" item proposed two functions;
-the open points were settled on 2026-12-03.
-**Decision:**
-1. **Two functions, one per SQL form,** in a new `FunctionCategory.Conditional`. `If(cond1, value1, …, [else])` is the
-   searched form, `Value|Switch(match1, value1, …, [else])` the simple form. Both build nested `Expression.Condition`,
-   which EF translates to `CASE WHEN`. Functions, not syntax: a ternary needs `:` (reserved, 031.2), and SQL keywords
-   collide with identifiers.
-2. **The else is optional.** An even number of pair arguments means no else: the result is null when nothing matches,
-   as in SQL, and a value type is lifted to nullable (076).
-3. **Values unify like `Coalesce`'s:** numbers widen, other types must match exactly, collections are rejected. The
-   result is nullable if any value is nullable or there's no else.
-4. **`If`'s conditions must be `bool`.** A `bool?` is rejected with the hint from 079.5 (`X == true`).
-5. **A piped `If` is allowed** (`IsActive|If("Yes", "No")`): the piped value is the first condition, as for every
-   function whose piped value is its first argument (016). Its first parameter is a `bool`, so `FunctionCatalog.After`
-   offers `If` only after a `bool`.
-6. **`Switch`'s matches follow `==`'s rules** (079.3): any operand `==` accepts against the subject, including a
-   property, a chain, or an enum member name in quotes. A literal match is a query parameter, like a condition's operand
-   (079.7); values stay constants, like other function arguments. A null subject matches nothing and goes to the else.
-   `null` is not a match, because outside a condition it is a property name (079.4); `If(X == null, …)` covers it. The
-   subject must be a single value, not a collection.
-7. **Errors quote the argument** ("If: condition 2 ('Name') must be a bool, not a string.") and are reported when the
-   selector is parsed in the generic form and when it's built in the non-generic form.
-8. **No argument cap:** one function is one depth level whatever its argument count, so `SelectorLimits.MaxLength`
-   bounds a long `If`.
-9. **Versioning:** additive under 032 (new function names).
-**Considered:**
-- **Literal matches only for `Switch`:** simpler type checks, but narrower than `If(X == Y, …)`, which it is sugar for.
-- **Rejecting a piped `If`:** avoids confusing `Status|If(…)` with `Status|Switch(…)`, but breaks the 016 rule; a
-  non-`bool` piped value is rejected anyway.
-- **A required else:** the result could never be null by accident, but SQL allows the short form and the mapper
-  already rejects a nullable value into a non-nullable column (010.9).
-- **`cond => value` pairs:** easier to read, but a new token for one function.
-**Consequence:** provider probe on SQLite, SQL Server and PostgreSQL: `CASE` in select, where, order by and group by,
-with mixed value types, no else, and parameterized matches, all agree with memory. SQL Server groups by a `CASE` with
-parameters without error. SQLite can't order by a `decimal` result, as with any decimal (QueryShaper's
-`UnsortableTypes`), and PostgreSQL orders nulls last unless `OrderNulls` says otherwise (073).
+A property-selectors decision: see [its record](https://github.com/steverzag/property-selectors/blob/main/docs/decisions.md).
 
 ### 081: Cursor (keyset) pagination (2026-12-03)
 **Status:** accepted; implemented (2026-12-03).
@@ -4901,43 +3940,7 @@ and descriptions (breaking for those, and what SQL already returned). Without a 
    boxed values); a typed result fails. With the model, it's declared `DateTime?`.
 
 ### 103: Numeric types combine by C#'s promotion; a literal takes the other operand's type (2026-12-09)
-**Status:** accepted (owner, 2026-12-09). Prerelease sprint, theme 3, item 7. Confirms the literal forms (`42`,
-`5L`, `9.99`, `9.99m`); changes how arithmetic, `Coalesce`, `If` / `Switch` and `Max` / `Min` pick a common type.
-**Context:** literals follow C#: an integer is `int` (`long` if it doesn't fit), a `.` or an exponent makes a
-`double`, `L` a `long`, `m` a `decimal`. The common type comes from one rank list (`byte` < `short` < `int` < `long`
-< `float` < `double` < `decimal`, signed and unsigned sharing a rank), which departs from C# three ways: a `decimal`
-with a `double` gives `decimal` (C# refuses it, and a union refuses it, 089); `byte + byte` stays `byte`, which
-expression trees don't define `+` on, so it fails when built rather than as a 400; and `int` with `uint` gives
-whichever operand comes first, so `a + b` and `b + a` differ.
-**Decision:**
-1. Types below `int` (`byte`, `sbyte`, `short`, `ushort`) are promoted to `int`, as in C#.
-2. `uint` with a signed type gives `long`; `ulong` with a signed type is a 400 with a cast hint (`ToLong()`). The
-   result no longer depends on the operands' order.
-3. A `decimal` with a `double` or `float` is a 400 with a hint (`ToDecimal()`), as in a union.
-4. A numeric literal takes the other operand's type: `Price * 1.1` on a `decimal` is `Price * 1.1m`; `Count() * 2.5`
-   stays `double`. Only two non-literal values of different families need an explicit cast. A literal that doesn't
-   fit the other operand's type (`1e30` with a `decimal`) is a 400 at the literal.
-5. Integer division stays as in C# and SQL (`7 / 2` is `3`).
-**Considered:**
-- **Keep the rank list:** silent `double` → `decimal` conversions, a failure on `byte`, and order-dependent types.
-- **C#'s rules with no literal convenience:** `Price * 1.1` becomes a 400 that every report author would hit.
-**Consequence:** breaking for selectors that combine a `decimal` value with a `double` or `float` value (a cast is
-needed; literals are unaffected) and for `ulong` mixed with signed types. Small integers and `uint` change only in
-cases that failed or depended on the order. Declared types and descriptions follow. 101.1's "no silent loss" now
-holds in arithmetic too.
-
-**Settled in the build (2026-12-10, step 4d):**
-6. The hint of 3 is `ToDouble()` on the `decimal` value ("Cast the decimal one: 'Price|ToDouble()'"), not
-   `ToDecimal()`: `ToDecimal()` takes integers only (101), so `Ratio|ToDecimal()` is itself an error.
-7. A literal adapts where C# would refuse the pair, and where C# converts an integer constant to an unsigned type
-   (`Unsigned + 1` is `uint`). It's refused only where C# would refuse the pair: `Unsigned * -1` is `long`, as in C#,
-   and `Price * 1e30` is the error at the literal, quoted as written.
-8. Values of one type keep it in `Coalesce`, `If`, `Switch`, `Greatest` and `Least` (`If(c, Tiny, Tiny)` is `byte`), as
-   C#'s `??`, `?:` and `Math.Max` do; only arithmetic promotes `byte + byte` to `int`. `-` gives `int` below `int`,
-   `long` on a `uint`, and is refused on a `ulong`.
-9. Comparisons keep their widening (`Price > Ratio` compares as before): 103 names arithmetic and the value functions.
-10. In conditions, a literal is a parameter and adapts the same way (`Price * 1.1 > 10.5`). The selector's text keeps
-    the literal as written (`Price * 1.1`, not `1.1m`).
+A property-selectors decision: see [its record](https://github.com/steverzag/property-selectors/blob/main/docs/decisions.md).
 
 ### 104: A cursor is for stable paging; it covers grouped tables and joins (2026-12-09)
 **Status:** accepted (owner, 2026-12-09). Prerelease sprint, theme 4, feature matrix, cursor gap. To build.
@@ -5542,16 +4545,7 @@ navigates).
 **Consequence:** an accidental clash is no longer an error; the catalog shows it.
 
 ### 126: Grammar 1.0 keeps both forms (2026-12-09)
-**Status:** accepted (owner, 2026-12-09). Prerelease sprint, theme 9, grammar freeze.
-**Context:** since 016 every function with a subject takes the piped form, and some keep a static form
-(`Round(Price, 2)` ≡ `Price|Round(2)`). After 1.0 a kept form is kept for good.
-**Decision:**
-1. Both forms stay. The static form reads naturally for math and symmetric functions and is what spreadsheet users
-   expect (`ROUND(x, 2)`); the parser tells them apart, and `PipedFormTests` checks they build the same expression.
-2. Grammar 0.8 with the sprint's changes (101 `Round` away from zero, 103 numeric promotion, 120 division by zero,
-   125 shadowing) ships as grammar 1.0 with PropertySelectors 1.0; later changes follow 032.
-**Considered:** static forms only for symmetric operands (`Max`, `Pow`, `Concat`…): one way per subject, but it
-breaks saved selectors and buys no clarity.
+A property-selectors decision: see [its record](https://github.com/steverzag/property-selectors/blob/main/docs/decisions.md).
 
 ### 127: Caches are keyed by what the app defines, never by client text (2026-12-10)
 **Status:** accepted (owner, 2026-12-10). Prerelease sprint, theme 10, performance. To build.
@@ -5635,22 +4629,7 @@ reference, security and provider quirks are mixed in each.
 **Consequence:** the two guides are rewritten into the new pages; links into the old anchors break once.
 
 ### 130: The function reference is generated from the catalog (2026-12-10)
-**Status:** accepted (owner, 2026-12-10). Prerelease sprint, theme 11, docs as a product. To build with 129.
-**Context:** the function tables in the guides are written by hand and nothing checks them against the code;
-`FunctionCatalog` already knows each function's name, category, piped types, arguments, signatures and null behavior.
-**Decision:**
-1. The functions reference page is generated: a small tool in `lab/` writes it from `FunctionCatalog.All`, one table
-   per category (name, both forms, argument types, result type, null behavior).
-2. A test generates the page in memory and fails when it differs from the committed file ("run the generator"), so
-   the page is always current and a function change shows in the docs diff.
-3. Provider support stays hand-written prose beside the generated table, linking to it: it lives in the presets and
-   the provider tests (116) check it.
-**Considered:** hand-written tables with a test that only checks every name appears (drift in signatures stays
-unseen); generating at doc-site build time (no site for 1.0, 129).
-**Consequence:** adding or changing a function means rerunning the generator; the test says so.
-**Note (2026-12-11, owner):** amends 1: the generator lives in the PropertySelectors test project beside the staleness
-test, not in `lab/`, so it moves with the library at the repository split (039); the page is
-`docs/property-selectors/reference/functions.md`.
+A property-selectors decision: see [its record](https://github.com/steverzag/property-selectors/blob/main/docs/decisions.md).
 
 ### 131: Changelogs per package, one "Moving to 1.0" guide, decisions as history (2026-12-10)
 **Status:** accepted (owner, 2026-12-10). Prerelease sprint, theme 11, docs as a product. To build with 129.
@@ -5826,7 +4805,7 @@ a database's behavior into PropertySelectors, a C# library with no providers, an
 `MidpointRounding.AwayFromZero` again so EF could translate it, which broke where EF computes in .NET (R21).
 **Frame (owner):** PropertySelectors' built-ins mean what C# means, except documented safety rules; a provider's
 preset adapts them to its database, and the kit records where a database can't match
-([csharp-semantics-review.md](csharp-semantics-review.md)).
+([csharp-semantics-review.md](https://github.com/steverzag/property-selectors/blob/main/docs/csharp-semantics-review.md)).
 **Decision:**
 1. `Round` builds `Math.Round(x)` / `Math.Round(x, digits)`: half to even, as C#.
 2. The presets don't emulate C# in SQL: `Round` on a column is the database's `ROUND`, half away from zero on SQLite,
@@ -5841,17 +4820,7 @@ bigger SQL and a C# emulation in every provider).
 midpoint test expects the databases' rule; `ColumnFreeRoundProviderTests` expects C#'s.
 
 ### 139: `CountDistinct` stays the grammar's own: distinct non-null values (2026-12-11)
-**Status:** accepted (owner, 2026-12-11). C# semantics review, point P2.
-**Context:** `CountDistinct` builds `Where(x != null).Distinct().Count()`. Under 138's frame it looked database-shaped,
-since C#'s `Distinct().Count()` counts null as a value. A probe on SQLite, SQL Server and PostgreSQL (values [date,
-date, null]) showed plain EF translating `Distinct().Count()` as `COUNT(*)` over `SELECT DISTINCT` (3, as C#) for a
-whole table or per row over a navigation, but as `COUNT(DISTINCT x)` (2) over a group's rows, the shape of a grouped
-report.
-**Decision:** C# has no `CountDistinct`, so it's the grammar's own function and keeps its definition: distinct
-non-null values, the same in memory and every shape on every database. The function notes say how it differs from
-`Distinct().Count()`.
-**Considered:** following `Distinct().Count()` (memory 3, SQL 3 or 2 by shape), with presets rewriting the grouped
-shape to add the null (a C# emulation in SQL, declined for `Round` in 138).
+A property-selectors decision: see [its record](https://github.com/steverzag/property-selectors/blob/main/docs/decisions.md).
 
 ### 140: `ToInt()` and `ToLong()` are C#'s cast; PostgreSQL's preset truncates first (2026-12-11)
 **Status:** accepted (owner, 2026-12-11). C# semantics review, point P5.
@@ -5862,13 +4831,7 @@ shape to add the null (a C# emulation in SQL, declined for `Round` in 138).
 PostgreSQL through its preset; without the preset, PostgreSQL rounds. The kit compares casts through the preset.
 
 ### 141: A cast out of range stays an error: a correctness rule (2026-12-11)
-**Status:** accepted (owner, 2026-12-11). C# semantics review, point P4.
-**Context:** `ToInt()` and `ToLong()` build a checked cast, so a value out of range is an `OverflowException` in memory.
-C#'s default explicit cast is unchecked: an integer wraps to a wrong number, a `double` saturates or is unspecified.
-SQL Server and PostgreSQL fail with an overflow; SQLite returns the wide value, which EF fails to read.
-**Decision:** the cast stays checked, C#'s `checked` form, documented as a grammar correctness rule: a cast never gives
-a wrong value; out of range is an error, in memory and on every database. The review lists it apart from the safety
-rules, which avoid failing on a row.
+A property-selectors decision: see [its record](https://github.com/steverzag/property-selectors/blob/main/docs/decisions.md).
 
 ### 142: Division by zero gives null for `double` too (2026-12-11)
 **Status:** accepted (owner, 2026-12-11). C# semantics review, point P6. Confirms 120.
@@ -5879,18 +4842,7 @@ memory alone with `Infinity`, need each preset to emulate it in SQL, and give a 
 default. The grammar reference says it covers `double` on purpose.
 
 ### 143: The casts not offered stay out of 1.0, explained in C# terms (2026-12-11)
-**Status:** accepted (owner, 2026-12-11). C# semantics review, point P3. Closes the review.
-**Context:** text → number, `double` → `decimal`, `double` → text, some date casts, `Guid`, `char` and enums were left
-out because the databases disagree: a database reason inside PropertySelectors.
-**Decision:** they stay out of 1.0: a function can be added later without a breaking change, one shipped can't be taken
-back, and no app has asked. The function notes give the C# reason first (text → number throws on a bad row and reads
-the culture; `double` → text depends on the format; a `DateTimeOffset`'s date depends on local or UTC) and keep the
-database findings as why a preset would refuse each one if it's added.
-**Consequence of the review (138–143):** PropertySelectors' built-ins mean what C# means, with documented exceptions:
-safety rules (null propagation, empty aggregates, missing elements, division by zero for every type), a correctness
-rule (checked casts) and the grammar's own functions (`CountDistinct`, `Greatest`/`Least`, `DiffMonths`/`DiffYears`).
-Each preset adapts to its database; where a database's function means something else (`ROUND`), the function notes
-say so and the kit asserts it.
+A property-selectors decision: see [its record](https://github.com/steverzag/property-selectors/blob/main/docs/decisions.md).
 
 ### 144: Stores are required and bound to their context; sources and relations live in them (2026-12-12)
 **Status:** accepted (owner, 2026-12-12); built 2026-12-15. Configuration rethink after the 0.17 reports. Amends 090, 099, 137
@@ -6229,11 +5181,5 @@ decimal it's displayed as, so it rounds up (2.68, where C# gives 2.67). Also `1.
 **Consequence:** `PostgreSqlRoundTests` (provider tests) pins the digits and `Round` over an aggregate. PostgreSQL provider tests 664 pass.
 
 ### 159: PropertySelectors targets `net10.0` from 1.0 (2026-12-18)
-**Status:** accepted (owner, 2026-12-18); built 2026-12-18. Amends 094.2.
-**Context:** 094 moved QueryShaper and the EF family to `net10.0` and kept PropertySelectors on `net9.0`, which needed no release for it.
-.NET 9 went out of support on 2026-11-10. A survey of similar libraries before 1.0 found nothing else that should change for 1.0; a 1.0
-on an unsupported framework would be the first thing a reader notices.
-**Decision:** PropertySelectors targets `net10.0` only, as the rest. `0.14.1-preview` is the last release for `net9.0`. No `net8.0` or
-`netstandard` targets for reach: both are out of support or would limit the code to older APIs.
-**Consequence:** package validation's PKV006 suppressed against `0.14.1-preview` (`CompatibilitySuppressions.xml`), as in 094.
-PropertySelectors 3179 and QueryShaper 2184 tests pass; every project builds.
+A property-selectors decision: see [its record](https://github.com/steverzag/property-selectors/blob/main/docs/decisions.md).
+

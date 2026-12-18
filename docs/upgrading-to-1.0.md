@@ -6,7 +6,7 @@ QueryShaper `0.15.0-preview` or PropertySelectors `0.11.0-preview`, or later, it
 [From an older preview](#from-an-older-preview). Each package's `CHANGELOG.md` has the release-by-release record.
 
 > The docs moved too: `docs/property-selectors.md` and `docs/query-shaper.md` are now the folders
-> [`docs/property-selectors/`](property-selectors/README.md) and [`docs/query-shaper/`](query-shaper/README.md).
+> [`docs/property-selectors/`](https://github.com/steverzag/property-selectors/blob/main/docs/property-selectors/README.md) and [`docs/query-shaper/`](query-shaper/README.md).
 
 ## Step by step
 
@@ -201,7 +201,7 @@ Text your app or its users stored needs rewriting, as the old forms are a 400.
 
 | Before | 1.0 | Since |
 |---|---|---|
-| Functions as tokens: `Reviews\|$FN_ORDER_DESC(CreatedAt)\|$FN_ELM_FIRST\|Stars` | By name, always with `()`: `Reviews\|OrderByDescending(CreatedAt)\|First()\|Stars`. The [functions](property-selectors/reference/functions.md) list them all | PropertySelectors 0.4 |
+| Functions as tokens: `Reviews\|$FN_ORDER_DESC(CreatedAt)\|$FN_ELM_FIRST\|Stars` | By name, always with `()`: `Reviews\|OrderByDescending(CreatedAt)\|First()\|Stars`. The [functions](https://github.com/steverzag/property-selectors/blob/main/docs/property-selectors/reference/functions.md) list them all | PropertySelectors 0.4 |
 | `$FN_MATH_MAX`, `$FN_MATH_MIN` | `Greatest()`, `Least()`; `Max()` and `Min()` are the aggregates | PropertySelectors 0.4 |
 | `Name\|$FN_STR_LENGTH` | `Name.Length` | PropertySelectors 0.4 |
 | `"source"` and `"union"` at the top of a table request, and `"source"` in a union branch | Inside `"dataSource"`: `{ "dataSource": { "source": "Orders" } }`. Error paths moved with them (`dataSource.source`) | QueryShaper 0.11 |

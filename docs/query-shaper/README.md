@@ -2,7 +2,7 @@
 
 QueryShaper turns a client's JSON request (filters, a search, an order, a page; or a report's columns, groups and
 sources) into one EF Core query, and checks it first: what a client may name, what the database can run, how large a
-request may be. Fields are [PropertySelectors](../property-selectors/README.md) text, so a filter can be on
+request may be. Fields are [PropertySelectors](https://github.com/steverzag/property-selectors/blob/main/docs/property-selectors/README.md) text, so a filter can be on
 `Reviews|Count()` or `Price > Cost`, not only on a column.
 
 Use it for grids, lists, feeds and report builders whose shape the user picks. For a query your code fixes, write

@@ -64,7 +64,7 @@ For a report builder over named sources, `shaper.DescribeSources()` lists each s
 ## Completion as the user types: `Complete`
 
 `shaper.Complete<T>(prefix)` returns the members, functions and operators that can follow the text typed so far,
-under the shaper's policy, as [PropertySelectors' completion](../../property-selectors/guides/ui-metadata.md#completing-a-selector-as-its-typed)
+under the shaper's policy, as [PropertySelectors' completion](https://github.com/steverzag/property-selectors/blob/main/docs/property-selectors/guides/ui-metadata.md#completing-a-selector-as-its-typed)
 does. A role-specific shaper suggests exactly what its requests accept. A prefix that doesn't parse is a 400 at
 `prefix`.
 

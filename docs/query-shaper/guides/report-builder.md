@@ -95,7 +95,7 @@ b.AddInMemoryFunction("Month", MonthTable);       // "columns": ["OrderedAt|Mont
 b.AddInMemoryFunctions(typeof(Program).Assembly); // types implementing IInMemoryFunctionSelector
 ```
 
-- The function is written as a table ([custom functions](../../property-selectors/guides/custom-functions.md#register-a-table)).
+- The function is written as a table ([custom functions](https://github.com/steverzag/property-selectors/blob/main/docs/property-selectors/guides/custom-functions.md#register-a-table)).
   Its arguments and piped value are read from the database, literal arguments are passed as written, and the
   function's own expression runs in memory. It can't read the row itself, only those values.
 - They live in their own function set (`IInMemoryFunctionSelector`, in `Steverzag.QueryShaper.Extensibility`), so

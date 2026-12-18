@@ -6,4 +6,4 @@ on each numbered line of `Program.cs` that calls an annotated entry point, and n
 Known gap: the analyzer doesn't report the implicit `string` → selector conversions (lines 15–16), though they carry
 the attributes. A selector does nothing until it's built, through `SelectorExpressions` or the shaper, which warn.
 
-Not in `Steverzag.Lab.sln`, so a solution build stays free of these warnings.
+Not in `Steverzag.QueryShaper.sln`, so a solution build stays free of these warnings.

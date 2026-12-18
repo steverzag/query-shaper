@@ -32,8 +32,8 @@ app.MapPost("/products/query", (QueryRequest request, AppDb db, IQueryShaper sha
 
 ## Documentation
 
-- [Getting started](https://github.com/steverzag/steverzag-dotnet-querying/blob/main/docs/query-shaper/getting-started.md)
-- [Requests and results](https://github.com/steverzag/steverzag-dotnet-querying/blob/main/docs/query-shaper/reference/requests.md)
-- [Public endpoint checklist](https://github.com/steverzag/steverzag-dotnet-querying/blob/main/docs/query-shaper/guides/public-endpoint-checklist.md)
-- [All the docs](https://github.com/steverzag/steverzag-dotnet-querying/blob/main/docs/query-shaper/README.md)
-- [Upgrading to 1.0](https://github.com/steverzag/steverzag-dotnet-querying/blob/main/docs/upgrading-to-1.0.md)
+- [Getting started](https://github.com/steverzag/query-shaper/blob/main/docs/query-shaper/getting-started.md)
+- [Requests and results](https://github.com/steverzag/query-shaper/blob/main/docs/query-shaper/reference/requests.md)
+- [Public endpoint checklist](https://github.com/steverzag/query-shaper/blob/main/docs/query-shaper/guides/public-endpoint-checklist.md)
+- [All the docs](https://github.com/steverzag/query-shaper/blob/main/docs/query-shaper/README.md)
+- [Upgrading to 1.0](https://github.com/steverzag/query-shaper/blob/main/docs/upgrading-to-1.0.md)

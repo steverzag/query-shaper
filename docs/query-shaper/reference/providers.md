@@ -78,7 +78,7 @@ startup under that store's preset, and under `o.QueryPreset` when it's used. The
 An in-memory source (`list.AsQueryable()`, or a named source over one) is read under your rules with no preset, as
 row sets and blends are: a preset is for its database. And a preset's versions leave a call that reads no row alone
 (`Round(2.5)`), since EF computes it in .NET: it gives the built-in's, C#'s, result. Where a database's function means
-something else than C#'s, the [function notes](../../property-selectors/reference/function-notes.md) say so: `Round` on a
+something else than C#'s, the [function notes](https://github.com/steverzag/property-selectors/blob/main/docs/property-selectors/reference/function-notes.md) say so: `Round` on a
 column is the database's `ROUND`, which rounds a half away from zero. The same holds for a preset's
 [overrides of your own functions](../guides/configuration.md#when-a-database-needs-something-else).
 
@@ -102,7 +102,7 @@ o.QueryPreset = SqlitePresets.Default.MappedOnly(model);     // a model at hand,
 | a member of a type the model doesn't know (`CreatedAt.Year`, `Name.Length`) | left to the preset's policy |
 | a member the server declares: a relation between named sources, a `SelectorMembers` member | allowed |
 
-It also marks the model's optional navigations as [possibly null](../../property-selectors/concepts/null-propagation.md),
+It also marks the model's optional navigations as [possibly null](https://github.com/steverzag/property-selectors/blob/main/docs/property-selectors/concepts/null-propagation.md),
 so `Shipment.ShippedAt` reads as `DateTime?` where SQL returns null for an order with no shipment, and it sets
 `Navigations`, so a join follows only navigations, skip navigations and owned collections: a complex or owned
 reference (`Customer.Contact`) is a 400 that says to read it on its row (`Contact.Email`).
@@ -191,8 +191,8 @@ PostgreSQL puts nulls last in ascending order and first in descending order, the
 
 ## Functions
 
-The function notes list what each database runs, per function: [math](../../property-selectors/reference/function-notes.md#math),
-[dates](../../property-selectors/reference/function-notes.md#dates) and [casts](../../property-selectors/reference/function-notes.md#casts).
+The function notes list what each database runs, per function: [math](https://github.com/steverzag/property-selectors/blob/main/docs/property-selectors/reference/function-notes.md#math),
+[dates](https://github.com/steverzag/property-selectors/blob/main/docs/property-selectors/reference/function-notes.md#dates) and [casts](https://github.com/steverzag/property-selectors/blob/main/docs/property-selectors/reference/function-notes.md#casts).
 In short:
 
 | | SQLite | SQL Server | PostgreSQL |

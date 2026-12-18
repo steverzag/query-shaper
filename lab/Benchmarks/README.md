@@ -6,7 +6,7 @@ compared against it.
 
 | Class | What it measures |
 |---|---|
-| `SelectorBenchmarks` | Parsing a selector, and parsing plus building its expression, over 8 selectors from a plain member to a condition |
+| `SelectorBenchmarks` | Moved to property-selectors at the repository split; its runs before the split are in `Results` |
 | `BindingBenchmarks` | Binding request JSON (`QueryRequest`, `TableRequest`) under ASP.NET's web defaults |
 | `BuildingBenchmarks` | Building the query for a request without running it (`Query`, `QueryTable`) and validating it |
 | `DescribeBenchmarks` | `DescribeFields`, `DescribeSources` and completion |

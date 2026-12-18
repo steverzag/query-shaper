@@ -63,7 +63,7 @@ app.MapPost("/reports/table", (TableRequest request, IQueryShaper shaper, Cancel
 
 ## Writing the policies
 
-A policy is PropertySelectors' `SelectorPolicy`; [selector policies](../../property-selectors/guides/selector-policies.md)
+A policy is PropertySelectors' `SelectorPolicy`; [selector policies](https://github.com/steverzag/property-selectors/blob/main/docs/property-selectors/guides/selector-policies.md)
 covers what it can say. For an entity that grows, prefer an allow-list (`Only<T>`) to a deny-list: a property added
 later stays hidden until you allow it. Hide navigations that lead out of the caller's scope (see the
 [trust model](../concepts/trust-model.md#where-the-promise-stops)), and functions a role shouldn't run

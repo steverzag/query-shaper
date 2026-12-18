@@ -7,7 +7,7 @@ no setup:
 - a **`TableRequest`** for a report whose columns the client picks, optionally grouped, over a source the server
   passes or the request names.
 
-Every `field`, column, key and `let` value is a [selector](../../property-selectors/reference/grammar.md).
+Every `field`, column, key and `let` value is a [selector](https://github.com/steverzag/property-selectors/blob/main/docs/property-selectors/reference/grammar.md).
 
 - [`QueryRequest`](#queryrequest)
 - [Filters](#filters)

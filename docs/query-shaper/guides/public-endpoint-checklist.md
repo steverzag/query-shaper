@@ -11,7 +11,7 @@ Each item links to the page that explains it. The [trust model](../concepts/trus
       for queries the endpoint passes, and on each [store](report-builder.md#stores) for named sources. Without one, what the database can't run is a 500. ([providers](../reference/providers.md))
 - [ ] **Sensitive members are hidden** in `o.SelectorPolicy`: password hashes, tokens, costs, personal data. Leaving
       them out of the DTO isn't enough: a filter can recover a value one character at a time. Prefer `Only<T>` for
-      entities that grow. ([selector policies](../../property-selectors/guides/selector-policies.md))
+      entities that grow. ([selector policies](https://github.com/steverzag/property-selectors/blob/main/docs/property-selectors/guides/selector-policies.md))
 - [ ] **Per-caller rules**, if what a client may name depends on who it is: `AddScopedQueryShaper` or
       `IQueryShaperFactory`. ([rules per caller](rules-per-caller.md))
 

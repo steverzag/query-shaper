@@ -12,14 +12,7 @@
   </ItemGroup>
 
   <ItemGroup>
-    <ProjectReference Include="..\Steverzag.PropertySelectors\Steverzag.PropertySelectors.csproj" />
+    <PackageReference Include="Steverzag.PropertySelectors" Version="[0.14.1-preview, 0.15.0-a)" />
   </ItemGroup>
-
-  <!-- See src/Directory.Build.targets. -->
-  <PropertyGroup>
-    <PinnedReference>Steverzag.PropertySelectors</PinnedReference>
-    <PinnedMinVersion>0.14.1-preview</PinnedMinVersion>
-    <PinnedUpperBound>0.15.0-a</PinnedUpperBound>
-  </PropertyGroup>
 
 </Project>

@@ -35,7 +35,7 @@ With no generic host (a `ServiceProvider` you build yourself), the second group 
 ## Your own functions
 
 `AddFunction` adds a function written as C# lambdas, one per type
-([how to write one](../../property-selectors/guides/custom-functions.md#write-it-as-lambdas)). Every selector this shaper
+([how to write one](https://github.com/steverzag/property-selectors/blob/main/docs/property-selectors/guides/custom-functions.md#write-it-as-lambdas)). Every selector this shaper
 parses can then call it: in any part of a request, in any store, row set or blend, and in your maps, searches and default
 orders. Descriptions and completion list it.
 
@@ -53,7 +53,7 @@ b.AddFunction(RoundAway)        // "Total|RoundAway(1)"
 - **Add functions first.** Maps, searches and default orders are checked when they're registered, so one that comes before
   its function fails with "Unknown function".
 - **Clients can call it**, as they can a built-in. To hide it, use
-  [`ExceptFunctions`](../../property-selectors/guides/selector-policies.md#functions-and-operators) in `o.SelectorPolicy`: your maps and
+  [`ExceptFunctions`](https://github.com/steverzag/property-selectors/blob/main/docs/property-selectors/guides/selector-policies.md#functions-and-operators) in `o.SelectorPolicy`: your maps and
   default orders still can call it, and a search skips a lookup that does. Hidden by a preset, it's hidden from them too.
 - **Make it safe for any value.** In a row set or a blend, an exception the lambda throws is a server error, except
   rounding digits out of range, which are a 400 at the column.
@@ -96,7 +96,7 @@ A map turns a row into the DTO you return, in the query, so only the columns the
 - Values are converted when the types differ (`int` → `long`). A conversion that doesn't exist (`int` → `string`)
   throws at startup, and so does a nullable value into a non-nullable one (`int?` → `int`): make the DTO property
   nullable. `Min`, `Max` and `Average` are nullable, since over an empty collection they're `NULL` in SQL.
-- A `ForMember` selector is any [selector](../../property-selectors/reference/grammar.md): `"Reviews|Count()"`,
+- A `ForMember` selector is any [selector](https://github.com/steverzag/property-selectors/blob/main/docs/property-selectors/reference/grammar.md): `"Reviews|Count()"`,
   `"FirstName + \" \" + LastName"`, `"Reviews.Stars|Average()|Round(1)"`.
 - A map is server configuration, so the caller's policy doesn't filter it: map each role to its own DTO to drop a
   member from the output.

@@ -12,7 +12,7 @@ null policy) stop the host when it starts. See [when the checks run](../guides/c
 | Option | Default | Means |
 |---|---|---|
 | `QueryPreset` | `null` | What the database can run: its members, functions, sortable types and conditions, and its versions of some built-ins. Use your provider package's preset, such as `SqlitePresets.Default`, narrowed with `MappedOnly<TDbContext>()`. `null` restricts nothing, and what the database can't run fails when the query runs (a 500). A [store](../guides/report-builder.md#stores) has its own, which its named sources use instead. See [providers](providers.md#stores). |
-| `SelectorPolicy` | `SelectorPolicy.All` | Your own rules: the members and functions a client may name. A member passes only where both the preset and this allow it. See [selector policies](../../property-selectors/guides/selector-policies.md). |
+| `SelectorPolicy` | `SelectorPolicy.All` | Your own rules: the members and functions a client may name. A member passes only where both the preset and this allow it. See [selector policies](https://github.com/steverzag/property-selectors/blob/main/docs/property-selectors/guides/selector-policies.md). |
 | `OrderNulls` | `null` | Where null values go in every order the shaper builds: `NullsPosition.First` or `.Last`, whatever the direction. `null` leaves it to the database, and databases differ. See [ordering and paging](../concepts/ordering-and-paging.md#empty-values-in-an-order). |
 
 ## Pages

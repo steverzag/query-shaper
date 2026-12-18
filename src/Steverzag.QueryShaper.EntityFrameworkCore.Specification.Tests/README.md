@@ -21,5 +21,5 @@ Start with `PresetDraftProviderTests`: it probes the database with no preset and
 
 ## Documentation
 
-- [Adding a provider](https://github.com/steverzag/steverzag-dotnet-querying/blob/main/docs/query-shaper/guides/adding-a-provider.md): the steps, from the draft to a published preset.
-- [Providers and presets](https://github.com/steverzag/steverzag-dotnet-querying/blob/main/docs/query-shaper/reference/providers.md)
+- [Adding a provider](https://github.com/steverzag/query-shaper/blob/main/docs/query-shaper/guides/adding-a-provider.md): the steps, from the draft to a published preset.
+- [Providers and presets](https://github.com/steverzag/query-shaper/blob/main/docs/query-shaper/reference/providers.md)

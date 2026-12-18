@@ -16,5 +16,5 @@ Adjust the preset with `with`; your own rules go on `o.SelectorPolicy`.
 
 ## Documentation
 
-- [Providers and presets](https://github.com/steverzag/steverzag-dotnet-querying/blob/main/docs/query-shaper/reference/providers.md): what PostgreSQL runs, measured.
-- [Getting started](https://github.com/steverzag/steverzag-dotnet-querying/blob/main/docs/query-shaper/getting-started.md)
+- [Providers and presets](https://github.com/steverzag/query-shaper/blob/main/docs/query-shaper/reference/providers.md): what PostgreSQL runs, measured.
+- [Getting started](https://github.com/steverzag/query-shaper/blob/main/docs/query-shaper/getting-started.md)
