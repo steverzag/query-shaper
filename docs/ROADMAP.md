@@ -2333,6 +2333,16 @@ reflection where possible, and go through every trick in the book.
     GitHub repositories and pushes, then 1.0.0.
   - [x] 9c. Survey of similar libraries again (2026-12-18; kept out of the docs, owner). One change for 1.0: PropertySelectors targets `net10.0`
     (159, unreleased); `net9.0` went out of support on 2026-11-10.
+  - [ ] 9d. PropertySelectors `1.0.0`: prepared in `property-selectors` (2026-12-18); published first.
+  - [ ] 9e. QueryShaper `1.0.0` and the EF family `10.0.0` (prepared 2026-12-18): no `VersionSuffix`; `VersionPrefix` `1.0.0`, and
+    `10.0.0` for the projects named `Steverzag.QueryShaper.EntityFrameworkCore*`. Ranges from 1.0 pin a major with stable bounds:
+    PropertySelectors `[1.0.0, 2.0.0)` and QueryShaper `[1.0.0, 2.0.0)` (a `-a` upper bound makes the range pre-release, NU5104 with a stable
+    package; with no pre-release bound NuGet admits none). Changelogs dated. Checked against a local pack of PropertySelectors `1.0.0`:
+    all 6 pack with validation against `0.19.2-preview` and no suppressions (the kit has no baseline); Release tests QueryShaper 2184
+    (1 skipped), provider tests 2005; a throwaway app on `.Sqlite` `10.0.0` restores `QueryShaper` `1.0.0` and `PropertySelectors` `1.0.0`.
+    Then: once nuget.org serves PropertySelectors `1.0.0`, pack and push the 6; tag `queryshaper-v1.0.0` and
+    `queryshaper-entityframeworkcore-v10.0.0`; once nuget.org serves them, raise `PackageValidationBaselineVersion` to `1.0.0` (core) and
+    `10.0.0` (EF family, the kit included).
 
 ### Before 1.0 (wanted for the production release)
 

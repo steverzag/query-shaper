@@ -12,7 +12,8 @@ QueryShaper `0.15.0-preview` or PropertySelectors `0.11.0-preview`, or later, it
 
 In this order. Each step points to its section below, which lists the details.
 
-1. Update every Steverzag package to the same release, on the targets and versions in [Requirements](#requirements).
+1. Update every Steverzag package to its first stable release: `1.0.0` for PropertySelectors and QueryShaper, `10.0.0` for
+   the EF packages, whose major follows EF Core's. Targets and versions are in [Requirements](#requirements).
 2. Add your database's provider package (`Steverzag.QueryShaper.EntityFrameworkCore.SqlServer`, `.Sqlite` or
    `.PostgreSql`), and set its preset: `o.QueryPreset = SqlServerPresets.Default.MappedOnly<AppDb>()`. If
    requests name their sources, put the sources in a store with that preset ([Stores](#stores)).
@@ -32,14 +33,14 @@ In this order. Each step points to its section below, which lists the details.
 
 ## Requirements
 
-| Package | Target | Depends on, at least |
-|---|---|---|
-| `Steverzag.PropertySelectors` | .NET 10 | nothing |
-| `Steverzag.QueryShaper` | .NET 10 | `Microsoft.Extensions.DependencyInjection.Abstractions` and `Microsoft.Extensions.Options` 10.0.15 |
-| `Steverzag.QueryShaper.EntityFrameworkCore` | .NET 10 | `Microsoft.EntityFrameworkCore` 10.0.15 |
-| `….Sqlite` | .NET 10 | `Microsoft.EntityFrameworkCore.Sqlite` 10.0.15 |
-| `….SqlServer` | .NET 10 | `Microsoft.EntityFrameworkCore.SqlServer` 10.0.15 |
-| `….PostgreSql` | .NET 10 | `Npgsql.EntityFrameworkCore.PostgreSQL` 10.0.4 |
+| Package | Version | Target | Depends on, at least |
+|---|---|---|---|
+| `Steverzag.PropertySelectors` | 1.0.0 | .NET 10 | nothing |
+| `Steverzag.QueryShaper` | 1.0.0 | .NET 10 | `Steverzag.PropertySelectors` 1.x; `Microsoft.Extensions.DependencyInjection.Abstractions` and `Microsoft.Extensions.Options` 10.0.15 |
+| `Steverzag.QueryShaper.EntityFrameworkCore` | 10.0.0 | .NET 10 | `Steverzag.QueryShaper` 1.x; `Microsoft.EntityFrameworkCore` 10.0.15 |
+| `….Sqlite` | 10.0.0 | .NET 10 | `Microsoft.EntityFrameworkCore.Sqlite` 10.0.15 |
+| `….SqlServer` | 10.0.0 | .NET 10 | `Microsoft.EntityFrameworkCore.SqlServer` 10.0.15 |
+| `….PostgreSql` | 10.0.0 | .NET 10 | `Npgsql.EntityFrameworkCore.PostgreSQL` 10.0.4 |
 
 NuGet raises a lower version of these in your app to the floor; an app pinned below it fails to restore: NU1605, or NU1109 when
 the version comes from central package management with transitive pinning.

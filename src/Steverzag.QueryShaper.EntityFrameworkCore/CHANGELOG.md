@@ -1,15 +1,24 @@
 # Changelog: Steverzag.QueryShaper.EntityFrameworkCore
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
-[SemVer](https://semver.org/) as set by decision 032: while the major is 0, a release that breaks anything bumps the
-minor and an additive or fix-only release bumps the patch. Pre-releases (`0.1.0-preview.N`) may break each other.
-From 1.0, the major follows EF Core's (decision 037).
+[SemVer](https://semver.org/) as set by decision 032. From `10.0.0`, the major follows EF Core's (decision 037); within a
+major, an additive release bumps the minor and a fix-only one bumps the patch. Before that, while the major was 0, a
+release that broke anything bumped the minor.
 
 Every break is listed under **Breaking**, whatever the version. Each release names the EF Core version it builds
 against and the Steverzag.QueryShaper range it depends on. Releases are tagged
 `queryshaper-entityframeworkcore-v<version>`.
 
 ## [Unreleased]
+
+## [10.0.0] - 2026-12-18
+
+The first stable release, with the version moved from `0.19.2-preview` to `10.0.0` so that its major follows EF Core's (decisions 037,
+117). The provider packages and the test kit release at the same version. Built against EF Core 10 (`Microsoft.EntityFrameworkCore`
+10.0.15) on `net10.0`. Depends on Steverzag.QueryShaper `[1.0.0, 2.0.0)`, which depends on Steverzag.PropertySelectors
+`[1.0.0, 2.0.0)`. Package validation passes against `0.19.2-preview`.
+
+Moving from a preview: [Upgrading to 1.0](../../docs/upgrading-to-1.0.md), one guide for every package.
 
 ### Changed
 - An overflow in the database names `Exp()` and `Pow()` beside casts and arithmetic, and lists the request's `Exp()` and `Pow()` calls

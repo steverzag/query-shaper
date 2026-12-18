@@ -1,13 +1,21 @@
 # Changelog: Steverzag.QueryShaper
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
-[SemVer](https://semver.org/) as set by decision 032: while the major is 0, a release that breaks anything bumps the
-minor and an additive or fix-only release bumps the patch. Pre-releases (`0.1.0-preview.N`) may break each other.
+[SemVer](https://semver.org/) as set by decision 032. From `1.0.0`, a release that breaks anything bumps the major, an
+additive one bumps the minor and a fix-only one bumps the patch. Before 1.0, a break bumped the minor.
 
 Every break is listed under **Breaking**, whatever the version. Each release names the Steverzag.PropertySelectors
 range it depends on. Releases are tagged `queryshaper-v<version>`.
 
 ## [Unreleased]
+
+## [1.0.0] - 2026-12-18
+
+The first stable release: the API of `0.19.2-preview`, with the change below, now comes under SemVer. Depends on
+Steverzag.PropertySelectors `[1.0.0, 2.0.0)`, its first stable release. Targets `net10.0` only. Package validation passes
+against `0.19.2-preview`.
+
+Moving from a preview: [Upgrading to 1.0](../../docs/upgrading-to-1.0.md), one guide for every package.
 
 ### Changed
 - On an upload, a blend or in a value of literals only, `Exp`, `Pow`, `Sum` or `Average` that gives a number past a `double`'s range names

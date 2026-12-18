@@ -6,6 +6,12 @@ the EF family's tag, `queryshaper-entityframeworkcore-v<version>`.
 
 ## [Unreleased]
 
+## [10.0.0] - 2026-12-18
+
+The package's first release on nuget.org, at the EF family's `10.0.0` (decision 117). The previews below were packed with the family
+but not published. Built on `net10.0` against xUnit 2.9.2 (`xunit.assert`, `xunit.extensibility.core`); depends on
+Steverzag.QueryShaper.EntityFrameworkCore `10.0.0`.
+
 ### Added
 - `DataErrorProviderTests` checks that an `Exp` that overflows in the database is listed.
 

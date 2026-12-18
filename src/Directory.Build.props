@@ -8,8 +8,10 @@
 
   <PropertyGroup>
     <IsPackable>true</IsPackable>
-    <VersionPrefix>0.19.2</VersionPrefix>
-    <VersionSuffix>preview</VersionSuffix>
+    <!-- Decision 037: the core follows its own SemVer; the EF base, provider packages and kit share one version whose major
+         follows EF Core's (117). -->
+    <VersionPrefix>1.0.0</VersionPrefix>
+    <VersionPrefix Condition="$(MSBuildProjectName.StartsWith('Steverzag.QueryShaper.EntityFrameworkCore'))">10.0.0</VersionPrefix>
     <Authors>steverzag</Authors>
     <Copyright>Copyright (c) 2026 steverzag</Copyright>
     <PackageLicenseExpression>MIT</PackageLicenseExpression>

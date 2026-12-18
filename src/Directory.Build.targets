@@ -1,7 +1,10 @@
 <Project>
-  <!-- Decisions 032.7 and 039.3: a package depends on a released minor of the in-repo library it references, not on the
-       in-repo version. A project sets PinnedReference (the referenced project's file name), PinnedMinVersion (the released
-       version it compiles against) and PinnedUpperBound (exclusive; X.Y.0-a sorts below every X.Y.0 pre-release nuget.org accepts). -->
+  <!-- Decisions 032.7 and 039.3: a package depends on a released version of the in-repo library it references, not on the
+       in-repo version: a minor while the major was 0, the major from 1.0. A project sets PinnedReference (the referenced
+       project's file name), PinnedMinVersion (the released version it compiles against) and PinnedUpperBound (exclusive).
+       From 1.0 the bound is the next major, X.0.0: with no pre-release in either bound, NuGet admits no pre-release, and
+       a pre-release bound would fail the pack (NU5104). Before 1.0 it was X.Y.0-a, which sorts below every X.Y.0
+       pre-release nuget.org accepts. -->
   <PropertyGroup Condition="'$(PinnedReference)' != ''">
     <PinnedVersionRange>[$(PinnedMinVersion), $(PinnedUpperBound))</PinnedVersionRange>
   </PropertyGroup>
@@ -13,7 +16,7 @@
     <Error Condition="'$(_PinnedInRepoVersion)' == ''"
            Text="$(MSBuildProjectName) pins $(PinnedReference), but has no project reference to it." />
     <Error Condition="'$(_PinnedInRepoVersion)' != '' And '$(_PinnedInRepoVersion)' != '$(PinnedMinVersion)'"
-           Text="$(MSBuildProjectName) compiles against $(PinnedReference) $(_PinnedInRepoVersion), but its package would declare $(PinnedVersionRange). Release $(PinnedReference) first, then update PinnedMinVersion (and PinnedUpperBound on a new minor)." />
+           Text="$(MSBuildProjectName) compiles against $(PinnedReference) $(_PinnedInRepoVersion), but its package would declare $(PinnedVersionRange). Release $(PinnedReference) first, then update PinnedMinVersion (and PinnedUpperBound on a new major)." />
     <ItemGroup>
       <_ProjectReferencesWithVersions Condition="'%(Filename)' == '$(PinnedReference)'">
         <ProjectVersion>$(PinnedVersionRange)</ProjectVersion>

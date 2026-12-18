@@ -6,6 +6,11 @@ the EF family's tag, `queryshaper-entityframeworkcore-v<version>`.
 
 ## [Unreleased]
 
+## [10.0.0] - 2026-12-18
+
+The first stable release, at the EF family's `10.0.0` (decision 117). Built against `Npgsql.EntityFrameworkCore.PostgreSQL` 10.0.4 on
+`net10.0`; depends on Steverzag.QueryShaper.EntityFrameworkCore `10.0.0`. Package validation passes against `0.19.2-preview`.
+
 ### Fixed
 - `Round` on a `double` or `float` keeps every digit (decision 158). It went through a cast that keeps 15 significant digits, so
   `123456789.12345678` rounded to 7 places was `123456789.123457`. A value stored just below a half still rounds as written (`2.675` → 2.68),

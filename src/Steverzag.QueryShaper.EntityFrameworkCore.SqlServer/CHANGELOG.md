@@ -6,6 +6,12 @@ the EF family's tag, `queryshaper-entityframeworkcore-v<version>`.
 
 ## [Unreleased]
 
+## [10.0.0] - 2026-12-18
+
+The first stable release, at the EF family's `10.0.0` (decision 117). Built against `Microsoft.EntityFrameworkCore.SqlServer` 10.0.15 on
+`net10.0`; depends on Steverzag.QueryShaper.EntityFrameworkCore `10.0.0`. No changes of its own; package validation passes against
+`0.19.2-preview`.
+
 ## [0.19.2-preview] - 2026-12-18
 
 Built against `Microsoft.EntityFrameworkCore.SqlServer` 10.0.15 on `net10.0`; depends on
