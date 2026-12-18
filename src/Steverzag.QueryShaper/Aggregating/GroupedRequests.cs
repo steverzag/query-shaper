@@ -70,9 +70,9 @@ namespace Steverzag.QueryShaper
 
 			public IQueryable<object?[]> Project(IQueryable<IGrouping<GroupByKeys, T>> groups)
 			{
-				var values = Hidden?.Select(h => (Expression)Expression.Convert(h, typeof(object)))
+				var values = Hidden?.Select(h => (Expression)Expression.Convert(ParameterHolder.Comparable(h), typeof(object)))
 					?? Enumerable.Range(0, Keys.Count).Select(KeyValue)
-						.Concat(_aggregates.Select(a => (Expression)Expression.Convert(a, typeof(object))));
+						.Concat(_aggregates.Select(a => (Expression)Expression.Convert(ParameterHolder.Comparable(a), typeof(object))));
 				var row = Expression.NewArrayInit(typeof(object), values);
 				return groups.Select(Expression.Lambda<Func<IGrouping<GroupByKeys, T>, object?[]>>(row, _group));
 			}

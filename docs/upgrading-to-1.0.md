@@ -187,6 +187,8 @@ Changes with no rename, which a test of yours may notice.
 | The async readers resumed on the caller's synchronization context | `ConfigureAwait(false)` everywhere | Code after `await shaper.TableAsync(…)` in a UI app (WPF, WinForms) is back on its context as usual; only the libraries' own continuations changed. |
 | No trimming annotations | `[RequiresUnreferencedCode]` and `[RequiresDynamicCode]` on the entry points | Decision 128. An app that trims or publishes AOT sees the warnings; the libraries make no AOT promise. |
 | On an upload or a blend, a value .NET couldn't compute for one row was a 500 | What the databases give, or a 400 at the part | Decision 151. `Substring` past the end gives the text there is, as in SQL. A date or a number out of range, or a negative length, is a 400. So is a whole number that overflows, which wrapped around to a wrong number (decision 154). |
+| On an upload or a blend, or in a value of literals only, `Sqrt(-1)`, `Log(0)` or `Exp(1000)` is `NaN` or infinity (a 500 when the app writes it) | A 400 at its part | Decision 157. A value in the data that is already `NaN` or infinite is read as it is. |
+| PostgreSQL: a column or key of `.DateTime` of a `DateTimeOffset` had no `Z` when required, and was off by the session's time zone when nullable or inside `Max`; `UtcDateTime` was a `DateTimeOffset` | A UTC `DateTime`, its JSON ending in `Z` | Decision 156. With `PostgreSqlPresets.Default`. Read such a value as a `DateTime` in UTC. Right in any session time zone. |
 
 ## From an older preview
 

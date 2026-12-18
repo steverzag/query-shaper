@@ -100,7 +100,7 @@ namespace Steverzag.QueryShaper
 					DateTimeOffset instant => ParameterHolder.Parameter(instant.ToUniversalTime(), family.SlotType),
 					var converted => ParameterHolder.Parameter(converted, family.SlotType),
 				};
-			return family.Convert(value);
+			return family.Convert(ParameterHolder.Comparable(value));
 		}
 	}
 

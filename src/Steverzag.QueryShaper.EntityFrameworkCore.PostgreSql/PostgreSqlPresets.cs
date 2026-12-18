@@ -25,7 +25,8 @@ namespace Steverzag.QueryShaper.EntityFrameworkCore
 		/// <c>round(numeric, int)</c>; like every database's <c>ROUND</c>, it rounds a half away from zero. <c>Max</c> and <c>Min</c> of a <see cref="bool"/> run over 1 and 0, and of a
 		/// <see cref="Guid"/> are a request error. Accents are folded with <c>unaccent()</c>, so the database needs the
 		/// <c>unaccent</c> extension for a search that ignores accents. A <see cref="DateTime"/> filter value is sent as the kind its
-		/// field needs (<see cref="QueryPreset.DateTimeKindOf"/>); for a column, <c>MappedOnly</c> reads which from the model.
+		/// field needs (<see cref="QueryPreset.DateTimeKindOf"/>); for a column, <c>MappedOnly</c> reads which from the model. A date past the year 9999, which PostgreSQL holds and .NET can't
+		/// read, is a <see cref="DataError.DateOutOfRange"/>.
 		/// </summary>
 		public static QueryPreset Default { get; } = new()
 		{
@@ -46,7 +47,12 @@ namespace Steverzag.QueryShaper.EntityFrameworkCore
 			FoldAccents = text => Expression.Call(Unaccent, Expression.Property(null, typeof(EF), nameof(EF.Functions)), text),
 			DateTimeKindOf = TimestampKinds.NoModel.Of,
 			ComparableDateTime = TimestampKinds.NoModel.Comparable,
+			RecognizeDataError = DataErrorOf,
 		};
+
+		// A date PostgreSQL holds and .NET can't: Npgsql fails to read it.
+		private static DataError? DataErrorOf(Exception exception)
+			=> exception is InvalidCastException { InnerException: ArgumentOutOfRangeException { ParamName: "ticks" } } ? DataError.DateOutOfRange : null;
 
 		private static Expression Extreme(string function, Expression built) => built.Type == typeof(Guid?)
 			? throw new SelectorParseException($"'{function}' isn't available for a Guid value.", function)

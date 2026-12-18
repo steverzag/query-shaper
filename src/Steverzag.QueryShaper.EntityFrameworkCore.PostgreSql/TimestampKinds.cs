@@ -40,8 +40,10 @@ namespace Steverzag.QueryShaper.EntityFrameworkCore
 					? DateTimeKind.Utc
 					: DateTimeKind.Unspecified;
 
-		// EF sends DateTimeOffset.DateTime as a timestamp in some places and as a timestamptz in others, so no kind of value fits
-		// them all. UtcDateTime is the same moment, always a timestamptz. Npgsql refuses to mix the two, so it stays next to a timestamp.
+		// EF sends DateTimeOffset.DateTime as a timestamp in some places and as a timestamptz in others, and casts the timestamp
+		// back in the session's time zone, so no kind of value fits them all and some values move. UtcDateTime is the same moment,
+		// always a timestamptz. Npgsql refuses to mix the two, so it stays next to a timestamp. EF reads UtcDateTime back as the
+		// DateTimeOffset, unless it passes through a DateTime?.
 		public Expression Comparable(Expression field) => new ClockTimes(this).Rewrite(field);
 
 		private sealed class ClockTimes(TimestampKinds kinds) : ExpressionVisitor
@@ -52,12 +54,14 @@ namespace Steverzag.QueryShaper.EntityFrameworkCore
 			public Expression Rewrite(Expression field)
 			{
 				var rewritten = Visit(field);
-				return _found && !_mixed ? rewritten : field;
+				if (!_found || _mixed)
+					return field;
+				return rewritten.Type == typeof(DateTime) ? Expression.Convert(Expression.Convert(rewritten, typeof(DateTime?)), typeof(DateTime)) : Expression.Convert(rewritten, typeof(DateTime?));
 			}
 
 			protected override Expression VisitMember(MemberExpression node)
 			{
-				if (node.Member.DeclaringType == typeof(DateTimeOffset) && node.Member.Name == nameof(DateTimeOffset.DateTime))
+				if (node.Member.DeclaringType == typeof(DateTimeOffset) && node.Member.Name is nameof(DateTimeOffset.DateTime) or nameof(DateTimeOffset.UtcDateTime))
 				{
 					_found = true;
 					return Expression.Property(Visit(node.Expression)!, nameof(DateTimeOffset.UtcDateTime));

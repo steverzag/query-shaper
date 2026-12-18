@@ -114,10 +114,11 @@ namespace Steverzag.QueryShaper
 		public Func<Expression, DateTimeKind?>? DateTimeKindOf { get; init; }
 
 		/// <summary>
-		/// The form of a <see cref="DateTime"/> field the engine can compare with a client's value, for an engine that can't compare some
-		/// fields as they're written: receives the field's expression, and returns one of the same type that gives the same moment,
-		/// or the field itself. Only comparisons read it, and <see cref="DateTimeKindOf"/> is asked about its result; columns, keys
-		/// and orders keep the field as written. <see langword="null"/> (the default) compares every field as it's written.
+		/// The form of a <see cref="DateTime"/> field the engine can compare with a client's value and read back right, for an engine
+		/// that can't do either with some fields as they're written: receives the field's expression, and returns one of the same type
+		/// that gives the same moment, or the field itself. Filters, cursors, columns, group keys and union columns read it, and
+		/// <see cref="DateTimeKindOf"/> is asked about its result; other orders keep the field as written. <see langword="null"/>
+		/// (the default) reads every field as it's written.
 		/// </summary>
 		public Func<Expression, Expression>? ComparableDateTime { get; init; }
 

@@ -34,6 +34,9 @@ namespace Steverzag.QueryShaper
 		}
 
 		protected override Expression VisitMethodCall(MethodCallExpression node)
+			=> VisitCall(node) is var visited && visited is MethodCallExpression call && call.Method == node.Method ? FiniteNumbers.Of(call, _path) : visited;
+
+		private Expression VisitCall(MethodCallExpression node)
 		{
 			if (RequestPart.TryRead(node, out var part, out var partPath))
 				return At(partPath, part);
@@ -82,7 +85,7 @@ namespace Steverzag.QueryShaper
 		}
 
 		protected override Expression VisitBinary(BinaryExpression node)
-			=> base.VisitBinary(node) is BinaryExpression visited ? CheckedArithmetic.Of(visited) : node;
+			=> base.VisitBinary(node) is BinaryExpression visited ? FiniteNumbers.IsReal(visited.Type) ? FiniteNumbers.Of(visited, _path) : CheckedArithmetic.Of(visited) : node;
 
 		protected override Expression VisitUnary(UnaryExpression node)
 		{

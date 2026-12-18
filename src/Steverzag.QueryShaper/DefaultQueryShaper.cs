@@ -463,12 +463,13 @@ namespace Steverzag.QueryShaper
 					PropertySelector<T> keySelector = field is OrderParameters<T> typed ? typed.Field : field.Field;
 					rowPlan.Key = SelectorExpressions.CreateMemberAccess(rowPlan.Row, keySelector);
 				}
-				return new TableQuery(rowPlan.Columns, rowPlan.Project(OrderTableRows(rows, rowPlan.Order, tieBreaker, stableOrder, inMemory ? [.. rowPlan.OrderNames.Select(o => o.Path)] : null)), rowPlan.InMemory);
+				var ordered = OrderTableRows(rows, rowPlan.Order, tieBreaker, stableOrder, inMemory ? [.. rowPlan.OrderNames.Select(o => o.Path)] : null);
+				return new TableQuery(rowPlan.Columns, WithValues(() => rowPlan.Project(ordered)), rowPlan.InMemory);
 			}
 
 			var plan = GroupedRequests.Plan<T>(request.GroupBy, request.Columns, request.Order, _policy, _options, names, inMemory: true);
-			var groups = Having(rows.GroupBy(plan.Keys), request.Having, plan, names);
-			return new TableQuery(plan.Columns, plan.Project(plan.Order(groups)), plan.InMemory);
+			var groups = Having(WithValues(() => rows.GroupBy(plan.Keys)), request.Having, plan, names);
+			return new TableQuery(plan.Columns, WithValues(() => plan.Project(plan.Order(groups))), plan.InMemory);
 		}
 
 		private IQueryable<IGrouping<GroupByKeys, T>> Having<T>(IQueryable<IGrouping<GroupByKeys, T>> groups, IReadOnlyList<FilterNode> having, GroupedRequests.GroupPlan<T> plan, SelectorNames? names)
@@ -618,7 +619,7 @@ namespace Steverzag.QueryShaper
 					+ $"Configure one that ends in a unique field with ConfigureDefaultOrder<{name}>(…).");
 			}
 			var order = Extend(Extend(requested, defaults), uniqueKey);
-			var keyset = new Keyset<TIn>(order, _options.OrderNulls ?? NullsPosition.Last, variables?.Fingerprint);
+			var keyset = WithValues(() => new Keyset<TIn>(order, _options.OrderNulls ?? NullsPosition.Last, variables?.Fingerprint));
 
 			if (after is not null)
 			{
@@ -635,7 +636,7 @@ namespace Steverzag.QueryShaper
 				Expression.Bind(typeof(CursorRow<TOut>).GetProperty(nameof(CursorRow<TOut>.Keys))!, keys));
 			var select = Expression.Lambda<Func<TIn, CursorRow<TOut>>>(row, parameter);
 
-			var page = rows.OrderBy(order, keyset.Nulls).Take(size + 1).Select(select);
+			var page = keyset.Sort(rows).Take(size + 1).Select(select);
 			return new CursorQuery<TOut>(page, size, keyset.Write);
 		}
 

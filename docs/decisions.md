@@ -6173,11 +6173,42 @@ report shows a wrong number with no sign of it.
 **Context:** 152 gives each field's value one kind. EF sends `AtOffset.DateTime` as a `timestamp` on its own and as a `timestamptz` inside `Max`,
 `If` or `AddDays`, so no kind fits both, and 0.19.1 made those filters a 500.
 **Decision:**
-1. `QueryPreset.ComparableDateTime` gives the form of a field to compare with a value; the core asks it before `DateTimeKindOf`. Filters
-   and `having` use it. Columns, keys and orders keep the field as written. Rows in memory have no preset, so nothing changes there.
+1. `QueryPreset.ComparableDateTime` gives the form of a field to compare with a value; the core asks it before `DateTimeKindOf`. Filters,
+   `having` and cursors use it. Columns, keys and other orders keep the field as written. Rows in memory have no preset, so nothing changes there.
 2. PostgreSQL's preset answers `UtcDateTime`: the same moment there, since a `timestamptz` is read in UTC, and always a `timestamptz`.
 3. Next to a `timestamp` (a column, `.Date` of a `DateTimeOffset`, `Now()`) or a date of unknown kind, the field stays as written: Npgsql refuses to mix
    the two, and those filters worked.
 4. `IDateTimeKinds.Comparable` does it with the model's columns, and returns the field itself by default.
+5. A cursor (N41) sorts by, stores and compares that same form. Changing only the comparison skips rows when the session's time zone isn't UTC,
+   since PostgreSQL then casts `.DateTime` through that zone.
 **Limits:** an aggregate that mixes the two (`Max(If(Paid, ShippedAt.DateTime, PlainColumn))`) is still a 500.
-**Considered:** the same form in cursors, which have a 500 of their own (N41): with a session time zone other than UTC it skipped rows.
+
+### 156: A column or key of a `DateTimeOffset`'s date is a UTC `DateTime` on PostgreSQL (2026-12-17)
+**Status:** accepted (owner, 2026-12-17); built 2026-12-17. Settles N42; amends 155.1.
+**Context:** EF casts `.DateTime` of a nullable `DateTimeOffset`, or one inside `Max` or `First()`, back to `timestamptz` through the session's time
+zone, so a column or key showed it off by that zone's offset when the session wasn't in UTC, with no error. `UtcDateTime` alone came back as a
+`DateTimeOffset`, in a column typed `DateTime`.
+**Decision:**
+1. Columns, group keys and union columns use `ComparableDateTime` too. Other orders keep the field as written: the offset moves every row alike.
+2. PostgreSQL's preset reads `.DateTime` and `UtcDateTime` of a `DateTimeOffset` as `UtcDateTime` through a `DateTime?`: EF then reads the
+   `timestamptz` as a UTC `DateTime`, with no cast through the session's zone.
+3. So every such column or key is a UTC `DateTime` (JSON with `Z`), required or nullable. A required `.DateTime` had no `Z`, and `UtcDateTime`
+   was a `DateTimeOffset`. Predicting where EF casts, to keep those, is what caused the bug.
+**Limits:** next to a `timestamp` (155.3) the field stays as written, so `Max(If(Paid, ShippedAt.DateTime, PlainColumn))` is still off in another
+zone. `ShippedAt.DateTime|Coalesce(CreatedAt)`, with `CreatedAt` a `timestamptz` `DateTime`, is right but comes back as a `DateTimeOffset`.
+
+### 157: A real number computed in C# that is `NaN` or infinite is a 400 (2026-12-18)
+**Status:** accepted (owner, 2026-12-18); built 2026-12-18. Settles N38; extends 154, keeps 142.
+**Context:** `Sqrt` of a negative, `Log` of zero, `Exp(1000)` or `x * 1e308` give `NaN` or infinity in C#, which System.Text.Json refuses: a
+500 in the app. On an upload or a blend that's every such value; on any source, a value of literals only (`Sqrt(-1)`), which QueryShaper
+computes itself, and which SQL Server also refuses as a parameter. SQL Server and PostgreSQL fail the same functions with an error a read
+already turns into a 400.
+**Decision:**
+1. Where 154 checks whole numbers, a `double` or `float` computed from finite values is checked too: `+`, `-`, `*`, `/`, each `Math` function,
+   `Sum` and `Average`. A 400 at the part that has it: `DataError.InvalidArgument` for `NaN`, the logarithm of zero and zero to a negative
+   power (as PostgreSQL), `DataError.Overflow` for any other infinity.
+2. `NaN` or infinity already in the data (a row set's `"NaN"`) is read as it is: the app writes it, or not.
+3. A `let` of literals only is checked as a column is, so its messages are a column's (`Round(2.5, 50 + 49)` names the digits).
+4. SQL Server's preset recognizes its divide-by-zero error (8134), which `Pow(0, -1)` raises, as `InvalidArgument`.
+**Limits:** SQLite gives infinity for `Exp`, `Pow(0, -1)` and `x * 1e308` it computes, and has no way to fail. Literals inside a value a database
+computes (`Real + Sqrt(-1)`) are computed by EF, as in 154: a 500 on SQL Server and SQLite, `NaN` on PostgreSQL. Division by zero stays `null` (142).

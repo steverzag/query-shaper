@@ -24,7 +24,7 @@ namespace Steverzag.QueryShaper
 
 			public IQueryable<object?[]> Project(IQueryable<T> rows)
 			{
-				var projected = (Hidden ?? Values).Select(v => (Expression)Expression.Convert(v, typeof(object))).ToList();
+				var projected = (Hidden ?? Values).Select(v => (Expression)Expression.Convert(ParameterHolder.Comparable(v), typeof(object))).ToList();
 				if (Key is not null)
 				{
 					var key = Expression.Convert(Key, typeof(object));

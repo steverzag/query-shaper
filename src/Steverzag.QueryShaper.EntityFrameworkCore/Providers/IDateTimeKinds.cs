@@ -22,7 +22,8 @@ namespace Steverzag.QueryShaper.EntityFrameworkCore
 		DateTimeKind? Of(Expression field);
 
 		/// <summary>
-		/// The form of a field the database can compare with a value, for <see cref="QueryPreset.ComparableDateTime"/>. The field itself by default.
+		/// The form of a field the database can compare with a value and read back right, for <see cref="QueryPreset.ComparableDateTime"/>.
+		/// The field itself by default.
 		/// </summary>
 		/// <param name="field">The field's expression.</param>
 		/// <returns>An expression of the same type that gives the same moment.</returns>

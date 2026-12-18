@@ -10,9 +10,16 @@ range it depends on. Releases are tagged `queryshaper-v<version>`.
 ## [Unreleased]
 
 ### Added
-- `QueryPreset.ComparableDateTime` (decision 155): the form of a `DateTime` field a database can compare with a filter value.
+- `QueryPreset.ComparableDateTime` (decision 155): the form of a `DateTime` field a database can compare with a filter value or a cursor's.
+
+### Changed
+- A real number computed from finite ones that is `NaN` or infinite, on an upload, a blend or in a value of literals only, is a 400 at its
+  part (decision 157): `Sqrt(-1)`, `Log(0)`, `Exp(1000)`, `x * 1e308`, an overflowing `Sum`. It was `NaN` or infinity, which System.Text.Json
+  refuses: a 500 in the app. A `let` of literals only gets a column's message.
+- `QueryPreset.ComparableDateTime` is read for columns, group keys and union columns too (decision 156), so a database can read them back right.
 
 ### Fixed
+- A cursor ordered by `UtcDateTime` of a `DateTimeOffset` works on PostgreSQL. It was a 500 on the first page that has a next one.
 - On an upload or a blend, a value out of range in a filter, `having`, key or order has the place of that part as its path
   (`filters[1].field`, `having[0].field`, `groupBy[1]`, `order[0].field`), as a wrong selector there does. It was only the list: `filters`. A column
   of a table that uses `Previous` or `Next` has its place too.

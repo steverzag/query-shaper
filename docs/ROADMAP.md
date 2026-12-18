@@ -2562,11 +2562,16 @@ reflection where possible, and go through every trick in the book.
       `In` on a nullable one, is a 500 in every form. EF casts it back to `timestamptz` in some places and not in others, so no single kind is right.
       `UtcDateTime` is the same time there and never fails: reading `.DateTime` as it, in filters, fixed all 52 failing cases of a grid of
       about 850 and changed no other result.
-    - [ ] **N38** (rough edge): `NaN` and infinity, computed in memory or from literals only, can't be written by `System.Text.Json`: a 500 in the app.
-    - [ ] **N39** (rough edge), PostgreSQL: a date it can hold and .NET can't (`CreatedAt|AddYears(9000)`) is a 500 (`InvalidCastException`).
+    - [x] **N38** (rough edge, built 2026-12-18, 157): `NaN` and infinity, computed in memory or from literals only, can't be written by `System.Text.Json`: a 500 in the app.
+      Now a 400 at its part, as on SQL Server and PostgreSQL; SQL Server's `Pow(0, -1)` (8134) too. Left: SQLite's own infinity, literals inside a database's value.
+    - [x] **N39** (rough edge, built 2026-12-18), PostgreSQL: a date it can hold and .NET can't (`CreatedAt|AddYears(9000)`) is a 500 (`InvalidCastException`).
+      Now a 400 (`DateOutOfRange`): the preset's `RecognizeDataError` knows Npgsql's read failure (an `InvalidCastException` over `ticks`).
     - [x] **N40** is R40.
-    - [ ] **N41** (found here while building N37; old, not in the demos), PostgreSQL: a cursor ordered by `UtcDateTime`, or by `.DateTime` of a nullable
-      `DateTimeOffset`, is a 500 on the second page. N37's rewrite isn't the fix: with a session time zone other than UTC it skips rows.
+    - [x] **N41** (found here and built 2026-12-17, 155.5; old, not in the demos), PostgreSQL: a cursor ordered by `UtcDateTime`, or by `.DateTime` of a nullable
+      `DateTimeOffset`, was a 500.
+    - [x] **N42** (found here and built 2026-12-17, 156; old, wrong values), PostgreSQL with a session time zone other than UTC: a column or key with `.DateTime` of
+      a nullable `DateTimeOffset`, or inside `Max` or `First()`, was off by the zone's offset. EF casts it to `timestamptz`, which reads it in the session's zone.
+      Such columns and keys are now a UTC `DateTime`; a required one had no `Z`, and `UtcDateTime` was a `DateTimeOffset`.
   - [ ] 8d. Brief `shapely-lens` and `shapely-shop` (both on PropertySelectors `0.11.0-preview` / QueryShaper
     `0.15.0-preview`): the upgrade guide `docs/upgrading-to-1.0.md` covers every change since; Lens must set
     `MaxBlendSides` for its blends (122). Findings logged in their ROADMAP sections.

@@ -21,14 +21,14 @@ namespace Steverzag.QueryShaper
 			: this(null, order.Select(o => (o.Field.ToString(), o.Direction)).ToList(), nulls, variables)
 		{
 			var parameter = _parameter;
-			_order = [.. order.Select(o => (SelectorExpressions.CreateMemberAccess(parameter, o.Field), o.Direction))];
+			_order = [.. order.Select(o => (ParameterHolder.Comparable(SelectorExpressions.CreateMemberAccess(parameter, o.Field)), o.Direction))];
 			Types = [.. Keys(_parameter).Select(k => k.Key.Type)];
 		}
 
 		public Keyset(ParameterExpression parameter, IReadOnlyList<(Expression Value, OrderDirection Direction, string Name)> order, NullsPosition nulls, string? variables = null)
 			: this(parameter, order.Select(o => (o.Name, o.Direction)).ToList(), nulls, variables)
 		{
-			_order = [.. order.Select(o => (o.Value, o.Direction))];
+			_order = [.. order.Select(o => (ParameterHolder.Comparable(o.Value), o.Direction))];
 			Types = [.. Keys(_parameter).Select(k => k.Key.Type)];
 		}
 
@@ -81,7 +81,7 @@ namespace Steverzag.QueryShaper
 					var term = equalSoFar is null ? beyond : Expression.AndAlso(equalSoFar, beyond);
 					any = any is null ? term : Expression.OrElse(any, term);
 				}
-				var equal = Expression.Equal(key, Value(values[i], key.Type));
+				var equal = Expression.Equal(key, Value(values[i], key));
 				equalSoFar = equalSoFar is null ? equal : Expression.AndAlso(equalSoFar, equal);
 			}
 
@@ -103,13 +103,17 @@ namespace Steverzag.QueryShaper
 				writer.WriteStartArray("k");
 				for (var i = 0; i < Types.Count; i++)
 				{
-					JsonSerializer.Serialize(writer, values[i], Types[i]);
+					JsonSerializer.Serialize(writer, Written(values[i], Types[i]), Types[i]);
 				}
 				writer.WriteEndArray();
 				writer.WriteEndObject();
 			}
 			return Base64Url.EncodeToString(stream.ToArray());
 		}
+
+		// A provider can read a DateTime computed from a DateTimeOffset as the DateTimeOffset it comes from.
+		private static object? Written(object? value, Type type)
+			=> value is DateTimeOffset moment && (Nullable.GetUnderlyingType(type) ?? type) == typeof(DateTime) ? moment.UtcDateTime : value;
 
 		public IReadOnlyList<object?> Read(string cursor)
 		{
@@ -187,7 +191,7 @@ namespace Steverzag.QueryShaper
 				(true, false) => ExpressionType.LessThan,
 				(true, true) => ExpressionType.LessThanOrEqual,
 			};
-			return Compare(key, Value(value, key.Type), kind);
+			return Compare(key, Value(value, key), kind);
 		}
 
 		private static Expression Compare(Expression key, Expression value, ExpressionType kind)
@@ -221,8 +225,9 @@ namespace Steverzag.QueryShaper
 
 		private static bool IsBool(Type type) => (Nullable.GetUnderlyingType(type) ?? type) == typeof(bool);
 
-		private static Expression Value(object? value, Type type)
-			=> value is null || IsBool(type) ? Expression.Constant(value, type) : ParameterHolder.Parameter(value, type);
+		private static Expression Value(object? value, Expression key)
+			=> value is null || IsBool(key.Type) ? Expression.Constant(value, key.Type)
+				: ParameterHolder.Parameter(value is DateTime { Kind: DateTimeKind.Unspecified } date ? ParameterHolder.For(key, date) : value, key.Type);
 
 		private static string Hash(string text)
 			=> Base64Url.EncodeToString(SHA256.HashData(Encoding.UTF8.GetBytes(text)).AsSpan(0, 9));

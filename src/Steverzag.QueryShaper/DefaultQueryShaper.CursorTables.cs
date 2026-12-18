@@ -140,16 +140,16 @@ namespace Steverzag.QueryShaper
 				throw new InvalidOperationException(NoUniqueKey(typeof(T)));
 			}
 			var order = Extend(Extend(plan.Order, defaults), uniqueKey);
-			var keyset = new Keyset<T>(order, _options.OrderNulls ?? NullsPosition.Last, variables?.Fingerprint);
+			var keyset = WithValues(() => new Keyset<T>(order, _options.OrderNulls ?? NullsPosition.Last, variables?.Fingerprint));
 			if (after is not null)
 			{
 				var values = Within("page.after", () => keyset.Read(after));
 				rows = rows.Where(WithValues(() => keyset.After(values)));
 			}
 
-			var read = (plan.Hidden ?? plan.Values).Concat(keyset.Keys(plan.Row).Select(k => k.Key)).Select(v => (Expression)Expression.Convert(v, typeof(object)));
+			var read = WithValues(() => (plan.Hidden ?? plan.Values).Select(ParameterHolder.Comparable).Concat(keyset.Keys(plan.Row).Select(k => k.Key)).Select(v => (Expression)Expression.Convert(v, typeof(object))).ToList());
 			var select = Expression.Lambda<Func<T, object?[]>>(Expression.NewArrayInit(typeof(object), read), plan.Row);
-			var page = rows.OrderBy(order, keyset.Nulls).Take(size + 1).Select(select);
+			var page = keyset.Sort(rows).Take(size + 1).Select(select);
 			return new CursorTableQuery(plan.Columns, page, size, (plan.Hidden ?? plan.Values).Count, keyset.Write, plan.InMemory);
 		}
 
@@ -175,15 +175,15 @@ namespace Steverzag.QueryShaper
 				}
 			}
 
-			var keyset = new Keyset<IGrouping<GroupByKeys, T>>(plan.Group, plan.Orders, _options.OrderNulls ?? NullsPosition.Last, variables?.Fingerprint);
-			var groups = Having(rows.GroupBy(plan.Keys), request.Having, plan, names);
+			var keyset = WithValues(() => new Keyset<IGrouping<GroupByKeys, T>>(plan.Group, plan.Orders, _options.OrderNulls ?? NullsPosition.Last, variables?.Fingerprint));
+			var groups = Having(WithValues(() => rows.GroupBy(plan.Keys)), request.Having, plan, names);
 			if (after is not null)
 			{
 				var values = Within("page.after", () => keyset.Read(after));
 				groups = groups.Where(WithValues(() => keyset.After(values)));
 			}
 
-			var read = plan.Values.Concat(keyset.Keys(plan.Group).Select(k => k.Key)).Select(v => (Expression)Expression.Convert(v, typeof(object)));
+			var read = WithValues(() => plan.Values.Select(ParameterHolder.Comparable).Concat(keyset.Keys(plan.Group).Select(k => k.Key)).Select(v => (Expression)Expression.Convert(v, typeof(object))).ToList());
 			var select = Expression.Lambda<Func<IGrouping<GroupByKeys, T>, object?[]>>(Expression.NewArrayInit(typeof(object), read), plan.Group);
 			var page = keyset.Sort(groups).Take(size + 1).Select(select);
 			return new CursorTableQuery(plan.Columns, page, size, plan.Values.Count, keyset.Write, plan.InMemory);

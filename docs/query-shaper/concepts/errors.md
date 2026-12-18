@@ -65,9 +65,11 @@ columns[1].
   square root of a negative number, the logarithm of zero, a negative length).
 - The SQL standard's codes (`SQLSTATE` `22003`, `22008`, `22011`, `2201E`, `2201F`) and .NET's own (`OverflowException`, date arithmetic past
   `DateTime.MaxValue`) are recognized everywhere. A preset recognizes its database's own errors with
-  `RecognizeDataError` (SQL Server's error numbers are in `SqlServerPresets.Default`).
-- In memory (row sets, a blend's top layer), these are a 400 at the part that has it (`columns[1]`, `filters[1].field`). A square root or a logarithm is the
-  exception: there it's .NET's `NaN` or infinity.
+  `RecognizeDataError` (SQL Server's error numbers are in `SqlServerPresets.Default`; `PostgreSqlPresets.Default` recognizes a date past the
+  year 9999, which PostgreSQL holds and .NET can't read).
+- In memory (row sets, a blend's top layer), these are a 400 at the part that has it (`columns[1]`, `filters[1].field`). So is a real number computed
+  from finite ones that is `NaN` or infinite (`Sqrt(-1)`, `Exp(1000)`), there and in a value of literals only on any source. `NaN` or infinity
+  already in the data is read as it is.
 - A `let` value computed in memory maps the same way, at its path (`let.far`).
 - **Division by zero isn't an error:** it gives `null`, in memory and in every database. `Sum` skips nulls, so `Sum(Price / 0)` is `0`.
 - A query you run yourself, outside the readers, gets the provider's exception. SQLite rarely fails at all: arithmetic

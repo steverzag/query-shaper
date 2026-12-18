@@ -62,6 +62,44 @@ namespace Steverzag.QueryShaper.EntityFrameworkCore.Specification.Tests
 			nameof(Moment.Duration), nameof(Moment.MaybeDuration), "MaybeAt|AddDays(1)", "At > DateTime(\"2025-01-01T00:00:00Z\")",
 		];
 
+		/// <summary>Finding N41: dates computed from a <see cref="DateTimeOffset"/>, where the preset allows them, as a row's order and as a group's.</summary>
+		[Theory]
+		[InlineData("AtOffset.UtcDateTime", false)]
+		[InlineData("AtOffset.UtcDateTime|AddDays(1)", false)]
+		[InlineData("AtOffset.DateTime", false)]
+		[InlineData("MaybeAtOffset.DateTime", false)]
+		[InlineData("MaybeAtOffset.DateTime|AddDays(1)", false)]
+		[InlineData("Max(AtOffset.UtcDateTime)", true)]
+		[InlineData("Max(MaybeAtOffset.DateTime)", true)]
+		public async Task DatesOfAnOffset_WalkInTheTablesOrder(string field, bool grouped)
+		{
+			await using var context = fixture.CreateContext();
+			var shaper = new ServiceCollection()
+				.AddQueryShaper<NoConfiguration>(o => (o.OrderNulls, o.QueryPreset) = (NullsPosition.Last, fixture.Preset.MappedOnly(context.Model)))
+				.BuildServiceProvider().GetRequiredService<IQueryShaper>();
+			var member = field.Contains("UtcDateTime", StringComparison.Ordinal) ? "AtOffset.UtcDateTime" : "AtOffset.DateTime";
+			if (Record.Exception(() => shaper.Policy.Parse<Moment>(member)) is not null || fixture.Preset.UnsortableTypes.Contains(typeof(DateTimeOffset)))
+				return;
+
+			var request = grouped
+				? new TableRequest { GroupBy = ["Id"], Columns = ["Count()"], Order = [new TableOrder(field), new TableOrder(0)] }
+				: new TableRequest { Columns = ["Id"], Order = [new TableOrder(field), new TableOrder("Id")] };
+			var expected = (await shaper.TableAsync(context.Moments, request)).Rows.Select(r => r[0]).ToList();
+
+			var walked = new List<object?>();
+			string? after = null;
+			do
+			{
+				var page = await shaper.CursorTableAsync(context.Moments, request with { Page = new PageRequest(Size: 1) { After = after } });
+				walked.AddRange(page.Rows.Select(r => r[0]));
+				after = page.NextCursor;
+			}
+			while (after is not null && walked.Count <= expected.Count);
+
+			Assert.NotEmpty(expected);
+			Assert.Equal(expected, walked);
+		}
+
 		[Theory]
 		[MemberData(nameof(ScalarFields))]
 		public async Task Scalars_WalkInTheDatabasesOrder(string field)

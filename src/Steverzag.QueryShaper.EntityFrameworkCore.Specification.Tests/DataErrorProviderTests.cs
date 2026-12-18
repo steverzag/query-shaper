@@ -36,6 +36,51 @@ namespace Steverzag.QueryShaper.EntityFrameworkCore.Specification.Tests
 			Assert.Equal(DateDetail + " The request's date functions: 'At|AddYears(300000)' at columns[1].", ex.Detail);
 		}
 
+		/// <summary>Finding N39: a date the database holds and .NET can't.</summary>
+		[Theory]
+		[InlineData("At|AddYears(9000)")]
+		[InlineData("MaybeAt|AddYears(9000)")]
+		[InlineData("AtOffset|AddYears(9000)")]
+		public async Task ADatePastDotNetsRange_IsARequestError(string column)
+		{
+			if (!fixture.FailsOnDateOutOfRange)
+				return;
+
+			await using var context = fixture.CreateContext();
+			var table = new TableRequest { Columns = ["Id", column] };
+
+			var ex = await Assert.ThrowsAsync<QueryRequestException>(() => Shaper().TableAsync(context.Moments, table));
+
+			Assert.Equal(DateDetail + $" The request's date functions: '{column}' at columns[1].", ex.Detail);
+		}
+
+		/// <summary>Finding N38: a value of literals only is computed in C#, where NaN and infinity aren't an error, and is a 400 as on a database.</summary>
+		[Theory]
+		[InlineData("Sqrt(-1)", "A function got a value it can't take, such as the square root of a negative number, the logarithm of zero, or a negative length in Substring().")]
+		[InlineData("Log(0)", "A function got a value it can't take, such as the square root of a negative number, the logarithm of zero, or a negative length in Substring().")]
+		[InlineData("Exp(1000)", "A value is out of range: a cast (ToInt(), ToLong()) or the arithmetic gives a number that doesn't fit its type.")]
+		public async Task ARealLiteralThatIsNaNOrInfinite_IsARequestError(string column, string detail)
+		{
+			await using var context = fixture.CreateContext();
+
+			var ex = await Assert.ThrowsAsync<QueryRequestException>(() => Shaper().TableAsync(context.Scalars, new TableRequest { Columns = ["Id", column] }));
+
+			Assert.Equal(("columns[1]", detail), (ex.Path, ex.Detail));
+		}
+
+		[Fact]
+		public async Task ZeroToANegativePower_InTheDatabase_IsARequestError()
+		{
+			if (!fixture.FailsOnOverflow)
+				return;
+
+			await using var context = fixture.CreateContext();
+
+			var ex = await Assert.ThrowsAsync<QueryRequestException>(() => Shaper().TableAsync(context.Scalars, new TableRequest { Columns = ["Id", "Pow(Real - Real, -1)"] }));
+
+			Assert.StartsWith("In the database, a function got a value it can't take", ex.Detail);
+		}
+
 		[Fact]
 		public async Task ComputedDigitsOutOfRange_WhereNoRowIsRead_AreARequestError()
 		{

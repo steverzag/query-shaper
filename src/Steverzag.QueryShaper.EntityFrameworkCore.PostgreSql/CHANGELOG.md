@@ -6,9 +6,19 @@ the EF family's tag, `queryshaper-entityframeworkcore-v<version>`.
 
 ## [Unreleased]
 
+### Breaking
+- A column or group key of `.DateTime` or `UtcDateTime` of a `DateTimeOffset` is a UTC `DateTime` (decision 156), so its JSON ends in `Z`. A required
+  one's `.DateTime` had no `Z`, and `UtcDateTime` was a `DateTimeOffset` (`+00:00`) in a column typed `DateTime`. Upgrade notes: code that reads
+  such a value as a `DateTimeOffset`, or a client that compares the text, reads a `DateTime` in UTC.
+
 ### Fixed
+- A column or group key of `.DateTime` of a nullable `DateTimeOffset`, or inside `Max` or `First()`, is right when the session's time zone isn't
+  UTC (decision 156). It was off by that zone's offset. So is `If(Paid, ShippedAt.DateTime, CreatedAt)`, a 500 before.
 - A filter on `.DateTime` of a `DateTimeOffset` inside `Max`, `If` or `AddDays`, or with `In` on a nullable one, works (decision 155). It was a 500
   in every form since `0.19.1-preview`. So does one next to a `timestamptz` column, as in `If(Paid, ShippedAt.DateTime, CreatedAt)`.
+- A cursor ordered by `.DateTime` of a nullable `DateTimeOffset` works. It was a 500 on the second page.
+- A date PostgreSQL holds and .NET can't, past the year 9999 (`CreatedAt|AddYears(9000)`), is a 400 that names the request's date functions
+  (`RecognizeDataError`). It was a 500.
 
 ## [0.19.1-preview] - 2026-12-17
 

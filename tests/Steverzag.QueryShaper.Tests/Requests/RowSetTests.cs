@@ -536,6 +536,54 @@ namespace Steverzag.QueryShaper.Tests.Requests
 			Assert.Equal(path, ex.Path);
 		}
 
+		private const string Overflow = "A value is out of range: a cast (ToInt(), ToLong()) or the arithmetic gives a number that doesn't fit its type.";
+		private const string Invalid = "A function got a value it can't take, such as the square root of a negative number, the logarithm of zero, or a negative length in Substring().";
+
+		private static readonly RowSet RealRows = new(["N", "Bad"], [["-1", "NaN"], ["0", "Infinity"], ["1000", "1"]]);
+
+		/// <summary>Finding N38: a real number computed from finite ones that is NaN or infinite is a 400 at its part, as on a database.</summary>
+		[Theory]
+		[InlineData("columns[1]", Invalid, """ "columns": ["N", "N|ParseDouble()|Sqrt()"] """)]
+		[InlineData("columns[1]", Invalid, """ "columns": ["N", "N|ParseDecimal()|Sqrt()"] """)]
+		[InlineData("columns[1]", Invalid, """ "columns": ["N", "N|ParseDouble()|Log()"] """)]
+		[InlineData("columns[1]", Invalid, """ "columns": ["N", "N|ParseDouble()|Log10()"] """)]
+		[InlineData("columns[1]", Invalid, """ "columns": ["N", "Pow(N|ParseDouble(), 0.5)"] """)]
+		[InlineData("columns[1]", Invalid, """ "columns": ["N", "Pow(N|ParseDouble(), -1)"] """)]
+		[InlineData("columns[1]", Invalid, """ "columns": ["N", "(N|ParseDouble() + 1001)|Asin()"] """)]
+		[InlineData("columns[1]", Overflow, """ "columns": ["N", "N|ParseDouble()|Exp()"] """)]
+		[InlineData("columns[1]", Overflow, """ "columns": ["N", "Pow(N|ParseDouble(), 400)"] """)]
+		[InlineData("columns[1]", Overflow, """ "columns": ["N", "N|ParseDouble() * 1e308 * 10"] """)]
+		[InlineData("columns[1]", Overflow, """ "columns": ["N", "N|ParseDouble() / 1e-308"] """)]
+		[InlineData("columns[0]", Invalid, """ "columns": ["Sqrt(-1)"] """)]
+		[InlineData("columns[0]", Overflow, """ "columns": ["Exp(1000)"] """)]
+		[InlineData("let.x", Invalid, """ "let": { "x": "Log(0)" }, "columns": ["N", ":x"] """)]
+		[InlineData("filters[0].field", Invalid, """ "columns": ["N"], "filters": [{ "field": "N|ParseDouble()|Sqrt()", "condition": "GreaterThan", "value": 0 }] """)]
+		[InlineData("groupBy[0]", Overflow, """ "groupBy": ["N|ParseDouble()|Exp()"], "columns": ["Count()"] """)]
+		[InlineData("columns[0]", Overflow, """ "groupBy": ["1"], "columns": ["Sum(N|ParseDouble() * 1e306)"] """)]
+		[InlineData("columns[0]", Overflow, """ "groupBy": ["1"], "columns": ["Average(N|ParseDouble() * 1e306)"] """)]
+		public async Task ARealNumberThatIsNaNOrInfinite_IsARequestError_AtItsPart(string path, string detail, string rest)
+		{
+			var ex = await Rejected($$"""{ "dataSource": { "rowSet": "reals" }, {{rest}} }""", Context(("reals", RealRows)));
+
+			Assert.Equal((path, detail), (ex.Path, ex.Detail));
+		}
+
+		[Fact]
+		public async Task ANaNOrInfinityInTheData_IsReadAsItIs()
+		{
+			var page = await Table("""{ "dataSource": { "rowSet": "reals" }, "columns": ["Bad|ParseDouble()", "Bad|ParseDouble() * 2", "Bad|ParseDouble()|Sqrt()"] }""", Context(("reals", RealRows)));
+
+			Assert.Equal([[double.NaN, double.NaN, double.NaN], [double.PositiveInfinity, double.PositiveInfinity, double.PositiveInfinity], [1d, 2d, 1d]], Rows(page));
+		}
+
+		[Fact]
+		public async Task AFiniteRealNumber_IsComputedAsBefore()
+		{
+			var page = await Table("""{ "dataSource": { "rowSet": "reals" }, "columns": ["N|ParseDouble()|Exp()", "(N|ParseDouble() + 1)|Sqrt()", "N|ParseDouble() / 0"], "filters": [{ "field": "N", "condition": "Equals", "value": "0" }] }""", Context(("reals", RealRows)));
+
+			Assert.Equal([[1d, 1d, null]], Rows(page));
+		}
+
 		[Fact]
 		public async Task AWholeNumberInRange_IsComputedAsBefore()
 		{

@@ -93,6 +93,52 @@ namespace Steverzag.QueryShaper.EntityFrameworkCore.Specification.Tests
 			Assert.Equal([2, 2, 2], counts);
 		}
 
+		private static readonly Dictionary<string, Func<Moment, DateTime?>> FromOffsets = new()
+		{
+			["AtOffset.DateTime"] = m => m.AtOffset.DateTime,
+			["AtOffset.UtcDateTime"] = m => m.AtOffset.UtcDateTime,
+			["MaybeAtOffset.DateTime"] = m => m.MaybeAtOffset?.DateTime,
+			["MaybeAtOffset.DateTime|AddDays(1)"] = m => m.MaybeAtOffset?.DateTime.AddDays(1),
+			["MaybeAtOffset.DateTime|Coalesce(AtOffset.DateTime)"] = m => m.MaybeAtOffset?.DateTime ?? m.AtOffset.DateTime,
+			["Max(AtOffset.DateTime)"] = m => m.AtOffset.DateTime,
+			["Min(MaybeAtOffset.DateTime)"] = m => m.MaybeAtOffset?.DateTime,
+		};
+
+		/// <summary>
+		/// Finding N42: a column or a key computed from a <see cref="DateTimeOffset"/> is a <see cref="DateTime"/> of the clock
+		/// time the provider keeps, where the preset allows the field.
+		/// </summary>
+		[Theory]
+		[InlineData("AtOffset.DateTime")]
+		[InlineData("AtOffset.UtcDateTime")]
+		[InlineData("MaybeAtOffset.DateTime")]
+		[InlineData("MaybeAtOffset.DateTime|AddDays(1)")]
+		[InlineData("MaybeAtOffset.DateTime|Coalesce(AtOffset.DateTime)")]
+		[InlineData("Max(AtOffset.DateTime)")]
+		[InlineData("Min(MaybeAtOffset.DateTime)")]
+		public async Task AColumnOrKey_OfAnOffsetsDateTime_IsTheDateTimeRead(string field)
+		{
+			await using var context = fixture.CreateContext();
+			var shaper = Shaper(context);
+			if (Record.Exception(() => shaper.Policy.Parse<Moment>("AtOffset.DateTime")) is not null)
+				return;
+
+			var rows = context.Moments.AsEnumerable().OrderBy(m => m.Id).ToList();
+			var expected = rows.Select(FromOffsets[field]).ToList();
+			var grouped = field.StartsWith('M') && field.Contains('(') && !field.Contains('|');
+
+			var columns = await shaper.TableAsync(context.Moments, grouped
+				? new TableRequest { GroupBy = ["Id"], Columns = [field], Order = [new TableOrder("Id")] }
+				: new TableRequest { Columns = ["Id", field], Order = [new TableOrder("Id")] });
+			Assert.Equal(expected, columns.Rows.Select(r => r[1] is null ? (DateTime?)null : Assert.IsType<DateTime>(r[1])));
+
+			if (!grouped)
+			{
+				var keys = await shaper.TableAsync(context.Moments, new TableRequest { GroupBy = [field], Columns = ["Count()"] });
+				Assert.Equal(expected.Distinct().Order(), keys.Rows.Select(r => r[0] is null ? (DateTime?)null : Assert.IsType<DateTime>(r[0])).Order());
+			}
+		}
+
 		/// <summary>Finding N37: an aggregate of a <see cref="DateTimeOffset"/>'s clock time, where the preset allows it.</summary>
 		[Theory]
 		[InlineData("Max(AtOffset.DateTime)")]

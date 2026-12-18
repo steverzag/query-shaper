@@ -111,7 +111,8 @@ namespace Steverzag.QueryShaper
 			object? result;
 			try
 			{
-				result = Expression.Lambda<Func<object?>>(Expression.Convert(CheckedArithmetic.Instance.Visit(value)!, typeof(object))).Compile()();
+				var computed = QueryFinder.Reads(value) ? value : CheckedValues.WrapValue(value, name);
+				result = Expression.Lambda<Func<object?>>(Expression.Convert(CheckedArithmetic.Instance.Visit(computed)!, typeof(object))).Compile()();
 			}
 			catch (Exception ex) when (ex is ArgumentException or FormatException or OverflowException or ArithmeticException or InvalidOperationException)
 			{
@@ -137,6 +138,24 @@ namespace Steverzag.QueryShaper
 			protected override Expression VisitParameter(ParameterExpression node)
 			{
 				Found |= node == parameter;
+				return node;
+			}
+		}
+
+		private sealed class QueryFinder : ExpressionVisitor
+		{
+			private bool _found;
+
+			public static bool Reads(Expression value)
+			{
+				var finder = new QueryFinder();
+				finder.Visit(value);
+				return finder._found;
+			}
+
+			protected override Expression VisitConstant(ConstantExpression node)
+			{
+				_found |= node.Value is IQueryable;
 				return node;
 			}
 		}

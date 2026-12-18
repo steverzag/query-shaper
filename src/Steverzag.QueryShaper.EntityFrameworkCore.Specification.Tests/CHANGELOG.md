@@ -8,6 +8,10 @@ the EF family's tag, `queryshaper-entityframeworkcore-v<version>`.
 
 ### Added
 - `DateTimeFilterProviderTests` covers `.DateTime` of a `DateTimeOffset` inside functions, with `In` and in `having`.
+- `CursorPaginationProviderTests` covers dates computed from a `DateTimeOffset`.
+- `DateTimeFilterProviderTests` checks that a column or key computed from a `DateTimeOffset` is a `DateTime`.
+- `DataErrorProviderTests` covers a date the database holds and .NET can't (past the year 9999), a real literal that is `NaN` or infinite, and
+  zero to a negative power.
 - A negative `Substring` length on a column with a maximum length, and a `decimal` that .NET can't hold, are in the suite. The `Scalar` entity
   has a `Label` column for it.
 

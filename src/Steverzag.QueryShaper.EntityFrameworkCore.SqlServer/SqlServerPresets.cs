@@ -63,7 +63,7 @@ namespace Steverzag.QueryShaper.EntityFrameworkCore
 		{
 			SqlException { Number: 8115 or 232 or 220 } => DataError.Overflow,
 			SqlException { Number: 517 } => DataError.DateOutOfRange,
-			SqlException { Number: 536 or 537 or 3623 } => DataError.InvalidArgument,
+			SqlException { Number: 536 or 537 or 3623 or 8134 } => DataError.InvalidArgument,
 			// A decimal(38) the server computed and .NET's decimal can't hold.
 			SqlTypeException when !exception.Message.Contains(nameof(SqlDateTime), StringComparison.Ordinal) => DataError.Overflow,
 			_ => null,

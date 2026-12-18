@@ -60,7 +60,7 @@ namespace Steverzag.QueryShaper.Linq
 			for (int i = 0; i < groupByParameters.Count; i++)
 			{
 				var groupBySelector = groupByParameters[i];
-				var groupByExp = SelectorExpressions.CreateMemberAccess(param, groupBySelector);
+				var groupByExp = ParameterHolder.Comparable(SelectorExpressions.CreateMemberAccess(param, groupBySelector));
 
 				var bindExpression = Expression.Bind(typeof(GroupByKeys).GetProperty(GroupByKeyPrefix + i)!, Expression.Convert(groupByExp, typeof(object)));
 				groupKeysBindings.Add(bindExpression);

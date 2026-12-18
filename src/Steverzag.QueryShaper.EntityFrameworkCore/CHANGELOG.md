@@ -12,7 +12,8 @@ against and the Steverzag.QueryShaper range it depends on. Releases are tagged
 ## [Unreleased]
 
 ### Added
-- `IDateTimeKinds.Comparable` (decision 155): the form of a field to compare with a filter value, with the columns of the model `MappedOnly` reads.
+- `IDateTimeKinds.Comparable` (decisions 155, 156): the form of a field to compare with a filter value and to read in a column or key, with the
+  columns of the model `MappedOnly` reads.
 
 ## [0.19.1-preview] - 2026-12-17
 
