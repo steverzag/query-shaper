@@ -58,7 +58,7 @@ namespace Steverzag.QueryShaper.EntityFrameworkCore.Specification.Tests
 		[Theory]
 		[InlineData("Sqrt(-1)", "A function got a value it can't take, such as the square root of a negative number, the logarithm of zero, or a negative length in Substring().")]
 		[InlineData("Log(0)", "A function got a value it can't take, such as the square root of a negative number, the logarithm of zero, or a negative length in Substring().")]
-		[InlineData("Exp(1000)", "A value is out of range: a cast (ToInt(), ToLong()) or the arithmetic gives a number that doesn't fit its type.")]
+		[InlineData("Exp(1000)", "Exp() gives a number out of the range of a double.")]
 		public async Task ARealLiteralThatIsNaNOrInfinite_IsARequestError(string column, string detail)
 		{
 			await using var context = fixture.CreateContext();
@@ -66,6 +66,21 @@ namespace Steverzag.QueryShaper.EntityFrameworkCore.Specification.Tests
 			var ex = await Assert.ThrowsAsync<QueryRequestException>(() => Shaper().TableAsync(context.Scalars, new TableRequest { Columns = ["Id", column] }));
 
 			Assert.Equal(("columns[1]", detail), (ex.Path, ex.Detail));
+		}
+
+		/// <summary>Finding R41: an overflow names the request's Exp() and Pow() calls, not only its casts.</summary>
+		[Fact]
+		public async Task AnExpThatOverflows_InTheDatabase_IsNamed()
+		{
+			if (!fixture.FailsOnOverflow)
+				return;
+
+			await using var context = fixture.CreateContext();
+
+			var ex = await Assert.ThrowsAsync<QueryRequestException>(() => Shaper().TableAsync(context.Scalars, new TableRequest { Columns = ["Id", "(Real - Real + 1000)|Exp()"] }));
+
+			Assert.Equal("A value is out of range in the database: a cast (ToInt(), ToLong()), Exp(), Pow() or the arithmetic in the request gives a number that doesn't fit its type."
+				+ " The request's Exp() and Pow() calls: '(Real - Real + 1000)|Exp()' at columns[1].", ex.Detail);
 		}
 
 		[Fact]

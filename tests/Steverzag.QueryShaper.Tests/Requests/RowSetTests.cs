@@ -550,17 +550,17 @@ namespace Steverzag.QueryShaper.Tests.Requests
 		[InlineData("columns[1]", Invalid, """ "columns": ["N", "Pow(N|ParseDouble(), 0.5)"] """)]
 		[InlineData("columns[1]", Invalid, """ "columns": ["N", "Pow(N|ParseDouble(), -1)"] """)]
 		[InlineData("columns[1]", Invalid, """ "columns": ["N", "(N|ParseDouble() + 1001)|Asin()"] """)]
-		[InlineData("columns[1]", Overflow, """ "columns": ["N", "N|ParseDouble()|Exp()"] """)]
-		[InlineData("columns[1]", Overflow, """ "columns": ["N", "Pow(N|ParseDouble(), 400)"] """)]
+		[InlineData("columns[1]", "Exp() gives a number out of the range of a double.", """ "columns": ["N", "N|ParseDouble()|Exp()"] """)]
+		[InlineData("columns[1]", "Pow() gives a number out of the range of a double.", """ "columns": ["N", "Pow(N|ParseDouble(), 400)"] """)]
 		[InlineData("columns[1]", Overflow, """ "columns": ["N", "N|ParseDouble() * 1e308 * 10"] """)]
 		[InlineData("columns[1]", Overflow, """ "columns": ["N", "N|ParseDouble() / 1e-308"] """)]
 		[InlineData("columns[0]", Invalid, """ "columns": ["Sqrt(-1)"] """)]
-		[InlineData("columns[0]", Overflow, """ "columns": ["Exp(1000)"] """)]
+		[InlineData("columns[0]", "Exp() gives a number out of the range of a double.", """ "columns": ["Exp(1000)"] """)]
 		[InlineData("let.x", Invalid, """ "let": { "x": "Log(0)" }, "columns": ["N", ":x"] """)]
 		[InlineData("filters[0].field", Invalid, """ "columns": ["N"], "filters": [{ "field": "N|ParseDouble()|Sqrt()", "condition": "GreaterThan", "value": 0 }] """)]
-		[InlineData("groupBy[0]", Overflow, """ "groupBy": ["N|ParseDouble()|Exp()"], "columns": ["Count()"] """)]
-		[InlineData("columns[0]", Overflow, """ "groupBy": ["1"], "columns": ["Sum(N|ParseDouble() * 1e306)"] """)]
-		[InlineData("columns[0]", Overflow, """ "groupBy": ["1"], "columns": ["Average(N|ParseDouble() * 1e306)"] """)]
+		[InlineData("groupBy[0]", "Exp() gives a number out of the range of a double.", """ "groupBy": ["N|ParseDouble()|Exp()"], "columns": ["Count()"] """)]
+		[InlineData("columns[0]", "Sum() gives a number out of the range of a double.", """ "groupBy": ["1"], "columns": ["Sum(N|ParseDouble() * 0 + 1e308)"] """)]
+		[InlineData("columns[0]", "Average() gives a number out of the range of a double.", """ "groupBy": ["1"], "columns": ["Average(N|ParseDouble() * 0 + 1e308)"] """)]
 		public async Task ARealNumberThatIsNaNOrInfinite_IsARequestError_AtItsPart(string path, string detail, string rest)
 		{
 			var ex = await Rejected($$"""{ "dataSource": { "rowSet": "reals" }, {{rest}} }""", Context(("reals", RealRows)));

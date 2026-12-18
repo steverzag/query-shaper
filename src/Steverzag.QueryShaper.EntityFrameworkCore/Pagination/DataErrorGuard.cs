@@ -5,7 +5,7 @@ namespace Steverzag.QueryShaper.EntityFrameworkCore
 	internal static class DataErrorGuard
 	{
 		private const string OverflowDetail =
-			"A value is out of range in the database: a cast (ToInt(), ToLong()) or the arithmetic in the request gives a number that doesn't fit its type.";
+			"A value is out of range in the database: a cast (ToInt(), ToLong()), Exp(), Pow() or the arithmetic in the request gives a number that doesn't fit its type.";
 
 		private const string DateDetail =
 			"A date is out of range in the database: a date function (AddDays(), AddMonths(), …) in the request gives a date its type can't hold.";

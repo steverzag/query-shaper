@@ -6,6 +6,9 @@ the EF family's tag, `queryshaper-entityframeworkcore-v<version>`.
 
 ## [Unreleased]
 
+### Added
+- `DataErrorProviderTests` checks that an `Exp` that overflows in the database is listed.
+
 ## [0.19.2-preview] - 2026-12-18
 
 Packed with the EF family; published with 1.0. Built on `net10.0` against xUnit 2.9.2 (`xunit.assert`,

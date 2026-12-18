@@ -2548,7 +2548,7 @@ reflection where possible, and go through every trick in the book.
     suppressions. Release tests: PropertySelectors 3179 (6 skipped), QueryShaper 2152 (1 skipped), provider tests 1884. The packed
     packages checked in a throwaway app: R34, N34 and the overflow.
   - [x] 8x. Published (owner, 2026-12-17); the QueryShaper family's baseline raised to `0.19.1-preview`; all 7 repack clean.
-  - [ ] 8y. Demo recheck, the last before 1.0: briefs `docs/demos/shapely-lens-0.19.1-brief.md` and `shapely-shop-0.19.1-brief.md` written
+  - [x] 8y. Demo recheck, the last before 1.0: briefs `docs/demos/shapely-lens-0.19.1-brief.md` and `shapely-shop-0.19.1-brief.md` written
     2026-12-17, tried on throwaway copies (package bump only: Lens 296, shop 124 pass). Sent 2026-12-17. Awaiting the reports (Lens from R38, shop from N37).
     Lens's is in (2026-12-17): 296/296, 4,280 requests compared, R34 to R37 fixed, no regression, nothing it would stop 1.0 for. Reproduced
     here and built 2026-12-17 (owner: all three before 1.0), unreleased:
@@ -2572,11 +2572,29 @@ reflection where possible, and go through every trick in the book.
     - [x] **N42** (found here and built 2026-12-17, 156; old, wrong values), PostgreSQL with a session time zone other than UTC: a column or key with `.DateTime` of
       a nullable `DateTimeOffset`, or inside `Max` or `First()`, was off by the zone's offset. EF casts it to `timestamptz`, which reads it in the session's zone.
       Such columns and keys are now a UTC `DateTime`; a required one had no `Z`, and `UtcDateTime` was a `DateTimeOffset`.
-  - [x] **8z. Patch preview** for N37 to N42 (packed 2026-12-18, not published): QueryShaper and the EF family `0.19.2-preview`; PropertySelectors
+  - [x] **8z. Patch preview** for N37 to N42 (packed 2026-12-18): QueryShaper and the EF family `0.19.2-preview`; PropertySelectors
     stays at `0.14.1-preview`. Ranges `[0.14.1-preview, 0.15.0-a)` and `[0.19.2-preview, 0.20.0-a)`. No suppressions. Release tests:
     PropertySelectors 3179 (6 skipped), QueryShaper 2184 (1 skipped), provider tests 2000. The packed packages checked in a throwaway app: N38.
     The PostgreSQL package has a Breaking entry (156): a demo on PostgreSQL reads `.DateTime` columns with `Z`.
-  - [ ] 8d. Brief `shapely-lens` and `shapely-shop` (both on PropertySelectors `0.11.0-preview` / QueryShaper
+  - [x] 8z.1. Published (owner, 2026-12-18); the QueryShaper family's baseline raised to `0.19.2-preview`; all 7 repack clean.
+  - [x] 8z.2. Demo recheck for 1.0: briefs `docs/demos/shapely-lens-0.19.2-brief.md` and `shapely-shop-0.19.2-brief.md` written 2026-12-18,
+    tried on throwaway copies (package bump only). Shop 124 pass. Lens 311 of 315: its 4 `NonFiniteNumberTests` expect `NaN` written as
+    `null` and get 157's 400, as the brief explains; Lens decides. Sent 2026-12-18. Awaiting the reports (Lens from R41, shop from N43).
+    Lens's is in (2026-12-18): clean, nothing it would stop 1.0 for. 319/319 after re-pinning the 4 tests; 22 saved reports and the `.http`
+    file unchanged; 4,280 requests compared: no 500 left, 240 with R40's precise path, 8 from 500 to 400 (R38, R39), 72 from 200 to 400, all a
+    computed `NaN` or infinity (157). Lens accepts 157 and keeps writing `NaN` in the data as `null`. Reproduced here; not built:
+    - [x] **R41** (friction, minor; built 2026-12-18, owner: before 1.0): `Exp(1000)` and `Pow(n, 999)` overflow with the `Overflow` message, which names casts and arithmetic
+      the request doesn't have. In memory, `Exp`, `Pow`, `Sum` and `Average` name themselves; in the database the message names `Exp()` and `Pow()`, and the hint lists those calls.
+    Shop's is in (2026-12-18): no regression, nothing it would stop 1.0 for. 124/124, `.http` 148/148, vendor checks 156/156, 3,116 crash-set
+    requests with no 500; paired grids identical but for 157's and N40's more precise 400s. N37: a new grid of 5,276 requests, all right in UTC
+    and in Mexico City (on 0.19.1, 3,552 were 500s). 156 and N42 confirmed for columns, keys, `Max`, `First()`, `let`, blends, unions and
+    order; the UI's `new Date(value)` now shows `.DateTime` columns right. N38, N39 fixed. Not checked: N41 (no cursor endpoint). Reproduced here; not built:
+    - [ ] **N43** (bug, minor, not a regression; wider than reported; owner: after 1.0): a literal-only `NaN` or infinity inside an aggregate is a 500 on all three
+      databases: `Max(Sqrt(0 - 1))`, `Sum(…)`, `Min(Log(0))`, `Average(Exp(1000))`. EF computes the literal in C# and sends `NaN` untyped
+      (PostgreSQL) or as a column name (SQL Server, SQLite). Same cause as 154's and 157's limit on literals inside a database's value; a filter
+      `Sqrt(0 - 1) > 0` is a 200 with no rows.
+    - [x] **N44** (docs, done 2026-12-18): 157's limit "`NaN` comes back as it is" means a 500 from System.Text.Json with default options. Said so in
+      `concepts/errors.md` (the limit on literals inside a database's value, which wasn't there) and in 157, with N43's aggregates. `shapely-lens` and `shapely-shop` (both on PropertySelectors `0.11.0-preview` / QueryShaper
     `0.15.0-preview`): the upgrade guide `docs/upgrading-to-1.0.md` covers every change since; Lens must set
     `MaxBlendSides` for its blends (122). Findings logged in their ROADMAP sections.
     **Sent 2026-12-11** (`docs/demos/shapely-lens-0.16-brief.md`, `docs/demos/shapely-shop-0.16-brief.md`), tailored from a

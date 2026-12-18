@@ -55,8 +55,8 @@ into a `QueryRequestException` at path `""` that names what happened and lists t
 it, since the database doesn't say which part failed:
 
 ```text
-A value is out of range in the database: a cast (ToInt(), ToLong()) or the arithmetic in the request gives a number
-that doesn't fit its type. The request's casts: 'Subtotal|ToInt()' at columns[0], '(Subtotal * 10000000)|ToInt()' at
+A value is out of range in the database: a cast (ToInt(), ToLong()), Exp(), Pow() or the arithmetic in the request gives
+a number that doesn't fit its type. The request's casts: 'Subtotal|ToInt()' at columns[0], '(Subtotal * 10000000)|ToInt()' at
 columns[1].
 ```
 
@@ -71,6 +71,10 @@ columns[1].
   from finite ones that is `NaN` or infinite (`Sqrt(-1)`, `Exp(1000)`), there and in a value of literals only on any source. `NaN` or infinity
   already in the data is read as it is.
 - A `let` value computed in memory maps the same way, at its path (`let.far`).
+- **Known limit: literals inside a value a database computes.** EF computes them in C# and sends the result: `Id + 2000000000 * 2`
+  wraps around, and `Id + Sqrt(-1)` or `Max(Sqrt(-1))` sends `NaN` or infinity. Most databases then fail the query (a 500). Where PostgreSQL
+  returns `NaN`, System.Text.Json refuses to write it with its default options: a 500 in the app too. A filter on such a value is `false` for
+  every row. A value made only of literals (`Sqrt(-1)`) isn't affected: it's a 400.
 - **Division by zero isn't an error:** it gives `null`, in memory and in every database. `Sum` skips nulls, so `Sum(Price / 0)` is `0`.
 - A query you run yourself, outside the readers, gets the provider's exception. SQLite rarely fails at all: arithmetic
   past a `long` becomes a real, and date arithmetic past its range gives `null`.

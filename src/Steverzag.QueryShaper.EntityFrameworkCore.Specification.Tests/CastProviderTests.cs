@@ -115,7 +115,7 @@ namespace Steverzag.QueryShaper.EntityFrameworkCore.Specification.Tests
 		}
 
 		private const string OverflowDetail =
-			"A value is out of range in the database: a cast (ToInt(), ToLong()) or the arithmetic in the request gives a number that doesn't fit its type.";
+			"A value is out of range in the database: a cast (ToInt(), ToLong()), Exp(), Pow() or the arithmetic in the request gives a number that doesn't fit its type.";
 
 		[Fact]
 		public async Task AnOverflow_WithoutACast_ListsNoCasts()

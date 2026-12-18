@@ -9,6 +9,10 @@ range it depends on. Releases are tagged `queryshaper-v<version>`.
 
 ## [Unreleased]
 
+### Changed
+- On an upload, a blend or in a value of literals only, `Exp`, `Pow`, `Sum` or `Average` that gives a number past a `double`'s range names
+  itself: `Exp() gives a number out of the range of a double.` The message named casts and arithmetic the request didn't have (R41).
+
 ## [0.19.2-preview] - 2026-12-18
 
 The fixes from the demos' `0.19.1-preview` reports: PostgreSQL dates of a `DateTimeOffset` in filters, cursors, columns and keys, and

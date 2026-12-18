@@ -93,7 +93,9 @@ namespace Steverzag.QueryShaper.EntityFrameworkCore
 				_ => (Cast(), "casts"),
 			};
 			var hint = List(all, what, text => pattern.IsMatch(text));
-			return error == DataError.Overflow ? hint + List(all, "Round() calls with computed digits, which can do it too", HasComputedDigits) : hint;
+			return error == DataError.Overflow
+				? hint + List(all, "Exp() and Pow() calls", text => Growth().IsMatch(text)) + List(all, "Round() calls with computed digits, which can do it too", HasComputedDigits)
+				: hint;
 		}
 
 		private static string List(List<(string Path, string Text)> all, string what, Func<string, bool> matches)
@@ -140,6 +142,9 @@ namespace Steverzag.QueryShaper.EntityFrameworkCore
 
 		[GeneratedRegex($@"(?<![\w.])(?:{SelectorDefaults.MathSqrt}|{SelectorDefaults.MathLog}|{SelectorDefaults.MathLog10}|{SelectorDefaults.MathPower}|{SelectorDefaults.StringSubstring})\s*\(", RegexOptions.IgnoreCase)]
 		private static partial Regex PartialFunction();
+
+		[GeneratedRegex($@"(?<![\w.])(?:{SelectorDefaults.MathExp}|{SelectorDefaults.MathPower})\s*\(", RegexOptions.IgnoreCase)]
+		private static partial Regex Growth();
 
 		[GeneratedRegex("\"[^\"]*\"")]
 		private static partial Regex Quoted();

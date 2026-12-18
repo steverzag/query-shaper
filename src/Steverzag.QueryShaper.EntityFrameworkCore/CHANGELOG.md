@@ -11,6 +11,10 @@ against and the Steverzag.QueryShaper range it depends on. Releases are tagged
 
 ## [Unreleased]
 
+### Changed
+- An overflow in the database names `Exp()` and `Pow()` beside casts and arithmetic, and lists the request's `Exp()` and `Pow()` calls
+  (R41). It listed only casts.
+
 ## [0.19.2-preview] - 2026-12-18
 
 `MappedOnly` gives PostgreSQL the columns to compare and read dates of a `DateTimeOffset` with, and QueryShaper's fixes: see its

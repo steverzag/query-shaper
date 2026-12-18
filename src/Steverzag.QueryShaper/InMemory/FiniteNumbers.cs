@@ -7,8 +7,8 @@ namespace Steverzag.QueryShaper
 	internal static class FiniteNumbers
 	{
 		private static readonly MethodInfo ArithmeticMethod = ((Func<double?, double?, double?, string, double?>)Arithmetic).Method;
-		private static readonly MethodInfo FunctionMethod = ((Func<double?, string, double?, double?, string, double?>)Function).Method;
-		private static readonly MethodInfo AggregateMethod = ((Func<double?, IEnumerable<double?>, string, double?>)Aggregate).Method;
+		private static readonly MethodInfo FunctionMethod = ((Func<double?, string, string, double?, double?, string, double?>)Function).Method;
+		private static readonly MethodInfo AggregateMethod = ((Func<double?, IEnumerable<double?>, string, string, double?>)Aggregate).Method;
 		private static readonly MethodInfo SelectMethod = typeof(Enumerable).GetMethods()
 			.Single(m => m.Name == nameof(Enumerable.Select) && m.GetParameters()[1].ParameterType.GetGenericArguments().Length == 2);
 
@@ -32,7 +32,7 @@ namespace Steverzag.QueryShaper
 				return Function(node, path);
 			if ((node.Method.DeclaringType == typeof(Enumerable) || node.Method.DeclaringType == typeof(Queryable))
 				&& node.Method.Name is nameof(Enumerable.Sum) or nameof(Enumerable.Average) && Values(node) is { } values)
-				return Expression.Convert(Expression.Call(AggregateMethod, Real(node), values, Expression.Constant(path)), node.Type);
+				return Expression.Convert(Expression.Call(AggregateMethod, Real(node), values, Expression.Constant(OutOfRange(node.Method.Name, node.Type)), Expression.Constant(path)), node.Type);
 			return node;
 		}
 
@@ -41,7 +41,7 @@ namespace Steverzag.QueryShaper
 			if (node.Arguments.Count is 0 or > 2 || !node.Arguments.All(a => IsReal(a.Type)))
 				return node;
 			var arguments = node.Arguments.Select((a, i) => Expression.Variable(a.Type, $"argument{i}")).ToList();
-			var check = Expression.Call(FunctionMethod, Real(node.Update(null, arguments)), Expression.Constant(node.Method.Name),
+			var check = Expression.Call(FunctionMethod, Real(node.Update(null, arguments)), Expression.Constant(node.Method.Name), Expression.Constant(OutOfRange(node.Method.Name, node.Type)),
 				Real(arguments[0]), arguments.Count == 2 ? Real(arguments[1]) : Expression.Constant(null, typeof(double?)), Expression.Constant(path));
 			return Expression.Block(arguments, [.. node.Arguments.Select((a, i) => Expression.Assign(arguments[i], a)), Expression.Convert(check, node.Type)]);
 		}
@@ -65,6 +65,9 @@ namespace Steverzag.QueryShaper
 				: null;
 		}
 
+		private static string OutOfRange(string function, Type type)
+			=> $"{function}() gives a number out of the range of a {((Nullable.GetUnderlyingType(type) ?? type) == typeof(float) ? "float" : "double")}.";
+
 		private static Expression Select(Expression source, LambdaExpression selector)
 			=> Expression.Call(SelectMethod.MakeGenericMethod(selector.Parameters[0].Type, typeof(double?)), source, selector);
 
@@ -76,16 +79,16 @@ namespace Steverzag.QueryShaper
 			=> Finite(result) || !Finite(left) || !Finite(right) ? result : throw Error(DataError.Overflow, path);
 
 		// Like PostgreSQL: the logarithm of zero and zero to a negative power are a value the function can't take.
-		private static double? Function(double? result, string name, double? first, double? second, string path)
+		private static double? Function(double? result, string name, string outOfRange, double? first, double? second, string path)
 		{
 			if (Finite(result) || !Finite(first) || !Finite(second))
 				return result;
 			var invalid = double.IsNaN(result!.Value) || name is nameof(Math.Log) or nameof(Math.Log10) or nameof(Math.Log2) || (name == nameof(Math.Pow) && first == 0);
-			throw Error(invalid ? DataError.InvalidArgument : DataError.Overflow, path);
+			throw invalid ? Error(DataError.InvalidArgument, path) : new QueryRequestException(path, outOfRange);
 		}
 
-		private static double? Aggregate(double? result, IEnumerable<double?> values, string path)
-			=> Finite(result) || !values.All(Finite) ? result : throw Error(DataError.Overflow, path);
+		private static double? Aggregate(double? result, IEnumerable<double?> values, string outOfRange, string path)
+			=> Finite(result) || !values.All(Finite) ? result : throw new QueryRequestException(path, outOfRange);
 
 		private static QueryRequestException Error(DataError error, string path) => new(path, DataErrors.Detail(error));
 	}

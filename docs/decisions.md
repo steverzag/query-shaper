@@ -6211,4 +6211,5 @@ already turns into a 400.
 3. A `let` of literals only is checked as a column is, so its messages are a column's (`Round(2.5, 50 + 49)` names the digits).
 4. SQL Server's preset recognizes its divide-by-zero error (8134), which `Pow(0, -1)` raises, as `InvalidArgument`.
 **Limits:** SQLite gives infinity for `Exp`, `Pow(0, -1)` and `x * 1e308` it computes, and has no way to fail. Literals inside a value a database
-computes (`Real + Sqrt(-1)`) are computed by EF, as in 154: a 500 on SQL Server and SQLite, `NaN` on PostgreSQL. Division by zero stays `null` (142).
+computes (`Real + Sqrt(-1)`) are computed by EF, as in 154: a 500 on SQL Server and SQLite, `NaN` on PostgreSQL, which System.Text.Json's default
+options refuse to write (a 500 in the app). Inside an aggregate (`Max(Sqrt(-1))`) it's a 500 on all three (N43, after 1.0). Division by zero stays `null` (142).
