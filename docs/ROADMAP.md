@@ -2026,8 +2026,8 @@ Implementation choices about types made along the way, to confirm or change whil
 
 **4. API coherence.**
 The same feature should look the same wherever it's reachable.
-- [ ] The trusted layer (`IQueryable` extensions, `Linq`) should do everything the request layer (`IQueryShaper`)
-  does: list each request feature and its trusted equivalent, and fill the gaps (or decide a gap is on purpose).
+- [ ] **After 1.0 (owner, 2026-12-18).** The trusted layer (`IQueryable` extensions, `Linq`) should do everything the request layer (`IQueryShaper`)
+  does: list each request feature and its trusted equivalent, and fill the gaps (or decide a gap is on purpose). Not a blocker for 1.0: gaps can be filled without breaking anyone.
 - [x] Generic vs. table methods: the same feature with two contracts (`Query<T>` / `QueryTable`, `Page` /
   `Table`, `CursorPage` / cursor tables, `DescribeFields` / `DescribeColumns`). Check each has the same options,
   errors and async forms. Orders are aligned by decision 100 (a table order can name a `field`). **Method (owner,
@@ -2165,7 +2165,7 @@ reflection where possible, and go through every trick in the book.
       compiled shape by its key (127's rule allows it only for keys the app defines).
     - **Parsing and building are cheap next to a database round trip:** a selector parses in 0.5–7 µs (20 µs with
       its expression for arithmetic), a request binds in 2–9 µs and builds in 9–76 µs. 127's "no plan cache" holds.
-- [ ] Reflection: inventory every `GetMethod` / `GetProperty` / `MakeGenericMethod` / `Type.GetType` /
+- [x] (step 6c) Reflection: inventory every `GetMethod` / `GetProperty` / `MakeGenericMethod` / `Type.GetType` /
   `Activator` / attribute scan on a per-call path; cache what's left (static `MethodInfo` fields, per-type caches),
   or replace it (`nameof`-based lookups resolved once, generic static caches `Cache<T>`, source generators where a
   type is known at compile time).
@@ -2174,19 +2174,19 @@ reflection where possible, and go through every trick in the book.
   client text, so a cache can't be filled by a client.
   - **Decided 2026-12-10 (decision 127):** no cache keyed by client text (none exists today); a test checks client
     values stay parameters for EF's query cache; documented. To build.
-- [ ] Expression trees: `Expression.Constant` vs. parameters and EF's query cache (literals are parameters in
+- [x] (step 6d) Expression trees: `Expression.Constant` vs. parameters and EF's query cache (literals are parameters in
   conditions, decision 079; check the rest), closures that make EF compile a new query per call, and
   `Compile()` (or `Compile(preferInterpretation)`) on in-memory paths.
-- [ ] Parsing and text: spans instead of substrings, `SearchValues` / `FrozenDictionary` / `FrozenSet` for lookup
+- [x] (step 6e) Parsing and text: spans instead of substrings, `SearchValues` / `FrozenDictionary` / `FrozenSet` for lookup
   tables (the function registry, keywords), `StringComparer` choices, `string.Create`, interpolated handlers in
   error messages built only on the error path.
-- [ ] Allocations on per-row paths: in-memory functions (`Previous` / `Next`), filled-in literal columns, row sets
+- [x] (step 6e; in-memory compile kept, 6b) Allocations on per-row paths: in-memory functions (`Previous` / `Next`), filled-in literal columns, row sets
   and blends (pooled buffers, `ArrayPool`, avoiding boxing of row values, LINQ-to-objects in loops).
-- [ ] JSON: the request converters (`Utf8JsonReader` paths, no intermediate `JsonDocument` where it can be avoided),
+- [x] (step 6f) JSON: the request converters (`Utf8JsonReader` paths, no intermediate `JsonDocument` where it can be avoided),
   and `System.Text.Json` source generation for the request and description types.
-- [ ] Async: `ValueTask` where results are often synchronous, `ConfigureAwait(false)` in library code,
+- [x] (step 6f) Async: `ValueTask` where results are often synchronous, `ConfigureAwait(false)` in library code,
   no sync-over-async.
-- [ ] Database side: the SQL each feature produces (paging counts, cursor predicates, unions, joins, grouped tables)
+- [x] (step 6g) Database side: the SQL each feature produces (paging counts, cursor predicates, unions, joins, grouped tables)
   checked for indexes it can use and round trips it can save (one query for page + count where the provider allows).
 - [x] AOT and trimming for PropertySelectors (section 3's "AOT/trim-friendly in the long run"): what blocks it
   (reflection over the root type, `MakeGenericMethod`, `Compile()`), and the annotations
@@ -2493,7 +2493,7 @@ reflection where possible, and go through every trick in the book.
     PropertySelectors 3179 (6 skipped), QueryShaper 2105 (1 skipped), provider tests 1670. The packed packages refuse the crashing
     text in a throwaway app. Parser speed: same as `0.14.0-preview` in alternating runs, same allocations.
   - [x] 8n. Published (owner, 2026-12-16); baselines raised to `0.14.1-preview` and `0.18.1-preview`; all 7 repack clean.
-  - [ ] 8o. Deprecate the versions with the crash on nuget.org (owner).
+  - [x] 8o. Deprecate the versions with the crash on nuget.org (owner; done by 2026-12-18).
   - [ ] 8p. Demo recheck: briefs `docs/demos/shapely-lens-0.18.1-brief.md` and `shapely-shop-0.18.1-brief.md` written 2026-12-16, tried on
     throwaway copies (package bump only, all tests pass). Sent 2026-12-16. Both reports are in.
     Lens's (2026-12-16): 283/283, 22 reports identical, `.http` 33 the same on both versions, crash fixed, R26–R30 closed. Built, unreleased:
@@ -2601,6 +2601,24 @@ reflection where possible, and go through every trick in the book.
     read of each demo: Lens moves to two stores (Sales, Events) and sets `MaxBlendSides`; the shop to
     `PostgreSqlPresets.Default.MappedOnly<AppDbContext>()` and `page.Items`. Awaiting their reports (shop from N22, Lens
     from R21; R19 still open).
+- [ ] **9. Release 1.0.0** (owner, 2026-12-18: straight to `1.0.0` for both libraries, no rc; the EF base, provider packages and kit go to `10.0.0`, following EF Core as 037.2 and 117.1 say). First a walk-through of points the owner raises:
+  - [x] 9a. `decimal` and `double` (2026-12-18). A PostgreSQL probe found its `Round` on a `double` kept 15 significant digits; now through the
+    value's text (158, unreleased). A value just below a half rounds as written (`2.675` → 2.68): kept and documented (owner).
+  - [ ] 9b. The repository split (039) comes before 1.0, since the packages carry their repository (URLs, SourceLink, README links) for good.
+    Order: split, QueryShaper on a PropertySelectors package reference, PropertySelectors 1.0.0, then QueryShaper and its family 1.0.0.
+    Names (owner, 2026-12-18): `steverzag/property-selectors` and `steverzag/query-shaper`. History: each keeps its own files' (039.2).
+    `lab/` goes to `query-shaper` as it is; `SelectorBenchmarks` becomes a benchmarks project of `property-selectors` (owner, 2026-12-18).
+    Docs (owner, 2026-12-18; amends 039.2): each repository gets the whole `decisions.md` and `ROADMAP.md`, then each copy is cleaned of what
+    doesn't concern its product. Numbers stay as they are; new decisions go on from 160 (`PS-160`, `QS-160`). `docs/demos/` and
+    `upgrading-to-1.0.md` go to `query-shaper`, `csharp-semantics-review.md` to `property-selectors`. A decision cleaned out of a copy
+    leaves a one-line stub with its title and a link to the other repository, so every cited number resolves.
+    This repository (owner, 2026-12-18): stays public (the previews and SourceLink point here); after the split, a README that points to the
+    two new ones, CI removed, then archived on GitHub (owner).
+    Defaults (owner, 2026-12-18): each repository keeps its own product's tags, names unchanged; a copy of `ci.yml` on its own solution
+    (query-shaper's runs the provider tests through Testcontainers); validation baselines carry over (`0.14.1-preview`, `0.19.2-preview`; the kit
+    has none until 1.0); `Steverzag.PropertySelectors.sln` and `Steverzag.QueryShaper.sln`, each with its own `Directory.Build.props` and URLs.
+  - [x] 9c. Survey of similar libraries again (2026-12-18; kept out of the docs, owner). One change for 1.0: PropertySelectors targets `net10.0`
+    (159, unreleased); `net9.0` went out of support on 2026-11-10.
 
 ### Before 1.0 (wanted for the production release)
 

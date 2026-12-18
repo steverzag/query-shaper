@@ -101,9 +101,17 @@ namespace Steverzag.QueryShaper.EntityFrameworkCore
 					return visited;
 
 				var value = visited.Arguments[0];
-				List<Expression> arguments = [Expression.Convert(value, typeof(decimal)), .. visited.Arguments.Skip(1)];
+				List<Expression> arguments = [ToNumeric(value), .. visited.Arguments.Skip(1)];
 				var round = Expression.Call(typeof(Math).GetMethod(nameof(Math.Round), [.. arguments.Select(a => a.Type)])!, arguments);
 				return Expression.Convert(round, value.Type);
+			}
+
+			// x::text::numeric: float8::numeric keeps only 15 significant digits.
+			private static MethodCallExpression ToNumeric(Expression value)
+			{
+				var number = Nullable.GetUnderlyingType(value.Type) is { } underlying ? Expression.Convert(value, underlying) : value;
+				var text = Expression.Call(number, number.Type.GetMethod(nameof(ToString), Type.EmptyTypes)!);
+				return Expression.Call(typeof(Convert).GetMethod(nameof(Convert.ToDecimal), [typeof(string)])!, text);
 			}
 		}
 	}

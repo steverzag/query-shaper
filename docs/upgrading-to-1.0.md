@@ -34,7 +34,7 @@ In this order. Each step points to its section below, which lists the details.
 
 | Package | Target | Depends on, at least |
 |---|---|---|
-| `Steverzag.PropertySelectors` | .NET 9 | nothing |
+| `Steverzag.PropertySelectors` | .NET 10 | nothing |
 | `Steverzag.QueryShaper` | .NET 10 | `Microsoft.Extensions.DependencyInjection.Abstractions` and `Microsoft.Extensions.Options` 10.0.15 |
 | `Steverzag.QueryShaper.EntityFrameworkCore` | .NET 10 | `Microsoft.EntityFrameworkCore` 10.0.15 |
 | `….Sqlite` | .NET 10 | `Microsoft.EntityFrameworkCore.Sqlite` 10.0.15 |
@@ -242,7 +242,7 @@ Text your app or its users stored needs rewriting, as the old forms are a 400.
 
 | Before | 1.0 | Since |
 |---|---|---|
-| .NET 9 and EF Core 9 | .NET 10 and EF Core 10. PropertySelectors stays on .NET 9 | QueryShaper 0.14 |
+| .NET 9 and EF Core 9 | .NET 10 and EF Core 10 | QueryShaper 0.14, PropertySelectors 1.0 |
 | A step on a value that can be null was typed as never null | Null propagates, as C#'s `?.` does, and the type is nullable: `Category.Parent.Id` is `int?`. A map into a non-nullable property is refused | PropertySelectors 0.3 |
 | A search looked in every lookup you configured | Only in those the policy allows | QueryShaper 0.2 |
 | An order on a collection or an object failed in the database | A 400 at the order | QueryShaper 0.2 |

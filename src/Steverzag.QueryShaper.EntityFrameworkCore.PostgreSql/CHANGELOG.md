@@ -6,6 +6,11 @@ the EF family's tag, `queryshaper-entityframeworkcore-v<version>`.
 
 ## [Unreleased]
 
+### Fixed
+- `Round` on a `double` or `float` keeps every digit (decision 158). It went through a cast that keeps 15 significant digits, so
+  `123456789.12345678` rounded to 7 places was `123456789.123457`. A value stored just below a half still rounds as written (`2.675` → 2.68),
+  as documented in the function notes.
+
 ## [0.19.2-preview] - 2026-12-18
 
 Built against `Npgsql.EntityFrameworkCore.PostgreSQL` 10.0.4 on `net10.0`; depends on

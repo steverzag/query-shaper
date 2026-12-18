@@ -22,7 +22,7 @@ For the selector language alone:
 dotnet add package Steverzag.PropertySelectors
 ```
 
-QueryShaper targets .NET 10 and EF Core 10; PropertySelectors targets .NET 9.
+QueryShaper targets .NET 10 and EF Core 10; PropertySelectors targets .NET 10.
 
 ## Documentation
 

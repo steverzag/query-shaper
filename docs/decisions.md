@@ -6213,3 +6213,27 @@ already turns into a 400.
 **Limits:** SQLite gives infinity for `Exp`, `Pow(0, -1)` and `x * 1e308` it computes, and has no way to fail. Literals inside a value a database
 computes (`Real + Sqrt(-1)`) are computed by EF, as in 154: a 500 on SQL Server and SQLite, `NaN` on PostgreSQL, which System.Text.Json's default
 options refuse to write (a 500 in the app). Inside an aggregate (`Max(Sqrt(-1))`) it's a 500 on all three (N43, after 1.0). Division by zero stays `null` (142).
+
+### 158: PostgreSQL rounds a `double` in `numeric` through its text, keeping every digit (2026-12-18)
+**Status:** accepted (owner, 2026-12-18); built 2026-12-18. Amends 138.3.
+**Context:** PostgreSQL has `round(numeric, int)` and no `round(double precision, int)`, so its preset rounds a `double` or `float` that reads a
+row in `numeric` (138.3). A probe on PostgreSQL 17 found two differences from C#: the cast `float8::numeric` keeps 15 significant digits, so
+`123456789.12345678` rounded to 7 places gave `123456789.123457`; and a `double` stored just below a half (`2.675` is 2.67499999…) becomes the
+decimal it's displayed as, so it rounds up (2.68, where C# gives 2.67). Also `1.005` → 1.01 and `0.285` → 0.29.
+**Decision:**
+1. The preset converts through text: `round(x::text::numeric, d)`. Since PostgreSQL 12 a `double`'s text is the shortest form that reads back
+   as the same `double`, so no digit is lost.
+2. A value that displays as a half rounds as displayed, half away from zero (`2.675` → 2.68). Kept (owner): it's the database's `ROUND` (138.2),
+   and it rounds the number as written. Documented in the function notes.
+3. A session that sets `extra_float_digits` to 0 or below makes the text 15 digits again, and the loss with it. Documented.
+**Consequence:** `PostgreSqlRoundTests` (provider tests) pins the digits and `Round` over an aggregate. PostgreSQL provider tests 664 pass.
+
+### 159: PropertySelectors targets `net10.0` from 1.0 (2026-12-18)
+**Status:** accepted (owner, 2026-12-18); built 2026-12-18. Amends 094.2.
+**Context:** 094 moved QueryShaper and the EF family to `net10.0` and kept PropertySelectors on `net9.0`, which needed no release for it.
+.NET 9 went out of support on 2026-11-10. A survey of similar libraries before 1.0 found nothing else that should change for 1.0; a 1.0
+on an unsupported framework would be the first thing a reader notices.
+**Decision:** PropertySelectors targets `net10.0` only, as the rest. `0.14.1-preview` is the last release for `net9.0`. No `net8.0` or
+`netstandard` targets for reach: both are out of support or would limit the code to older APIs.
+**Consequence:** package validation's PKV006 suppressed against `0.14.1-preview` (`CompatibilitySuppressions.xml`), as in 094.
+PropertySelectors 3179 and QueryShaper 2184 tests pass; every project builds.

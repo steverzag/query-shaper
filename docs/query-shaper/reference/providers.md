@@ -198,7 +198,7 @@ In short:
 | | SQLite | SQL Server | PostgreSQL |
 |---|---|---|---|
 | Rounding a `decimal` | in `double` (SQLite stores it as text) | exact | exact |
-| `Round` with digits on a `double` | yes | yes | in `numeric` |
+| `Round` with digits on a `double` | yes | yes | in `numeric`, as written (`2.675` → 2.68) |
 | `Diff…` on `DateTime` | to about a millisecond | exact | exact |
 | `Diff…` and `Add…` on `DateTimeOffset` | refused | yes | yes |
 | `Max` and `Min` of a `bool` (any, all) | yes | over 1 and 0 | over 1 and 0 |
