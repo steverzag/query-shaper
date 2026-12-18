@@ -9,6 +9,12 @@ range it depends on. Releases are tagged `queryshaper-v<version>`.
 
 ## [Unreleased]
 
+## [0.19.2-preview] - 2026-12-18
+
+The fixes from the demos' `0.19.1-preview` reports: PostgreSQL dates of a `DateTimeOffset` in filters, cursors, columns and keys, and
+`NaN` or infinity computed in C# as a 400. Depends on Steverzag.PropertySelectors `[0.14.1-preview, 0.15.0-a)`, as before. Targets
+`net10.0` only. A patch; package validation passes against `0.19.1-preview`.
+
 ### Added
 - `QueryPreset.ComparableDateTime` (decision 155): the form of a `DateTime` field a database can compare with a filter value or a cursor's.
 

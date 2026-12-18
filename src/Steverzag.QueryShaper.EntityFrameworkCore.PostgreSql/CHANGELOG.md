@@ -6,6 +6,11 @@ the EF family's tag, `queryshaper-entityframeworkcore-v<version>`.
 
 ## [Unreleased]
 
+## [0.19.2-preview] - 2026-12-18
+
+Built against `Npgsql.EntityFrameworkCore.PostgreSQL` 10.0.4 on `net10.0`; depends on
+Steverzag.QueryShaper.EntityFrameworkCore `0.19.2-preview`.
+
 ### Breaking
 - A column or group key of `.DateTime` or `UtcDateTime` of a `DateTimeOffset` is a UTC `DateTime` (decision 156), so its JSON ends in `Z`. A required
   one's `.DateTime` had no `Z`, and `UtcDateTime` was a `DateTimeOffset` (`+00:00`) in a column typed `DateTime`. Upgrade notes: code that reads

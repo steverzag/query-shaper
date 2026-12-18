@@ -11,6 +11,12 @@ against and the Steverzag.QueryShaper range it depends on. Releases are tagged
 
 ## [Unreleased]
 
+## [0.19.2-preview] - 2026-12-18
+
+`MappedOnly` gives PostgreSQL the columns to compare and read dates of a `DateTimeOffset` with, and QueryShaper's fixes: see its
+`[0.19.2-preview]` notes. Built against EF Core 10 (`Microsoft.EntityFrameworkCore` 10.0.15) on `net10.0`. Depends on Steverzag.QueryShaper
+`[0.19.2-preview, 0.20.0-a)`. A patch; package validation passes against `0.19.1-preview`.
+
 ### Added
 - `IDateTimeKinds.Comparable` (decisions 155, 156): the form of a field to compare with a filter value and to read in a column or key, with the
   columns of the model `MappedOnly` reads.

@@ -2572,6 +2572,10 @@ reflection where possible, and go through every trick in the book.
     - [x] **N42** (found here and built 2026-12-17, 156; old, wrong values), PostgreSQL with a session time zone other than UTC: a column or key with `.DateTime` of
       a nullable `DateTimeOffset`, or inside `Max` or `First()`, was off by the zone's offset. EF casts it to `timestamptz`, which reads it in the session's zone.
       Such columns and keys are now a UTC `DateTime`; a required one had no `Z`, and `UtcDateTime` was a `DateTimeOffset`.
+  - [x] **8z. Patch preview** for N37 to N42 (packed 2026-12-18, not published): QueryShaper and the EF family `0.19.2-preview`; PropertySelectors
+    stays at `0.14.1-preview`. Ranges `[0.14.1-preview, 0.15.0-a)` and `[0.19.2-preview, 0.20.0-a)`. No suppressions. Release tests:
+    PropertySelectors 3179 (6 skipped), QueryShaper 2184 (1 skipped), provider tests 2000. The packed packages checked in a throwaway app: N38.
+    The PostgreSQL package has a Breaking entry (156): a demo on PostgreSQL reads `.DateTime` columns with `Z`.
   - [ ] 8d. Brief `shapely-lens` and `shapely-shop` (both on PropertySelectors `0.11.0-preview` / QueryShaper
     `0.15.0-preview`): the upgrade guide `docs/upgrading-to-1.0.md` covers every change since; Lens must set
     `MaxBlendSides` for its blends (122). Findings logged in their ROADMAP sections.

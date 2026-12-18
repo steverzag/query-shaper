@@ -6,6 +6,11 @@ the EF family's tag, `queryshaper-entityframeworkcore-v<version>`.
 
 ## [Unreleased]
 
+## [0.19.2-preview] - 2026-12-18
+
+Packed with the EF family; published with 1.0. Built on `net10.0` against xUnit 2.9.2 (`xunit.assert`,
+`xunit.extensibility.core`); depends on Steverzag.QueryShaper.EntityFrameworkCore `0.19.2-preview`.
+
 ### Added
 - `DateTimeFilterProviderTests` covers `.DateTime` of a `DateTimeOffset` inside functions, with `In` and in `having`.
 - `CursorPaginationProviderTests` covers dates computed from a `DateTimeOffset`.
