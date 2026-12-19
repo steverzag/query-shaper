@@ -27,7 +27,9 @@
     <SymbolPackageFormat>snupkg</SymbolPackageFormat>
 
     <EnablePackageValidation>true</EnablePackageValidation>
-    <PackageValidationBaselineVersion>0.19.2-preview</PackageValidationBaselineVersion>
+    <!-- The last published version of each line: the core's, and the EF family's (the kit included). -->
+    <PackageValidationBaselineVersion>1.0.0</PackageValidationBaselineVersion>
+    <PackageValidationBaselineVersion Condition="$(MSBuildProjectName.StartsWith('Steverzag.QueryShaper.EntityFrameworkCore'))">10.0.0</PackageValidationBaselineVersion>
   </PropertyGroup>
 
   <PropertyGroup Condition="'$(GITHUB_ACTIONS)' == 'true'">

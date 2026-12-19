@@ -6,8 +6,6 @@
     <PackageTags>linq;iqueryable;entity-framework-core;efcore;testing;xunit</PackageTags>
     <!-- Test classes and their methods are named for what they check; only the fixture base is documented. -->
     <NoWarn>$(NoWarn);CS1591</NoWarn>
-    <!-- Not released yet: no baseline to validate against. -->
-    <PackageValidationBaselineVersion></PackageValidationBaselineVersion>
   </PropertyGroup>
 
   <ItemGroup>
