@@ -341,7 +341,7 @@ namespace Steverzag.QueryShaper
 		{
 			var aliases = slots.ToDictionary(s => s.Value.Name, s => s.Key, StringComparer.Ordinal);
 			var detail = SlotName().Replace(ex.Detail, m => aliases.TryGetValue(m.Value, out var alias) ? alias : m.Value);
-			detail = detail.Replace(nameof(UnionRow), "union", StringComparison.Ordinal);
+			detail = RowTypeNames.Replace(detail, nameof(UnionRow), "a row of the union", "union");
 			return ex.With(ex.Path, detail);
 		}
 

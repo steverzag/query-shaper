@@ -2,6 +2,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Steverzag.QueryShaper;
 using Steverzag.QueryShaper.EntityFrameworkCore.Specification.Tests.Infrastructure;
+using Steverzag.QueryShaper.Linq;
 
 namespace Steverzag.ProviderTests
 {
@@ -94,6 +95,22 @@ namespace Steverzag.ProviderTests
 				Assert.NotEmpty(rows);
 				Assert.All(rows, r => Assert.IsType<int>(r[0]));
 			}
+		}
+
+		[Fact]
+		public async Task ANumberFromAnEnum_IsANumber_InSelectValues()
+		{
+			await using var context = fixture.CreateContext();
+			const string Number = "Status|ToInt() * 10";
+
+			var rows = await context.Leads.OrderBy(l => l.Id).SelectValues([Number, "Status"]).ToListAsync();
+			var groups = await context.Leads.GroupBy([Number, "Status"]).SelectValues(["Key.GroupKey0", "OrderBy(Id)|First()|Status|ToInt() * 10", "Key.GroupKey1"]).ToListAsync();
+
+			Assert.Equal([30, 10, 20, 30, 10], rows.Select(r => r.Values[0].Value));
+			Assert.All(rows, r => Assert.IsType<LeadStatus>(r.Values[1].Value));
+			Assert.Equal(3, groups.Count);
+			Assert.All(groups, g => Assert.Equal(Assert.IsType<int>(g.Values[0].Value), g.Values[1].Value));
+			Assert.All(groups, g => Assert.IsType<LeadStatus>(g.Values[2].Value));
 		}
 
 		[Fact]

@@ -245,7 +245,7 @@ namespace Steverzag.QueryShaper
 
 			var slots = Slots(columns);
 			var rewritten = UnionAliases.Rewrite(request, slots, UnknownRowSetColumn);
-			var shaper = new DefaultQueryShaper(this, _appPolicy.And(RowSetFilter(slots, index: true)), null, _options.InMemory(_appPolicy));
+			var shaper = new DefaultQueryShaper(this, _appPolicy.And(RowSetFilter(slots, index: true)).And(WholeRows.DistinctByColumns), null, _options.InMemory(_appPolicy));
 			TableQuery table;
 			using (InMemoryFunctions.EverythingInMemory())
 			{
@@ -315,7 +315,7 @@ namespace Steverzag.QueryShaper
 		private static QueryRequestException Unslot(QueryRequestException ex, IReadOnlyList<string> columns)
 		{
 			var detail = SlotName().Replace(ex.Detail, m => int.TryParse(m.Value.AsSpan(1), NumberStyles.None, CultureInfo.InvariantCulture, out var i) && i < columns.Count ? columns[i] : m.Value);
-			detail = detail.Replace(nameof(TextRow), "row set", StringComparison.Ordinal);
+			detail = RowTypeNames.Replace(detail, nameof(TextRow), "a row of the row set", "row set");
 			return ex.With(ex.Path, detail);
 		}
 

@@ -71,6 +71,10 @@ namespace Steverzag.QueryShaper.Tests.Requests
 		public async Task AnError_HasTheSelectorsCode(string column, SelectorErrorCode code)
 			=> Assert.Equal(code, (await Rejected($$"""{ {{Amounts}}, "groupBy": ["Kind"], "columns": ["{{column}}"] }""")).SelectorCode);
 
+		[Fact]
+		public async Task AMessage_NamesARowOfTheUnion()
+			=> Assert.Contains("not a row of the union", (await Rejected($$"""{ {{Amounts}}, "groupBy": ["Kind"], "columns": ["Sum(Distinct()|Count())"] }""")).Detail, StringComparison.Ordinal);
+
 		[Theory]
 		[InlineData("Sum($.N)", "Sum(N)")]
 		[InlineData("Count($.N > 3)", "Count(N > 3)")]

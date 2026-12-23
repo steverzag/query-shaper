@@ -31,6 +31,30 @@ namespace Steverzag.QueryShaper
 				$"'{name}' can't read the distinct whole rows of a join or a union in the database. Pick a column first, as in '{SelectorDefaults.ProjectSelect}(Name)|{SelectorDefaults.FilterDistinct}()|{SelectorDefaults.CountAggregateFunction}()', or read every row, without '{SelectorDefaults.FilterDistinct}()'.", name)
 			: built));
 
+		/// <summary>
+		/// In memory, compares the rows a <c>Distinct()</c> reads by their columns. Each is an object of its own, so C#'s
+		/// <c>Distinct()</c> would drop none.
+		/// </summary>
+		public static SelectorPolicy DistinctByColumns { get; } = new[] { SelectorDefaults.FilterDistinct, SelectorDefaults.CountDistinctAggregateFunction }
+			.Aggregate(SelectorPolicy.All, (policy, name) => policy.RewriteBuiltIn(name, _ => true, CompareRows.Instance.Visit));
+
+		private sealed class CompareRows : ExpressionVisitor
+		{
+			public static readonly CompareRows Instance = new();
+
+			protected override Expression VisitMethodCall(MethodCallExpression node)
+			{
+				var visited = base.VisitMethodCall(node);
+				if (visited is not MethodCallExpression { Method: { Name: nameof(Enumerable.Distinct) } method, Arguments: [var rows] } || method.GetGenericArguments() is not [var row] || !Is(row))
+					return visited;
+
+				var comparer = Expression.Constant(WholeRowComparer.For(row), typeof(IEqualityComparer<>).MakeGenericType(row));
+				return method.DeclaringType == typeof(Enumerable) || method.DeclaringType == typeof(Queryable)
+					? Expression.Call(method.DeclaringType, nameof(Enumerable.Distinct), [row], rows, comparer)
+					: visited;
+			}
+		}
+
 		private static bool ReadsDistinctRows(Expression built)
 		{
 			while (built is UnaryExpression { NodeType: ExpressionType.Convert } convert)

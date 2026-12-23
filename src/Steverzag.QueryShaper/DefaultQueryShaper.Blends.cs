@@ -70,7 +70,7 @@ namespace Steverzag.QueryShaper
 			var joined = Join(dataSource.Blend!, sides);
 			var rows = BlendRows.Build(sides.Count, joined);
 
-			var shaper = new DefaultQueryShaper(this, _appPolicy, null, _options.InMemory(_appPolicy), inMemory: true);
+			var shaper = new DefaultQueryShaper(this, _appPolicy.And(WholeRows.DistinctByColumns), null, _options.InMemory(_appPolicy), inMemory: true);
 			var rewritten = UnionAliases.Rewrite(request, (text, path) => RewriteBlend(text, path, sides, partialAt: null).Text);
 			TableQuery table;
 			using (InMemoryFunctions.EverythingInMemory())
@@ -541,8 +541,8 @@ namespace Steverzag.QueryShaper
 			}
 			var pattern = string.Join('|', names.Keys.OrderByDescending(k => k.Length).Select(Regex.Escape));
 			var replaced = Regex.Replace(text, $@"{JoinAliases.PathStart}(?:{pattern})(?![\w])", m => names[m.Value]);
-			replaced = BlendedRow().Replace(replaced, "the blended row");
-			return replaced.Replace(nameof(UnionRow), "side", StringComparison.Ordinal);
+			replaced = RowTypeNames.Replace(BlendedRow().Replace(replaced, RowTypeNames.Blended), RowTypeNames.Blended, "a blended row");
+			return RowTypeNames.Replace(replaced, nameof(UnionRow), "a row of a side", "side");
 		}
 
 		private async ValueTask<SelectorContinuations> CompleteBlend(TableDataSource dataSource, string prefix, bool grouped, bool inMemory, IReadOnlyDictionary<string, QueryVariable>? let, CancellationToken cancellationToken)

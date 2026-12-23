@@ -47,7 +47,7 @@ namespace Steverzag.QueryShaper
 
 		private DefaultQueryShaper? InMemoryShaper(IQueryable? source)
 			=> source?.Provider is EnumerableQuery && !_inMemory
-				? new DefaultQueryShaper(this, _appPolicy, _context, _options.InMemory(_appPolicy), _resolved, inMemory: true)
+				? new DefaultQueryShaper(this, _appPolicy.And(WholeRows.DistinctByColumns), _context, _options.InMemory(_appPolicy), _resolved, inMemory: true)
 				: null;
 
 		private TResult UseSource<TResult>(NamedSource source, ISourceUser<TResult> user)

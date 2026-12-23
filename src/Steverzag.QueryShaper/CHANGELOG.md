@@ -28,7 +28,10 @@ Depends on Steverzag.PropertySelectors `[1.1.0, 2.0.0)`.
 
 ### Fixed
 - A table's column or key computed from an enum's number (`Status|ToInt() * 10`) is a number. EF Core read it as the enum, so its value could be `Won`
-  for 3, and its JSON a name with a string enum converter.
+  for 3, and its JSON a name with a string enum converter. So is one in `SelectValues`.
+- `Distinct()` and `CountDistinct()` on the whole rows of an upload or a blend drop the repeated ones: two rows are the same when all their columns are.
+  They dropped none, so `Distinct()|Count()` was `Count()`.
+- A message about a whole row names it: "not a joined row", "not a row of the union". It was "not a the joined row", "not an union".
 - On a group of joined rows, a function after `Where`, `Take`, `Skip`, `Distinct`, `DistinctBy` or an ordering reads the joined row's fields
   and aliases: `Where(r.Stars > 3)|Sum(r.Stars)`, `OrderBy(r.Stars)|ThenBy(Quantity)`. It was a 400, "Property 'r' was not found".
 - On joined rows, `$root` and `$` read the source's fields and the aliases: `Reviews|Count(Stars > $root.r.Stars)`, `Sum($.r.Stars)`,

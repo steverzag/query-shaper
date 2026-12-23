@@ -102,6 +102,40 @@ namespace Steverzag.QueryShaper.Tests.Requests
 		public async Task AnError_HasTheSelectorsCode(string column, SelectorErrorCode code)
 			=> Assert.Equal(code, (await Rejected($$"""{ "dataSource": { "rowSet": "spends" }, "columns": ["{{column}}"] }""")).SelectorCode);
 
+		/// <summary>Two rows are the same when all their columns are, whatever their position.</summary>
+		[Fact]
+		public async Task Distinct_DropsRepeatedRows()
+		{
+			var rows = Context(("repeated", new RowSet(["Name", "N"], [["a", "1"], ["b", "1"], ["a", "1"], ["a", "2"], ["a", "1"], ["a", null]])));
+
+			var table = await Table("""
+				{ "dataSource": { "rowSet": "repeated" }, "groupBy": ["1"],
+				  "columns": ["Count()", "Distinct()|Count()", "CountDistinct()", "Distinct()|Sum(N|ParseInt())", "Where(Name == \"a\")|Distinct()|Count()"] }
+				""", rows);
+
+			Assert.Equal([1, 6, 4, 4, 4, 3], Assert.Single(table.Rows).Select(Convert.ToInt32));
+		}
+
+		/// <summary>A blended row is the same as another when each side is, or both have no such side.</summary>
+		[Fact]
+		public async Task Distinct_DropsRepeatedRowsOfABlend()
+		{
+			var sets = Context(("names", new RowSet(["Name"], [["a"], ["a"], ["b"], ["c"], ["d"]])), ("tags", new RowSet(["Name", "Tag"], [["a", "x"], ["a", "x"], ["b", "y"], ["d", "x"], ["d", "z"]])));
+
+			var table = await Table("""
+				{ "dataSource": { "blend": [
+				    { "as": "n", "dataSource": { "rowSet": "names" }, "columns": { "Name": "Name" } },
+				    { "as": "t", "kind": "left", "dataSource": { "rowSet": "tags" }, "columns": { "Name": "Name", "Tag": "Tag" }, "on": [["n.Name", "t.Name"]] } ] },
+				  "groupBy": ["1"], "columns": ["Count()", "Distinct()|Count()", "CountDistinct()", "Distinct()|Count(t.Tag == \"x\")"] }
+				""", sets, Shaper(o => o.MaxBlendSides = 2));
+
+			Assert.Equal([1, 8, 5, 5, 2], Assert.Single(table.Rows).Select(Convert.ToInt32));
+		}
+
+		[Fact]
+		public async Task AMessage_NamesARowOfTheRowSet()
+			=> Assert.Contains("not a row of the row set", (await Rejected("""{ "dataSource": { "rowSet": "spends" }, "groupBy": ["1"], "columns": ["Sum(Distinct()|Count())"] }""")).Detail, StringComparison.Ordinal);
+
 		[Fact]
 		public async Task AReference_IsCompletedWithTheColumns_AndReadsThemOnARow()
 		{

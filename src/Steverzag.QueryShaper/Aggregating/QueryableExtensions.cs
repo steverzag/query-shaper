@@ -141,6 +141,7 @@ namespace Steverzag.QueryShaper.Linq
 				return groupedQuery.Select(selectLambda);
 			}
 
+			var enumNumberKeys = EnumNumbers.KeysOf(groupedQuery.Expression);
 			var aggregateValueInits = new List<ElementInit>();
 			var aggregateValueAddMethod = typeof(List<SelectValue>).GetMethod("Add")!;
 			var selectValueConstructor = typeof(SelectValue).GetConstructor(BindingFlags.Instance | BindingFlags.Public, [typeof(string), typeof(object)])!;
@@ -155,7 +156,7 @@ namespace Steverzag.QueryShaper.Linq
 				var newAggregateValueExp = Expression.New(selectValueConstructor,
 					Expression.Constant(selectorText),
 					Expression.Convert(
-						aggregateExp,
+						EnumNumbers.ReadOfGroup(aggregateExp, enumNumberKeys),
 						typeof(object)));
 
 
@@ -223,7 +224,7 @@ namespace Steverzag.QueryShaper.Linq
 				var selectValueNewExp = Expression.New(selectValueConstructor!,
 					Expression.Constant(selectorText),
 					Expression.Convert(
-						selectorExp,
+						EnumNumbers.Read(selectorExp),
 						typeof(object)));
 
 				var elementInitExpression = Expression.ElementInit(selectValueAddMethod, selectValueNewExp);

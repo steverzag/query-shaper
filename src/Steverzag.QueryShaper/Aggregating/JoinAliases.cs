@@ -171,9 +171,9 @@ namespace Steverzag.QueryShaper
 					break;
 				if (start >= "Left".Length && detail.AsSpan(start - "Left".Length, "Left".Length).SequenceEqual("Left"))
 					start -= "Left".Length;
-				detail = string.Concat(detail.AsSpan(0, start), "the joined row", detail.AsSpan(end + 1));
+				detail = string.Concat(detail.AsSpan(0, start), RowTypeNames.Joined, detail.AsSpan(end + 1));
 			}
-			return detail;
+			return RowTypeNames.Replace(detail, RowTypeNames.Joined, "a joined row");
 		}
 	}
 }

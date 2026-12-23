@@ -153,7 +153,8 @@ group's rows, without a DTO for it. The name inside the parentheses is read on e
   **`$`** is the element itself, for a collection of values: `Tags|Any($ == "sale")`.
 - **Whole numbers divide as in C#**: `Count(Paid) * 100 / Count()` is 33, not 33.3.
 - **A group of joined rows, or a union's**, works the same, with the request's names: `Count(v.Bot)`. There,
-  `Distinct()` needs a value picked first, as in the table.
+  `Distinct()` needs a value picked first, as in the table. On an upload or a blend it can also read whole rows, and drops
+  those with all their columns equal.
 - **Write the order.** `Take`, `Skip` and `First()` with no `OrderBy` before them read whichever rows the database gives
   first. `Last()` with none is a 400. `DistinctBy` is a 400 on the three databases. See [providers](providers.md).
 - **Cost.** On a row, each of these is a subquery on the related table for every row read, so index its foreign key. An

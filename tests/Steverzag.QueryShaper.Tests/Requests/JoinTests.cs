@@ -345,6 +345,10 @@ namespace Steverzag.QueryShaper.Tests.Requests
 		public async Task AnError_HasTheSelectorsCode(string column, SelectorErrorCode code)
 			=> Assert.Equal(code, (await Rejected($$"""{ "dataSource": { "source": "Products", "join": [{ "relation": "ReviewRows", "as": "r" }] }, "groupBy": ["Id"], "columns": ["{{column}}"] }""")).SelectorCode);
 
+		[Fact]
+		public async Task AMessage_NamesAJoinedRow()
+			=> Assert.Contains("not a joined row", (await Rejected("""{ "dataSource": { "source": "Products", "join": [{ "relation": "ReviewRows", "as": "r" }] }, "groupBy": ["Id"], "columns": ["Sum(Distinct()|Count())"] }""")).Detail, StringComparison.Ordinal);
+
 		[Theory]
 		[InlineData("OrderBy(r.Id)|First()|r.Stars", 5, 3, 4)]
 		[InlineData("OrderBy(r.Id)|Last()|r.Stars + 1", 5, 4, 3)]

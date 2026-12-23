@@ -608,6 +608,15 @@ namespace Steverzag.QueryShaper.Tests.Requests
 			=> Assert.Equal(code, (await Rejected(Request($$""" "groupBy": ["1"], "columns": ["{{column}}"] """, Stock, Budget("left")))).SelectorCode);
 
 		[Fact]
+		public async Task AMessage_NamesARowOfTheBlend()
+		{
+			var request = """ "groupBy": ["1"], "columns": ["Sum(Distinct()|Count())"] """;
+
+			Assert.Contains("not a row of a side", (await Rejected(Request(request, Stock))).Detail, StringComparison.Ordinal);
+			Assert.Contains("not a blended row", (await Rejected(Request(request, Stock, Budget("left")))).Detail, StringComparison.Ordinal);
+		}
+
+		[Fact]
 		public async Task AnError_DoesntNameTheBlendsRowType()
 			=> Assert.Contains("the blended row", (await Rejected(Request("""
 				"groupBy": ["1"], "columns": ["First() == null"]
