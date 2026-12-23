@@ -1,5 +1,6 @@
 using System.Text.Json;
 using Microsoft.Extensions.DependencyInjection;
+using Steverzag.PropertySelectors;
 using Steverzag.QueryShaper.Configuration;
 using Steverzag.QueryShaper.EntityFrameworkCore;
 using Steverzag.QueryShaper.Tests.Infrastructure;
@@ -62,6 +63,13 @@ namespace Steverzag.QueryShaper.Tests.Requests
 			  { "dataSource": { "source": "Reviews" },  "columns": { "Kind": "\"R\"", "N": "Stars",    "Name": null } }
 			] }
 			""";
+
+		[Theory]
+		[InlineData("Sum(Nope)", SelectorErrorCode.UnknownProperty)]
+		[InlineData("Nope(N)", SelectorErrorCode.UnknownFunction)]
+		[InlineData("Sum(Name)", SelectorErrorCode.TypeMismatch)]
+		public async Task AnError_HasTheSelectorsCode(string column, SelectorErrorCode code)
+			=> Assert.Equal(code, (await Rejected($$"""{ {{Amounts}}, "groupBy": ["Kind"], "columns": ["{{column}}"] }""")).SelectorCode);
 
 		[Theory]
 		[InlineData("Sum($.N)", "Sum(N)")]

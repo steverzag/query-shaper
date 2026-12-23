@@ -24,7 +24,7 @@ namespace Steverzag.QueryShaper
 
 			public IQueryable<object?[]> Project(IQueryable<T> rows)
 			{
-				var projected = (Hidden ?? Values).Select(v => (Expression)Expression.Convert(ParameterHolder.Comparable(v), typeof(object))).ToList();
+				var projected = (Hidden ?? Values).Select(v => (Expression)Expression.Convert(EnumNumbers.Read(ParameterHolder.Comparable(v)), typeof(object))).ToList();
 				if (Key is not null)
 				{
 					var key = Expression.Convert(Key, typeof(object));
@@ -86,7 +86,7 @@ namespace Steverzag.QueryShaper
 					if (IsOneValueOverTheRows<T>(text, policy, names))
 					{
 						throw new QueryRequestException(path,
-							$"'{text}' is read over all the rows, and a table without 'groupBy' has one value per row. Name it in 'let' and use it as ':name', or group the rows.", ex);
+							$"'{text}' is read over all the rows, and a table without 'groupBy' has one value per row. Name it in 'let' and use it as ':name', or group the rows.", ex) { SelectorCode = SelectorErrorCode.Other };
 					}
 					throw new QueryRequestException(path, ex.Message, ex);
 				}

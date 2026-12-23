@@ -228,7 +228,7 @@ namespace Steverzag.QueryShaper
 			{
 				mapped = ex.Path.Length == 0 ? path : $"{path}.{ex.Path}";
 			}
-			return new QueryRequestException(mapped, ex.Detail, ex.InnerException);
+			return ex.With(mapped, ex.Detail);
 		}
 
 		private List<BlendColumn> Columns(List<string> names, IReadOnlyList<TableColumn> columns, string path)
@@ -495,11 +495,11 @@ namespace Steverzag.QueryShaper
 					var owner = sides.FirstOrDefault(s => s.Find(name) is not null);
 					throw new QueryRequestException(path, owner is null
 						? $"'{name}' isn't a side of the blend. Write a column as 'alias.Column'."
-						: $"'{name}' needs its side: write '{owner.Alias}.{name}'.");
+						: $"'{name}' needs its side: write '{owner.Alias}.{name}'.") { SelectorCode = SelectorErrorCode.UnknownProperty };
 				}
 				if (end >= text.Length || text[end] != '.')
 				{
-					throw new QueryRequestException(path, $"'{name}' is a side of the blend. Pick one of its columns: '{name}.Column'.");
+					throw new QueryRequestException(path, $"'{name}' is a side of the blend. Pick one of its columns: '{name}.Column'.") { SelectorCode = SelectorErrorCode.Other };
 				}
 				var columnEnd = RowNames.WordEnd(text, end + 1);
 				var columnName = text[(end + 1)..columnEnd];
@@ -509,7 +509,7 @@ namespace Steverzag.QueryShaper
 					return columnEnd;
 				}
 				var column = sides[side].Find(columnName)
-					?? throw new QueryRequestException(path, $"The side '{name}' has no column '{columnName}'.");
+					?? throw new QueryRequestException(path, $"The side '{name}' has no column '{columnName}'.") { SelectorCode = SelectorErrorCode.UnknownProperty };
 				result.Append(PathOf(sides[side])).Append(column.Slot);
 				return columnEnd;
 			});
@@ -519,7 +519,7 @@ namespace Steverzag.QueryShaper
 		private static string PathOf(BlendSidePlan side) => side.Path.Length == 0 ? string.Empty : side.Path + ".";
 
 		private static QueryRequestException Unpath(QueryRequestException ex, IReadOnlyList<BlendSidePlan> sides)
-			=> new(ex.Path, Unpath(ex.Detail, sides), ex.InnerException);
+			=> ex.With(ex.Path, Unpath(ex.Detail, sides));
 
 		private static string Unpath(string text, IReadOnlyList<BlendSidePlan> sides)
 		{

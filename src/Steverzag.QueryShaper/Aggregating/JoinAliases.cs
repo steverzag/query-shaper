@@ -150,7 +150,7 @@ namespace Steverzag.QueryShaper
 				detail = Regex.Replace(detail, $@"{PathStart}{Regex.Escape(path)}\.", alias.Replace("$", "$$", StringComparison.Ordinal));
 			}
 			detail = WithoutPairNames(detail);
-			return new QueryRequestException(ex.Path, detail, ex.InnerException);
+			return ex.With(ex.Path, detail);
 		}
 
 		private static string WithoutPairNames(string detail)

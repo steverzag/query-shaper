@@ -16,6 +16,7 @@ namespace Steverzag.QueryShaper
 			public required List<PropertySelector<T>> Keys { get; init; }
 			public required List<Type> KeyTypes { get; init; }
 			public Dictionary<int, Expression> FilledKeys { get; } = [];
+			public HashSet<int> EnumNumberKeys { get; } = [];
 			public required SelectorPolicy GroupPolicy { get; init; }
 			public List<TableColumn> Columns { get; } = [];
 			public IReadOnlyList<Expression>? Hidden { get; set; }
@@ -66,13 +67,15 @@ namespace Steverzag.QueryShaper
 			}
 
 			internal IReadOnlyList<Expression> Values => Hidden
-				?? [.. Enumerable.Range(0, Keys.Count).Select(KeyValue), .. _aggregates];
+				?? [.. Enumerable.Range(0, Keys.Count).Select(ReadKey), .. _aggregates];
+
+			private Expression ReadKey(int index) => EnumNumberKeys.Contains(index) ? Column(index) : KeyValue(index);
+
+			internal Expression Read(Expression value) => EnumNumbers.Read(ParameterHolder.Comparable(value), EnumNumberKeys);
 
 			public IQueryable<object?[]> Project(IQueryable<IGrouping<GroupByKeys, T>> groups)
 			{
-				var values = Hidden?.Select(h => (Expression)Expression.Convert(ParameterHolder.Comparable(h), typeof(object)))
-					?? Enumerable.Range(0, Keys.Count).Select(KeyValue)
-						.Concat(_aggregates.Select(a => (Expression)Expression.Convert(ParameterHolder.Comparable(a), typeof(object))));
+				var values = Values.Select(v => v.Type == typeof(object) ? v : Expression.Convert(Read(v), typeof(object)));
 				var row = Expression.NewArrayInit(typeof(object), values);
 				return groups.Select(Expression.Lambda<Func<IGrouping<GroupByKeys, T>, object?[]>>(row, _group));
 			}
@@ -94,6 +97,7 @@ namespace Steverzag.QueryShaper
 			var keys = new List<PropertySelector<T>>();
 			var keyTypes = new List<Type>();
 			var filledKeys = new Dictionary<int, Expression>();
+			var enumNumberKeys = new List<int>();
 			for (var i = 0; i < groupBy.Count; i++)
 			{
 				var text = groupBy[i] ?? throw new QueryRequestException($"groupBy[{i}]", "A key can't be null.");
@@ -109,11 +113,16 @@ namespace Steverzag.QueryShaper
 					filledKeys[i] = settled;
 					key = (PropertySelector<T>)"0";
 				}
+				else if (EnumNumbers.IsFromEnum(value))
+				{
+					enumNumberKeys.Add(i);
+				}
 				keys.Add(key);
 				keyTypes.Add(value.Type);
 			}
 
 			var plan = new GroupPlan<T> { Keys = keys, KeyTypes = keyTypes, GroupPolicy = HideKey<T>(policy) };
+			plan.EnumNumberKeys.UnionWith(enumNumberKeys);
 			foreach (var (index, value) in filledKeys)
 			{
 				plan.FilledKeys[index] = value;
@@ -380,7 +389,7 @@ namespace Steverzag.QueryShaper
 			{
 				if (ReadsKey<T>(text, groupPolicy, policy, names))
 				{
-					throw new QueryRequestException(path, $"'{text}' reads the group's key. {keyHint}", ex);
+					throw new QueryRequestException(path, $"'{text}' reads the group's key. {keyHint}", ex) { SelectorCode = SelectorErrorCode.PropertyNotAvailable };
 				}
 				throw new QueryRequestException(path, ex.Message, ex);
 			}

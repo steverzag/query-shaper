@@ -107,7 +107,7 @@ namespace Steverzag.QueryShaper
 		public QueryRequestException? Explain(SelectorParseException ex, string path)
 			=> ex.Token is { Length: > 1 } token && token[0] == SelectorDefaults.ReservedCharacter && _filteredNames.Contains(token[1..])
 				? new QueryRequestException(path,
-					$"'{token}' is computed over the filtered rows, so a filter can't use it. Give it \"over\": \"all\" to compute it over every row.", ex)
+					$"'{token}' is computed over the filtered rows, so a filter can't use it. Give it \"over\": \"all\" to compute it over every row.", ex) { SelectorCode = SelectorErrorCode.Other }
 				: null;
 
 		private static SelectorNames AddValue(SelectorNames names, string name, Expression value)

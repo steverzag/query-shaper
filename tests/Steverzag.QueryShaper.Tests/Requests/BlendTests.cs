@@ -599,6 +599,14 @@ namespace Steverzag.QueryShaper.Tests.Requests
 			}
 		}
 
+		[Theory]
+		[InlineData("Sum(p.Nope)", SelectorErrorCode.UnknownProperty)]
+		[InlineData("Sum(Nope)", SelectorErrorCode.UnknownProperty)]
+		[InlineData("Sum(Stock)", SelectorErrorCode.UnknownProperty)]
+		[InlineData("Nope(p.Stock)", SelectorErrorCode.UnknownFunction)]
+		public async Task AnError_HasTheSelectorsCode(string column, SelectorErrorCode code)
+			=> Assert.Equal(code, (await Rejected(Request($$""" "groupBy": ["1"], "columns": ["{{column}}"] """, Stock, Budget("left")))).SelectorCode);
+
 		[Fact]
 		public async Task AnError_DoesntNameTheBlendsRowType()
 			=> Assert.Contains("the blended row", (await Rejected(Request("""

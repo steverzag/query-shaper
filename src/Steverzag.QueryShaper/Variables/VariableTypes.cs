@@ -38,7 +38,7 @@ namespace Steverzag.QueryShaper
 				}
 				catch (QueryRequestException ex)
 				{
-					types._broken[name] = new QueryRequestException(path, (translate is null ? ex : translate(ex)).Detail, ex.InnerException ?? ex);
+					types._broken[name] = new QueryRequestException(path, (translate is null ? ex : translate(ex)).Detail, ex.InnerException ?? ex) { SelectorCode = ex.SelectorCode };
 				}
 			}
 			return types;

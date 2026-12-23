@@ -334,7 +334,7 @@ namespace Steverzag.QueryShaper
 					result.Append(slot);
 					return end;
 				}
-				return keepUnknown ? null : throw new QueryRequestException(path, (unknown ?? UnknownInUnion)(name));
+				return keepUnknown ? null : throw new QueryRequestException(path, (unknown ?? UnknownInUnion)(name)) { SelectorCode = SelectorErrorCode.UnknownProperty };
 			});
 
 		public static QueryRequestException Unslot(QueryRequestException ex, IReadOnlyDictionary<string, UnionSlot> slots)
@@ -342,7 +342,7 @@ namespace Steverzag.QueryShaper
 			var aliases = slots.ToDictionary(s => s.Value.Name, s => s.Key, StringComparer.Ordinal);
 			var detail = SlotName().Replace(ex.Detail, m => aliases.TryGetValue(m.Value, out var alias) ? alias : m.Value);
 			detail = detail.Replace(nameof(UnionRow), "union", StringComparison.Ordinal);
-			return new QueryRequestException(ex.Path, detail, ex.InnerException);
+			return ex.With(ex.Path, detail);
 		}
 
 		[GeneratedRegex(@"\b(?:S|L|M|F|B|D|O|Day|Time|Dur|G)\d{1,2}\b")]

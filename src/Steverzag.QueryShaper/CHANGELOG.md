@@ -13,6 +13,8 @@ Depends on Steverzag.PropertySelectors `[1.1.0, 2.0.0)`.
 
 ### Added
 - `DataError.NestedAggregate`: the engine can't compute an aggregate of a group for each of its elements. A preset's `RecognizeDataError` returns it.
+- `QueryRequestException.SelectorCode` (decision 161): the kind of error in a selector (`UnknownProperty`, `Syntax`, …), for a client that acts on it
+  or translates the message. `null` when the error isn't in a selector. A hidden member has the code of a missing one.
 
 ### Changed
 - A `search` on a type with no search configured is a 400 at `search` (decision 160), as it already was in a union. It was an
@@ -25,6 +27,8 @@ Depends on Steverzag.PropertySelectors `[1.1.0, 2.0.0)`.
   `Distinct()|Sum(RepId)` added each value once. `Select(Name)|Distinct()|Count()` runs, as do `Distinct()|Take(2)|Count()` and `Distinct()|Max(Id)`.
 
 ### Fixed
+- A table's column or key computed from an enum's number (`Status|ToInt() * 10`) is a number. EF Core read it as the enum, so its value could be `Won`
+  for 3, and its JSON a name with a string enum converter.
 - On a group of joined rows, a function after `Where`, `Take`, `Skip`, `Distinct`, `DistinctBy` or an ordering reads the joined row's fields
   and aliases: `Where(r.Stars > 3)|Sum(r.Stars)`, `OrderBy(r.Stars)|ThenBy(Quantity)`. It was a 400, "Property 'r' was not found".
 - On joined rows, `$root` and `$` read the source's fields and the aliases: `Reviews|Count(Stars > $root.r.Stars)`, `Sum($.r.Stars)`,

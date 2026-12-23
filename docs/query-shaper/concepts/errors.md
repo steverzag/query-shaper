@@ -18,7 +18,25 @@ Everything wrong in a request (a selector, a value, a condition, a limit, the pa
 |---|---|
 | `Path` | Where the error is, as the request writes it, relative to what the method received: `filters[1].filters[0].field` from a request, `page.size`, `columns[0]`, `dataSource.join[1].relation`, `let.total`. Relative to what the method received: `Filter` alone reports `[1].filters[0].field`. |
 | `Detail` | The message, without the path: "Property 'Prize' was not found on type 'Product'." |
+| `SelectorCode` | The kind of error in a selector, for a client that acts on it or shows its own text; `null` when the error isn't in a selector (a value, a limit, the page). |
 | `InnerException` | The original error, for logs: a `SelectorParseException` with the position inside the selector, or the reason a hidden member was refused. |
+
+`SelectorCode` is one of PropertySelectors' `SelectorErrorCode`:
+
+| Code | The selector |
+|---|---|
+| `Syntax` | doesn't follow the grammar (`Name\|`) |
+| `UnknownProperty` | names a field, a column or a side that doesn't exist. A member the policy hides has the same code, so a client can't tell them apart |
+| `PropertyNotAvailable` | names one that can't be read there, such as a group's key in `columns` |
+| `UnknownFunction`, `FunctionNotAvailable` | calls a function that doesn't exist, or isn't allowed there |
+| `UnknownName` | uses a `:name` that `let` doesn't have |
+| `InvalidLiteral` | has a value that can't be read (`Status == "Nope"`) |
+| `ArgumentCount`, `TypeMismatch` | gives a function the wrong number of values, or a type that doesn't fit |
+| `TooLong`, `TooDeep` | goes over a `SelectorLimits` limit |
+| `Other` | is wrong in another way, such as one the database can't run |
+
+The codes are stable and the messages' wording isn't, so test the code. A new version may add codes: treat one you don't
+know as `Other`.
 
 Each selector is parsed against the row type first, so a type mismatch is caught before anything is built, and its
 position is in the whole selector.
@@ -100,9 +118,9 @@ app.UseExceptionHandler(e => e.Run(async http =>
 {
     var error = http.Features.Get<IExceptionHandlerFeature>()?.Error;
     if (error is not QueryRequestException q) { http.Response.StatusCode = 500; return; }
-    await Results.Problem(q.Detail, statusCode: 400, extensions: new Dictionary<string, object?> { ["path"] = q.Path })
+    await Results.Problem(q.Detail, statusCode: 400, extensions: new Dictionary<string, object?> { ["path"] = q.Path, ["code"] = q.SelectorCode })
         .ExecuteAsync(http);
 }));
 ```
 
-Log the exception with its `InnerException`, and send the client only `Path` and `Detail`.
+Log the exception with its `InnerException`, and send the client only `Path`, `Detail` and `SelectorCode`.

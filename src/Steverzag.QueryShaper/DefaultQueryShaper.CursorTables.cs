@@ -147,7 +147,7 @@ namespace Steverzag.QueryShaper
 				rows = rows.Where(WithValues(() => keyset.After(values)));
 			}
 
-			var read = WithValues(() => (plan.Hidden ?? plan.Values).Select(ParameterHolder.Comparable).Concat(keyset.Keys(plan.Row).Select(k => k.Key)).Select(v => (Expression)Expression.Convert(v, typeof(object))).ToList());
+			var read = WithValues(() => (plan.Hidden ?? plan.Values).Select(v => EnumNumbers.Read(ParameterHolder.Comparable(v))).Concat(keyset.Keys(plan.Row).Select(k => k.Key)).Select(v => (Expression)Expression.Convert(v, typeof(object))).ToList());
 			var select = Expression.Lambda<Func<T, object?[]>>(Expression.NewArrayInit(typeof(object), read), plan.Row);
 			var page = keyset.Sort(rows).Take(size + 1).Select(select);
 			return new CursorTableQuery(plan.Columns, page, size, (plan.Hidden ?? plan.Values).Count, keyset.Write, plan.InMemory);
@@ -183,7 +183,7 @@ namespace Steverzag.QueryShaper
 				groups = groups.Where(WithValues(() => keyset.After(values)));
 			}
 
-			var read = WithValues(() => plan.Values.Select(ParameterHolder.Comparable).Concat(keyset.Keys(plan.Group).Select(k => k.Key)).Select(v => (Expression)Expression.Convert(v, typeof(object))).ToList());
+			var read = WithValues(() => plan.Values.Select(plan.Read).Concat(keyset.Keys(plan.Group).Select(k => k.Key)).Select(v => (Expression)Expression.Convert(v, typeof(object))).ToList());
 			var select = Expression.Lambda<Func<IGrouping<GroupByKeys, T>, object?[]>>(Expression.NewArrayInit(typeof(object), read), plan.Group);
 			var page = keyset.Sort(groups).Take(size + 1).Select(select);
 			return new CursorTableQuery(plan.Columns, page, size, plan.Values.Count, keyset.Write, plan.InMemory);

@@ -316,7 +316,7 @@ namespace Steverzag.QueryShaper
 		{
 			var detail = SlotName().Replace(ex.Detail, m => int.TryParse(m.Value.AsSpan(1), NumberStyles.None, CultureInfo.InvariantCulture, out var i) && i < columns.Count ? columns[i] : m.Value);
 			detail = detail.Replace(nameof(TextRow), "row set", StringComparison.Ordinal);
-			return new QueryRequestException(ex.Path, detail, ex.InnerException);
+			return ex.With(ex.Path, detail);
 		}
 
 		[GeneratedRegex(@"^[A-Za-z_][A-Za-z0-9_]*$")]

@@ -50,6 +50,10 @@ The same endpoint serves a grouped report; a builder that toggles "group by" kee
 }
 ```
 
+A column can also count, order or take part of a group's rows: `Count(Returned) * 100 / Count()` is the share returned, and
+`OrderByDescending(Quantity)|Take(3)|Sum(Quantity)` the three largest lines. See
+[selectors over related rows](../reference/requests.md#selectors-over-related-rows).
+
 `shaper.QueryTable(source, request)` builds the same without reading a page: it returns the `Columns` and the ordered
 `Rows` query, for a reader of your own.
 

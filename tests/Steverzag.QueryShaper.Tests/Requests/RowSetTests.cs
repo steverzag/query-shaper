@@ -96,6 +96,12 @@ namespace Steverzag.QueryShaper.Tests.Requests
 			Assert.Contains("it's a whole row", error.Detail, StringComparison.Ordinal);
 		}
 
+		[Theory]
+		[InlineData("Nope", SelectorErrorCode.UnknownProperty)]
+		[InlineData("Nope(Month)", SelectorErrorCode.UnknownFunction)]
+		public async Task AnError_HasTheSelectorsCode(string column, SelectorErrorCode code)
+			=> Assert.Equal(code, (await Rejected($$"""{ "dataSource": { "rowSet": "spends" }, "columns": ["{{column}}"] }""")).SelectorCode);
+
 		[Fact]
 		public async Task AReference_IsCompletedWithTheColumns_AndReadsThemOnARow()
 		{

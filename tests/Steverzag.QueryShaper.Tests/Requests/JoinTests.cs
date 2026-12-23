@@ -340,6 +340,12 @@ namespace Steverzag.QueryShaper.Tests.Requests
 		}
 
 		[Theory]
+		[InlineData("Sum(r.Nope)", SelectorErrorCode.UnknownProperty)]
+		[InlineData("Nope(r.Stars)", SelectorErrorCode.UnknownFunction)]
+		public async Task AnError_HasTheSelectorsCode(string column, SelectorErrorCode code)
+			=> Assert.Equal(code, (await Rejected($$"""{ "dataSource": { "source": "Products", "join": [{ "relation": "ReviewRows", "as": "r" }] }, "groupBy": ["Id"], "columns": ["{{column}}"] }""")).SelectorCode);
+
+		[Theory]
 		[InlineData("OrderBy(r.Id)|First()|r.Stars", 5, 3, 4)]
 		[InlineData("OrderBy(r.Id)|Last()|r.Stars + 1", 5, 4, 3)]
 		[InlineData("OrderBy(r.Id) | ElementAt(1) | r.Stars", 4, null, 4)]

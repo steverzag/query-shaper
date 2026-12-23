@@ -1,3 +1,5 @@
+using Steverzag.PropertySelectors;
+
 namespace Steverzag.QueryShaper
 {
 	/// <summary>
@@ -16,6 +18,7 @@ namespace Steverzag.QueryShaper
 		{
 			Path = path;
 			Detail = detail;
+			SelectorCode = (innerException as SelectorParseException)?.Code;
 		}
 
 		/// <summary>
@@ -27,11 +30,23 @@ namespace Steverzag.QueryShaper
 		/// <summary>What is wrong, without the path.</summary>
 		public string Detail { get; }
 
+		/// <summary>
+		/// The kind of error in a selector, for a client that acts on it or shows its own text; <c>null</c> when the error isn't in a
+		/// selector, such as a filter's value, a limit or the page.
+		/// </summary>
+		/// <remarks>
+		/// A member the policy hides is <see cref="SelectorErrorCode.UnknownProperty"/>, as one that doesn't exist. A new version may add
+		/// values, so treat one you don't know as <see cref="SelectorErrorCode.Other"/>.
+		/// </remarks>
+		public SelectorErrorCode? SelectorCode { get; internal init; }
+
 		/// <summary>Returns the same error with its path placed under a parent, for code that passes part of a request on.</summary>
 		/// <param name="parent">The parent's path, such as <c>page</c>.</param>
 		/// <returns>A new exception: <c>size</c> under <c>page</c> becomes <c>page.size</c>, and <c>[0]</c> under <c>filters</c> becomes <c>filters[0]</c>.</returns>
 		public QueryRequestException Within(string parent)
-			=> new(Join(parent, Path), Detail, InnerException);
+			=> With(Join(parent, Path), Detail);
+
+		internal QueryRequestException With(string path, string detail) => new(path, detail, InnerException) { SelectorCode = SelectorCode };
 
 		private static string Join(string parent, string child) => child switch
 		{

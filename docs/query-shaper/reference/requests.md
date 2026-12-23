@@ -11,6 +11,7 @@ Every `field`, column, key and `let` value is a [selector](https://github.com/st
 
 - [`QueryRequest`](#queryrequest)
 - [Filters](#filters)
+- [Selectors over related rows](#selectors-over-related-rows)
 - [Filter values](#filter-values)
 - [Search](#search)
 - [Order](#order)
@@ -125,6 +126,41 @@ point at `filters[i].value`. Both kinds combine in one request.
 can serve it; `false` builds as its negation. Two things differ from the filter list: `&&` and `||` inside a condition
 follow C#'s precedence (`&&` first), and a nullable operand compares as in C# (`Rating > 3` is false when `Rating` is
 null).
+
+## Selectors over related rows
+
+A selector can filter, order, take and count a collection, so a request can ask about a row's related rows, or a
+group's rows, without a DTO for it. The name inside the parentheses is read on each element:
+
+| To ask | On a row (`field`, `columns`, `groupBy`) | On a group (`columns`, `having`) |
+|---|---|---|
+| is there one that… | `Reviews\|Any(Stars > 4)` | `Any(Status == "Lost")` |
+| is every one… (true for none) | `Reviews\|All(Stars > 2)` | `All(Paid)` |
+| how many… | `Reviews\|Count(Stars > 4)` | `Count(Paid)` |
+| a share, in percent | `Reviews\|Count(Stars > 4) * 100 / Reviews\|Count()` | `Count(Paid) * 100 / Count()` |
+| a total of some | `Lines\|Where(Returned)\|Sum(Quantity)` | `Where(Paid)\|Sum(Total)` |
+| over the latest 3 | `Reviews\|OrderByDescending(CreatedAt)\|Take(3)\|Average(Stars)` | `OrderByDescending(CreatedAt)\|Take(3)\|Average(Total)` |
+| a field of the latest one | `Reviews\|OrderByDescending(CreatedAt)\|First()\|Stars` | `OrderByDescending(CreatedAt)\|First()\|Status` |
+| how many different values | `Lines\|Select(ProductId)\|Distinct()\|Count()` | `Select(CustomerId)\|Distinct()\|Count()` |
+
+"Products with a review of more than 4 stars" is a condition field:
+
+```json
+{ "filters": [{ "field": "Reviews|Any(Stars > 4)", "condition": "Equals", "value": true }] }
+```
+
+- **`$root`** is the row (or the group) the selector starts from, inside the parentheses: `Lines|Any(Quantity > $root.MinOrder)`.
+  **`$`** is the element itself, for a collection of values: `Tags|Any($ == "sale")`.
+- **Whole numbers divide as in C#**: `Count(Paid) * 100 / Count()` is 33, not 33.3.
+- **A group of joined rows, or a union's**, works the same, with the request's names: `Count(v.Bot)`. There,
+  `Distinct()` needs a value picked first, as in the table.
+- **Write the order.** `Take`, `Skip` and `First()` with no `OrderBy` before them read whichever rows the database gives
+  first. `Last()` with none is a 400. `DistinctBy` is a 400 on the three databases. See [providers](providers.md).
+- **Cost.** On a row, each of these is a subquery on the related table for every row read, so index its foreign key. An
+  app that doesn't want a client to use one hides it with `ExceptFunctions` ([trust model](../concepts/trust-model.md#where-the-promise-stops)).
+
+Three more work on any value: `Status|In("Open", "Pending")`, `Abs(Price - Cost) > 5` and `Number % 2 == 0`. The whole
+list is in the [grammar](https://github.com/steverzag/property-selectors/blob/main/docs/property-selectors/reference/grammar.md).
 
 ## Filter values
 

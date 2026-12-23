@@ -1,5 +1,6 @@
 using System.Text.Json;
 using Microsoft.AspNetCore.Diagnostics;
+using Steverzag.PropertySelectors;
 using Steverzag.QueryShaper;
 
 namespace QueryShaperSample;
@@ -16,7 +17,7 @@ public sealed class QueryRequestErrorFilter : IEndpointFilter
         }
         catch (QueryRequestException error)
         {
-            return QueryErrors.Problem(error.Detail, error.Path);
+            return QueryErrors.Problem(error.Detail, error.Path, error.SelectorCode);
         }
     }
 }
@@ -38,9 +39,9 @@ public sealed class JsonBindingErrorHandler : IExceptionHandler
 
 public static class QueryErrors
 {
-    public static IResult Problem(string detail, string? path) => TypedResults.Problem(
+    public static IResult Problem(string detail, string? path, SelectorErrorCode? code = null) => TypedResults.Problem(
         title: "The query request is invalid.",
         detail: detail,
         statusCode: StatusCodes.Status400BadRequest,
-        extensions: new Dictionary<string, object?> { ["path"] = path });
+        extensions: new Dictionary<string, object?> { ["path"] = path, ["code"] = code });
 }

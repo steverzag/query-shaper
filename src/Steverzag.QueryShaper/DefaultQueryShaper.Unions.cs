@@ -322,7 +322,9 @@ namespace Steverzag.QueryShaper
 					}
 					catch (SelectorParseException ex)
 					{
-						throw new QueryRequestException(columnPath, InMemoryInBranch<T>(shaper._policy, rewritten) ?? ex.Message, ex);
+						throw InMemoryInBranch<T>(shaper._policy, rewritten) is { } inMemory
+							? new QueryRequestException(columnPath, inMemory, ex) { SelectorCode = SelectorErrorCode.FunctionNotAvailable }
+							: new QueryRequestException(columnPath, ex.Message, ex);
 					}
 					values[alias] = ConstantValues.Settle(GroupedRequests.BuildColumn(row, selector, rewritten, columnPath), columnPath);
 				}

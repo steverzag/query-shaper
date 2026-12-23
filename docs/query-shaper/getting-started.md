@@ -116,13 +116,13 @@ app.MapPost("/products/query", …)
        catch (QueryRequestException e)
        {
            return TypedResults.Problem(e.Detail, statusCode: 400,
-               extensions: new Dictionary<string, object?> { ["path"] = e.Path });
+               extensions: new Dictionary<string, object?> { ["path"] = e.Path, ["code"] = e.SelectorCode });
        }
    });
 ```
 
 ```json
-{ "status": 400, "detail": "Property 'Prize' was not found on type 'Product'.", "path": "filters[0].field" }
+{ "status": 400, "detail": "Property 'Prize' was not found on type 'Product'.", "path": "filters[0].field", "code": "UnknownProperty" }
 ```
 
 A body that doesn't bind at all is a `JsonException`, which ASP.NET turns into a 400. See [errors](concepts/errors.md)

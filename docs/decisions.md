@@ -5193,3 +5193,17 @@ it already was a 400.
 2. The `InvalidOperationException` that says how to configure a search is its inner exception, so the cause is in the app's logs.
 3. `WhereSearch` and `GetSearchPredicate` still throw it: app code calls them, not a request.
 **Consequence:** a missing configuration shows as a 400, not a 500. `Searchable` in a description tells a UI which sources have a search.
+
+### 161: A request error has the selector's error code (2026-12-23)
+**Status:** accepted (owner, 2026-12-23); built 2026-12-23.
+**Context:** a UI that translates errors, or acts on one kind, had only the message to read. PropertySelectors `1.1.0` gives each selector error a
+`SelectorErrorCode` (its decision 170).
+**Decision:**
+1. `QueryRequestException.SelectorCode` is that code, or `null` when the error isn't in a selector. No codes of our own for the rest yet: `Path` says
+   which part is wrong.
+2. A column that a union or a row set doesn't have, and a side or a side's column that a blend doesn't have, are `UnknownProperty`, though the shaper
+   finds them, not the parser.
+3. Where the shaper replaces the parser's message with a hint, the code follows the hint: a filtered variable in a filter and an aggregate in a table
+   without `groupBy` are `Other`, a group's key in `columns` is `PropertyNotAvailable`, and an in-memory function in a union's branch is
+   `FunctionNotAvailable`.
+4. No position: joins, unions, row sets and blends rewrite the selector, so the parser's position isn't the client's. The message has the right one.
