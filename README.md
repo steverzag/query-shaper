@@ -43,4 +43,4 @@ dotnet test Steverzag.QueryShaper.sln
 It needs the .NET 10 SDK. `Steverzag.ProviderTests` starts SQL Server and PostgreSQL in containers, so Docker must be running;
 `Steverzag.QueryShaper.Tests` needs nothing else. The sandbox in `lab/` expects the SQL Server set in `lab/Data/AppDbContext.cs`.
 
-Why things are the way they are: [docs/decisions.md](docs/decisions.md). What comes next: [docs/ROADMAP.md](docs/ROADMAP.md).
+Why things are the way they are: [docs/decisions.md](docs/decisions.md). What comes next: [docs/ROADMAP.md](docs/ROADMAP.md). How a release goes out: [docs/RELEASING.md](docs/RELEASING.md).

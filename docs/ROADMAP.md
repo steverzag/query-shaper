@@ -2825,8 +2825,21 @@ points below are the recommendations from the discussion, not yet accepted.
 ### Wish list (2026-12-18, after 1.0)
 
 From a review of the code and docs after the 1.0 release: what users will expect and is missing, and opportunities not
-looked at yet. Nothing here is decided; each item needs a decision before it's built. Suggested first five, cheap and
-non-breaking: W3, W1, W10, W4, W2.
+looked at yet. Nothing here is decided; each item needs a decision before it's built.
+
+**The first five (2026-12-23)**, in order. They replace the first suggestion (W3, W1, W10, W4, W2): W6 and W5 took the places of W10,
+which blocks nobody, and W2, a second step inside W3's package.
+
+| | Item | Why first | To decide |
+|---|---|---|---|
+| 1 | **W6** Release automation ✅ (built 2026-12-23) | several packages go out in order, with a minimum version to raise: test, pack and publish on a tag | |
+| 2 | **W3** ASP.NET Core package | every app copies the sample's error handling; one call can return `Path`, `Detail` and `SelectorCode` (decision 161) | |
+| 3 | **W4** Optional page count | every page runs a `COUNT`, which can be the slow part on a large table | what `TotalCount` is when it's skipped. Proposed: it stays an `int`, with a separate flag that says whether there is a count |
+| 4 | **W5** Case-insensitive filters | `Contains` is case-sensitive on PostgreSQL, and a request can't change it | who sets it. Proposed: the app sets the default and a request can override it |
+| 5 | **W1** Observability | an app can't tell which report is slow or which requests are rejected | |
+
+The fixes already made for the next release don't wait for these. Proposed: W6 first, then that release, then the other four in the
+following minor version. W3 is a new package, so it can go out when it's ready.
 
 **Gaps (things users will expect):**
 
@@ -2847,6 +2860,13 @@ non-breaking: W3, W1, W10, W4, W2.
   database collation, so on PostgreSQL `Contains` is case-sensitive with no way out per request.
 - [ ] **W6. Release automation.** CI builds and tests on Ubuntu only: no pack-and-publish workflow on a tag, no
   scheduled `Fuzz` run, no Dependabot, no coverage, no Windows job.
+  - [x] Test, pack and publish on a tag (2026-12-23), as in PropertySelectors: `release.yml` on `queryshaper-v*` and
+    `queryshaper-entityframeworkcore-v*`, with the checks in `.github/scripts/check-release.sh`. The EF family is refused while
+    the core's code differs from the release it pins, and its publish waits until nuget.org serves that core. The `Fuzz` runs
+    are part of it. `ci.yml` packs, so a break against the baseline fails a pull request. Steps in
+    [RELEASING.md](RELEASING.md). Not yet exercised by a real release.
+  - [ ] Owner, before the first tag: the one-time setup in RELEASING.md (nuget.org policy, `nuget` environment, `NUGET_USER`).
+  - [ ] Left for later: a scheduled `Fuzz` run, Dependabot, coverage, a Windows job.
 - [ ] **W7. More samples.** One minimal grid API today. A report-builder sample (stores, sources, tables) and a
   multi-tenant one; those features live only in long guides and the demo briefs.
 - [ ] **W8. Docs you can navigate.** This roadmap (~340 KB) and `decisions.md` (~460 KB) are mostly history. Move
