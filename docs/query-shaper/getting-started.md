@@ -125,8 +125,9 @@ app.MapPost("/products/query", …)
 { "status": 400, "detail": "Property 'Prize' was not found on type 'Product'.", "path": "filters[0].field", "code": "UnknownProperty" }
 ```
 
-A body that doesn't bind at all is a `JsonException`, which ASP.NET turns into a 400. See [errors](concepts/errors.md)
-for the three kinds of error and what each means.
+A body that doesn't bind at all (an unknown condition) fails before the filter runs, and in Production it's a 400 with no message.
+Before you ship, replace the filter with the handler in [Mapping them to HTTP](concepts/errors.md#mapping-them-to-http), which covers
+both. The same page has the three kinds of error and what each means.
 
 The repository's [`samples/QueryShaperSample`](../../samples/QueryShaperSample) runs this endpoint end to end.
 

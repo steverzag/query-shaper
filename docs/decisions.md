@@ -5207,3 +5207,17 @@ it already was a 400.
    without `groupBy` are `Other`, a group's key in `columns` is `PropertyNotAvailable`, and an in-memory function in a union's branch is
    `FunctionNotAvailable`.
 4. No position: joins, unions, row sets and blends rewrite the selector, so the parser's position isn't the client's. The message has the right one.
+
+### 162: Still no ASP.NET Core package; the docs have the whole error handler (2026-12-23)
+**Status:** accepted (owner, 2026-12-23); done 2026-12-23. Confirms 070.
+**Context:** the wish list's W3 proposed `Steverzag.QueryShaper.AspNetCore`, because every app copies the error handling. The copies had gaps, all on
+the side of a body that doesn't bind: Shapely Lens doesn't set `ThrowOnBadRequest`, which is off in Production, so the client gets an empty 400; the
+sample set it and handled only JSON errors, so any other bad request was a 500; the handler in `errors.md` didn't cover binding.
+**Decision:**
+1. **No package.** An app with an exception handler, as both demos have, needs one case for `QueryRequestException` and one for
+   `BadHttpRequestException`. A package would save it about ten lines.
+2. **One complete handler** in `errors.md`, which the sample uses, with the setting and why it's needed.
+3. No description endpoint: both demos wrote one, and the shapes differ (flat or nested, labels, lookups, roles), so 070's condition isn't met.
+**Considered:** a handler registered by the package beside the app's: it depends on the order of registration, and `ThrowOnBadRequest` is for the
+whole app, so the package would change how the app answers its other bad requests.
+**Consequence:** an app with no handler copies about 40 lines. Look at it again if the OpenAPI schemas (W2) need an ASP.NET Core package.

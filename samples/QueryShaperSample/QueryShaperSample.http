@@ -59,7 +59,7 @@ Content-Type: application/json
 
 { "filters": [ { "field": "Price", "condition": "GreaterThan", "value": "cheap" } ] }
 
-### 400: an unknown condition fails while binding (path: $.filters[0])
+### 400: an unknown condition fails while binding (path: filters[0])
 POST {{host}}/products/query
 Content-Type: application/json
 

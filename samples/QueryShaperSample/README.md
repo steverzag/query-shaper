@@ -22,7 +22,7 @@ curl -X POST http://localhost:5237/products/query -H "Content-Type: application/
 |---|---|
 | `Program.cs` | `AddQueryShaper` with SQLite's preset and the app's own rules (`SelectorPolicy`), and the endpoint (`PageAsync`), which returns the page as it is. |
 | `SampleQueryShaperConfig.cs` | A map from `Product` to `ProductDto`, with aggregates (`Reviews\|Count()`, `Reviews.Stars\|Average()`); the search configuration; `ProductMemberRules`, which hides `InternalNotes` from requests. |
-| `QueryErrors.cs` | Request errors as a 400 with the error's `path`: `QueryRequestException` from an endpoint filter, and JSON binding errors from an exception handler. |
+| `QueryErrors.cs` | One exception handler for both kinds of request error, `QueryRequestException` and a body that doesn't bind, each a 400 with the error's `path`. |
 | `Catalog/` | The EF Core model and seed data. |
 
 Things worth knowing, all visible in the code:

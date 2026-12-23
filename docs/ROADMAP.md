@@ -2833,13 +2833,13 @@ which blocks nobody, and W2, a second step inside W3's package.
 | | Item | Why first | To decide |
 |---|---|---|---|
 | 1 | **W6** Release automation ✅ (built 2026-12-23) | several packages go out in order, with a minimum version to raise: test, pack and publish on a tag | |
-| 2 | **W3** ASP.NET Core package | every app copies the sample's error handling; one call can return `Path`, `Detail` and `SelectorCode` (decision 161) | |
+| 2 | **W3** ASP.NET Core package: not built (decision 162, 2026-12-23) | every app copies the sample's error handling; the docs and the sample now have one complete handler to copy | |
 | 3 | **W4** Optional page count | every page runs a `COUNT`, which can be the slow part on a large table | what `TotalCount` is when it's skipped. Proposed: it stays an `int`, with a separate flag that says whether there is a count |
 | 4 | **W5** Case-insensitive filters | `Contains` is case-sensitive on PostgreSQL, and a request can't change it | who sets it. Proposed: the app sets the default and a request can override it |
 | 5 | **W1** Observability | an app can't tell which report is slow or which requests are rejected | |
 
-The fixes already made for the next release don't wait for these. Proposed: W6 first, then that release, then the other four in the
-following minor version. W3 is a new package, so it can go out when it's ready.
+The fixes already made for the next release don't wait for these. Proposed: W6 first, then that release, then W4, W5 and W1 in the
+following minor version.
 
 **Gaps (things users will expect):**
 
@@ -2849,10 +2849,13 @@ following minor version. W3 is a new package, so it can go out when it's ready.
 - [ ] **W2. OpenAPI / JSON Schema for the requests.** `FilterNode`, `FilterValue` and `QueryVariable` bind through
   custom converters, so ASP.NET's OpenAPI generator likely produces empty or wrong schemas. A schema transformer, and
   optionally each endpoint's allowed fields from `DescribeFields`.
-- [ ] **W3. An ASP.NET Core package.** The sample writes `QueryRequestErrorFilter`, `JsonBindingErrorHandler`, the
+- [x] **W3. An ASP.NET Core package: not built** (decision 162, 2026-12-23). The sample writes `QueryRequestErrorFilter`, `JsonBindingErrorHandler`, the
   ProblemDetails mapping and `ThrowOnBadRequest` by hand, and every app copies them. `Steverzag.QueryShaper.AspNetCore`
   with `.WithQueryShaperErrors()` and a `MapQueryDescription()` endpoint for UI field lists; the place to revisit GET
   with the request in the query string (turned down for the preview).
+  - Instead: `errors.md` has one complete handler, for a `QueryRequestException` and for a body that doesn't bind, and the sample uses
+    it. The sample answered 500 to a request with no body.
+  - Look at it again if W2 needs an ASP.NET Core package.
 - [ ] **W4. Control over the paging count.** `Page<T>` always runs a `COUNT`, and `TotalCount` is an `int`. Let a
   request ask for no count, an exact one or an estimate (see "Other SQL-level options" under Query optimization). A
   `long` count is breaking: a 2.0 item.

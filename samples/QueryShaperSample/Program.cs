@@ -28,9 +28,10 @@ builder.Services.AddQueryShaper<SampleQueryShaperConfig>(o =>
 });
 
 builder.Services.ConfigureHttpJsonOptions(o => o.SerializerOptions.Converters.Add(new JsonStringEnumConverter()));
+// Without this, a body that doesn't bind is an empty 400 in Production: ASP.NET only throws it in Development.
 builder.Services.Configure<RouteHandlerOptions>(o => o.ThrowOnBadRequest = true);
 builder.Services.AddProblemDetails();
-builder.Services.AddExceptionHandler<JsonBindingErrorHandler>();
+builder.Services.AddExceptionHandler<QueryErrorHandler>();
 
 var app = builder.Build();
 
@@ -43,7 +44,6 @@ app.MapPost("/products/query", async (QueryRequest request, CatalogDb db, IQuery
     {
         // With no "order", and to break ties in one, the page is ordered by Product's primary key.
         return await shaper.PageAsync<Product, ProductDto>(db.Products, request, ct);
-    })
-    .AddEndpointFilter<QueryRequestErrorFilter>();
+    });
 
 app.Run();

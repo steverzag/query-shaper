@@ -42,9 +42,8 @@ Each selector is parsed against the row type first, so a type mismatch is caught
 position is in the whole selector.
 
 A body whose shape is wrong (an unknown condition, a node with both `field` and `filters`) fails earlier, in binding,
-as a `JsonException` whose `Path` and message point at the error. ASP.NET turns it into a 400; to see the message, set
-`RouteHandlerOptions.ThrowOnBadRequest` and handle `BadHttpRequestException` (the
-[sample](../../../samples/QueryShaperSample) shows both handlers).
+as a `JsonException` whose `Path` and message point at the error. In Production, ASP.NET answers it with an empty 400 unless you
+handle it: see [Mapping them to HTTP](#mapping-them-to-http).
 
 ## The app's
 
@@ -111,16 +110,65 @@ A client can show `Detail` as it is.
 
 ## Mapping them to HTTP
 
-One handler covers the request's errors:
+A request can fail in two places, and both need handling: in your endpoint, as a `QueryRequestException`, and before it, when
+the body doesn't bind, as a `BadHttpRequestException`. An endpoint filter, or a `try` in the endpoint, sees only the first. One
+exception handler covers both (it's the [sample](../../../samples/QueryShaperSample)'s):
 
 ```csharp
-app.UseExceptionHandler(e => e.Run(async http =>
+public sealed class QueryErrorHandler(IProblemDetailsService problems) : IExceptionHandler
 {
-    var error = http.Features.Get<IExceptionHandlerFeature>()?.Error;
-    if (error is not QueryRequestException q) { http.Response.StatusCode = 500; return; }
-    await Results.Problem(q.Detail, statusCode: 400, extensions: new Dictionary<string, object?> { ["path"] = q.Path, ["code"] = q.SelectorCode })
-        .ExecuteAsync(http);
-}));
+    public ValueTask<bool> TryHandleAsync(HttpContext context, Exception exception, CancellationToken ct)
+    {
+        var problem = exception switch
+        {
+            // Everything wrong in a request that did bind: a selector, a value, a limit, the page.
+            QueryRequestException query => new ProblemDetails
+            {
+                Status = StatusCodes.Status400BadRequest,
+                Title = "The query request is invalid.",
+                Detail = query.Detail,
+                Extensions = { ["path"] = query.Path, ["code"] = query.SelectorCode },
+            },
+            // A body that doesn't bind (an unknown condition, a node with both "field" and "filters") fails before the
+            // endpoint runs. The JSON path starts at "$": without it, it reads as the paths above.
+            BadHttpRequestException { InnerException: JsonException json } bad => new ProblemDetails
+            {
+                Status = bad.StatusCode,
+                Title = "The query request is invalid.",
+                Detail = json.Message,
+                Extensions = { ["path"] = json.Path?.TrimStart('$').TrimStart('.') },
+            },
+            // Any other bad request (no body, "?n=abc" for an int) throws too, and would be a 500 without this. ASP.NET writes
+            // its message for the developer, so it isn't sent.
+            BadHttpRequestException bad => new ProblemDetails { Status = bad.StatusCode },
+            _ => null,
+        };
+
+        if (problem is null)
+            return ValueTask.FromResult(false);
+
+        context.Response.StatusCode = problem.Status!.Value;
+        return problems.TryWriteAsync(new() { HttpContext = context, ProblemDetails = problem, Exception = exception });
+    }
+}
 ```
+
+```csharp
+builder.Services.Configure<RouteHandlerOptions>(o => o.ThrowOnBadRequest = true);
+builder.Services.AddProblemDetails();
+builder.Services.AddExceptionHandler<QueryErrorHandler>();
+
+app.UseExceptionHandler();
+```
+
+- **Set `ThrowOnBadRequest`.** ASP.NET turns it on only in Development. Without it, a body that doesn't bind is a 400 with no
+  message in Production, and nothing shows it while you develop.
+- **Handle every `BadHttpRequestException`**, not only the JSON ones. The setting is for the whole app, so any other bad request
+  throws too, and one that nothing handles is a 500.
+- **If your app has an exception handler already**, add these cases to it instead. Handlers run in the order they're registered, and the
+  first that handles the error wins.
+- The messages of QueryShaper's converters are written for the client. For JSON that is broken, or of another shape, the message is
+  System.Text.Json's, which can name a C# type.
+- This is for minimal APIs. In MVC, `[ApiController]` answers a body that doesn't bind by itself, before any exception handler.
 
 Log the exception with its `InnerException`, and send the client only `Path`, `Detail` and `SelectorCode`.
