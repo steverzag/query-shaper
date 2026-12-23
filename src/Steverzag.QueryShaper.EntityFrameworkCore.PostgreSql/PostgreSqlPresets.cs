@@ -14,10 +14,12 @@ namespace Steverzag.QueryShaper.EntityFrameworkCore
 		private static readonly MethodInfo Unaccent = typeof(NpgsqlFullTextSearchDbFunctionsExtensions)
 			.GetMethod(nameof(NpgsqlFullTextSearchDbFunctionsExtensions.Unaccent), [typeof(DbFunctions), typeof(string)])!;
 
-		// One date or time member deep; the members of Guid and decimal, which no provider translates, hidden.
+		// One date or time member deep; the members of Guid and decimal, which no provider translates, hidden, and so is the built-in
+		// DistinctBy, which EF Core 10 translates on none of them.
 		private static SelectorPolicy OneDateTimeMemberDeep { get; } = SelectorPolicy.All
 			.Except(context => context.SourceType is { } source && DateTimeTypes.Contains(source) && DateTimeTypes.Contains(context.Type))
-			.Except((type, _) => type == typeof(Guid) || type == typeof(decimal));
+			.Except((type, _) => type == typeof(Guid) || type == typeof(decimal))
+			.ExceptFunctions(f => f.IsBuiltIn && f.Name == SelectorDefaults.FilterDistinctBy);
 
 		/// <summary>
 		/// The PostgreSQL preset. Members: one date or time member deep, members of all five date and time types. It sorts

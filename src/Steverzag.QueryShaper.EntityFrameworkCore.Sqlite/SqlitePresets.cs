@@ -29,10 +29,12 @@ namespace Steverzag.QueryShaper.EntityFrameworkCore
 			SelectorDefaults.ToInt, SelectorDefaults.ToLong,
 		];
 
-		// One date or time member deep; the members of Guid and decimal, which no provider translates, hidden.
+		// One date or time member deep; the members of Guid and decimal, which no provider translates, hidden, and so is the built-in
+		// DistinctBy, which EF Core 10 translates on none of them.
 		private static SelectorPolicy OneDateTimeMemberDeep { get; } = SelectorPolicy.All
 			.Except(context => context.SourceType is { } source && DateTimeTypes.Contains(source) && DateTimeTypes.Contains(context.Type))
-			.Except((type, _) => type == typeof(Guid) || type == typeof(decimal));
+			.Except((type, _) => type == typeof(Guid) || type == typeof(decimal))
+			.ExceptFunctions(f => f.IsBuiltIn && f.Name == SelectorDefaults.FilterDistinctBy);
 
 		/// <summary>
 		/// The SQLite preset. Members: one date or time member deep, more <see cref="DateTime"/> and <see cref="DateOnly"/>

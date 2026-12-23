@@ -203,6 +203,7 @@ In short:
 | `Diff…` and `Add…` on `DateTimeOffset` | refused | yes | yes |
 | `Max` and `Min` of a `bool` (any, all) | yes | over 1 and 0 | over 1 and 0 |
 | `Max` and `Min` of a `Guid` | yes | yes | refused |
+| `DistinctBy(key)` | refused | refused | refused |
 
 ## Search
 

@@ -74,7 +74,13 @@ namespace Steverzag.QueryShaper.Tests.Requests
 				Assert.NotEmpty(functions);
 				foreach (var text in functions.Select(f => f.Text).Distinct())
 				{
-					var column = text.EndsWith("()", StringComparison.Ordinal) ? text : $"{text}{value})";
+					var column = text switch
+					{
+						_ when text.EndsWith("()", StringComparison.Ordinal) => text,
+						"All(" or "Any(" or "Count(" or "LongCount(" => $"{text}{value} > 1)",
+						"Select(" => $"{text}{value})|Count()",
+						_ => $"{text}{value})",
+					};
 					var request = new TableRequest { DataSource = Source(source), GroupBy = [value], Columns = [column] };
 					var error = await Record.ExceptionAsync(() => shaper.TableAsync(request));
 					Assert.True(error is null, $"{column}: {error?.Message}");

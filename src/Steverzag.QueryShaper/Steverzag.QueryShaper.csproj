@@ -12,7 +12,7 @@
   </ItemGroup>
 
   <ItemGroup>
-    <PackageReference Include="Steverzag.PropertySelectors" Version="[1.0.0, 2.0.0)" />
+    <PackageReference Include="Steverzag.PropertySelectors" Version="[1.1.0, 2.0.0)" />
   </ItemGroup>
 
 </Project>

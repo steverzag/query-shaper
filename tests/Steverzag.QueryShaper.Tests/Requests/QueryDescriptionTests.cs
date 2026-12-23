@@ -83,7 +83,7 @@ namespace Steverzag.QueryShaper.Tests.Requests
 		{
 			var fields = Shaper().DescribeFields<Product>().Fields;
 
-			Assert.Equal(["+", "-", "*", "/", "==", "!=", "<", ">", "<=", ">="], Field(fields, "Price").Operators.Select(o => o.Text));
+			Assert.Equal(["+", "-", "*", "/", "%", "==", "!=", "<", ">", "<=", ">="], Field(fields, "Price").Operators.Select(o => o.Text));
 			Assert.Equal(["==", "!=", "&&", "||"], Field(fields, "IsActive").Operators.Select(o => o.Text));
 			Assert.Equal(["==", "!="], Field(fields, "IsFeatured").Operators.Select(o => o.Text));
 			Assert.Equal(["==", "!="], Field(fields, "Name").Operators.Select(o => o.Text));
