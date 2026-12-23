@@ -9,6 +9,9 @@ the EF family's tag, `queryshaper-entityframeworkcore-v<version>`.
 ### Changed
 - The preset hides `DistinctBy(key)`, new in Steverzag.PropertySelectors `1.1.0`: EF Core 10 doesn't translate it, so it's a 400 at its part
   rather than a 500. It still runs on an upload and a blend, and a function of your own with that name isn't affected.
+- `Last()` on rows nothing orders (`Reviews|Last()|Stars`) is a 400 at its part that says to write `OrderBy(…)` before it. EF Core can't run it, so it was a 500.
+- `Take` and `Skip` with a count read from the row (`Reviews|Take(Quantity)`) are a 400 at their part: SQLite's `LIMIT` can't name a column. It was a 500.
+- An aggregate of the group read for each element (`Count(Id > $root.Id|Min())`), where SQLite can't compute it, is a 400. It was a 500.
 
 ## [10.0.0] - 2026-12-18
 

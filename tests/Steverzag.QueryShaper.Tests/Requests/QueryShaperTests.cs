@@ -135,12 +135,18 @@ namespace Steverzag.QueryShaper.Tests.Requests
 		}
 
 		[Fact]
-		public void ASearchOnAnUnconfiguredType_IsAServerError_NotARequestError()
+		public void ASearchOnAnUnconfiguredType_IsARequestError_ThatKeepsHowToConfigureOne()
 		{
 			var shaper = Shaper();
 			using var context = Database.CreateContext();
 
-			Assert.Throws<InvalidOperationException>(() => shaper.Query(context.Categories, new QueryRequest { Search = "x" }));
+			var error = Assert.Throws<QueryRequestException>(() => shaper.Query(context.Categories, new QueryRequest { Search = "x" }));
+
+			Assert.Equal("search", error.Path);
+			Assert.Contains("can't be searched", error.Message, StringComparison.Ordinal);
+			Assert.Contains("ConfigureSearch<Category>", Assert.IsType<InvalidOperationException>(error.InnerException).Message, StringComparison.Ordinal);
+			Assert.Equal("search", Assert.Throws<QueryRequestException>(() => shaper.Table(context.Categories, new TableRequest { Columns = ["Id"], Search = "x" })).Path);
+			Assert.Equal(context.Categories.Count(), shaper.Query(context.Categories, new QueryRequest { Search = " " }).Count());
 		}
 
 		[Theory]

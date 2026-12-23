@@ -27,8 +27,7 @@ namespace Steverzag.QueryShaper
 		/// <param name="source">The query.</param>
 		/// <param name="search">The text to search for.</param>
 		/// <returns>The filtered query.</returns>
-		/// <exception cref="QueryRequestException">The search is longer than <see cref="QueryShaperOptions.MaxSearchLength"/>, or the selector policy hides every lookup.</exception>
-		/// <exception cref="InvalidOperationException">The search isn't blank and no search is configured for <typeparamref name="T"/>, which is a server error.</exception>
+		/// <exception cref="QueryRequestException">The search is longer than <see cref="QueryShaperOptions.MaxSearchLength"/>, the selector policy hides every lookup, or it isn't blank and no search is configured for <typeparamref name="T"/> (the inner exception says how to configure one).</exception>
 		IQueryable<T> Search<T>(IQueryable<T> source, string? search);
 
 		/// <summary>Applies filters, combined left to right.</summary>

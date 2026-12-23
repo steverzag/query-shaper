@@ -1,3 +1,4 @@
+using System.Data.Common;
 using System.Linq.Expressions;
 using System.Reflection;
 using Microsoft.EntityFrameworkCore;
@@ -32,7 +33,7 @@ namespace Steverzag.QueryShaper.EntityFrameworkCore
 		/// </summary>
 		public static QueryPreset Default { get; } = new()
 		{
-			Policy = OneDateTimeMemberDeep
+			Policy = UnorderedAggregates.DropOrder(OrderedLast.RequireOrder(OneDateTimeMemberDeep))
 				.Only<DateTime>(d => d.Year, d => d.Month, d => d.Day, d => d.Hour, d => d.Minute,
 					d => d.Date, d => d.DayOfWeek, d => d.DayOfYear, d => d.TimeOfDay)
 				.Only<DateTimeOffset>(d => d.Year, d => d.Month, d => d.Day, d => d.Hour, d => d.Minute,
@@ -52,9 +53,14 @@ namespace Steverzag.QueryShaper.EntityFrameworkCore
 			RecognizeDataError = DataErrorOf,
 		};
 
-		// A date PostgreSQL holds and .NET can't: Npgsql fails to read it.
-		private static DataError? DataErrorOf(Exception exception)
-			=> exception is InvalidCastException { InnerException: ArgumentOutOfRangeException { ParamName: "ticks" } } ? DataError.DateOutOfRange : null;
+		private static DataError? DataErrorOf(Exception exception) => exception switch
+		{
+			// A date PostgreSQL holds and .NET can't: Npgsql fails to read it.
+			InvalidCastException { InnerException: ArgumentOutOfRangeException { ParamName: "ticks" } } => DataError.DateOutOfRange,
+			// grouping_error: an aggregate inside another, or in a FILTER, WHERE, LIMIT or OFFSET.
+			DbException { SqlState: "42803" } => DataError.NestedAggregate,
+			_ => null,
+		};
 
 		private static Expression Extreme(string function, Expression built) => built.Type == typeof(Guid?)
 			? throw new SelectorParseException($"'{function}' isn't available for a Guid value.", function)

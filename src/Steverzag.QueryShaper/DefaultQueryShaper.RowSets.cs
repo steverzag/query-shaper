@@ -274,7 +274,7 @@ namespace Steverzag.QueryShaper
 			var set = inMemory ? InMemoryFunctions.Set : InMemoryFunctions.RowFunctions;
 			SelectorContinuations Run(string text) => AtPrefix(() => filter.Complete(root, UnionAliases.Rewrite(text, slots, "prefix", UnknownRowSetColumn), names, set));
 
-			var partial = TrailingName().Match(prefix) is { Success: true } name && UnionAliases.IsHead(prefix, name.Index) ? name.Value : null;
+			var partial = RowNames.Partial(prefix);
 			var next = Run(partial is null ? prefix : prefix[..^partial.Length]);
 			if (partial is not null)
 			{

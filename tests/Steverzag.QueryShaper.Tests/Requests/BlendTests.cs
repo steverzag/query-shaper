@@ -558,6 +558,98 @@ namespace Steverzag.QueryShaper.Tests.Requests
 			}
 		}
 
+		[Theory]
+		[InlineData("Sum($.p.Stock)", "Sum(p.Stock)")]
+		[InlineData("Count($.b.Budget > 5)", "Count(b.Budget > 5)")]
+		[InlineData("$root.p.Stock|Max()", "Max(p.Stock)")]
+		[InlineData("$root|Where(p.Stock > 100)|p.Category|Max()", "Where(p.Stock > 100)|Max(p.Category)")]
+		[InlineData("Select(p.Category)|Count(Length > 5)", "Count(p.Category|Length > 5)")]
+		[InlineData("OrderBy(p.Stock)|First()|p.Category", "Where(p.Stock == 100)|Max(p.Category)")]
+		[InlineData("OrderBy(p.Stock)|Last()|p.Stock", "Max(p.Stock)")]
+		[InlineData("OrderBy(p.Stock)|ElementAt(1)|b.Budget", "Where(p.Stock == 200)|Max(b.Budget)")]
+		public async Task OnAGroup_RootAndElementReferences_ReadTheSides(string written, string same)
+		{
+			async Task<object?[][]> Run(string column) => Rows(await Table(Request($$""" "groupBy": ["1"], "columns": ["{{column}}"] """, Stock, Budget("left"))));
+
+			Assert.Equal(await Run(same), await Run(written));
+		}
+
+		[Theory]
+		[InlineData("Where(p.Stock > 9999)|First()|p.Stock")]
+		[InlineData("Where(p.Stock > 9999)|First()|b.Budget + 1")]
+		[InlineData("ElementAt(99)|p.Category|Length")]
+		public async Task ANameAfterFirst_WithNoSuchRow_IsNull(string column)
+		{
+			Assert.Null(Assert.Single(Rows(await Table(Request($$""" "groupBy": ["1"], "columns": ["{{column}}"] """, Stock, Budget("left")))))[1]);
+			Assert.Null(Assert.Single(Rows(await Table(Request($$""" "groupBy": ["1"], "columns": ["{{column.Replace("b.Budget", "p.Stock", StringComparison.Ordinal)}}"] """, Stock))))[1]);
+		}
+
+		[Theory]
+		[InlineData("First()")]
+		[InlineData("OrderBy(p.Stock)|Last()")]
+		[InlineData("If(Count() > 1, First())")]
+		public async Task AWholeRow_IsNoColumn(string column)
+		{
+			foreach (var sides in new[] { new[] { Stock }, [Stock, Budget("left")] })
+			{
+				var error = await Rejected(Request($$""" "groupBy": ["1"], "columns": ["{{column}}"] """, sides));
+
+				Assert.Equal("columns[0]", error.Path);
+				Assert.Contains("it's a whole row", error.Detail, StringComparison.Ordinal);
+			}
+		}
+
+		[Fact]
+		public async Task AnError_DoesntNameTheBlendsRowType()
+			=> Assert.Contains("the blended row", (await Rejected(Request("""
+				"groupBy": ["1"], "columns": ["First() == null"]
+				""", Stock, Budget("left"), Budget("left").Replace("\"b\"", "\"c\"", StringComparison.Ordinal).Replace("b.Category", "c.Category", StringComparison.Ordinal)))).Detail, StringComparison.Ordinal);
+
+		[Fact]
+		public async Task AfterFirst_TheSidesAreOffered_AndNamedInErrors()
+		{
+			var shaper = Bound();
+			var sides = Bind(Request("\"columns\": []", Stock, Budget("left"))).DataSource!;
+
+			Assert.Equal(["p", "b"], (await shaper.CompleteAsync(sides, "First()|", grouped: true)).Members.Select(m => m.Text));
+			var next = await shaper.CompleteAsync(sides, "First()|b.Bu", grouped: true);
+			Assert.Equal(("First()|b", "Bu"), (next.Prefix, next.Partial));
+			Assert.Contains("'First()|b.Budget.Nope'", (await Rejected(Request("""
+				"groupBy": ["1"], "columns": ["First()|b.Budget.Nope"]
+				""", Stock, Budget("left")))).Detail, StringComparison.Ordinal);
+		}
+
+		[Fact]
+		public async Task OnARow_RootReadsTheSides_AndAWrongNameIsNamedAsTheClientWroteIt()
+		{
+			Assert.Equal([["Garden", 400L], ["Tools", 200L]], Rows(await Table(Request("""
+				"columns": ["$root.p.Category", "p.Stock + $root.p.Stock"]
+				""", Stock, Budget("left")))));
+			Assert.Equal("The side 'b' has no column 'Nope'.", (await Rejected(Request("""
+				"columns": ["$root.b.Nope"]
+				""", Stock, Budget("left")))).Detail);
+			Assert.Contains("'$root.b.Budget.Nope'", (await Rejected(Request("""
+				"columns": ["$root.b.Budget.Nope"]
+				""", Stock, Budget("left")))).Detail, StringComparison.Ordinal);
+		}
+
+		[Fact]
+		public async Task CompleteAsync_AfterAReference_OffersTheSidesAndTheirColumns()
+		{
+			var shaper = Bound();
+			var both = Bind(Request("\"columns\": []", Stock, Budget("left"))).DataSource!;
+			var one = Bind(Request("\"columns\": []", Stock)).DataSource!;
+
+			Assert.Equal(["p", "b"], (await shaper.CompleteAsync(both, "$root.")).Members.Select(m => m.Text));
+			var columns = await shaper.CompleteAsync(both, "Sum($.b.Bu", grouped: true);
+			Assert.Equal(("$.b", "Bu"), (columns.Prefix, columns.Partial));
+			Assert.Equal(["Budget", "Category"], columns.Members.Select(m => m.Text).Order());
+			Assert.Equal(["Budget", "Category"], (await shaper.CompleteAsync(both, "Where(p.Stock > 1)|b.", grouped: true)).Members.Select(m => m.Text).Order());
+			// One side's row has no path of its own: its internal members stay out.
+			Assert.Equal(["p"], (await shaper.CompleteAsync(one, "")).Members.Select(m => m.Text));
+			Assert.Equal(["p"], (await shaper.CompleteAsync(one, "Sum($.", grouped: true)).Members.Select(m => m.Text));
+		}
+
 		[Fact]
 		public async Task CompleteAsync_OffersTheAliases_ThenASidesColumns()
 		{

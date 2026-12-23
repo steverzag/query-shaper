@@ -10,6 +10,9 @@ namespace Steverzag.QueryShaper
 	{
 		private static readonly HashSet<string> Keywords = new(StringComparer.OrdinalIgnoreCase) { "true", "false", "null" };
 
+		// Where a path in a rewritten text starts: not inside a longer path, except after $. and $root.
+		internal const string PathStart = @"(?:(?<![\w.])|(?<=\$(?:root)?\.))";
+
 		private readonly string _sourcePath;
 		private readonly IReadOnlyDictionary<string, string> _paths;
 		private readonly Dictionary<string, Rewritten> _rewritten = new(StringComparer.Ordinal);
@@ -48,7 +51,7 @@ namespace Steverzag.QueryShaper
 				.Append((Path: _sourcePath + ".", Pattern: Regex.Escape(_sourcePath + ".")))
 				.OrderByDescending(a => a.Path.Length)
 				.Select(a => a.Pattern);
-			return Regex.Replace(text, $@"(?<![\w.])(?:{string.Join('|', alternatives)})",
+			return Regex.Replace(text, $@"{PathStart}(?:{string.Join('|', alternatives)})",
 				m => aliases.TryGetValue(m.Value, out var alias) ? alias : "");
 		}
 
@@ -58,14 +61,14 @@ namespace Steverzag.QueryShaper
 		{
 			DataSource = null,
 			Search = null,
-			Columns = [.. request.Columns.Select(c => c is null ? null! : Rewrite(c))],
-			GroupBy = [.. request.GroupBy.Select(g => g is null ? null! : Rewrite(g))],
+			Columns = [.. request.Columns.Select(c => c is null ? null! : Rewrite(c, runs: true))],
+			GroupBy = [.. request.GroupBy.Select(g => g is null ? null! : Rewrite(g, runs: true))],
 			Filters = Rewrite(request.Filters),
 			Having = Rewrite(request.Having),
-			Order = [.. request.Order.Select(o => o?.Field is { } field ? o with { Field = Rewrite(field) } : o!)],
+			Order = [.. request.Order.Select(o => o?.Field is { } field ? o with { Field = Rewrite(field, runs: true) } : o!)],
 			Let = request.Let.ToDictionary(
 				v => v.Key,
-				v => v.Value is null || v.Value.Selector is null ? v.Value! : v.Value with { Selector = Rewrite(v.Value.Selector) },
+				v => v.Value is null || v.Value.Selector is null ? v.Value! : v.Value with { Selector = Rewrite(v.Value.Selector, runs: true) },
 				StringComparer.Ordinal),
 		};
 
@@ -73,109 +76,62 @@ namespace Steverzag.QueryShaper
 			=> [.. nodes.Select(node => node switch
 			{
 				GroupNode group => group with { Filters = Rewrite(group.Filters) },
-				ConditionNode condition => condition with { Field = Rewrite(condition.Field) },
+				ConditionNode condition => condition with { Field = Rewrite(condition.Field, runs: true) },
 				var other => other,
 			})];
 
-		public string Rewrite(string text)
-		{
-			var result = new StringBuilder(text.Length + 16);
-			var edits = new List<Edit>();
-			var scopes = new Stack<bool>();
-			var rewrite = true;
-			bool? function = null;
-			var i = 0;
-			while (i < text.Length)
-			{
-				var c = text[i];
-				if (c == '"')
-				{
-					var end = i + 1;
-					while (end < text.Length)
-					{
-						if (text[end] == '"')
-						{
-							if (end + 1 < text.Length && text[end + 1] == '"')
-							{
-								end += 2;
-								continue;
-							}
-							end++;
-							break;
-						}
-						end++;
-					}
-					result.Append(text, i, end - i);
-					i = end;
-					continue;
-				}
-				if (char.IsDigit(c))
-				{
-					var end = i;
-					while (end < text.Length && (char.IsLetterOrDigit(text[end]) || text[end] is '_' or '.'))
-						end++;
-					result.Append(text, i, end - i);
-					i = end;
-					continue;
-				}
-				if (c == '(')
-				{
-					scopes.Push(rewrite);
-					rewrite = function ?? rewrite;
-					function = null;
-					result.Append(c);
-					i++;
-					continue;
-				}
-				if (c == ')')
-				{
-					if (scopes.Count > 0)
-						rewrite = scopes.Pop();
-					result.Append(c);
-					i++;
-					continue;
-				}
-				var nameStart = c == '@' ? i + 1 : i;
-				if (nameStart < text.Length && (char.IsLetter(text[nameStart]) || text[nameStart] == '_'))
-				{
-					var end = nameStart;
-					while (end < text.Length && (char.IsLetterOrDigit(text[end]) || text[end] == '_'))
-						end++;
-					var name = text[nameStart..end];
-					var head = UnionAliases.IsHead(text, i);
-					if (c != '@' && end < text.Length && text[end] == '(')
-					{
-						function = rewrite && (head || !ReadsElements(name));
-						result.Append(text, i, end - i);
-					}
-					else if (!head || !rewrite || (c != '@' && Keywords.Contains(name)))
-					{
-						result.Append(text, i, end - i);
-					}
-					else if (c != '@' && _paths.TryGetValue(name, out var path))
-					{
-						edits.Add(new Edit(result.Length, path.Length, end - i));
-						result.Append(path);
-					}
-					else
-					{
-						edits.Add(new Edit(result.Length, _sourcePath.Length + 1, 0));
-						result.Append(_sourcePath).Append('.').Append(text, i, end - i);
-					}
-					i = end;
-					continue;
-				}
-				result.Append(c);
-				i++;
-			}
+		public string Rewrite(string text) => Rewrite(text, runs: false);
 
-			var rewritten = result.ToString();
+		private string Rewrite(string text, bool runs)
+		{
+			var edits = new List<Edit>();
+			var rewritten = RowNames.Rewrite(text, (result, start, end, oneAt) =>
+			{
+				var name = text[start..end];
+				if (Keywords.Contains(name))
+				{
+					return null;
+				}
+				var isAlias = _paths.TryGetValue(name, out var path);
+				// First()|v.Page runs as Select(v)|First()|Page, so the row can be null and EF Core never reads a relation through the
+				// pair First() gives, which it gets wrong on a nested one.
+				if (runs && oneAt is { } at && (isAlias ? AfterSeparator(text, end) : end) is { } next)
+				{
+					var select = SelectSide(path ?? _sourcePath);
+					result.Insert(at, select);
+					edits.Add(new Edit(at, select.Length, 0));
+					if (isAlias)
+						edits.Add(new Edit(result.Length, 0, next - start));
+					else
+						result.Append(name);
+					return next;
+				}
+				if (path is not null)
+				{
+					edits.Add(new Edit(result.Length, path.Length, end - start));
+					result.Append(path);
+				}
+				else
+				{
+					edits.Add(new Edit(result.Length, _sourcePath.Length + 1, 0));
+					result.Append(_sourcePath).Append('.').Append(name);
+				}
+				return end;
+			});
 			if (edits.Count > 0)
 				_rewritten.TryAdd(rewritten, new Rewritten(text, edits));
 			return rewritten;
 		}
 
-		private static bool ReadsElements(string function) => FunctionCatalog.Find(function)?.Arguments == ArgumentScope.TargetElement;
+		private static string SelectSide(string path) => $"{SelectorDefaults.ProjectSelect}({path})|";
+
+		// Where the member after a '.' or a '|' starts, or null if none follows.
+		private static int? AfterSeparator(string text, int end)
+		{
+			while (end < text.Length && char.IsWhiteSpace(text[end]))
+				end++;
+			return end < text.Length && (text[end] == '.' || (text[end] == '|' && (end + 1 == text.Length || text[end + 1] != '|'))) ? end + 1 : null;
+		}
 
 		public QueryRequestException Unalias(QueryRequestException ex)
 		{
@@ -187,9 +143,11 @@ namespace Steverzag.QueryShaper
 					m => $"Position {info.ClientPosition(int.Parse(m.Groups[1].Value, CultureInfo.InvariantCulture))}{m.Groups[2].Value} in '{info.Client}'");
 				detail = detail.Replace($"'{rewritten}'", $"'{info.Client}'", StringComparison.Ordinal);
 			}
+			foreach (var path in _paths.Values.Append(_sourcePath))
+				detail = detail.Replace(SelectSide(path), "", StringComparison.Ordinal);
 			foreach (var (path, alias) in _paths.Select(p => (p.Value, p.Key + ".")).Append((_sourcePath, "")).OrderByDescending(p => p.Item1.Length))
 			{
-				detail = Regex.Replace(detail, $@"(?<![\w.]){Regex.Escape(path)}\.", alias.Replace("$", "$$", StringComparison.Ordinal));
+				detail = Regex.Replace(detail, $@"{PathStart}{Regex.Escape(path)}\.", alias.Replace("$", "$$", StringComparison.Ordinal));
 			}
 			detail = WithoutPairNames(detail);
 			return new QueryRequestException(ex.Path, detail, ex.InnerException);

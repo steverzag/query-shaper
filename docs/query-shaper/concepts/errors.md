@@ -31,8 +31,7 @@ as a `JsonException` whose `Path` and message point at the error. ASP.NET turns 
 ## The app's
 
 A mistake in the configuration or the code: a field in `ConfigureDefaultOrder` that doesn't exist, a search lookup
-that isn't a string, a map that converts `int?` into `int`, two sources with one name, a search on a type with none
-configured, a page over rows nothing orders. They're `InvalidOperationException` or `ArgumentException`, thrown when
+that isn't a string, a map that converts `int?` into `int`, two sources with one name, a page over rows nothing orders. They're `InvalidOperationException` or `ArgumentException`, thrown when
 `AddQueryShaper` builds the configuration or when the host starts wherever they can be found there
 ([when the checks run](../guides/configuration.md#when-the-checks-run)), and otherwise when the call is made. Let those
 be 500s: they're bugs to fix, not requests to answer.
@@ -63,6 +62,9 @@ columns[1].
 - The kinds are `DataError.Overflow`, `DataError.DateOutOfRange`, `DataError.DigitsOutOfRange` (a `Round` whose
   digits, read from a member or computed, .NET can't round to) and `DataError.InvalidArgument` (a value a function can't take: the
   square root of a negative number, the logarithm of zero, a negative length).
+- `DataError.NestedAggregate` is the one kind the request's shape causes: an aggregate of the group read for each element
+  (`Count(Id > $root.Id|Min())`), which a database runs or not depending on the SQL around it. The three presets recognize it. The message lists
+  the request's uses of `$root`; without one, your own configuration caused it and the provider's exception is thrown.
 - The SQL standard's codes (`SQLSTATE` `22003`, `22008`, `22011`, `2201E`, `2201F`) and .NET's own (`OverflowException`, date arithmetic past
   `DateTime.MaxValue`) are recognized everywhere. A preset recognizes its database's own errors with
   `RecognizeDataError` (SQL Server's error numbers are in `SqlServerPresets.Default`; `PostgreSqlPresets.Default` recognizes a date past the

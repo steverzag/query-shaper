@@ -395,7 +395,14 @@ namespace Steverzag.QueryShaper
 			}
 			if (_search is not BaseSearchConfiguration configured || !configured.HasConfiguration<T>())
 			{
-				return source.WhereSearch(search, _search);
+				try
+				{
+					return source.WhereSearch(search, _search);
+				}
+				catch (InvalidOperationException ex) when (!_search.HasConfiguration<T>())
+				{
+					throw new QueryRequestException("", $"{TypeDisplay.Name(typeof(T))} rows can't be searched. Send no 'search'.", ex);
+				}
 			}
 			var predicate = configured.GetSearchPredicate<T>(search, _policy)
 				?? throw new QueryRequestException("", $"Searching {TypeDisplay.Name(typeof(T))} isn't allowed.");

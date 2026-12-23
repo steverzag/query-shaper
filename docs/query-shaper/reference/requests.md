@@ -190,7 +190,7 @@ parameter per value. On SQL Server, `decimal` values are written into the query 
 ## Search
 
 `search` looks for the text in the members the server configured for the type (`ConfigureSearch<T>`). A client can't
-choose where it looks. A blank search does nothing; a search on a type with no search configured is a server error.
+choose where it looks. A blank search does nothing; a search on a type with no search configured is a 400 at `search`.
 
 - **Case** is ignored by default: a member matches when it contains the text as written, or when its lowercase form
   contains the text's. The server can configure a case-sensitive search. How each database folds letters is in

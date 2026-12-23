@@ -159,6 +159,8 @@ namespace Steverzag.QueryShaper
 		{
 			if (type != typeof(byte[]) && SelectorExpressions.TryGetEnumerableElementType(type, out var element) && element is not null)
 				return $"it's a collection of {TypeDisplay.Name(element)} values. A column is one value per row: aggregate it, for example '{text}|Count()'.";
+			if (WholeRows.Problem(type) is { } problem)
+				return problem;
 
 			var underlying = Nullable.GetUnderlyingType(type) ?? type;
 			return !underlying.IsValueType && underlying != typeof(string) && underlying != typeof(byte[])

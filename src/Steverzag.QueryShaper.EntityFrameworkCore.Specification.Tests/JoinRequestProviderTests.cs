@@ -75,6 +75,27 @@ namespace Steverzag.QueryShaper.EntityFrameworkCore.Specification.Tests
 			""",
 			"""
 			{ "dataSource": { "source": "Leads", "join": [{ "relation": "Visits", "as": "v" }] },
+			  "groupBy": ["Id"], "columns": ["Where(v.Id > 2)|Sum(v.Id)", "Where(Id > 1)|Count(v.Id > 2)", "Sum(v.Id % Id)"] }
+			""",
+			"""
+			{ "dataSource": { "source": "Leads", "join": [{ "relation": "Visits", "as": "v" }] },
+			  "groupBy": ["Id"], "columns": ["OrderByDescending(v.Id)|Take(1)|Sum(v.Id)"] }
+			""",
+			"""
+			{ "dataSource": { "source": "Leads", "join": [{ "relation": "Visits", "as": "v" }] },
+			  "columns": ["Id", "v.Id", "Visits|Count(Id > $root.v.Id)", "Visits|Any(Id == $root.Id)"] }
+			""",
+			"""
+			{ "dataSource": { "source": "Leads", "join": [{ "relation": "Visits", "as": "v" }] },
+			  "groupBy": ["Id"], "columns": ["Sum($.v.Id)", "$root|Where($.v.Id > 2)|Sum(v.Id)"] }
+			""",
+			"""
+			{ "dataSource": { "source": "Leads", "join": [{ "relation": "Visits", "as": "v" }, { "relation": "Contracts", "as": "c", "kind": "left" }] },
+			  "groupBy": ["RepId"], "columns": ["OrderBy(v.Id)|First()|v.Page", "OrderBy(v.Id)|Last()|Id", "OrderBy(v.Id)|ElementAt(1)|v.Id + 1", "OrderBy(v.Id)|First()|c.Id",
+			    "Where(v.Id > 9999)|First()|v.Id", "Where(v.Id > 9999)|First()|RepId", "OrderBy(v.Id)|First()|v.Lead.RepId", "OrderBy(v.Id)|First()|Contracts|Count()", "OrderBy(v.Id)|First()|Visits|Count()"] }
+			""",
+			"""
+			{ "dataSource": { "source": "Leads", "join": [{ "relation": "Visits", "as": "v" }] },
 			  "groupBy": ["v.Page"], "having": [{ "field": "Count()", "condition": "GreaterThan", "value": 1 }],
 			  "columns": ["Count()", "Min(Id)"] }
 			""",
@@ -121,6 +142,41 @@ namespace Steverzag.QueryShaper.EntityFrameworkCore.Specification.Tests
 			var unordered = request.Order.Count == 0 && request.GroupBy.Count > 0;
 			Assert.Equal(Normalize(memory.Rows, unordered), Normalize(database.Rows, unordered));
 		}
+
+		private const string Joined = """{ "source": "Leads", "join": [{ "relation": "Visits", "as": "v" }] }""";
+		private const string United = """{ "union": [{ "dataSource": { "source": "Leads" }, "columns": { "Id": "Id", "RepId": "RepId" } }, { "dataSource": { "source": "Visits" }, "columns": { "Id": "Id", "RepId": "2" } }] }""";
+
+		/// <summary>EF Core writes the Distinct into the aggregate, which fails or adds each value once.</summary>
+		[Theory]
+		[InlineData("Distinct()|Count()")]
+		[InlineData("Distinct()|LongCount()")]
+		[InlineData("CountDistinct()")]
+		[InlineData("Distinct()|Count(Id > 1)")]
+		[InlineData("Where(Id > 1)|Distinct()|Count()")]
+		[InlineData("Distinct()|Sum(RepId)")]
+		[InlineData("Distinct()|Average(RepId)")]
+		[InlineData("Distinct()|OrderBy(Id)|Select(RepId)|Sum()")]
+		public async Task AnAggregateOfDistinctWholeRows_IsRefused(string column)
+		{
+			await using var context = fixture.CreateContext();
+			foreach (var source in new[] { Joined, United })
+			{
+				var request = JsonSerializer.Deserialize<TableRequest>($$"""{ "dataSource": {{source}}, "groupBy": ["RepId"], "columns": ["{{column}}"] }""", Web)!;
+
+				var error = await Assert.ThrowsAsync<QueryRequestException>(() => Shaper<DatabaseJoinSources>(context).WithContext(new RelationScope(context, Since)).TableAsync(request));
+
+				Assert.Equal("columns[0]", error.Path);
+				Assert.Contains("distinct whole rows", error.Detail, StringComparison.Ordinal);
+			}
+		}
+
+		[Theory]
+		[InlineData(Joined)]
+		[InlineData(United)]
+		public Task DistinctRowsReadAnotherWay_MatchLinqToObjects(string source) => AJoinRequest_MatchesLinqToObjects($$"""
+			{ "dataSource": {{source}}, "groupBy": ["RepId"], "columns": ["Distinct()|Take(2)|Count()", "OrderBy(Id)|Take(3)|Distinct()|Sum(RepId)", "Distinct()|Max(Id)",
+			  "Distinct()|Any(Id > 1)", "Select(RepId)|Distinct()|Count()", "RepId|CountDistinct()"] }
+			""");
 
 		[Fact]
 		public async Task AJoin_IsAJoinInTheSql_WithTheTargetsRestriction()

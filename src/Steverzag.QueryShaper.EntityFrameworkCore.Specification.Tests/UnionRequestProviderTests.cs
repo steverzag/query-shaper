@@ -65,6 +65,9 @@ namespace Steverzag.QueryShaper.EntityFrameworkCore.Specification.Tests
 			$$"""{ {{Activity}}, "columns": ["Kind", "Rep", "Money * 2"], "page": { "size": 20 } }""",
 			$$"""{ {{Activity}}, "filters": [{ "field": "Label", "condition": "IsNotEmpty" }], "groupBy": ["Label"], "columns": ["Count()", "Rep|Max()"] }""",
 			$$"""{ {{Activity}}, "filters": [{ "field": "At", "condition": "IsNotEmpty" }], "columns": ["Kind", "At", "Rep|Previous()"], "order": [{ "column": 1 }], "page": { "size": 5 } }""",
+			$$"""{ {{Activity}}, "groupBy": ["Kind"], "columns": ["Sum($.Rep)", "Count($.Rep > 1)", "$root.Rep|Max()", "Where(Rep > 1)|Rep|Sum()", "$root|Where($.Rep > 1)|Count()"], "order": [{ "column": 0 }] }""",
+			$$"""{ {{Activity}}, "filters": [{ "field": "At", "condition": "IsNotEmpty" }], "groupBy": ["Kind"], "columns": ["OrderBy(At)|First()|Rep", "OrderBy(At)|Last()|At", "OrderBy(At)|ElementAt(1)|Rep", "Where(Rep > 9999)|First()|Rep"], "order": [{ "column": 0 }] }""",
+			$$"""{ {{Activity}}, "filters": [{ "field": "$root.Rep", "condition": "GreaterThan", "value": 1 }], "columns": ["Kind", "Rep + $root.Rep"], "page": { "size": 20 } }""",
 			$$"""{ {{Activity}}, "let": { "all": "Count()" }, "groupBy": ["Kind"], "columns": ["Count() * 100 / :all"] }""",
 			"""
 			{ "dataSource": { "union": [

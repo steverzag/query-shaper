@@ -16,13 +16,20 @@ namespace Steverzag.QueryShaper.EntityFrameworkCore
 		private const string ArgumentDetail =
 			"In the database, a function got a value it can't take, such as the square root of a negative number, the logarithm of zero, or a negative length in Substring().";
 
+		private const string NestedDetail =
+			"The database can't compute an aggregate of the group, such as '$root|Count()', inside another function here.";
+
 		private static string Detail(DataError error) => error switch
 		{
 			DataError.DateOutOfRange => DateDetail,
 			DataError.DigitsOutOfRange => DigitsDetail,
 			DataError.InvalidArgument => ArgumentDetail,
+			DataError.NestedAggregate => NestedDetail,
 			_ => OverflowDetail,
 		};
+
+		// Only $root nests an aggregate from a request; without it, the app's own configuration did.
+		private static bool IsTheRequests(DataError error, Func<DataError, string> hint) => error != DataError.NestedAggregate || hint(error).Length > 0;
 
 		private static bool IsUntranslated(Exception ex)
 			=> ex is NotSupportedException || (ex is InvalidOperationException && ex.Message.Contains("could not be translated", StringComparison.Ordinal));
@@ -33,7 +40,7 @@ namespace Steverzag.QueryShaper.EntityFrameworkCore
 			{
 				return await read().ConfigureAwait(false);
 			}
-			catch (Exception ex) when (ex is not QueryRequestException && QueryShaperPipeline.For(shaper).DataErrorOf(ex) is { } error)
+			catch (Exception ex) when (ex is not QueryRequestException && QueryShaperPipeline.For(shaper).DataErrorOf(ex) is { } error && IsTheRequests(error, hint))
 			{
 				throw new QueryRequestException("", Detail(error) + hint(error), ex);
 			}

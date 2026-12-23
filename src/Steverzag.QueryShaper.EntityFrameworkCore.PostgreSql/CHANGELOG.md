@@ -9,6 +9,13 @@ the EF family's tag, `queryshaper-entityframeworkcore-v<version>`.
 ### Changed
 - The preset hides `DistinctBy(key)`, new in Steverzag.PropertySelectors `1.1.0`: EF Core 10 doesn't translate it, so it's a 400 at its part
   rather than a 500. It still runs on an upload and a blend, and a function of your own with that name isn't affected.
+- `Last()` on rows nothing orders (`Reviews|Last()|Stars`) is a 400 at its part that says to write `OrderBy(…)` before it. EF Core can't run it, so it was a 500.
+- An aggregate of the group inside another function (`Count(Id > $root.Id|Min())`, `Take($root|Count() - 1)`), where the database can't compute it, is
+  a 400 that lists the request's uses of `$root`. It was a 500.
+
+### Fixed
+- An aggregate of ordered rows (`OrderBy(Id)|Count()`, `Distinct()|OrderBy(Id)|Count()`, `OrderBy(Id)|Select(Stars)|Distinct()|Sum()`) runs. The preset
+  drops the order, which can't change the value; PostgreSQL refused it inside the aggregate, a 500. An order that `Take` or `Skip` reads stays.
 
 ## [10.0.0] - 2026-12-18
 

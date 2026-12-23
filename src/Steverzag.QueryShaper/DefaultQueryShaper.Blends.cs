@@ -461,10 +461,10 @@ namespace Steverzag.QueryShaper
 				Expression row = Expression.ArrayIndex(sides, Expression.Constant(0));
 				for (var k = 1; k < width; k++)
 				{
-					var type = typeof(JoinRow<,>).MakeGenericType(row.Type, typeof(UnionRow));
+					var type = typeof(BlendRow<,>).MakeGenericType(row.Type, typeof(UnionRow));
 					row = Expression.MemberInit(Expression.New(type),
-						Expression.Bind(type.GetProperty(nameof(JoinRow<int, int>.Left))!, row),
-						Expression.Bind(type.GetProperty(nameof(JoinRow<int, int>.Right))!, Expression.ArrayIndex(sides, Expression.Constant(k))));
+						Expression.Bind(type.GetProperty(nameof(BlendRow<int, int>.Left))!, row),
+						Expression.Bind(type.GetProperty(nameof(BlendRow<int, int>.Right))!, Expression.ArrayIndex(sides, Expression.Constant(k))));
 				}
 				return (row.Type, Expression.Lambda<Func<UnionRow[], object>>(Expression.Convert(row, typeof(object)), sides).Compile());
 			}
@@ -476,94 +476,47 @@ namespace Steverzag.QueryShaper
 
 		private static BlendRewrite RewriteBlend(string text, string path, IReadOnlyList<BlendSidePlan> sides, int? partialAt)
 		{
-			var result = new StringBuilder(text.Length);
-			var i = 0;
-			while (i < text.Length)
+			BlendRewrite? partial = null;
+			var rewritten = RowNames.Rewrite(text, (result, start, end, _) =>
 			{
-				var c = text[i];
-				if (c == '"')
+				if (text[start..end] is "true" or "false" or "null")
 				{
-					var end = i + 1;
-					while (end < text.Length)
-					{
-						if (text[end] == '"')
-						{
-							if (end + 1 < text.Length && text[end + 1] == '"')
-							{
-								end += 2;
-								continue;
-							}
-							end++;
-							break;
-						}
-						end++;
-					}
-					result.Append(text, i, end - i);
-					i = end;
-					continue;
+					return null;
 				}
-				if (char.IsDigit(c))
+				var name = text[start] == '@' ? text[(start + 1)..end] : text[start..end];
+				if (partialAt == start && end == text.Length)
 				{
-					var end = i;
-					while (end < text.Length && (char.IsLetterOrDigit(text[end]) || text[end] is '_' or '.'))
-						end++;
-					result.Append(text, i, end - i);
-					i = end;
-					continue;
+					partial = new BlendRewrite(result.ToString(), null, name);
+					return end;
 				}
-				var nameStart = c == '@' ? i + 1 : i;
-				if (nameStart < text.Length && (char.IsLetter(text[nameStart]) || text[nameStart] == '_'))
+				var side = sides.ToList().FindIndex(s => s.Alias == name);
+				if (side < 0)
 				{
-					var end = Word(text, nameStart);
-					var name = text[nameStart..end];
-					if (!UnionAliases.IsHead(text, i) || (end < text.Length && text[end] == '(') || (c != '@' && name is "true" or "false" or "null"))
-					{
-						result.Append(text, i, end - i);
-						i = end;
-						continue;
-					}
-					if (partialAt == i && end == text.Length)
-					{
-						return new BlendRewrite(result.ToString(), null, name);
-					}
-					var side = sides.ToList().FindIndex(s => s.Alias == name);
-					if (side < 0)
-					{
-						var owner = sides.FirstOrDefault(s => s.Find(name) is not null);
-						throw new QueryRequestException(path, owner is null
-							? $"'{name}' isn't a side of the blend. Write a column as 'alias.Column'."
-							: $"'{name}' needs its side: write '{owner.Alias}.{name}'.");
-					}
-					if (end >= text.Length || text[end] != '.')
-					{
-						throw new QueryRequestException(path, $"'{name}' is a side of the blend. Pick one of its columns: '{name}.Column'.");
-					}
-					var columnStart = end + 1;
-					var columnEnd = Word(text, columnStart);
-					var columnName = text[columnStart..columnEnd];
-					if (partialAt == i && columnEnd == text.Length)
-					{
-						return new BlendRewrite(result.ToString(), side, columnName);
-					}
-					var column = sides[side].Find(columnName)
-						?? throw new QueryRequestException(path, $"The side '{name}' has no column '{columnName}'.");
-					result.Append(sides[side].Path.Length == 0 ? column.Slot : $"{sides[side].Path}.{column.Slot}");
-					i = columnEnd;
-					continue;
+					var owner = sides.FirstOrDefault(s => s.Find(name) is not null);
+					throw new QueryRequestException(path, owner is null
+						? $"'{name}' isn't a side of the blend. Write a column as 'alias.Column'."
+						: $"'{name}' needs its side: write '{owner.Alias}.{name}'.");
 				}
-				result.Append(c);
-				i++;
-			}
-			return new BlendRewrite(result.ToString(), null, null);
+				if (end >= text.Length || text[end] != '.')
+				{
+					throw new QueryRequestException(path, $"'{name}' is a side of the blend. Pick one of its columns: '{name}.Column'.");
+				}
+				var columnEnd = RowNames.WordEnd(text, end + 1);
+				var columnName = text[(end + 1)..columnEnd];
+				if (partialAt == start && columnEnd == text.Length)
+				{
+					partial = new BlendRewrite(result.ToString(), side, columnName);
+					return columnEnd;
+				}
+				var column = sides[side].Find(columnName)
+					?? throw new QueryRequestException(path, $"The side '{name}' has no column '{columnName}'.");
+				result.Append(PathOf(sides[side])).Append(column.Slot);
+				return columnEnd;
+			});
+			return partial ?? new BlendRewrite(rewritten, null, null);
 		}
 
-		private static int Word(string text, int start)
-		{
-			var end = start;
-			while (end < text.Length && (char.IsLetterOrDigit(text[end]) || text[end] == '_'))
-				end++;
-			return end;
-		}
+		private static string PathOf(BlendSidePlan side) => side.Path.Length == 0 ? string.Empty : side.Path + ".";
 
 		private static QueryRequestException Unpath(QueryRequestException ex, IReadOnlyList<BlendSidePlan> sides)
 			=> new(ex.Path, Unpath(ex.Detail, sides), ex.InnerException);
@@ -575,7 +528,7 @@ namespace Steverzag.QueryShaper
 			{
 				foreach (var column in side.Columns)
 				{
-					names[side.Path.Length == 0 ? column.Slot : $"{side.Path}.{column.Slot}"] = $"{side.Alias}.{column.Name}";
+					names[PathOf(side) + column.Slot] = $"{side.Alias}.{column.Name}";
 				}
 				if (side.Path.Length > 0)
 				{
@@ -587,7 +540,8 @@ namespace Steverzag.QueryShaper
 				return text;
 			}
 			var pattern = string.Join('|', names.Keys.OrderByDescending(k => k.Length).Select(Regex.Escape));
-			var replaced = Regex.Replace(text, $@"(?<![\w.])(?:{pattern})(?![\w])", m => names[m.Value]);
+			var replaced = Regex.Replace(text, $@"{JoinAliases.PathStart}(?:{pattern})(?![\w])", m => names[m.Value]);
+			replaced = BlendedRow().Replace(replaced, "the blended row");
 			return replaced.Replace(nameof(UnionRow), "side", StringComparison.Ordinal);
 		}
 
@@ -615,13 +569,13 @@ namespace Steverzag.QueryShaper
 			SelectorContinuations Run(string text) => AtPrefix(() => _appPolicy.Complete(root, text, names, set));
 
 			var trailing = TrailingReference().Match(prefix);
-			var partialAt = trailing.Success && UnionAliases.IsHead(prefix, trailing.Index) ? trailing.Index : (int?)null;
+			var partialAt = trailing.Success ? trailing.Index : (int?)null;
 			var rewrite = RewriteBlend(prefix, "prefix", sides, partialAt);
 			SelectorContinuations next;
 			if (rewrite.Side is { } index)
 			{
 				var side = sides[index];
-				var text = side.Path.Length == 0 ? rewrite.Text : $"{rewrite.Text}{side.Path}.";
+				var text = rewrite.Text + PathOf(side);
 				next = Run(text) with { Partial = rewrite.Partial ?? string.Empty };
 				var slots = side.Columns.ToDictionary(c => c.Slot, c => c.Name, StringComparer.Ordinal);
 				next = next with
@@ -638,7 +592,7 @@ namespace Steverzag.QueryShaper
 				{
 					next = next with { Partial = rewrite.Partial, Operators = [] };
 				}
-				var top = next.Members.Where(m => m.Name is nameof(JoinRow<int, int>.Left) or nameof(JoinRow<int, int>.Right)).ToList();
+				var top = next.Members.Where(m => m.Name is nameof(BlendRow<int, int>.Left) or nameof(BlendRow<int, int>.Right)).ToList();
 				if (top.Count > 0 || (sides.Count == 1 && next.Members.Any(m => m.Name == nameof(UnionRow.Branch))))
 				{
 					var collection = top.Concat(next.Members).Any(m => m.ChainType != m.MemberType && FieldDescription.ElementOf(m.ChainType) is not null);
@@ -690,16 +644,19 @@ namespace Steverzag.QueryShaper
 			return expression.With(from, [.. expression.Fields.Select(f => f.Renamed(f.Name, selector => Unpath(selector, sides)))], typeof(UnionRow));
 		}
 
+		[GeneratedRegex(@"(?:BlendRow<)+UnionRow(?:, UnionRow>)+")]
+		private static partial Regex BlendedRow();
+
 		[GeneratedRegex(@"^[A-Za-z_][A-Za-z0-9_]*$")]
 		private static partial Regex Identifier();
 
 		[GeneratedRegex(@"^(columns|groupBy)\[(\d+)\](.*)$")]
 		private static partial Regex IndexedPath();
 
-		[GeneratedRegex(@"(?<![\w@.])@?[A-Za-z_]\w*(?:\.\w*)?$")]
+		[GeneratedRegex(@"(?<![\w@$:])@?[A-Za-z_]\w*(?:\.\w*)?$")]
 		private static partial Regex TrailingReference();
 
-		[GeneratedRegex(@"^(?:S|L|M|F|B|D|O|Day|Time|Dur|G)\d{1,2}$")]
+		[GeneratedRegex(@"^(?:Key)?(?:S|L|M|F|B|D|O|Day|Time|Dur|G)\d{1,2}$")]
 		private static partial Regex SlotMember();
 	}
 }

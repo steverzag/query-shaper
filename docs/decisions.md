@@ -120,7 +120,7 @@ Requests come from untrusted clients (see the Phase 4 guard rails), so a clear e
 **Decision:**
 8. **A non-blank base search on a type with no configuration throws** `InvalidOperationException`, the same as
    `GetSearchPredicate` already does. Today the query is returned unfiltered, which hides a misconfiguration.
-   A blank search still leaves the query unchanged.
+   A blank search still leaves the query unchanged. *(Amended by 160: in a request it's a 400.)*
 9. **Mapping a nullable source into a non-nullable destination is rejected when the map is registered**
    (e.g. `int?` → `int`). The error suggests making the destination nullable. Today the map registers fine and
    then fails on the first row with a null.
@@ -592,7 +592,7 @@ cast only accepts the `DateTime` kind, so today a date can't be filtered from JS
    - The path is relative to what the method received: `filters[1].field` from `Apply`, `[1].field` from
      `ApplyFilters`.
    - A non-blank `search` on a type with no search configured stays `InvalidOperationException` (010.8). That's a
-     server bug, not a bad request.
+     server bug, not a bad request. *(Superseded by 160: it's a 400.)*
 8. **Options go through `Microsoft.Extensions.Options`.** `AddQueryShaper<TConfiguration>(Action<QueryShaperOptions>?
    configure = null)` calls `services.Configure`, so several calls compose in the standard way.
    - For this decision the options hold only the paging settings: `DefaultPageSize` (10) and `MaxPageSize` (100).
@@ -5183,3 +5183,13 @@ decimal it's displayed as, so it rounds up (2.68, where C# gives 2.67). Also `1.
 ### 159: PropertySelectors targets `net10.0` from 1.0 (2026-12-18)
 A property-selectors decision: see [its record](https://github.com/steverzag/property-selectors/blob/main/docs/decisions.md).
 
+### 160: A search on a type with none configured is a 400 (2026-12-22)
+**Status:** accepted (owner, 2026-12-22); built 2026-12-22. Amends 010.8 and what the request types took from it.
+**Context:** 010.8 made it an `InvalidOperationException`, so a missing configuration wouldn't go unnoticed. But `search` comes from the client, and a
+source with no search is a normal choice: any client could cause a 500 by sending one. The random request test (123.3) found it on `Reviews`. In a union
+it already was a 400.
+**Decision:**
+1. The shaper throws a `QueryRequestException` at `search`, in every request that has one.
+2. The `InvalidOperationException` that says how to configure a search is its inner exception, so the cause is in the app's logs.
+3. `WhereSearch` and `GetSearchPredicate` still throw it: app code calls them, not a request.
+**Consequence:** a missing configuration shows as a 400, not a 500. `Searchable` in a description tells a UI which sources have a search.

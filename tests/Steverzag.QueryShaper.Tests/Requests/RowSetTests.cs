@@ -67,6 +67,46 @@ namespace Steverzag.QueryShaper.Tests.Requests
 
 		private static object?[][] Rows(TablePage page) => [.. page.Rows];
 
+		[Theory]
+		[InlineData("Count($.Region == \"North\")", 2)]
+		[InlineData("$root.Month|Count()", 4)]
+		[InlineData("Where(Region == \"North\")|Month|Count()", 2)]
+		[InlineData("Select(Month)|Count(Length == 8)", 4)]
+		[InlineData("First()|Month", "Jan 2026")]
+		[InlineData("Last()|Month", "Apr 2026")]
+		[InlineData("Where(Region == \"West\")|First()|Month", null)]
+		public async Task OnAGroup_RootAndElementReferences_ReadTheColumns(string column, object? expected)
+		{
+			var page = await Table($$"""{ "dataSource": { "rowSet": "spends" }, "groupBy": ["1"], "columns": [{{JsonSerializer.Serialize(column)}}] }""");
+
+			Assert.Equal(expected, Assert.Single(Rows(page))[1]);
+		}
+
+		[Theory]
+		[InlineData("""{ "dataSource": { "rowSet": "spends" }, "groupBy": ["Region"], "columns": ["First()"] }""", "columns[0]")]
+		[InlineData("""{ "dataSource": { "rowSet": "spends" }, "columns": ["$root"] }""", "columns[0]")]
+		[InlineData("""{ "dataSource": { "rowSet": "spends" }, "groupBy": ["$root"], "columns": ["Count()"] }""", "groupBy[0]")]
+		[InlineData("""{ "dataSource": { "rowSet": "spends" }, "columns": ["Month"], "order": [{ "field": "$root" }] }""", "order[0].field")]
+		[InlineData("""{ "dataSource": { "rowSet": "spends" }, "let": { "f": "First()" }, "columns": ["Month"] }""", "let.f")]
+		public async Task AWholeRow_IsNoValue(string json, string path)
+		{
+			var error = await Rejected(json);
+
+			Assert.Equal(path, error.Path);
+			Assert.Contains("it's a whole row", error.Detail, StringComparison.Ordinal);
+		}
+
+		[Fact]
+		public async Task AReference_IsCompletedWithTheColumns_AndReadsThemOnARow()
+		{
+			Assert.Equal([["North"], ["South"], ["North"], [null]], Rows(await Table("""{ "dataSource": { "rowSet": "spends" }, "columns": ["$root.Region"] }""")));
+			Assert.Equal("'Nope' isn't a column of the row set.", (await Rejected("""{ "dataSource": { "rowSet": "spends" }, "columns": ["$root.Nope"] }""")).Detail);
+
+			var next = await Shaper().WithContext(Context()).CompleteAsync(Bind("""{ "dataSource": { "rowSet": "spends" }, "columns": [] }""").DataSource!, "$root.Re");
+			Assert.Equal(("$root", "Re"), (next.Prefix, next.Partial));
+			Assert.Equal(["Month", "Region", "Spend"], next.Members.Select(m => m.Text));
+		}
+
 		[Fact]
 		public async Task ARowSet_IsReadByKey_InTheAppsOrder_AsText()
 		{

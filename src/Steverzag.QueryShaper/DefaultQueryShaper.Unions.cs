@@ -181,7 +181,7 @@ namespace Steverzag.QueryShaper
 				}
 			}
 
-			var partial = TrailingName().Match(prefix) is { Success: true } name && UnionAliases.IsHead(prefix, name.Index) ? name.Value : null;
+			var partial = RowNames.Partial(prefix);
 			var next = Run(partial is null ? prefix : prefix[..^partial.Length]);
 			if (partial is not null)
 			{

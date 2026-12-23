@@ -90,6 +90,7 @@ namespace Steverzag.QueryShaper.EntityFrameworkCore
 				DataError.DateOutOfRange => (DateAdd(), "date functions"),
 				DataError.DigitsOutOfRange => (Round(), "Round() calls"),
 				DataError.InvalidArgument => (PartialFunction(), "calls that can do it"),
+				DataError.NestedAggregate => (RootReference(), "uses of $root"),
 				_ => (Cast(), "casts"),
 			};
 			var hint = List(all, what, text => pattern.IsMatch(text));
@@ -145,6 +146,9 @@ namespace Steverzag.QueryShaper.EntityFrameworkCore
 
 		[GeneratedRegex($@"(?<![\w.])(?:{SelectorDefaults.MathExp}|{SelectorDefaults.MathPower})\s*\(", RegexOptions.IgnoreCase)]
 		private static partial Regex Growth();
+
+		[GeneratedRegex(@"\$root(?!\w)")]
+		private static partial Regex RootReference();
 
 		[GeneratedRegex("\"[^\"]*\"")]
 		private static partial Regex Quoted();

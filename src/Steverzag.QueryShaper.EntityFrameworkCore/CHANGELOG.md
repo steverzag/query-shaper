@@ -11,6 +11,10 @@ against and the Steverzag.QueryShaper range it depends on. Releases are tagged
 
 ## [Unreleased]
 
+### Added
+- A read that fails with `DataError.NestedAggregate` is a 400 that lists the request's uses of `$root`. Without one the app's own configuration
+  caused it, and the provider's exception is thrown as before.
+
 ## [10.0.0] - 2026-12-18
 
 The first stable release, with the version moved from `0.19.2-preview` to `10.0.0` so that its major follows EF Core's (decisions 037,

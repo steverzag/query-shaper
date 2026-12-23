@@ -212,21 +212,48 @@ namespace Steverzag.QueryShaper
 				}
 			}
 
-			var partial = TrailingName().Match(prefix) is { Success: true } name && UnionAliases.IsHead(prefix, name.Index) ? name.Value : null;
-			var next = Run(aliases.Rewrite(partial is null ? prefix : prefix[..^partial.Length]));
-			if (partial is not null)
+			Type? InClientTerms(Type? type) => type == rowType ? sourceType : type == rootType ? GroupOf(sourceType) : type;
+
+			// After a joined row, as in $root. or Where(…)|, the members are the source's fields and the aliases, not the pair's.
+			if (RowMemberStart().Match(prefix) is { Success: true } start)
 			{
-				IReadOnlyList<OperatorMatch> operators;
+				var typed = start.Groups[1].Value;
+				var text = aliases.Rewrite(prefix[..^typed.Length]);
+				var after = Run(text);
+				if (!after.InStringLiteral && after.Separator != SelectorSeparator.None && (after.ChainType == rowType || after.ElementType == rowType))
+				{
+					return after with
+					{
+						Prefix = aliases.ClientPrefix(after.Prefix),
+						Partial = typed,
+						ChainType = InClientTerms(after.ChainType) is { } chain && chain != after.ChainType ? chain : typeof(IEnumerable<>).MakeGenericType(sourceType),
+						Members = [.. Run(text + aliases.SourcePath + ".").Members,
+							.. joined.Sides.Skip(1).Select(s => new MemberContinuation(s.Alias!, s.Alias!, s.Type, after.ChainType == rowType ? s.Type : typeof(IEnumerable<>).MakeGenericType(s.Type)))],
+						Argument = after.Argument is { } within ? within with { ScopeType = InClientTerms(within.ScopeType) } : null,
+						Operators = typed.Length == 0 ? after.Operators : OperatorsAfter(prefix),
+					};
+				}
+			}
+
+			IReadOnlyList<OperatorMatch> OperatorsAfter(string text)
+			{
 				try
 				{
-					operators = Run(aliases.Rewrite(prefix)).Operators;
+					return Run(aliases.Rewrite(text)).Operators;
 				}
 				catch (QueryRequestException)
 				{
-					operators = [];
+					return [];
 				}
-				next = next with { Partial = partial, Operators = operators };
 			}
+
+			var partial = TrailingName().Match(prefix) is { Success: true } name && RowNames.IsHead(prefix, name.Index) ? name.Value : null;
+			var next = Run(aliases.Rewrite(partial is null ? prefix : prefix[..^partial.Length]));
+			if (partial is not null)
+			{
+				next = next with { Partial = partial, Operators = OperatorsAfter(prefix) };
+			}
+			next = next with { ElementReferenceType = InClientTerms(next.ElementReferenceType), RootReferenceType = InClientTerms(next.RootReferenceType) };
 
 			var argument = next.Argument is { ScopeType: { } scope } a && (scope == rowType || scope == rootType)
 				? a with { ScopeType = scope == rowType ? sourceType : GroupOf(sourceType) }
@@ -250,6 +277,8 @@ namespace Steverzag.QueryShaper
 				InStringLiteral = next.InStringLiteral,
 				Operators = next.Operators,
 				Names = next.Names,
+				ElementReferenceType = next.ElementReferenceType,
+				RootReferenceType = next.RootReferenceType,
 			};
 		}
 
@@ -257,5 +286,8 @@ namespace Steverzag.QueryShaper
 
 		[GeneratedRegex(@"(?<![\w@.])@?[A-Za-z_]\w*$")]
 		private static partial Regex TrailingName();
+
+		[GeneratedRegex(@"(?:\||\$(?:root)?\.)\s*(@?\w*)$")]
+		private static partial Regex RowMemberStart();
 	}
 }

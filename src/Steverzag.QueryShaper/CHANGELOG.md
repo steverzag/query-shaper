@@ -9,6 +9,35 @@ range it depends on. Releases are tagged `queryshaper-v<version>`.
 
 ## [Unreleased]
 
+Depends on Steverzag.PropertySelectors `[1.1.0, 2.0.0)`.
+
+### Added
+- `DataError.NestedAggregate`: the engine can't compute an aggregate of a group for each of its elements. A preset's `RecognizeDataError` returns it.
+
+### Changed
+- A `search` on a type with no search configured is a 400 at `search` (decision 160), as it already was in a union. It was an
+  `InvalidOperationException`, a 500 any client could cause. That exception, which says how to configure a search, is now the inner one.
+  `WhereSearch` and `GetSearchPredicate`, which app code calls, still throw it.
+- A whole row of a join, a union, a row set or a blend isn't a value: `First()`, `If(Count() > 1, First())` or `$root` as a column, a key, an order or a
+  variable is a 400 that says to name a column of it. It returned the row with internal names (`Left`, `S0`).
+- In a database, `Count`, `LongCount`, `Sum` and `Average` of the distinct whole rows of a join or a union (`Distinct()|Count()`, `CountDistinct()`)
+  are a 400 at their part. EF Core writes the `DISTINCT` into the aggregate, so they were a 500, or a wrong number with no error:
+  `Distinct()|Sum(RepId)` added each value once. `Select(Name)|Distinct()|Count()` runs, as do `Distinct()|Take(2)|Count()` and `Distinct()|Max(Id)`.
+
+### Fixed
+- On a group of joined rows, a function after `Where`, `Take`, `Skip`, `Distinct`, `DistinctBy` or an ordering reads the joined row's fields
+  and aliases: `Where(r.Stars > 3)|Sum(r.Stars)`, `OrderBy(r.Stars)|ThenBy(Quantity)`. It was a 400, "Property 'r' was not found".
+- On joined rows, `$root` and `$` read the source's fields and the aliases: `Reviews|Count(Stars > $root.r.Stars)`, `Sum($.r.Stars)`,
+  `$root|Where(r.Stars > 3)|Count()`. They were a 400. A name after such a chain does too: `Where(Id > 1)|r.Stars|Sum()`.
+- Completion on joined rows offers the source's fields and the aliases after `$root.`, `$.` and `Where(…)|`, not `Left` and `Right`, and
+  `ElementReferenceType` and `RootReferenceType` are the source's types.
+- On a union, a row set and a blend, `$root` and `$` read the columns the request names: `Sum($.N)`, `$root.N`, `Count($.p.Stock > 3)`. So does a
+  name after a chain that keeps the rows, `Where(N > 3)|Name|Max()`, and `Select(Name)|Count(Length > 3)` reads the selected value. They were a 400.
+- On a join, a union, a row set and a blend, a name after `First()`, `Last()` or `ElementAt()` on the group reads that row:
+  `OrderByDescending(v.At)|First()|v.Page`. It was a 400. With no such row it's `null`, so the column's type is nullable.
+- Completion offers the columns or the sides after `$root.` and `$.` there too, and on a blend of one side no longer offers internal members (`KeyS0`).
+- A field or alias right after `%`, the operator new in PropertySelectors `1.1.0`, is found on a join, a union, a row set and a blend.
+
 ## [1.0.0] - 2026-12-18
 
 The first stable release: the API of `0.19.2-preview`, with the change below, now comes under SemVer. Depends on

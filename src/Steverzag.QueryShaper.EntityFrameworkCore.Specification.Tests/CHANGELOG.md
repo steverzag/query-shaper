@@ -6,6 +6,12 @@ the EF family's tag, `queryshaper-entityframeworkcore-v<version>`.
 
 ## [Unreleased]
 
+### Added
+- `JoinRequestProviderTests` covers `Where`, `Take`, `Count` with a condition and `%` over the joined rows of a group, and `$root` and `$` on joined rows.
+- `UnionRequestProviderTests` covers `$root` and `$` on the columns of a union.
+- `JoinRequestProviderTests` checks that counting, summing or averaging the distinct whole rows of a join or a union is refused.
+- Both cover a name after `First()`, `Last()` and `ElementAt()`, with and without such a row.
+
 ## [10.0.0] - 2026-12-18
 
 The package's first release on nuget.org, at the EF family's `10.0.0` (decision 117). The previews below were packed with the family

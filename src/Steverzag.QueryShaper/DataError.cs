@@ -17,5 +17,12 @@ namespace Steverzag.QueryShaper
 
 		/// <summary>A function got a value it can't take: the square root of a negative number, the logarithm of zero, a negative length.</summary>
 		InvalidArgument,
+
+		/// <summary>
+		/// The engine can't compute an aggregate of a group for each of its elements, as <c>Count(Id &gt; $root.Id|Min())</c>
+		/// asks. The request's shape causes it, not the data, but whether it runs depends on the SQL around it, so the engine
+		/// is asked. It's a request error only when the request uses <c>$root</c>.
+		/// </summary>
+		NestedAggregate,
 	}
 }

@@ -159,8 +159,8 @@ b.ConfigureSearch<Customer>(["Name", "City"], caseSensitive: false, ignoreAccent
   recovered by searching for it. If every lookup is hidden, a search is a 400 at `search`.
 - **A search written as an expression** (`ConfigureSearch<T>((c, s) => …)`) can do anything, so the shaper can't
   check what it reveals. Prefer lookups.
-- A type with no search configured turns a non-blank `search` into an `InvalidOperationException`: a server error, so
-  the missing configuration doesn't go unnoticed. A blank search does nothing.
+- A type with no search configured refuses a non-blank `search`: a 400 at `search`, whose inner exception says how to configure one. A
+  blank search does nothing. `Searchable` in a source's description tells a UI whether to offer a search.
 
 ## Default order
 

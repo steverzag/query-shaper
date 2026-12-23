@@ -133,6 +133,10 @@ namespace Steverzag.QueryShaper
 				{
 					throw new QueryRequestException(path, QueryableExtensions.NotOneValuePerGroupMessage(text, value.Type, element));
 				}
+				if (WholeRows.Problem(value.Type) is { } problem)
+				{
+					throw new QueryRequestException(path, $"'{text}' can't be a column: {problem}");
+				}
 				plan.AddAggregate(inMemory ? ConstantValues.Settle(value, path) : value);
 				plan.Columns.Add(new TableColumn(text, TableColumnKind.Aggregate, value.Type));
 			}
@@ -345,6 +349,8 @@ namespace Steverzag.QueryShaper
 		{
 			if (type != typeof(byte[]) && SelectorExpressions.TryGetEnumerableElementType(type, out var element) && element is not null)
 				return $"it's a collection of {TypeDisplay.Name(element)} values. Group by one value per row.";
+			if (WholeRows.Problem(type) is { } problem)
+				return problem;
 
 			var underlying = Nullable.GetUnderlyingType(type) ?? type;
 			return !underlying.IsValueType && underlying != typeof(string) && underlying != typeof(byte[])

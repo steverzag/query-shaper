@@ -46,11 +46,11 @@ namespace Steverzag.QueryShaper.EntityFrameworkCore
 		/// <c>Diff…</c> on a <see cref="DateTime"/> runs on ticks read through <c>julianday()</c>, accurate to about a
 		/// millisecond. <c>Round</c>, <c>Ceiling</c>, <c>Floor</c>, <c>Truncate</c> and the casts to an integer on a
 		/// <see cref="decimal"/>, stored as text, run in <see cref="double"/>. It can't fold accents, so a shaper with a search
-		/// that ignores them fails to start.
+		/// that ignores them fails to start. <c>Take</c> and <c>Skip</c> refuse a count read from the row.
 		/// </summary>
 		public static QueryPreset Default { get; } = new()
 		{
-			Policy = Rewrite(OneDateTimeMemberDeep
+			Policy = Rewrite(OrderedLast.RequireOrder(OneDateTimeMemberDeep)
 				.Only<DateTime>(d => d.Year, d => d.Month, d => d.Day, d => d.Hour, d => d.Minute, d => d.Second, d => d.Millisecond,
 					d => d.Date, d => d.DayOfWeek, d => d.DayOfYear)
 				.Only<DateOnly>(d => d.Year, d => d.Month, d => d.Day, d => d.DayOfWeek, d => d.DayOfYear, d => d.DayNumber)
@@ -67,18 +67,73 @@ namespace Steverzag.QueryShaper.EntityFrameworkCore
 				new(typeof(DateTimeOffset), FilterCondition.LessThanOrEqual),
 			}.ToFrozenSet(),
 			FoldAccents = null,
-			// EF Core's own decimal functions on the connection: SQLite reports only their message.
-			RecognizeDataError = e => e is Microsoft.Data.Sqlite.SqliteException { SqliteErrorCode: 1 } && e.Message.Contains("too large or too small for a Decimal", StringComparison.Ordinal)
-				? DataError.Overflow : null,
+			RecognizeDataError = DataErrorOf,
 		};
+
+		// SQLite reports these with its general error code, so only the message tells them apart.
+		private static DataError? DataErrorOf(Exception exception) => exception is not Microsoft.Data.Sqlite.SqliteException { SqliteErrorCode: 1 } ? null
+			// EF Core's own decimal functions on the connection.
+			: exception.Message.Contains("too large or too small for a Decimal", StringComparison.Ordinal) ? DataError.Overflow
+			: exception.Message.Contains("misuse of aggregate", StringComparison.Ordinal) ? DataError.NestedAggregate
+			: null;
 
 		private static SelectorPolicy Rewrite(SelectorPolicy policy)
 		{
+			foreach (var name in new[] { SelectorDefaults.FilterTake, SelectorDefaults.FilterSkip })
+				policy = policy.RewriteBuiltIn(name, _ => true, built => RowCount.In(built)
+					? throw new SelectorParseException($"'{name}' can't read its count from the row in this database. Write a number, or name a value over all the rows in 'let' and use it as ':name'.", name)
+					: built);
 			foreach (var name in DecimalMath)
 				policy = policy.RewriteBuiltIn(name, _ => true, DecimalMathAsDouble.Instance.Visit);
 			foreach (var name in DateDifferences)
 				policy = policy.RewriteBuiltIn(name, type => type == typeof(DateTime), DateDifference.Instance.Visit);
 			return policy;
+		}
+
+		// Whether a Take or Skip has a count that reads the row: SQLite's LIMIT and OFFSET can't name a column.
+		private sealed class RowCount : ExpressionVisitor
+		{
+			private bool _found;
+
+			public static bool In(Expression built)
+			{
+				var visitor = new RowCount();
+				visitor.Visit(built);
+				return visitor._found;
+			}
+
+			protected override Expression VisitMethodCall(MethodCallExpression node)
+			{
+				if (node.Method.Name is nameof(Enumerable.Take) or nameof(Enumerable.Skip)
+					&& (node.Method.DeclaringType == typeof(Enumerable) || node.Method.DeclaringType == typeof(Queryable)))
+					_found |= OuterParameter.In(node.Arguments[1]);
+				return base.VisitMethodCall(node);
+			}
+		}
+
+		private sealed class OuterParameter : ExpressionVisitor
+		{
+			private readonly HashSet<ParameterExpression> _own = [];
+			private bool _found;
+
+			public static bool In(Expression expression)
+			{
+				var visitor = new OuterParameter();
+				visitor.Visit(expression);
+				return visitor._found;
+			}
+
+			protected override Expression VisitLambda<T>(Expression<T> node)
+			{
+				_own.UnionWith(node.Parameters);
+				return base.VisitLambda(node);
+			}
+
+			protected override Expression VisitParameter(ParameterExpression node)
+			{
+				_found |= !_own.Contains(node);
+				return node;
+			}
 		}
 
 		private sealed class RowRead : ExpressionVisitor

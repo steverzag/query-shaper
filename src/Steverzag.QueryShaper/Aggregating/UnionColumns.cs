@@ -322,83 +322,20 @@ namespace Steverzag.QueryShaper
 		}
 
 		internal static string Rewrite(string text, IReadOnlyDictionary<string, string> names, string path, Func<string, string>? unknown = null, bool keepUnknown = false)
-		{
-			var result = new StringBuilder(text.Length);
-			var i = 0;
-			while (i < text.Length)
+			=> RowNames.Rewrite(text, (result, start, end, _) =>
 			{
-				var c = text[i];
-				if (c == '"')
+				if (Keywords.Contains(text[start..end]))
 				{
-					var end = i + 1;
-					while (end < text.Length)
-					{
-						if (text[end] == '"')
-						{
-							if (end + 1 < text.Length && text[end + 1] == '"')
-							{
-								end += 2;
-								continue;
-							}
-							end++;
-							break;
-						}
-						end++;
-					}
-					result.Append(text, i, end - i);
-					i = end;
-					continue;
+					return null;
 				}
-				if (char.IsDigit(c))
+				var name = text[start] == '@' ? text[(start + 1)..end] : text[start..end];
+				if (names.TryGetValue(name, out var slot))
 				{
-					var end = i;
-					while (end < text.Length && (char.IsLetterOrDigit(text[end]) || text[end] is '_' or '.'))
-						end++;
-					result.Append(text, i, end - i);
-					i = end;
-					continue;
+					result.Append(slot);
+					return end;
 				}
-				var nameStart = c == '@' ? i + 1 : i;
-				if (nameStart < text.Length && (char.IsLetter(text[nameStart]) || text[nameStart] == '_'))
-				{
-					var end = nameStart;
-					while (end < text.Length && (char.IsLetterOrDigit(text[end]) || text[end] == '_'))
-						end++;
-					var name = text[nameStart..end];
-					var isFunction = end < text.Length && text[end] == '(';
-					if (!IsHead(text, i) || isFunction || (c != '@' && Keywords.Contains(name)))
-					{
-						result.Append(text, i, end - i);
-					}
-					else if (names.TryGetValue(name, out var slot) || keepUnknown)
-					{
-						result.Append(slot ?? text[i..end]);
-					}
-					else
-					{
-						throw new QueryRequestException(path, (unknown ?? UnknownInUnion)(name));
-					}
-					i = end;
-					continue;
-				}
-				result.Append(c);
-				i++;
-			}
-			return result.ToString();
-		}
-
-		internal static bool IsHead(string text, int start)
-		{
-			var k = start - 1;
-			while (k >= 0 && char.IsWhiteSpace(text[k]))
-				k--;
-			if (k < 0)
-				return true;
-			var previous = text[k];
-			if (previous == '|')
-				return k > 0 && text[k - 1] == '|';
-			return previous is '(' or ',' or '+' or '-' or '*' or '/' or '<' or '>' or '=' or '!' or '&';
-		}
+				return keepUnknown ? null : throw new QueryRequestException(path, (unknown ?? UnknownInUnion)(name));
+			});
 
 		public static QueryRequestException Unslot(QueryRequestException ex, IReadOnlyDictionary<string, UnionSlot> slots)
 		{

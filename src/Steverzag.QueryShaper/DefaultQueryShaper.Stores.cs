@@ -46,7 +46,7 @@ namespace Steverzag.QueryShaper
 
 		private static SelectorPolicy RequestPolicy(SelectorPolicy app, QueryPreset? preset)
 		{
-			var policy = app.And(NullValues.Settled);
+			var policy = app.And(NullValues.Settled).And(WholeRows.DistinctRefused);
 			return preset is null ? policy : policy.And(preset.Policy);
 		}
 

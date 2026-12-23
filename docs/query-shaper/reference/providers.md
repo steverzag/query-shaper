@@ -204,6 +204,10 @@ In short:
 | `Max` and `Min` of a `bool` (any, all) | yes | over 1 and 0 | over 1 and 0 |
 | `Max` and `Min` of a `Guid` | yes | yes | refused |
 | `DistinctBy(key)` | refused | refused | refused |
+| `Last()` with no `OrderBy` before it, or with a `Distinct()` after that | refused | refused | refused |
+| `Count`, `Sum` or `Average` of a join's or a union's distinct rows (`Distinct()\|Count()`, `CountDistinct()`) | refused | refused | refused |
+| `Take` and `Skip` with a count read from the row (`Reviews\|Take(Quantity)`) | refused | yes | yes |
+| An aggregate of the group inside another function (`Count(Id > $root.Id\|Min())`) | refused if SQLite can't compute it | refused if it can't compute it | refused if it can't compute it |
 
 ## Search
 

@@ -236,6 +236,161 @@ namespace Steverzag.QueryShaper.Tests.Requests
 			Assert.Equal([["Hammer", 5, 12, 4], ["Rake", 4, 25, 4], ["Rake", 4, 25, 4]], Rows(page));
 		}
 
+		[Theory]
+		[InlineData("Where(r.Stars > 3)|Sum(r.Stars)", 9, 0, 8)]
+		[InlineData("Where(Id > 1)|Sum(r.Stars)", 0, 3, 10)]
+		[InlineData("(Where(r.Stars > 3))|Sum(r.Stars)", 9, 0, 8)]
+		[InlineData("Where(r.Stars > 2)|Where(Id > 1)|Sum(r.Stars)", 0, 3, 8)]
+		[InlineData("Where(r.Stars > 3)|Count(r.Stars > 4)", 1, 0, 0)]
+		[InlineData("Where(r.Stars > 3)|Select(r.Stars)|Distinct()|Count()", 2, 0, 1)]
+		[InlineData("Where(r.Stars > 3)|Sum(r.Stars) + Sum(r.Stars)", 18, 3, 18)]
+		[InlineData("OrderByDescending(r.Stars)|Take(1)|Sum(r.Stars)", 5, 3, 4)]
+		[InlineData("OrderBy(Id)|ThenBy(r.Stars)|Skip(1)|Sum(r.Stars)", 5, 0, 8)]
+		[InlineData("Select(r.Stars)|Where($ > 3)|Sum($)", 9, 0, 8)]
+		[InlineData("Sum(Reviews|Where(Stars > 3)|Sum(Stars))", 18, 0, 24)]
+		[InlineData("Sum(r.Stars % Id)", 0, 1, 2)]
+		[InlineData("Sum(Id % r.Stars)", 2, 2, 0)]
+		[InlineData("Sum($.r.Stars)", 9, 3, 10)]
+		[InlineData("Where($.r.Stars > 3)|Sum($.Id)", 2, 0, 8)]
+		[InlineData("$root|Where(r.Stars > 3)|Sum(r.Stars)", 9, 0, 8)]
+		[InlineData("$root.r.Stars|Max()", 5, 3, 4)]
+		[InlineData("Where(r.Stars > 3)|r.Stars|Sum()", 9, 0, 8)]
+		[InlineData("Sum(Reviews|Count($.Stars > 3))", 4, 0, 6)]
+		public async Task AChainOnTheGroup_ReadsTheJoinedRows_WhileItKeepsThem(string column, int hammer, int shovel, int rake)
+		{
+			var page = await Table($$"""
+				{ "dataSource": { "source": "Products", "join": [{ "relation": "ReviewRows", "as": "r" }] },
+				  "groupBy": ["Id"], "columns": ["{{column}}"], "order": [{ "field": "Id" }] }
+				""");
+
+			Assert.Equal([[1, hammer], [2, shovel], [4, rake]], Rows(page));
+		}
+
+		[Theory]
+		[InlineData("$root.Id", new[] { 1, 1, 2, 4, 4, 4 })]
+		[InlineData("$root.r.Stars", new[] { 5, 4, 3, 4, 4, 2 })]
+		[InlineData("Reviews|Count(Stars > $root.Id)", new[] { 2, 2, 1, 0, 0, 0 })]
+		[InlineData("Reviews|Count($.Stars > $root.r.Stars)", new[] { 0, 1, 0, 0, 0, 2 })]
+		[InlineData("Reviews|Count($root.Id != 2 && Stars > 4)", new[] { 1, 1, 0, 0, 0, 0 })]
+		[InlineData("Reviews|Count($root.Reviews|Any(Stars > $root.Id))", new[] { 2, 2, 1, 0, 0, 0 })]
+		public async Task RootReference_ReadsTheJoinedRow(string column, int[] expected)
+		{
+			var page = await Table($$"""
+				{ "dataSource": { "source": "Products", "join": [{ "relation": "ReviewRows", "as": "r" }] }, "columns": ["{{column}}"] }
+				""");
+
+			Assert.Equal(expected.Select(e => (object?)e), page.Rows.Select(r => r[0]));
+		}
+
+		[Fact]
+		public async Task RootReference_InAStringLiteral_IsText()
+		{
+			var page = await Table("""
+				{ "dataSource": { "source": "Products", "join": [{ "relation": "ReviewRows", "as": "r" }] }, "columns": ["\"$root.Id\""] }
+				""");
+
+			Assert.All(page.Rows, row => Assert.Equal("$root.Id", row[0]));
+		}
+
+		[Theory]
+		[InlineData("Reviews|Any(Stars > $root.", "$root", "", false)]
+		[InlineData("Reviews|Any(Stars > $root.Qua", "$root", "Qua", false)]
+		[InlineData("OrderBy(r.Stars)|First()|Qua", "OrderBy(r.Stars)|First()", "Qua", true)]
+		[InlineData("Sum($.", "$", "", true)]
+		[InlineData("Where(Id > 1)|", "Where(Id > 1)", "", true)]
+		public async Task Complete_AfterAJoinedRow_OffersTheSourcesFields_AndTheAliases(string prefix, string before, string partial, bool grouped)
+		{
+			using var context = Database.CreateContext();
+			var source = Bind("""{ "dataSource": { "source": "Products", "join": [{ "relation": "ReviewRows", "as": "r" }] }, "columns": ["Id"] }""").DataSource!;
+
+			var next = await Shaper().WithContext(context).CompleteAsync(source, prefix, grouped);
+
+			var members = next.Members.Select(m => m.Text).ToArray();
+			Assert.Contains("Quantity", members);
+			Assert.Contains("r", members);
+			Assert.DoesNotContain("Left", members);
+			Assert.DoesNotContain("Right", members);
+			Assert.Equal((before, partial), (next.Prefix, next.Partial));
+		}
+
+		[Fact]
+		public async Task Complete_NamesTheReferencesTypes_AsTheSources()
+		{
+			using var context = Database.CreateContext();
+			var source = Bind("""{ "dataSource": { "source": "Products", "join": [{ "relation": "ReviewRows", "as": "r" }] }, "columns": ["Id"] }""").DataSource!;
+			var shaper = Shaper().WithContext(context);
+
+			var inReviews = await shaper.CompleteAsync(source, "Reviews|Any(");
+			Assert.Equal((typeof(Review), typeof(Product)), (inReviews.ElementReferenceType, inReviews.RootReferenceType));
+
+			var onGroup = await shaper.CompleteAsync(source, "Sum(", grouped: true);
+			Assert.Equal((typeof(Product), typeof(IGrouping<GroupByKeys, Product>)), (onGroup.ElementReferenceType, onGroup.RootReferenceType));
+		}
+
+		[Theory]
+		[InlineData("\"groupBy\": [\"Id\"], \"columns\": [\"First()\"]", "it's a whole row")]
+		[InlineData("\"columns\": [\"$root\"]", "it's a whole row")]
+		[InlineData("\"groupBy\": [\"Id\"], \"columns\": [\"Distinct()|Count()\"]", "'Count' can't read the distinct whole rows")]
+		public async Task AWholeJoinedRow_IsNoValue(string rest, string message)
+		{
+			var error = await Rejected($$"""{ "dataSource": { "source": "Products", "join": [{ "relation": "ReviewRows", "as": "r" }] }, {{rest}} }""");
+
+			Assert.Equal("columns[0]", error.Path);
+			Assert.Contains(message, error.Detail, StringComparison.Ordinal);
+		}
+
+		[Theory]
+		[InlineData("OrderBy(r.Id)|First()|r.Stars", 5, 3, 4)]
+		[InlineData("OrderBy(r.Id)|Last()|r.Stars + 1", 5, 4, 3)]
+		[InlineData("OrderBy(r.Id) | ElementAt(1) | r.Stars", 4, null, 4)]
+		[InlineData("OrderBy(r.Id)|First()|r|Stars", 5, 3, 4)]
+		[InlineData("$root|OrderBy(r.Id)|First()|Id", 1, 2, 4)]
+		[InlineData("Where(r.Stars > 4)|First()|r.Stars", 5, null, null)]
+		[InlineData("Where(r.Stars > 4)|First()|Id", 1, null, null)]
+		[InlineData("OrderBy(r.Id)|First()|Reviews|Count()", 2, 1, 3)]
+		public async Task ANameAfterFirst_ReadsThatRow_AndIsNullWithoutOne(string column, int? first, int? second, int? fourth)
+		{
+			var page = await Table($$"""
+				{ "dataSource": { "source": "Products", "join": [{ "relation": "ReviewRows", "as": "r" }] },
+				  "groupBy": ["Id"], "columns": ["{{column}}"], "order": [{ "field": "Id" }] }
+				""");
+
+			Assert.Equal([first, second, fourth], page.Rows.Select(r => (int?)r[1]));
+			Assert.Equal(column, page.Columns[1].Selector);
+		}
+
+		[Theory]
+		[InlineData("Count($.r.Nope > 1)", 10)]
+		[InlineData("Where(r.Stars > 3)|Sum(r.Nope)", 25)]
+		[InlineData("Take(1)|Sum(Nope)", 12)]
+		[InlineData("OrderBy(r.Stars)|First()|r.Nope", 27)]
+		[InlineData("First()|Nope", 8)]
+		[InlineData("ElementAt(1)|r.Stars + Last()|r.Nope", 32)]
+		public async Task AnErrorAfterWhereOrTake_IsInTheClientsText(string column, int position)
+		{
+			var error = await Rejected($$"""
+				{ "dataSource": { "source": "Products", "join": [{ "relation": "ReviewRows", "as": "r" }] }, "groupBy": ["Id"], "columns": ["{{column}}"] }
+				""");
+
+			Assert.Equal("columns[0]", error.Path);
+			Assert.Contains("'Nope' was not found", error.Message, StringComparison.Ordinal);
+			Assert.Contains($"Position {position} in '{column}'", error.Message, StringComparison.Ordinal);
+		}
+
+		[Theory]
+		[InlineData("Where(r.Stars > 3)|Sum(r.")]
+		[InlineData("Take(1)|Sum(r.")]
+		[InlineData("OrderBy(r.Stars)|First()|r.")]
+		public async Task Complete_AfterWhereOrTake_OffersTheSidesFields(string prefix)
+		{
+			using var context = Database.CreateContext();
+			var source = Bind("""{ "dataSource": { "source": "Products", "join": [{ "relation": "ReviewRows", "as": "r" }] }, "columns": ["Id"] }""").DataSource!;
+
+			var next = await Shaper().WithContext(context).CompleteAsync(source, prefix, grouped: true);
+
+			Assert.Contains("Stars", next.Members.Select(m => m.Text));
+		}
+
 		[Fact]
 		public async Task Let_ReadsTheJoinedRows()
 		{
@@ -246,6 +401,13 @@ namespace Steverzag.QueryShaper.Tests.Requests
 
 			Assert.Equal([22, 18, 13, 18, 18, 9], Rows(page).Select(r => (int)r[1]!));
 		}
+
+		[Theory]
+		[InlineData("""{ "dataSource": { "source": "Reviews" }, "columns": ["Id"], "search": "a" }""", "search")]
+		[InlineData("""{ "dataSource": { "source": "Reviews", "join": [{ "relation": "Product", "as": "p" }] }, "columns": ["Id"], "search": "a" }""", "search")]
+		[InlineData("""{ "dataSource": { "blend": [{ "as": "r", "dataSource": { "source": "Reviews" }, "search": "a", "columns": { "S": "Stars" } }] }, "columns": ["r.S"] }""", "dataSource.blend[0].search")]
+		public async Task ASearch_OnASourceWithNone_IsA400(string json, string path)
+			=> Assert.Equal(path, (await Rejected(json, Shaper(o => o.MaxBlendSides = 2))).Path);
 
 		[Fact]
 		public async Task Search_UsesTheSourcesConfiguration_BeforeTheJoin()

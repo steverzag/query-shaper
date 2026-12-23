@@ -56,6 +56,46 @@ namespace Steverzag.QueryShaper.Tests.Requests
 
 		private static object?[][] Rows(TablePage page) => [.. page.Rows];
 
+		private const string Amounts = """
+			"dataSource": { "union": [
+			  { "dataSource": { "source": "Products" }, "columns": { "Kind": "\"P\"", "N": "Quantity", "Name": "Name" } },
+			  { "dataSource": { "source": "Reviews" },  "columns": { "Kind": "\"R\"", "N": "Stars",    "Name": null } }
+			] }
+			""";
+
+		[Theory]
+		[InlineData("Sum($.N)", "Sum(N)")]
+		[InlineData("Count($.N > 3)", "Count(N > 3)")]
+		[InlineData("Where($.N > 3)|Count()", "Count(N > 3)")]
+		[InlineData("$root.N|Max()", "Max(N)")]
+		[InlineData("$root|Where(N > 3)|N|Sum()", "Where(N > 3)|Sum(N)")]
+		[InlineData("Where(N > 3)|N|Sum()", "Where(N > 3)|Sum(N)")]
+		[InlineData("OrderByDescending(N)|First()|N", "Max(N)")]
+		[InlineData("OrderBy(N)|Last()|N", "Max(N)")]
+		[InlineData("Where(N > 9999)|First()|N", "Where(N > 9999)|Max(N)")]
+		[InlineData("Select(Name)|Count(Length > 4)", "Count(Name|Length > 4)")]
+		[InlineData("Count(Name == \"$.N\")", "Count(Name == \"N\" && Name == \"$.N\")")]
+		public async Task OnAGroup_RootAndElementReferences_ReadTheUnionsColumns(string written, string same)
+		{
+			async Task<object?[][]> Run(string column) => Rows(await Table($$"""{ {{Amounts}}, "groupBy": ["Kind"], "columns": [{{JsonSerializer.Serialize(column)}}], "order": [{ "column": 0 }] }"""));
+
+			Assert.Equal(await Run(same), await Run(written));
+		}
+
+		[Fact]
+		public async Task OnARow_RootReadsTheUnionsColumns_InEveryPart()
+		{
+			var page = await Table($$"""{ {{Amounts}}, "let": { "top": "Max($.N)" }, "filters": [{ "field": "$root.N", "condition": "GreaterThan", "value": 99 }], "columns": ["$root.Name", "N + $root.N"], "order": [{ "field": "$root.N", "direction": "Descending" }] }""");
+
+			Assert.Equal([["Rake", 400L], ["Hammer", 200L]], Rows(page).Select(r => new[] { r[0], Convert.ToInt64(r[1], System.Globalization.CultureInfo.InvariantCulture) }));
+		}
+
+		[Theory]
+		[InlineData("Sum($.Nope)", "'Nope' isn't a column of the union.")]
+		[InlineData("Sum($.L0)", "'L0' isn't a column of the union.")]
+		public async Task ANameAfterAReference_ThatIsNoColumn_IsRefused(string column, string message)
+			=> Assert.StartsWith(message, (await Rejected($$"""{ {{Amounts}}, "groupBy": ["Kind"], "columns": ["{{column}}"] }""")).Detail, StringComparison.Ordinal);
+
 		[Fact]
 		public async Task AUnion_CountedByKind_GivesOneRowPerBranch()
 		{

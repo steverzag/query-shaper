@@ -87,6 +87,10 @@ namespace Steverzag.QueryShaper
 				throw new QueryRequestException(name,
 					$"'{text}' is a collection of {TypeDisplay.Name(element)} values. A variable is one value: a literal, or an aggregate over the rows such as Sum(Quantity) or Count().");
 			}
+			if (WholeRows.Problem(value.Type) is { } problem)
+			{
+				throw new QueryRequestException(name, $"'{text}' can't be a variable: {problem}");
+			}
 			return (value, rows);
 		}
 

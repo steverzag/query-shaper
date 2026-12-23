@@ -46,7 +46,7 @@ namespace Steverzag.QueryShaper.EntityFrameworkCore
 		public static QueryPreset Default { get; } = new()
 		{
 			Policy = DateDifferences.Aggregate(
-				OneDateTimeMemberDeep
+				OrderedLast.RequireOrder(OneDateTimeMemberDeep)
 					.Only<DateTime>(d => d.Year, d => d.Month, d => d.Day, d => d.Hour, d => d.Minute, d => d.Second, d => d.Millisecond,
 						d => d.Microsecond, d => d.Nanosecond, d => d.Date, d => d.DayOfYear, d => d.TimeOfDay)
 					.Only<DateTimeOffset>(d => d.Year, d => d.Month, d => d.Day, d => d.Hour, d => d.Minute, d => d.Second, d => d.Millisecond,
@@ -66,6 +66,8 @@ namespace Steverzag.QueryShaper.EntityFrameworkCore
 			SqlException { Number: 8115 or 232 or 220 } => DataError.Overflow,
 			SqlException { Number: 517 } => DataError.DateOutOfRange,
 			SqlException { Number: 536 or 537 or 3623 or 8134 } => DataError.InvalidArgument,
+			// An aggregate inside another, in a WHERE, in TOP or OFFSET, across an APPLY, or beside a column that isn't grouped.
+			SqlException { Number: 130 or 147 or 162 or 4101 or 8120 } => DataError.NestedAggregate,
 			// A decimal(38) the server computed and .NET's decimal can't hold.
 			SqlTypeException when !exception.Message.Contains(nameof(SqlDateTime), StringComparison.Ordinal) => DataError.Overflow,
 			_ => null,
