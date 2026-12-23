@@ -2,11 +2,15 @@ using System.Text.Json.Serialization;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
+using OpenTelemetry.Metrics;
+using OpenTelemetry.Resources;
+using OpenTelemetry.Trace;
 using QueryShaperSample;
 using QueryShaperSample.Catalog;
 using Steverzag.PropertySelectors;
 using Steverzag.QueryShaper;
 using Steverzag.QueryShaper.EntityFrameworkCore;
+using Steverzag.QueryShaper.Extensibility;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -32,6 +36,18 @@ builder.Services.ConfigureHttpJsonOptions(o => o.SerializerOptions.Converters.Ad
 builder.Services.Configure<RouteHandlerOptions>(o => o.ThrowOnBadRequest = true);
 builder.Services.AddProblemDetails();
 builder.Services.AddExceptionHandler<QueryErrorHandler>();
+
+// Prints a trace span and a duration for each read. A real app sends them to its monitoring tool with another exporter.
+builder.Services.AddOpenTelemetry()
+    .ConfigureResource(r => r.AddService("QueryShaperSample"))
+    // ASP.NET Core's span of the HTTP request is the read's parent: without it, OpenTelemetry drops the read's too.
+    .WithTracing(t => t.AddSource("Microsoft.AspNetCore", QueryTelemetry.Name).AddConsoleExporter())
+    .WithMetrics(m => m.AddMeter(QueryTelemetry.Name).AddConsoleExporter((_, reader) =>
+    {
+        // Every 30 seconds, only what's new since the last time.
+        reader.TemporalityPreference = MetricReaderTemporalityPreference.Delta;
+        reader.PeriodicExportingMetricReaderOptions.ExportIntervalMilliseconds = 30_000;
+    }));
 
 var app = builder.Build();
 

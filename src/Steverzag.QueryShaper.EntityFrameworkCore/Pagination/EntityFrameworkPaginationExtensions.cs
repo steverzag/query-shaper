@@ -1,6 +1,7 @@
 using System.Diagnostics.CodeAnalysis;
 using Microsoft.EntityFrameworkCore;
 using Steverzag.QueryShaper.EntityFrameworkCore;
+using Steverzag.QueryShaper.Extensibility;
 
 namespace Steverzag.QueryShaper.Linq
 {
@@ -20,9 +21,9 @@ namespace Steverzag.QueryShaper.Linq
 		/// <exception cref="ArgumentNullException"><paramref name="source"/> is <see langword="null"/>.</exception>
 		/// <exception cref="ArgumentOutOfRangeException"><paramref name="pageIndex"/> or <paramref name="pageSize"/> is below 1.</exception>
 		public static Task<Page<T>> PaginateAsync<T>(this IQueryable<T> source, int pageIndex, int pageSize, CancellationToken cancellationToken = default)
-			=> PaginateAsync(source, pageIndex, pageSize, CountMode.Exact, cancellationToken);
+			=> PaginateAsync(source, pageIndex, pageSize, CountMode.Exact, trace: null, cancellationToken);
 
-		private static async Task<Page<T>> PaginateAsync<T>(IQueryable<T> source, int pageIndex, int pageSize, CountMode count, CancellationToken cancellationToken)
+		private static async Task<Page<T>> PaginateAsync<T>(IQueryable<T> source, int pageIndex, int pageSize, CountMode count, QueryRead? trace, CancellationToken cancellationToken)
 		{
 			ArgumentNullException.ThrowIfNull(source);
 			PaginationGuard.ValidatePage(pageIndex, pageSize);
@@ -34,6 +35,7 @@ namespace Steverzag.QueryShaper.Linq
 			var total = window.Total(rows.Count);
 			if (total is null && count != CountMode.None)
 			{
+				trace?.Counted();
 				total = await source.CountAsync(cancellationToken).ConfigureAwait(false);
 			}
 			return new Page<T>(rows.Take(pageSize), total ?? window.AtLeast(rows.Count), pageIndex, pageSize, total is not null);
@@ -52,9 +54,12 @@ namespace Steverzag.QueryShaper.Linq
 		/// <exception cref="ArgumentException">The page has no size.</exception>
 		/// <exception cref="ArgumentOutOfRangeException">The page's index or size is below 1.</exception>
 		public static Task<Page<T>> PaginateAsync<T>(this IQueryable<T> source, PageRequest page, CancellationToken cancellationToken = default)
+			=> PaginateAsync(source, page, trace: null, cancellationToken);
+
+		internal static Task<Page<T>> PaginateAsync<T>(this IQueryable<T> source, PageRequest page, QueryRead? trace, CancellationToken cancellationToken)
 		{
 			ArgumentNullException.ThrowIfNull(page);
-			return PaginateAsync(source, page.Index, PaginationGuard.RequireSize(page), page.CountMode, cancellationToken);
+			return PaginateAsync(source, page.Index, PaginationGuard.RequireSize(page), page.CountMode, trace, cancellationToken);
 		}
 
 		/// <summary>

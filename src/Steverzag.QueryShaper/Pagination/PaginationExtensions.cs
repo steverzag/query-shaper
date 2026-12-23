@@ -1,4 +1,6 @@
 using System.Diagnostics.CodeAnalysis;
+using Steverzag.QueryShaper.Extensibility;
+
 namespace Steverzag.QueryShaper.Linq
 {
 	/// <summary>Pages a query.</summary>
@@ -21,16 +23,21 @@ namespace Steverzag.QueryShaper.Linq
 		/// <exception cref="ArgumentNullException"><paramref name="source"/> is <see langword="null"/>.</exception>
 		/// <exception cref="ArgumentOutOfRangeException"><paramref name="pageIndex"/> or <paramref name="pageSize"/> is below 1.</exception>
 		public static Page<T> Paginate<T>(this IQueryable<T> source, int pageIndex, int pageSize)
-			=> Paginate(source, pageIndex, pageSize, CountMode.Exact);
+			=> Paginate(source, pageIndex, pageSize, CountMode.Exact, trace: null);
 
-		private static Page<T> Paginate<T>(IQueryable<T> source, int pageIndex, int pageSize, CountMode count)
+		private static Page<T> Paginate<T>(IQueryable<T> source, int pageIndex, int pageSize, CountMode count, QueryRead? trace)
 		{
 			ArgumentNullException.ThrowIfNull(source);
 			PaginationGuard.ValidatePage(pageIndex, pageSize);
 
 			var window = PageWindow.For(pageIndex, pageSize, count);
 			var rows = window.Take > 0 ? source.Skip(window.Skip).Take(window.Take).ToList() : [];
-			var total = window.Total(rows.Count) ?? (count == CountMode.None ? null : source.Count());
+			var total = window.Total(rows.Count);
+			if (total is null && count != CountMode.None)
+			{
+				trace?.Counted();
+				total = source.Count();
+			}
 			return new Page<T>(rows.Take(pageSize), total ?? window.AtLeast(rows.Count), pageIndex, pageSize, total is not null);
 		}
 
@@ -46,7 +53,10 @@ namespace Steverzag.QueryShaper.Linq
 		/// <exception cref="ArgumentException">The page has no size.</exception>
 		/// <exception cref="ArgumentOutOfRangeException">The page's index or size is below 1.</exception>
 		public static Page<T> Paginate<T>(this IQueryable<T> source, PageRequest page)
-			=> Paginate(source, page?.Index ?? throw new ArgumentNullException(nameof(page)), PaginationGuard.RequireSize(page), page.CountMode);
+			=> Paginate(source, page, trace: null);
+
+		internal static Page<T> Paginate<T>(this IQueryable<T> source, PageRequest page, QueryRead? trace)
+			=> Paginate(source, page?.Index ?? throw new ArgumentNullException(nameof(page)), PaginationGuard.RequireSize(page), page.CountMode, trace);
 
 		/// <summary>
 		/// Reads one page of the query by cursor (keyset paging): the rows after <paramref name="after"/> in

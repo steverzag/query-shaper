@@ -5240,3 +5240,22 @@ above a full page. An exception when it's read lets a client cause a 500 in an a
 Estimates differ by database and are poor under filters. Counting up to a limit fits this contract, and can come later.
 **Consequence:** any client can send `None` once the app updates, so the total an endpoint returns can be a minimum. The provider kit reads a page past
 the end to keep testing each request's `COUNT`.
+
+### 164: One span and one duration per read, with no text from the client (2026-12-23)
+**Status:** accepted (owner, 2026-12-23); built 2026-12-23.
+**Context:** the wish list's W1. An app sees its slow endpoints and its slow SQL, but when one endpoint serves every report, nothing says which source,
+joins and groups the slow ones have, or why requests are rejected.
+**Decision:**
+1. **An `ActivitySource` and a `Meter`**, both named `Steverzag.QueryShaper`, in .NET itself, so no new dependency. The readers have one span and one
+   `queryshaper.read.duration` each. When nothing listens, a reader runs as before.
+2. **Only counts and configured names.** Never a value, a selector, an exception's message, or a name no source has: they can hold personal data, and in
+   a metric each new name is a new series that a client could create. The metric has the few tags with a small, fixed set of values.
+3. **A rejected request isn't an error.** Its outcome is `rejected`, with the `SelectorCode` or `InvalidRequest` as `error.type`, and the span has no
+   error status, as an HTTP server's has none for a 400. A canceled read isn't one either. Any other exception is.
+4. **No `ILogger`:** a dependency, and the app's exception handler already logs a rejection with more context.
+5. **`QueryTelemetry.Start` is public**, since the EF add-on is another package and a reader for another provider needs it too.
+**Considered:** spans for building the query and for each command: the first is short, and EF Core's instrumentation has the second. The report's
+name: the library never gets it, and the app can tag its own span. A signal for requests that probe hidden members (W11) can build on this.
+**Consequence:** the names of the source, the metric and the tags are a contract, since dashboards depend on them: a rename is a break. `Query…` methods
+that the app runs itself aren't covered. With a listener, `PageAsync` returns an invalid request's exception in its task, not from the call itself;
+`await` sees no difference.

@@ -25,9 +25,12 @@ namespace Steverzag.QueryShaper
 		{
 			ArgumentNullException.ThrowIfNull(shaper);
 			ArgumentNullException.ThrowIfNull(request);
-			var pipeline = QueryShaperPipeline.For(shaper);
-			var page = DefaultQueryShaper.Within("page", () => pipeline.ResolvePage(request.Page));
-			return pipeline.ForPaging(source, request).Paginate(page);
+			return TracedRead.Run(() => QueryTelemetry.Start(shaper, QueryReadKind.Page, typeof(T), request), trace =>
+			{
+				var pipeline = QueryShaperPipeline.For(shaper);
+				var page = DefaultQueryShaper.Within("page", () => pipeline.ResolvePage(request.Page));
+				return pipeline.ForPaging(source, request).Paginate(page, trace);
+			}, r => r.Items.Count);
 		}
 
 		/// <summary>
@@ -47,9 +50,12 @@ namespace Steverzag.QueryShaper
 		{
 			ArgumentNullException.ThrowIfNull(shaper);
 			ArgumentNullException.ThrowIfNull(request);
-			var pipeline = QueryShaperPipeline.For(shaper);
-			var page = DefaultQueryShaper.Within("page", () => pipeline.ResolvePage(request.Page));
-			return shaper.Map<TIn, TOut>(pipeline.ForPaging(source, request)).Paginate(page);
+			return TracedRead.Run(() => QueryTelemetry.Start(shaper, QueryReadKind.Page, typeof(TIn), request), trace =>
+			{
+				var pipeline = QueryShaperPipeline.For(shaper);
+				var page = DefaultQueryShaper.Within("page", () => pipeline.ResolvePage(request.Page));
+				return shaper.Map<TIn, TOut>(pipeline.ForPaging(source, request)).Paginate(page, trace);
+			}, r => r.Items.Count);
 		}
 
 		/// <summary>
@@ -76,8 +82,11 @@ namespace Steverzag.QueryShaper
 		public static CursorPage<T> CursorPage<T>(this IQueryShaper shaper, IQueryable<T> source, QueryRequest request)
 		{
 			ArgumentNullException.ThrowIfNull(shaper);
-			var query = QueryShaperPipeline.For(shaper).ForCursor(source, request);
-			return query.ToPage([.. query.Rows]);
+			return TracedRead.Run(() => QueryTelemetry.Start(shaper, QueryReadKind.CursorPage, typeof(T), request), _ =>
+			{
+				var query = QueryShaperPipeline.For(shaper).ForCursor(source, request);
+				return query.ToPage([.. query.Rows]);
+			}, r => r.Items.Count);
 		}
 
 		/// <summary>
@@ -96,8 +105,11 @@ namespace Steverzag.QueryShaper
 		public static CursorPage<TOut> CursorPage<TIn, TOut>(this IQueryShaper shaper, IQueryable<TIn> source, QueryRequest request)
 		{
 			ArgumentNullException.ThrowIfNull(shaper);
-			var query = QueryShaperPipeline.For(shaper).ForCursor<TIn, TOut>(source, request);
-			return query.ToPage([.. query.Rows]);
+			return TracedRead.Run(() => QueryTelemetry.Start(shaper, QueryReadKind.CursorPage, typeof(TIn), request), _ =>
+			{
+				var query = QueryShaperPipeline.For(shaper).ForCursor<TIn, TOut>(source, request);
+				return query.ToPage([.. query.Rows]);
+			}, r => r.Items.Count);
 		}
 
 		/// <summary>
@@ -120,10 +132,18 @@ namespace Steverzag.QueryShaper
 		{
 			ArgumentNullException.ThrowIfNull(shaper);
 			ArgumentNullException.ThrowIfNull(request);
-			var page = ResolveTablePage(shaper, request);
-			var read = shaper.QueryTable(source, request).ForPage(page);
-			object?[][] rows = [.. read.Rows];
-			return read.TryToPage(rows, out var result) ? result : read.ToPage(rows, read.Count.Count());
+			return TracedRead.Run(() => QueryTelemetry.Start(shaper, QueryReadKind.Table, typeof(T), request), trace =>
+			{
+				var page = ResolveTablePage(shaper, request);
+				var read = shaper.QueryTable(source, request).ForPage(page);
+				object?[][] rows = [.. read.Rows];
+				if (read.TryToPage(rows, out var result))
+				{
+					return result;
+				}
+				trace?.Counted();
+				return read.ToPage(rows, read.Count.Count());
+			}, r => r.Rows.Count);
 		}
 
 		/// <summary>
@@ -142,8 +162,11 @@ namespace Steverzag.QueryShaper
 		public static CursorTablePage CursorTable<T>(this IQueryShaper shaper, IQueryable<T> source, TableRequest request)
 		{
 			ArgumentNullException.ThrowIfNull(shaper);
-			var query = shaper.QueryCursorTable(source, request);
-			return query.ToPage([.. query.Rows]);
+			return TracedRead.Run(() => QueryTelemetry.Start(shaper, QueryReadKind.CursorTable, typeof(T), request), _ =>
+			{
+				var query = shaper.QueryCursorTable(source, request);
+				return query.ToPage([.. query.Rows]);
+			}, r => r.Rows.Count);
 		}
 
 		internal static PageRequest ResolveTablePage(IQueryShaper shaper, TableRequest request)

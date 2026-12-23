@@ -2835,17 +2835,17 @@ which blocks nobody, and W2, a second step inside W3's package.
 | 1 | **W6** Release automation ✅ (built 2026-12-23) | several packages go out in order, with a minimum version to raise: test, pack and publish on a tag | |
 | 2 | **W3** ASP.NET Core package: not built (decision 162, 2026-12-23) | every app copies the sample's error handling; the docs and the sample now have one complete handler to copy | |
 | 3 | **W4** Optional page count ✅ (decision 163, built 2026-12-23) | every page ran a `COUNT`, which can be the slow part on a large table | |
-| 4 | **W5** Case-insensitive filters | `Contains` is case-sensitive on PostgreSQL, and a request can't change it | who sets it. Proposed: the app sets the default and a request can override it |
-| 5 | **W1** Observability | an app can't tell which report is slow or which requests are rejected | |
+| 4 | **W5** Case-insensitive filters: parked (2026-12-23) | `Contains` is case-sensitive on PostgreSQL; a request can already write `Name\|ToLower()` | see the item |
+| 5 | **W1** Observability ✅ (decision 164, built 2026-12-23) | an app couldn't tell which source is slow or why requests are rejected | |
 
-The fixes already made for the next release don't wait for these. Proposed: W6 first, then that release, then W4, W5 and W1 in the
+The fixes already made for the next release don't wait for these. Proposed: W6 first, then that release, then W4 and W1 in the
 following minor version.
 
 **Gaps (things users will expect):**
 
-- [ ] **W1. Observability.** No `ILogger`, `ActivitySource` or `Meter` in `src`. An `ActivitySource` and a `Meter` are
-  BCL, so no new dependency: tags for store, source, joins and filter counts, rejected requests by error kind, slow
-  tables. Today an app can't tell which saved report is hurting the database.
+- [x] **W1. Observability** (decision 164, built 2026-12-23). One span and one duration metric per read, from .NET's own `ActivitySource` and
+  `Meter`: store, source, joins and filter counts, and rejected requests by error kind. No `ILogger`. Which saved report it was, only the app
+  knows: it tags the request's span (`guides/observability.md`).
 - [ ] **W2. OpenAPI / JSON Schema for the requests.** `FilterNode`, `FilterValue` and `QueryVariable` bind through
   custom converters, so ASP.NET's OpenAPI generator likely produces empty or wrong schemas. A schema transformer, and
   optionally each endpoint's allowed fields from `DescribeFields`.
@@ -2864,7 +2864,12 @@ following minor version.
   - [ ] Turned down for now: estimates. Possible later on the same contract: counting up to a limit ("1000+").
   - [ ] 2.0: `TotalCount` as a nullable (`null` when not counted), and `long`.
 - [ ] **W5. Case-insensitive filters.** The base search has `CaseSensitive` and `IgnoreAccents`; filters follow the
-  database collation, so on PostgreSQL `Contains` is case-sensitive with no way out per request.
+  database collation, so on PostgreSQL `Contains` is case-sensitive.
+  - **Parked (owner, 2026-12-23).** No demo asked for it, and a request has a way: the field `Name|ToLower()` with the value in lowercase
+    (`Tags|Any($|ToLower() == "sale")` for a list). A value that isn't lowercase finds nothing, with no error.
+  - If it's taken up, proposed: `"ignoreCase": true` on a condition, for text and lists of text, a 400 elsewhere, matching as the base search
+    does (as written, or both sides in lowercase). Not `caseSensitive`: SQL Server's default collation can't keep that promise. No app-wide
+    default: `lower(column)` can't use the column's index, and it would change what saved requests mean.
 - [ ] **W6. Release automation.** CI builds and tests on Ubuntu only: no pack-and-publish workflow on a tag, no
   scheduled `Fuzz` run, no Dependabot, no coverage, no Windows job.
   - [x] Test, pack and publish on a tag (2026-12-23), as in PropertySelectors: `release.yml` on `queryshaper-v*` and

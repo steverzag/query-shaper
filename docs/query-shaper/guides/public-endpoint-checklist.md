@@ -41,6 +41,7 @@ Each item links to the page that explains it. The [trust model](../concepts/trus
 - [ ] **`QueryRequestException` becomes a 400** with `Path` and `Detail`, and `JsonException` from binding a 400 too.
       Everything else stays a 500. ([errors](../concepts/errors.md))
 - [ ] **Logs keep the `InnerException`**; the client gets only `Path` and `Detail`.
+- [ ] **You can see slow and rejected reads**: listen to the trace and the metric. ([observability](observability.md))
 - [ ] **If your model's names are sensitive**, send `Path` and a message of your own instead of `Detail`: messages
       name types and properties.
 

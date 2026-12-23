@@ -20,6 +20,9 @@ Depends on Steverzag.PropertySelectors `[1.1.0, 2.0.0)`.
 - `HasExactCount` on `Page<T>` and `TablePage`, and in their JSON: `false` only with `"countMode": "None"`, before the last page.
 - `TablePageQuery.TryToPage(rows, out page)`, for a reader for another provider: builds the page when its rows give the total, so `Count` needn't
   run. Reading both and calling `ToPage(rows, total)` still works.
+- A trace span and a duration metric (`queryshaper.read.duration`) for `Page`, `CursorPage`, `Table` and `CursorTable` (decision 164), from an
+  `ActivitySource` and a `Meter` named `Steverzag.QueryShaper`. Nothing is recorded until the app listens, and never a value, a selector or a name the
+  client wrote. `QueryTelemetry`, `QueryRead` and `QueryReadKind`, in `Extensibility`, are for a reader for another provider.
 
 ### Changed
 - A `search` on a type with no search configured is a 400 at `search` (decision 160), as it already was in a union. It was an

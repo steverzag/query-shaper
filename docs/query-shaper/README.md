@@ -21,6 +21,7 @@ LINQ.
 - [Cursor paging](guides/cursor-paging.md): infinite scroll and feeds.
 - [Building a report builder](guides/report-builder.md): tables, groups, named sources, unions, relations, joins,
   uploaded data and blends.
+- [Seeing which reads are slow or rejected](guides/observability.md): the trace and the metric.
 - [Queries your own code builds](guides/trusted-code.md): the extension methods, grouping, namespaces.
 - [Adding a provider](guides/adding-a-provider.md): a preset for another database, and the test kit.
 
