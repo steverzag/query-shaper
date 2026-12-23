@@ -2822,6 +2822,68 @@ points below are the recommendations from the discussion, not yet accepted.
     on large tables it costs about as much as the page), and `AsSplitQuery` for maps with collections (EF add-on).
 - **Split into one repository per product for production** (decision 039): PropertySelectors in one, QueryShaper and its EF add-on in the other, each keeping its own history; QueryShaper moves to a package reference; `decisions.md` and the product docs split along the same line. Decide where `lab/` lives at that point.
 
+### Wish list (2026-12-18, after 1.0)
+
+From a review of the code and docs after the 1.0 release: what users will expect and is missing, and opportunities not
+looked at yet. Nothing here is decided; each item needs a decision before it's built. Suggested first five, cheap and
+non-breaking: W3, W1, W10, W4, W2.
+
+**Gaps (things users will expect):**
+
+- [ ] **W1. Observability.** No `ILogger`, `ActivitySource` or `Meter` in `src`. An `ActivitySource` and a `Meter` are
+  BCL, so no new dependency: tags for store, source, joins and filter counts, rejected requests by error kind, slow
+  tables. Today an app can't tell which saved report is hurting the database.
+- [ ] **W2. OpenAPI / JSON Schema for the requests.** `FilterNode`, `FilterValue` and `QueryVariable` bind through
+  custom converters, so ASP.NET's OpenAPI generator likely produces empty or wrong schemas. A schema transformer, and
+  optionally each endpoint's allowed fields from `DescribeFields`.
+- [ ] **W3. An ASP.NET Core package.** The sample writes `QueryRequestErrorFilter`, `JsonBindingErrorHandler`, the
+  ProblemDetails mapping and `ThrowOnBadRequest` by hand, and every app copies them. `Steverzag.QueryShaper.AspNetCore`
+  with `.WithQueryShaperErrors()` and a `MapQueryDescription()` endpoint for UI field lists; the place to revisit GET
+  with the request in the query string (turned down for the preview).
+- [ ] **W4. Control over the paging count.** `Page<T>` always runs a `COUNT`, and `TotalCount` is an `int`. Let a
+  request ask for no count, an exact one or an estimate (see "Other SQL-level options" under Query optimization). A
+  `long` count is breaking: a 2.0 item.
+- [ ] **W5. Case-insensitive filters.** The base search has `CaseSensitive` and `IgnoreAccents`; filters follow the
+  database collation, so on PostgreSQL `Contains` is case-sensitive with no way out per request.
+- [ ] **W6. Release automation.** CI builds and tests on Ubuntu only: no pack-and-publish workflow on a tag, no
+  scheduled `Fuzz` run, no Dependabot, no coverage, no Windows job.
+- [ ] **W7. More samples.** One minimal grid API today. A report-builder sample (stores, sources, tables) and a
+  multi-tenant one; those features live only in long guides and the demo briefs.
+- [ ] **W8. Docs you can navigate.** This roadmap (~340 KB) and `decisions.md` (~460 KB) are mostly history. Move
+  release logs and demo feedback to `docs/history/` so the roadmap looks forward. Add a "compared with OData, Gridify
+  and Sieve" page; the user docs have none.
+
+**Opportunities not looked at yet:**
+
+- [ ] **W9. An analyzer for the trust model's main risk.** "Don't pass client input to the Linq layer" is enforced only
+  by namespaces. A Roslyn analyzer that flags `Steverzag.QueryShaper.Linq.*` calls taking values from `QueryRequest` or
+  `TableRequest`.
+- [ ] **W10. A policy test kit for apps.** `Specification.Tests` is for provider authors. Apps need
+  `PolicyAssert.CannotReach<Product>("Cost")`, trying every path the trust model lists (filter, order, column, key,
+  `having`, variable, relation, completion) in one line.
+- [ ] **W11. Probe detection.** A hidden member reads as a missing one to the client, as it should; on the server,
+  repeated requests for `PasswordHash` are a security signal worth an event or a metric. Builds on W1.
+- [ ] **W12. Cost scoring from the EF model.** The presets already read the model; they could read its indexes too and
+  score a request (collection aggregates, string conditions on unindexed columns, joins), for a `MaxCost` or "sortable
+  only if indexed", instead of relying only on timeouts and rate limits.
+- [ ] **W13. Saved reports and schema-drift checks.** Requests are data (Shapely Lens kept 22 saved reports). An
+  `IReportStore` contract, and a CI step that runs `Validate` over every saved report after a migration.
+- [ ] **W14. Facets and distinct values.** Every filter dropdown needs "values of `Category.Name` with counts under the
+  current filters". A grouped `TableRequest` does it today; a dedicated request with value search and a limit would be
+  sugar for the most common grid need.
+- [ ] **W15. Streaming export.** A table query read as `IAsyncEnumerable`, with its own `MaxExportRows`, for CSV or
+  Excel exports past the page caps.
+- [ ] **W16. Pivot (crosstab) columns.** "Months as columns" for report builders, in memory after a grouped table,
+  capped by `MaxColumns`.
+- [ ] **W17. A canonical request key.** A stable, normalized hash of a request, so ETags and response caching are safe
+  for the app to add (see [caching](query-shaper/concepts/caching.md)).
+- [ ] **W18. TypeScript types and a filter builder.** The demos ran on React and TypeScript, and R3 asked for more than
+  .NET type names. Generated or published client types; W2 gets most of the way.
+- [ ] **W19. A MySQL (Pomelo) preset.** Its cost was assessed but it wasn't built; MySQL has a large EF audience.
+
+**Already planned, worth moving up:** multi-targeting net8 (LTS) and net9 (decision 037; see "Move to the 1.0
+versioning model" above), and word-by-word search with relevance ordering (decision 085 and its split-off item).
+
 ## 5. Open decisions (owner: you)
 
 | # | Decision | Recommendation |
