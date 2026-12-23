@@ -120,7 +120,7 @@ namespace Steverzag.QueryShaper
 			}
 			catch (Exception ex) when (ex is ArgumentException or FormatException or OverflowException or ArithmeticException or InvalidOperationException)
 			{
-				throw new QueryRequestException(name, DataErrors.Recognize(ex, []) is { } error ? DataErrors.Detail(error) : LibraryMessages.Of(ex, "This value can't be computed."), ex);
+				throw DataErrors.Of(name, ex);
 			}
 			return (SelectorNames)AddValueMethod.MakeGenericMethod(value.Type).Invoke(names, [name, result])!;
 		}

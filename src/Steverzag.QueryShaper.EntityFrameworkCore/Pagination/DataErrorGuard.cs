@@ -47,7 +47,7 @@ namespace Steverzag.QueryShaper.EntityFrameworkCore
 			}
 			catch (Exception ex) when (ex is not QueryRequestException && QueryShaperPipeline.For(shaper).DataErrorOf(ex) is { } error && IsTheRequests(error, hint))
 			{
-				throw new QueryRequestException("", Detail(error) + hint(error), ex);
+				throw new QueryRequestException("", Detail(error) + hint(error), error, ex);
 			}
 			catch (Exception ex) when (rowType is not null && IsUntranslated(ex) && QueryShaperPipeline.For(shaper).PresetHint(rowType) is { } presetHint)
 			{

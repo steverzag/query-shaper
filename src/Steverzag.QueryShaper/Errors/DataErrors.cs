@@ -14,6 +14,11 @@ namespace Steverzag.QueryShaper
 			_ => "A value is out of range: a cast (ToInt(), ToLong()) or the arithmetic gives a number that doesn't fit its type.",
 		};
 
+		/// <summary>The request error for what <paramref name="exception"/> says about the data, or one with the library's own message.</summary>
+		public static QueryRequestException Of(string path, Exception exception) => Recognize(exception, []) is { } error
+			? new(path, Detail(error), error, exception)
+			: new(path, LibraryMessages.Of(exception, "This value can't be computed."), exception);
+
 		public static DataError? Recognize(Exception exception, IEnumerable<QueryPreset?> presets)
 		{
 			var hooks = presets.Select(p => p?.RecognizeDataError).OfType<Func<Exception, DataError?>>().ToList();

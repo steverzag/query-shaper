@@ -34,6 +34,7 @@ namespace Steverzag.QueryShaper.EntityFrameworkCore.Specification.Tests
 
 			Assert.Equal("", ex.Path);
 			Assert.Equal(DateDetail + " The request's date functions: 'At|AddYears(300000)' at columns[1].", ex.Detail);
+			Assert.Equal(DataError.DateOutOfRange, ex.DataError);
 		}
 
 		/// <summary>Finding N39: a date the database holds and .NET can't.</summary>
@@ -81,6 +82,7 @@ namespace Steverzag.QueryShaper.EntityFrameworkCore.Specification.Tests
 
 			Assert.Equal("A value is out of range in the database: a cast (ToInt(), ToLong()), Exp(), Pow() or the arithmetic in the request gives a number that doesn't fit its type."
 				+ " The request's Exp() and Pow() calls: '(Real - Real + 1000)|Exp()' at columns[1].", ex.Detail);
+			Assert.Equal(DataError.Overflow, ex.DataError);
 		}
 
 		[Fact]
@@ -94,6 +96,7 @@ namespace Steverzag.QueryShaper.EntityFrameworkCore.Specification.Tests
 			var ex = await Assert.ThrowsAsync<QueryRequestException>(() => Shaper().TableAsync(context.Scalars, new TableRequest { Columns = ["Id", "Pow(Real - Real, -1)"] }));
 
 			Assert.StartsWith("In the database, a function got a value it can't take", ex.Detail);
+			Assert.Equal(DataError.InvalidArgument, ex.DataError);
 		}
 
 		[Fact]
@@ -109,6 +112,7 @@ namespace Steverzag.QueryShaper.EntityFrameworkCore.Specification.Tests
 
 			Assert.Equal(("columns[1]", "The digits to round to must be from 0 to 15 for a double, not 99."), (atColumn.Path, atColumn.Detail));
 			Assert.Equal(("", detail + " The request's Round() calls: 'Round(2.5, 50 + 49)' at filters[0].field."), (inFilter.Path, inFilter.Detail));
+			Assert.Equal((DataError.DigitsOutOfRange, DataError.DigitsOutOfRange), (atColumn.DataError, inFilter.DataError));
 		}
 
 		/// <summary>Finding N29: a database that takes the digits can give a number .NET can't hold, and the message names the Round().</summary>

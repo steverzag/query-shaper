@@ -19,6 +19,7 @@ Everything wrong in a request (a selector, a value, a condition, a limit, the pa
 | `Path` | Where the error is, as the request writes it, relative to what the method received: `filters[1].filters[0].field` from a request, `page.size`, `columns[0]`, `dataSource.join[1].relation`, `let.total`. Relative to what the method received: `Filter` alone reports `[1].filters[0].field`. |
 | `Detail` | The message, without the path: "Property 'Prize' was not found on type 'Product'." |
 | `SelectorCode` | The kind of error in a selector, for a client that acts on it or shows its own text; `null` when the error isn't in a selector (a value, a limit, the page). |
+| `DataError` | What a value ran into that can't be computed, such as `Overflow`; `null` for any other error. See [the data's errors](#the-datas). |
 | `InnerException` | The original error, for logs: a `SelectorParseException` with the position inside the selector, or the reason a hidden member was refused. |
 
 `SelectorCode` is one of PropertySelectors' `SelectorErrorCode`:

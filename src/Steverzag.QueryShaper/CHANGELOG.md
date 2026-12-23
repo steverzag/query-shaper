@@ -16,6 +16,8 @@ Depends on Steverzag.PropertySelectors `[1.1.0, 2.0.0)`.
 - `DataError.AggregateReadsRoot`: the engine can't compute an aggregate of a row's collection whose value reads both the element and `$root`.
 - `QueryRequestException.SelectorCode` (decision 161): the kind of error in a selector (`UnknownProperty`, `Syntax`, …), for a client that acts on it
   or translates the message. `null` when the error isn't in a selector. A hidden member has the code of a missing one.
+- `QueryRequestException.DataError`: what a value ran into that can't be computed (`Overflow`, `InvalidArgument`, …), in memory or in the database, and
+  a constructor that sets it. `null` for any other error.
 - `page.countMode` in a request (`PageRequest.CountMode`, decision 163): `None` never counts the rows. One more row than the page is read, so
   `HasNextPage` is still right, and `TotalCount` is the rows known so far.
 - `HasExactCount` on `Page<T>` and `TablePage`, and in their JSON: `false` only with `"countMode": "None"`, before the last page.
@@ -26,6 +28,8 @@ Depends on Steverzag.PropertySelectors `[1.1.0, 2.0.0)`.
   client wrote. `QueryTelemetry`, `QueryRead` and `QueryReadKind`, in `Extensibility`, are for a reader for another provider.
 
 ### Changed
+- An editor that decides from `FunctionDescriptor.Category` whose fields a function's arguments read needs a change: `Where`, `Any`, `All` and `Select`, new in
+  PropertySelectors `1.1.0`, read the element's and are `Filtering` and `Projection`. Use `FunctionDescriptor.Arguments`.
 - A `search` on a type with no search configured is a 400 at `search` (decision 160), as it already was in a union. It was an
   `InvalidOperationException`, a 500 any client could cause. That exception, which says how to configure a search, is now the inner one.
   `WhereSearch` and `GetSearchPredicate`, which app code calls, still throw it.

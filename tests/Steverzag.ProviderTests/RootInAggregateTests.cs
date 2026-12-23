@@ -51,6 +51,7 @@ namespace Steverzag.ProviderTests
 
 			Assert.Contains("can't compute an aggregate whose value reads both", error.Message, StringComparison.Ordinal);
 			Assert.Contains($"'{column}' at columns[0]", error.Message, StringComparison.Ordinal);
+			Assert.Equal(DataError.AggregateReadsRoot, error.DataError);
 		}
 
 		[Fact]

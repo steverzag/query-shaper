@@ -21,6 +21,14 @@ namespace Steverzag.QueryShaper
 			SelectorCode = (innerException as SelectorParseException)?.Code;
 		}
 
+		/// <summary>Initializes the exception for a value that can't be computed.</summary>
+		/// <param name="path">Where the error is, or an empty string for the whole input.</param>
+		/// <param name="detail">What is wrong, without the path.</param>
+		/// <param name="dataError">What the computation ran into.</param>
+		/// <param name="innerException">The original error, if any.</param>
+		public QueryRequestException(string path, string detail, DataError dataError, Exception? innerException = null)
+			: this(path, detail, innerException) => DataError = dataError;
+
 		/// <summary>
 		/// Where the error is, relative to what the method received: <c>filters[1].filters[0].field</c> from
 		/// <see cref="IQueryShaper.Query{T}"/>, <c>[1].filters[0].field</c> from <see cref="IQueryShaper.Filter{T}"/>.
@@ -40,13 +48,20 @@ namespace Steverzag.QueryShaper
 		/// </remarks>
 		public SelectorErrorCode? SelectorCode { get; internal init; }
 
+		/// <summary>
+		/// What the read ran into when the request is well formed and a value it asks for can't be computed, such as
+		/// <see cref="QueryShaper.DataError.Overflow"/>; <c>null</c> for any other error.
+		/// </summary>
+		/// <remarks>It can depend on the rows, so the same request can work on other data. A new version may add values.</remarks>
+		public DataError? DataError { get; internal init; }
+
 		/// <summary>Returns the same error with its path placed under a parent, for code that passes part of a request on.</summary>
 		/// <param name="parent">The parent's path, such as <c>page</c>.</param>
 		/// <returns>A new exception: <c>size</c> under <c>page</c> becomes <c>page.size</c>, and <c>[0]</c> under <c>filters</c> becomes <c>filters[0]</c>.</returns>
 		public QueryRequestException Within(string parent)
 			=> With(Join(parent, Path), Detail);
 
-		internal QueryRequestException With(string path, string detail) => new(path, detail, InnerException) { SelectorCode = SelectorCode };
+		internal QueryRequestException With(string path, string detail) => new(path, detail, InnerException) { SelectorCode = SelectorCode, DataError = DataError };
 
 		private static string Join(string parent, string child) => child switch
 		{

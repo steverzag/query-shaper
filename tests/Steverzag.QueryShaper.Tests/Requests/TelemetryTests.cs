@@ -155,10 +155,12 @@ namespace Steverzag.QueryShaper.Tests.Requests
 				var (span, tags, duration) = recorder.Single();
 				Assert.Equal($"queryshaper {operation} Product", span.DisplayName);
 				Assert.Equal(operation, duration["queryshaper.operation"]);
-				Assert.Equal("Product", duration["queryshaper.source"]);
+				Assert.Equal("Product", duration["queryshaper.row_type"]);
+				Assert.False(duration.ContainsKey("queryshaper.source"));
 				Assert.False(duration.ContainsKey("queryshaper.store"));
 				Assert.Equal(4, tags["queryshaper.rows"]);
-				Assert.False(tags.ContainsKey("queryshaper.counted"));
+				Assert.Equal(false, tags["queryshaper.counted"]);
+				Assert.False(duration.ContainsKey("queryshaper.counted"));
 			}
 		}
 
@@ -186,6 +188,8 @@ namespace Steverzag.QueryShaper.Tests.Requests
 		[InlineData("""{ "dataSource": { "source": "Products", "join": [{ "relation": "s3cret", "as": "s3cret" }] }, "columns": ["Id"] }""", "UnknownProperty", "dataSource")]
 		[InlineData("""{ "dataSource": { "source": "Products" }, "columns": ["Id"], "let": { "s3cret": "s3cret" } }""", null, "let")]
 		[InlineData("""{ "dataSource": { "source": "Products" }, "columns": ["Id"], "page": { "index": 0 } }""", "InvalidRequest", "page")]
+		[InlineData("""{ "dataSource": { "source": "Products" }, "columns": ["Sqrt(-1)"] }""", "InvalidArgument", "columns")]
+		[InlineData("""{ "dataSource": { "source": "Products" }, "columns": ["3000000000|ToInt()"] }""", "Overflow", "columns")]
 		public async Task ARejectedRequest_HasItsReason_AndIsNoError(string json, string? reason, string part)
 		{
 			using var recorder = new Recorder();
@@ -200,7 +204,43 @@ namespace Steverzag.QueryShaper.Tests.Requests
 			if (reason is not null)
 				Assert.Equal(reason, duration["error.type"]);
 			Assert.Equal(ActivityStatusCode.Unset, span.Status);
+			Assert.False(tags.ContainsKey("queryshaper.counted"));
 			AssertNothingOfTheClients(recorder);
+		}
+
+		[Fact]
+		public async Task AnUnknownSource_IsntInTheSpansName()
+		{
+			using var recorder = new Recorder();
+
+			await Assert.ThrowsAsync<QueryRequestException>(() => Run(Table("""{ "dataSource": { "source": "s3cret" }, "columns": ["Id"] }""")));
+			await Assert.ThrowsAsync<QueryRequestException>(() => Run(Table("""{ "columns": ["Id"] }""")));
+
+			Assert.Equal(["queryshaper table", "queryshaper table"], recorder.Spans.Select(s => s.DisplayName));
+		}
+
+		[Theory]
+		[InlineData("""
+			{ "dataSource": { "union": [
+			    { "dataSource": { "source": "Products", "join": [{ "relation": "ReviewRows", "as": "r" }] }, "columns": { "N": "Name" }, "filters": [{ "field": "Id", "condition": "GreaterThan", "value": 0 }] },
+			    { "dataSource": { "source": "Products" }, "columns": { "N": "Name" }, "filters": [{ "field": "Id", "condition": "GreaterThan", "value": 0 }] }] },
+			  "groupBy": ["N"], "columns": ["Count()"], "filters": [{ "field": "N", "condition": "IsNotEmpty" }] }
+			""", 1, 3, 1)]
+		[InlineData("""
+			{ "dataSource": { "blend": [
+			    { "as": "a", "dataSource": { "source": "Products" }, "groupBy": ["Name"], "columns": { "N": "Name", "C": "Count()" }, "filters": [{ "field": "Id", "condition": "GreaterThan", "value": 0 }] },
+			    { "as": "b", "dataSource": { "source": "Products", "join": [{ "relation": "ReviewRows", "as": "r" }] }, "groupBy": ["Name"], "columns": { "N": "Name", "C": "Count()" }, "on": [["a.N", "N"]] }] },
+			  "columns": ["a.N", "b.C"] }
+			""", 1, 1, 2)]
+		public async Task ThePartsOfAUnionAndABlend_AreCounted(string json, int joins, int filters, int keys)
+		{
+			using var recorder = new Recorder();
+
+			// The size of the request, whether it runs or is rejected.
+			await Record.ExceptionAsync(() => Run(Table(json)));
+
+			var (_, tags, _) = recorder.Single();
+			Assert.Equal((joins, filters, keys), ((int)tags["queryshaper.joins"]!, (int)tags["queryshaper.filters"]!, (int)tags["queryshaper.group_keys"]!));
 		}
 
 		[Fact]

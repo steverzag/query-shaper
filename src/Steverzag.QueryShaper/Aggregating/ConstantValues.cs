@@ -29,7 +29,7 @@ namespace Steverzag.QueryShaper
 			}
 			catch (Exception ex) when (ex is ArgumentException or FormatException or OverflowException or ArithmeticException or InvalidOperationException or NullReferenceException)
 			{
-				throw new QueryRequestException(path, DataErrors.Recognize(ex, []) is { } error ? DataErrors.Detail(error) : LibraryMessages.Of(ex, "This value can't be computed."), ex);
+				throw DataErrors.Of(path, ex);
 			}
 		}
 

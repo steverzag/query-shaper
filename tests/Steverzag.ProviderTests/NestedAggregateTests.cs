@@ -48,6 +48,7 @@ namespace Steverzag.ProviderTests
 
 			Assert.Contains("can't compute an aggregate of the group", error.Message, StringComparison.Ordinal);
 			Assert.Contains($"'{column}' at columns[0]", error.Message, StringComparison.Ordinal);
+			Assert.Equal(DataError.NestedAggregate, error.DataError);
 		}
 
 		[Theory]

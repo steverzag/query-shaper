@@ -55,7 +55,7 @@ namespace Steverzag.QueryShaper.Extensibility
 		/// <summary>Starts the telemetry of a page read from a query, for a reader for another provider.</summary>
 		/// <param name="shaper">The shaper that reads.</param>
 		/// <param name="kind">What is read.</param>
-		/// <param name="rowType">The type of the query's rows, which names the source.</param>
+		/// <param name="rowType">The type of the query's rows.</param>
 		/// <param name="request">The request.</param>
 		/// <returns>The read to complete and dispose, or <see langword="null"/> when nothing listens.</returns>
 		/// <exception cref="ArgumentNullException"><paramref name="shaper"/> or <paramref name="rowType"/> is <see langword="null"/>.</exception>
@@ -63,7 +63,7 @@ namespace Steverzag.QueryShaper.Extensibility
 		{
 			ArgumentNullException.ThrowIfNull(shaper);
 			ArgumentNullException.ThrowIfNull(rowType);
-			return IsEnabled ? Start(kind, OfRows(shaper, rowType), request?.Filters, joins: 0, keys: 0) : null;
+			return IsEnabled ? Start(kind, OfRows(shaper, rowType), () => new(0, Conditions(request?.Filters), 0)) : null;
 		}
 
 		/// <summary>Starts the telemetry of a table, read from a query or from the request's data source, for a reader for another provider.</summary>
@@ -82,13 +82,17 @@ namespace Steverzag.QueryShaper.Extensibility
 			}
 			var dataSource = rowType is null ? request?.DataSource : null;
 			var origin = rowType is not null ? OfRows(shaper, rowType) : (shaper as DefaultQueryShaper)?.OriginOf(dataSource) ?? new ReadOrigin(DefaultQueryShaper.KindOf(dataSource), null, null);
-			return Start(kind, origin, request?.Filters, dataSource?.Join.Count ?? 0, request?.GroupBy.Count ?? 0);
+			return Start(kind, origin, () =>
+			{
+				var size = SizeOf(dataSource);
+				return size with { Filters = size.Filters + Conditions(request?.Filters), Keys = size.Keys + (request?.GroupBy.Count ?? 0) };
+			});
 		}
 
 		private static ReadOrigin OfRows(IQueryShaper shaper, Type rowType)
-			=> new(DataSourceKind.Source, (shaper as DefaultQueryShaper)?.StoreName, TypeDisplay.Name(rowType));
+			=> new(DataSourceKind.Source, (shaper as DefaultQueryShaper)?.StoreName, null, TypeDisplay.Name(rowType));
 
-		private static QueryRead Start(QueryReadKind kind, ReadOrigin origin, IReadOnlyList<FilterNode>? filters, int joins, int keys)
+		private static QueryRead Start(QueryReadKind kind, ReadOrigin origin, Func<RequestSize> size)
 		{
 			var operation = kind switch
 			{
@@ -113,17 +117,39 @@ namespace Steverzag.QueryShaper.Extensibility
 				tags.Add("queryshaper.store", origin.Store);
 			if (origin.Source is not null)
 				tags.Add("queryshaper.source", origin.Source);
+			if (origin.RowType is not null)
+				tags.Add("queryshaper.row_type", origin.RowType);
 
-			var activity = Source.StartActivity($"queryshaper {operation} {origin.Source ?? dataSource}");
+			// "queryshaper table source" would read as a source named so.
+			var named = origin.Source ?? origin.RowType ?? (origin.Kind == DataSourceKind.Source ? null : dataSource);
+			var activity = Source.StartActivity(named is null ? $"queryshaper {operation}" : $"queryshaper {operation} {named}");
 			if (activity is { IsAllDataRequested: true })
 			{
 				foreach (var (name, value) in tags)
 					activity.SetTag(name, value);
+				var (joins, filters, keys) = size();
 				activity.SetTag("queryshaper.joins", joins);
-				activity.SetTag("queryshaper.filters", Conditions(filters));
+				activity.SetTag("queryshaper.filters", filters);
 				activity.SetTag("queryshaper.group_keys", keys);
 			}
 			return new QueryRead(activity, tags);
+		}
+
+		// What the data source has, with the parts of its union or blend.
+		private static RequestSize SizeOf(TableDataSource? dataSource)
+		{
+			var size = new RequestSize(dataSource?.Join.Count ?? 0, 0, 0);
+			foreach (var branch in dataSource?.Union ?? [])
+				size += SizeOf(branch?.DataSource) + new RequestSize(0, Conditions(branch?.Filters), 0);
+			foreach (var side in dataSource?.Blend ?? [])
+				size += SizeOf(side?.DataSource) + new RequestSize(0, Conditions(side?.Filters), side?.GroupBy.Count ?? 0);
+			return size;
+		}
+
+		private readonly record struct RequestSize(int Joins, int Filters, int Keys)
+		{
+			public static RequestSize operator +(RequestSize left, RequestSize right)
+				=> new(left.Joins + right.Joins, left.Filters + right.Filters, left.Keys + right.Keys);
 		}
 
 		private static int Conditions(IReadOnlyList<FilterNode>? filters)
@@ -131,7 +157,7 @@ namespace Steverzag.QueryShaper.Extensibility
 	}
 
 	/// <summary>Where a read's rows come from, with names the app configured: never the text of the request.</summary>
-	internal readonly record struct ReadOrigin(DataSourceKind Kind, string? Store, string? Source);
+	internal readonly record struct ReadOrigin(DataSourceKind Kind, string? Store, string? Source, string? RowType = null);
 
 	/// <summary>
 	/// The telemetry of one read, started with <see cref="QueryTelemetry"/>. Say how it ended with <see cref="Completed"/> or
@@ -145,6 +171,7 @@ namespace Steverzag.QueryShaper.Extensibility
 		private readonly Activity? _activity;
 		private readonly long _started = Stopwatch.GetTimestamp();
 		private TagList _tags;
+		private bool _counted;
 		private bool _ended;
 
 		internal QueryRead(Activity? activity, TagList tags)
@@ -154,12 +181,13 @@ namespace Steverzag.QueryShaper.Extensibility
 		}
 
 		/// <summary>The rows were counted, with a query of its own.</summary>
-		public void Counted() => _activity?.SetTag("queryshaper.counted", true);
+		public void Counted() => _counted = true;
 
 		/// <summary>The page was read.</summary>
 		/// <param name="rows">The rows on the page.</param>
 		public void Completed(int rows)
 		{
+			_activity?.SetTag("queryshaper.counted", _counted);
 			_activity?.SetTag("queryshaper.rows", rows);
 			End("ok");
 		}
@@ -178,7 +206,7 @@ namespace Steverzag.QueryShaper.Extensibility
 				case QueryRequestException rejected:
 					if (Array.Find(Parts, p => IsIn(rejected.Path, p)) is { } part)
 						_activity?.SetTag("queryshaper.error.part", part);
-					End("rejected", rejected.SelectorCode?.ToString() ?? "InvalidRequest");
+					End("rejected", rejected.SelectorCode?.ToString() ?? rejected.DataError?.ToString() ?? "InvalidRequest");
 					break;
 				case OperationCanceledException:
 					End("canceled");

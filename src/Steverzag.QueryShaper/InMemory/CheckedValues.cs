@@ -6,7 +6,7 @@ namespace Steverzag.QueryShaper
 {
 	internal sealed class CheckedValues : ExpressionVisitor
 	{
-		private static readonly System.Reflection.ConstructorInfo RequestException = typeof(QueryRequestException).GetConstructor([typeof(string), typeof(string), typeof(Exception)])!;
+		private static readonly System.Reflection.ConstructorInfo RequestException = typeof(QueryRequestException).GetConstructor([typeof(string), typeof(string), typeof(DataError), typeof(Exception)])!;
 
 		private string _path = "columns";
 
@@ -103,7 +103,7 @@ namespace Steverzag.QueryShaper
 			var error = Expression.Parameter(typeof(OverflowException), "overflow");
 			var detail = $"A value is out of the range of {name}(): it doesn't fit in {(convert.Type == typeof(int) ? "an int" : "a long")}.";
 			return Expression.TryCatch(convert, Expression.Catch(error,
-				Expression.Throw(Expression.New(RequestException, Expression.Constant(_path), Expression.Constant(detail), error), convert.Type)));
+				Expression.Throw(Expression.New(RequestException, Expression.Constant(_path), Expression.Constant(detail), Expression.Constant(DataError.Overflow), error), convert.Type)));
 		}
 
 		// What a value computed from a row can throw becomes a request error at its path.
@@ -122,7 +122,7 @@ namespace Steverzag.QueryShaper
 		private static T Fail<T>(Exception error, string path)
 		{
 			if (DataErrors.Recognize(error, []) is { } recognized)
-				throw new QueryRequestException(path, DataErrors.Detail(recognized), error);
+				throw new QueryRequestException(path, DataErrors.Detail(recognized), recognized, error);
 			System.Runtime.ExceptionServices.ExceptionDispatchInfo.Throw(error);
 			return default!;
 		}
@@ -162,7 +162,7 @@ namespace Steverzag.QueryShaper
 			if (text is null || start is null || (hasLength && length is null))
 				return null;
 			if (start < 0 || length < 0)
-				throw new QueryRequestException(path, $"Substring()'s {(start < 0 ? "start" : "length")} can't be negative, and a row gives {(start < 0 ? start : length)?.ToString(System.Globalization.CultureInfo.InvariantCulture)}.");
+				throw new QueryRequestException(path, $"Substring()'s {(start < 0 ? "start" : "length")} can't be negative, and a row gives {(start < 0 ? start : length)?.ToString(System.Globalization.CultureInfo.InvariantCulture)}.", DataError.InvalidArgument);
 			var from = Math.Min(start.Value, text.Length);
 			return text.Substring(from, Math.Min(length ?? int.MaxValue, text.Length - from));
 		}
@@ -171,7 +171,7 @@ namespace Steverzag.QueryShaper
 			=> text is null || old is null || replacement is null ? null : old.Length == 0 ? text : text.Replace(old, replacement);
 
 		private static string Given(string? argument, string path)
-			=> argument ?? throw new QueryRequestException(path, "IndexOf() needs a text to look for, and a row gives null.");
+			=> argument ?? throw new QueryRequestException(path, "IndexOf() needs a text to look for, and a row gives null.", DataError.InvalidArgument);
 
 		private static System.Reflection.MethodInfo DecimalRound => ((Func<decimal, int, MidpointRounding, string, decimal>)Round).Method;
 
@@ -194,7 +194,7 @@ namespace Steverzag.QueryShaper
 			=> digits is >= 0 and <= 15 ? Math.Round(value, digits, mode) : throw DigitsOutOfRange(path, digits, "15 for a double");
 
 		private static QueryRequestException DigitsOutOfRange(string path, int digits, string range)
-			=> new(path, $"The digits to round to must be from 0 to {range}, not {digits.ToString(System.Globalization.CultureInfo.InvariantCulture)}.");
+			=> new(path, $"The digits to round to must be from 0 to {range}, not {digits.ToString(System.Globalization.CultureInfo.InvariantCulture)}.", DataError.DigitsOutOfRange);
 
 		private static bool IsGroups(Type type)
 			=> type.IsGenericType && type.GetGenericArguments()[0] is { IsGenericType: true } element

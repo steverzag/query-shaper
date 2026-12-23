@@ -84,12 +84,12 @@ namespace Steverzag.QueryShaper
 			if (Finite(result) || !Finite(first) || !Finite(second))
 				return result;
 			var invalid = double.IsNaN(result!.Value) || name is nameof(Math.Log) or nameof(Math.Log10) or nameof(Math.Log2) || (name == nameof(Math.Pow) && first == 0);
-			throw invalid ? Error(DataError.InvalidArgument, path) : new QueryRequestException(path, outOfRange);
+			throw invalid ? Error(DataError.InvalidArgument, path) : new QueryRequestException(path, outOfRange, DataError.Overflow);
 		}
 
 		private static double? Aggregate(double? result, IEnumerable<double?> values, string outOfRange, string path)
-			=> Finite(result) || !values.All(Finite) ? result : throw new QueryRequestException(path, outOfRange);
+			=> Finite(result) || !values.All(Finite) ? result : throw new QueryRequestException(path, outOfRange, DataError.Overflow);
 
-		private static QueryRequestException Error(DataError error, string path) => new(path, DataErrors.Detail(error));
+		private static QueryRequestException Error(DataError error, string path) => new(path, DataErrors.Detail(error), error);
 	}
 }

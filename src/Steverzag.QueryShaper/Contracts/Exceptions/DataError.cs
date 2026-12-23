@@ -1,6 +1,6 @@
 namespace Steverzag.QueryShaper
 {
-	/// <summary>What a read that failed on the data ran into. See <see cref="QueryPreset.RecognizeDataError"/>.</summary>
+	/// <summary>What a read that failed on the data ran into. See <c>QueryPreset.RecognizeDataError</c>.</summary>
 	public enum DataError
 	{
 		/// <summary>A number doesn't fit its type: a cast, or arithmetic past the type's range.</summary>

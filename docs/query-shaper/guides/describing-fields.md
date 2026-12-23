@@ -75,6 +75,10 @@ var next = shaper.Complete<Product>("Category.");   // Category's members this c
 `CompleteWithInMemory<T>` completes a table column, where [in-memory functions](report-builder.md#in-memory-functions)
 are allowed too.
 
+**In an editor of your own**, read `FunctionDescriptor.Arguments` to know whose fields to offer inside a function's parentheses: with
+`ArgumentScope.TargetElement` they are the element's, as in `Reviews|Where(Stars > 3)`. Don't go by `Category`: `Where`, `Any`, `All` and `Select`, new in
+PropertySelectors `1.1.0`, read the element too, and are `Filtering` and `Projection`, not `Aggregation` or `Ordering`.
+
 ## Serving it
 
 ```csharp

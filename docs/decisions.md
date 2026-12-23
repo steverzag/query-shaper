@@ -5259,3 +5259,7 @@ name: the library never gets it, and the app can tag its own span. A signal for 
 **Consequence:** the names of the source, the metric and the tags are a contract, since dashboards depend on them: a rename is a break. `Query…` methods
 that the app runs itself aren't covered. With a listener, `PageAsync` returns an invalid request's exception in its task, not from the call itself;
 `await` sees no difference.
+**Amended 2026-12-23**, before the release, from both demos' reports: `queryshaper.source` is only a named source, with the row type of a query in
+`queryshaper.row_type` (one table was `Orders` and `Order`, two series); `error.type` of a value that can't be computed is its `DataError`, public on
+`QueryRequestException`; the counts include a union's branches and a blend's sides; `queryshaper.counted` is `false` on a read that wasn't counted; and
+the span of an unknown source is `queryshaper table`.

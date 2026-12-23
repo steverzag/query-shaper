@@ -2836,6 +2836,9 @@ points below are the recommendations from the discussion, not yet accepted.
 - [x] **N48** (built 2026-12-23): `Take(Count() - 1)|Count()` on a group was a 500: the error counted as the request's only with `$root` in it. It's the 400 of
   `$root|Count()`, and lists the `Take` and `Skip` calls.
 
+- [x] **Telemetry** (built 2026-12-23): both demos recorded it in a copy, with no text of the client's in a tag. Their naming points are in decision 164's
+  amendment.
+
 ### Wish list (2026-12-18, after 1.0)
 
 From a review of the code and docs after the 1.0 release: what users will expect and is missing, and opportunities not
