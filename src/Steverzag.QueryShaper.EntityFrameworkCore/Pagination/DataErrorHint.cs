@@ -90,10 +90,13 @@ namespace Steverzag.QueryShaper.EntityFrameworkCore
 				DataError.DateOutOfRange => (DateAdd(), "date functions"),
 				DataError.DigitsOutOfRange => (Round(), "Round() calls"),
 				DataError.InvalidArgument => (PartialFunction(), "calls that can do it"),
-				DataError.NestedAggregate => (RootReference(), "uses of $root"),
+				DataError.NestedAggregate or DataError.AggregateReadsRoot => (RootReference(), "uses of $root"),
 				_ => (Cast(), "casts"),
 			};
 			var hint = List(all, what, text => pattern.IsMatch(text));
+			// The count of Take and Skip is read on the group itself, so an aggregate there needs no $root.
+			if (error == DataError.NestedAggregate && hint.Length == 0)
+				return List(all, "Take() and Skip() calls with a computed count", text => ComputedCount().IsMatch(text));
 			return error == DataError.Overflow
 				? hint + List(all, "Exp() and Pow() calls", text => Growth().IsMatch(text)) + List(all, "Round() calls with computed digits, which can do it too", HasComputedDigits)
 				: hint;
@@ -149,6 +152,9 @@ namespace Steverzag.QueryShaper.EntityFrameworkCore
 
 		[GeneratedRegex(@"\$root(?!\w)")]
 		private static partial Regex RootReference();
+
+		[GeneratedRegex($@"(?<![\w.])(?:{SelectorDefaults.FilterTake}|{SelectorDefaults.FilterSkip})\s*\([^)]*\(", RegexOptions.IgnoreCase)]
+		private static partial Regex ComputedCount();
 
 		[GeneratedRegex("\"[^\"]*\"")]
 		private static partial Regex Quoted();

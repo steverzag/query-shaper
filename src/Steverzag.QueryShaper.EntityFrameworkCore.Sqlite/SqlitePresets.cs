@@ -50,7 +50,7 @@ namespace Steverzag.QueryShaper.EntityFrameworkCore
 		/// </summary>
 		public static QueryPreset Default { get; } = new()
 		{
-			Policy = Rewrite(OrderedLast.RequireOrder(OneDateTimeMemberDeep)
+			Policy = Rewrite(CommonRewrites.Add(OneDateTimeMemberDeep)
 				.Only<DateTime>(d => d.Year, d => d.Month, d => d.Day, d => d.Hour, d => d.Minute, d => d.Second, d => d.Millisecond,
 					d => d.Date, d => d.DayOfWeek, d => d.DayOfYear)
 				.Only<DateOnly>(d => d.Year, d => d.Month, d => d.Day, d => d.DayOfWeek, d => d.DayOfYear, d => d.DayNumber)

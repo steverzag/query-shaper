@@ -2822,6 +2822,20 @@ points below are the recommendations from the discussion, not yet accepted.
     on large tables it costs about as much as the page), and `AsSplitQuery` for maps with collections (EF add-on).
 - **Split into one repository per product for production** (decision 039): PropertySelectors in one, QueryShaper and its EF add-on in the other, each keeping its own history; QueryShaper moves to a package reference; `decisions.md` and the product docs split along the same line. Decide where `lab/` lives at that point.
 
+### Demo reports on the build for 1.1.0 / 10.1.0 (2026-12-23)
+
+`shapely-lens` (SQL Server) and `shapely-shop` (PostgreSQL) tested `ac24de0`, packed with the numbers of 1.0.0. No regressions; new 500s in the new grammar:
+
+- [x] **R43 / N45** (built 2026-12-23): a computed count below zero in `Take` or `Skip` was a 500 on SQL Server and PostgreSQL, and on SQLite `Take` gave every
+  row. The three presets make it zero, as C# does. On SQL Server a `Take` after a `Skip` (a `FETCH`) also refused a computed zero.
+- [x] **R44** (built 2026-12-23): `Lines|Sum(Quantity * $root.Id)` was a 500 on SQL Server (error 8124). It's a 400, `DataError.AggregateReadsRoot`.
+- [x] **N46** (built 2026-12-23): one element of a `Select` that is always `null` (`Reviews|Select(Stars / 0)|First()`) was a 500 on PostgreSQL in a filter
+  (42804), and on a list of values a `NullReferenceException`. The presets make it `null`.
+- [x] **N47** (built 2026-12-23; wider than reported): on a list of values, with or without `Distinct()`, `Any($ == x)` and `All($ != x)` where `x` reads the
+  element couldn't be translated on SQLite and PostgreSQL, nor `Any($ != x)` on PostgreSQL. The presets write them as a condition.
+- [x] **N48** (built 2026-12-23): `Take(Count() - 1)|Count()` on a group was a 500: the error counted as the request's only with `$root` in it. It's the 400 of
+  `$root|Count()`, and lists the `Take` and `Skip` calls.
+
 ### Wish list (2026-12-18, after 1.0)
 
 From a review of the code and docs after the 1.0 release: what users will expect and is missing, and opportunities not

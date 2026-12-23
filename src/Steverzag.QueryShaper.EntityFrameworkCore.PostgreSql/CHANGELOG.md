@@ -14,6 +14,11 @@ the EF family's tag, `queryshaper-entityframeworkcore-v<version>`.
   a 400 that lists the request's uses of `$root`. It was a 500.
 
 ### Fixed
+- On a list of values, `Any`, `All` and `Where` with a comparison that reads the element on both sides (`Tags|Any($ == $|Trim())`) run. EF Core couldn't
+  translate some of them, a 500.
+- `First()`, `Last()` and `ElementAt()` on a `Select` whose value is always `null` (`Tags|Select($|Length / 0)|First()`) give `null`. On a list of values,
+  and in a filter on related rows, it was a 500.
+- A computed count below zero in `Take` or `Skip` (`Reviews|Take(Reviews|Count() - 3)`) is zero, as in C#. It was a 500.
 - An aggregate of ordered rows (`OrderBy(Id)|Count()`, `Distinct()|OrderBy(Id)|Count()`, `OrderBy(Id)|Select(Stars)|Distinct()|Sum()`) runs. The preset
   drops the order, which can't change the value; PostgreSQL refused it inside the aggregate, a 500. An order that `Take` or `Skip` reads stays.
 

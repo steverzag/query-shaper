@@ -13,6 +13,7 @@ Depends on Steverzag.PropertySelectors `[1.1.0, 2.0.0)`.
 
 ### Added
 - `DataError.NestedAggregate`: the engine can't compute an aggregate of a group for each of its elements. A preset's `RecognizeDataError` returns it.
+- `DataError.AggregateReadsRoot`: the engine can't compute an aggregate of a row's collection whose value reads both the element and `$root`.
 - `QueryRequestException.SelectorCode` (decision 161): the kind of error in a selector (`UnknownProperty`, `Syntax`, …), for a client that acts on it
   or translates the message. `null` when the error isn't in a selector. A hidden member has the code of a missing one.
 - `page.countMode` in a request (`PageRequest.CountMode`, decision 163): `None` never counts the rows. One more row than the page is read, so

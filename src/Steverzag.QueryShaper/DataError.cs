@@ -24,5 +24,12 @@ namespace Steverzag.QueryShaper
 		/// is asked. It's a request error only when the request uses <c>$root</c>.
 		/// </summary>
 		NestedAggregate,
+
+		/// <summary>
+		/// The engine can't compute an aggregate of a row's collection whose value reads both the element and the row, as
+		/// <c>Lines|Sum(Quantity * $root.Rate)</c> asks. Like <see cref="NestedAggregate"/>, the request's shape causes it, and
+		/// it's a request error only when the request uses <c>$root</c>.
+		/// </summary>
+		AggregateReadsRoot,
 	}
 }

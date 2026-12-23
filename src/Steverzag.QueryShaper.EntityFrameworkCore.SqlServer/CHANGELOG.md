@@ -12,6 +12,16 @@ the EF family's tag, `queryshaper-entityframeworkcore-v<version>`.
 - `Last()` on rows nothing orders (`Reviews|Last()|Stars`) is a 400 at its part that says to write `OrderBy(…)` before it. EF Core can't run it, so it was a 500.
 - An aggregate of the group inside another function (`Count(Id > $root.Id|Min())`, `Take($root|Count() - 1)`), where the database can't compute it, is
   a 400 that lists the request's uses of `$root`. It was a 500.
+- An aggregate of a row's collection whose value reads both the element and `$root` (`Lines|Sum(Quantity * $root.Rate)`) is a 400 that says how to
+  write it instead. SQL Server can't compute it (error 8124), so it was a 500.
+
+### Fixed
+- On a list of values, `Any`, `All` and `Where` with a comparison that reads the element on both sides (`Tags|Any($ == $|Trim())`) run. EF Core couldn't
+  translate some of them, a 500.
+- `First()`, `Last()` and `ElementAt()` on a `Select` whose value is always `null`, through both sides of an `If`
+  (`Reviews|Select(If(Stars > 3, Stars / 0, Stars % 0))|First()`), give `null`. It was a 500.
+- A computed count below zero in `Take` or `Skip` (`Reviews|Take(Reviews|Count() - 3)`) is zero, as in C#. It was a 500, as was a computed zero in a
+  `Take` after a `Skip`.
 
 ## [10.0.0] - 2026-12-18
 

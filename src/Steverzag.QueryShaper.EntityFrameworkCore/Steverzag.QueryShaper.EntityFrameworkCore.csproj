@@ -21,7 +21,7 @@
   <!-- See src/Directory.Build.targets. -->
   <PropertyGroup>
     <PinnedReference>Steverzag.QueryShaper</PinnedReference>
-    <PinnedMinVersion>1.0.0</PinnedMinVersion>
+    <PinnedMinVersion>1.1.0</PinnedMinVersion>
     <PinnedUpperBound>2.0.0</PinnedUpperBound>
   </PropertyGroup>
 

@@ -35,6 +35,9 @@ namespace Steverzag.ProviderTests
 		[InlineData("Sum(Contracts|Count(Id > $root.Id|Min()))")]
 		[InlineData("OrderBy(Id)|Take($root|Count() - 1)|Sum(Id)")]
 		[InlineData("OrderBy(Id)|Skip($root|Count() - 1)|Sum(Id)")]
+		[InlineData("Take(Count() - 1)|Count()")]
+		[InlineData("Skip(Count() - 1)|Count()")]
+		[InlineData("OrderBy(Id)|Take(Count() / 2)|Sum(Id)")]
 		[InlineData("OrderBy(Id)|Take(1)|Any(Id < $root|Count())")]
 		[InlineData("OrderBy(If($root|Count() > 1, Id, 0 - Id))|Take(1)|Sum(Id)")]
 		public async Task WhereTheDatabaseCantComputeIt_IsARequestError(string column)

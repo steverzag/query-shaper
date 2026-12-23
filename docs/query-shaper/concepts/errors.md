@@ -79,9 +79,12 @@ columns[1].
 - The kinds are `DataError.Overflow`, `DataError.DateOutOfRange`, `DataError.DigitsOutOfRange` (a `Round` whose
   digits, read from a member or computed, .NET can't round to) and `DataError.InvalidArgument` (a value a function can't take: the
   square root of a negative number, the logarithm of zero, a negative length).
-- `DataError.NestedAggregate` is the one kind the request's shape causes: an aggregate of the group read for each element
+- Two kinds are caused by the request's shape. `DataError.NestedAggregate` is an aggregate of the group read for each element
   (`Count(Id > $root.Id|Min())`), which a database runs or not depending on the SQL around it. The three presets recognize it. The message lists
-  the request's uses of `$root`; without one, your own configuration caused it and the provider's exception is thrown.
+  the request's uses of `$root`, or its `Take` and `Skip` calls with a computed count; without either, your own configuration caused it and the provider's exception is thrown.
+- `DataError.AggregateReadsRoot`, the other, is an aggregate of a row's collection whose value reads both the element and the row
+  (`Lines|Sum(Quantity * $root.Rate)`). Of the three databases only SQL Server refuses it. Move a condition into `Where` or `Count`, or a factor out of
+  the aggregate: `Lines|Sum(Quantity) * Rate`.
 - The SQL standard's codes (`SQLSTATE` `22003`, `22008`, `22011`, `2201E`, `2201F`) and .NET's own (`OverflowException`, date arithmetic past
   `DateTime.MaxValue`) are recognized everywhere. A preset recognizes its database's own errors with
   `RecognizeDataError` (SQL Server's error numbers are in `SqlServerPresets.Default`; `PostgreSqlPresets.Default` recognizes a date past the

@@ -46,7 +46,8 @@ namespace Steverzag.QueryShaper.EntityFrameworkCore
 		public static QueryPreset Default { get; } = new()
 		{
 			Policy = DateDifferences.Aggregate(
-				OrderedLast.RequireOrder(OneDateTimeMemberDeep)
+				CommonRewrites.Add(OneDateTimeMemberDeep)
+					.RewriteBuiltIn(SelectorDefaults.FilterTake, _ => true, TakeAfterSkip)
 					.Only<DateTime>(d => d.Year, d => d.Month, d => d.Day, d => d.Hour, d => d.Minute, d => d.Second, d => d.Millisecond,
 						d => d.Microsecond, d => d.Nanosecond, d => d.Date, d => d.DayOfYear, d => d.TimeOfDay)
 					.Only<DateTimeOffset>(d => d.Year, d => d.Month, d => d.Day, d => d.Hour, d => d.Minute, d => d.Second, d => d.Millisecond,
@@ -68,10 +69,34 @@ namespace Steverzag.QueryShaper.EntityFrameworkCore
 			SqlException { Number: 536 or 537 or 3623 or 8134 } => DataError.InvalidArgument,
 			// An aggregate inside another, in a WHERE, in TOP or OFFSET, across an APPLY, or beside a column that isn't grouped.
 			SqlException { Number: 130 or 147 or 162 or 4101 or 8120 } => DataError.NestedAggregate,
+			// An aggregate of a row's collection whose value reads the element and the row.
+			SqlException { Number: 8124 } => DataError.AggregateReadsRoot,
 			// A decimal(38) the server computed and .NET's decimal can't hold.
 			SqlTypeException when !exception.Message.Contains(nameof(SqlDateTime), StringComparison.Ordinal) => DataError.Overflow,
 			_ => null,
 		};
+
+		// Take after Skip is a FETCH, which SQL Server refuses for zero rows. The condition puts the Skip in a subquery, so the Take is a TOP.
+		private static Expression TakeAfterSkip(Expression built)
+		{
+			if (built is not MethodCallExpression { Arguments: [var rows, var count] } call || count is ConstantExpression || !HasSkip(rows))
+				return built;
+
+			var element = call.Method.GetGenericArguments();
+			var any = Expression.Lambda(Expression.GreaterThan(count, Expression.Constant(0)), Expression.Parameter(element[0], "x"));
+			return call.Update(call.Object, [Expression.Call(typeof(Enumerable), nameof(Enumerable.Where), element, rows, any), count]);
+		}
+
+		private static bool HasSkip(Expression rows)
+		{
+			while (rows is MethodCallExpression { Arguments: [var source, ..] } call && call.Method.DeclaringType == typeof(Enumerable))
+			{
+				if (call.Method.Name == nameof(Enumerable.Skip))
+					return true;
+				rows = source;
+			}
+			return false;
+		}
 
 		private sealed class DateDifference : ExpressionVisitor
 		{

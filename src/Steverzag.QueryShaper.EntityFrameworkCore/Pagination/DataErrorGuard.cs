@@ -17,7 +17,11 @@ namespace Steverzag.QueryShaper.EntityFrameworkCore
 			"In the database, a function got a value it can't take, such as the square root of a negative number, the logarithm of zero, or a negative length in Substring().";
 
 		private const string NestedDetail =
-			"The database can't compute an aggregate of the group, such as '$root|Count()', inside another function here.";
+			"The database can't compute an aggregate of the group, such as '$root|Count()' or 'Take(Count() - 1)', inside another function here.";
+
+		private const string ReadsRootDetail =
+			"The database can't compute an aggregate whose value reads both the element and '$root', such as 'Lines|Sum(Quantity * $root.Rate)'. " +
+			"Move a condition into Where() or Count(), or a factor out of the aggregate: 'Lines|Sum(Quantity) * Rate'.";
 
 		private static string Detail(DataError error) => error switch
 		{
@@ -25,11 +29,12 @@ namespace Steverzag.QueryShaper.EntityFrameworkCore
 			DataError.DigitsOutOfRange => DigitsDetail,
 			DataError.InvalidArgument => ArgumentDetail,
 			DataError.NestedAggregate => NestedDetail,
+			DataError.AggregateReadsRoot => ReadsRootDetail,
 			_ => OverflowDetail,
 		};
 
-		// Only $root nests an aggregate from a request; without it, the app's own configuration did.
-		private static bool IsTheRequests(DataError error, Func<DataError, string> hint) => error != DataError.NestedAggregate || hint(error).Length > 0;
+		// Only $root, or a computed Take or Skip, causes either from a request; without one, the app's own configuration did.
+		private static bool IsTheRequests(DataError error, Func<DataError, string> hint) => error is not (DataError.NestedAggregate or DataError.AggregateReadsRoot) || hint(error).Length > 0;
 
 		private static bool IsUntranslated(Exception ex)
 			=> ex is NotSupportedException || (ex is InvalidOperationException && ex.Message.Contains("could not be translated", StringComparison.Ordinal));

@@ -10,6 +10,7 @@ namespace Steverzag.QueryShaper
 			DataError.DigitsOutOfRange => "The digits to round to are out of range: they must be from 0 to 28 for a decimal, and from 0 to 15 for any other number.",
 			DataError.InvalidArgument => "A function got a value it can't take, such as the square root of a negative number, the logarithm of zero, or a negative length in Substring().",
 			DataError.NestedAggregate => "An aggregate of the group is read for each of its elements, and it can't be computed there.",
+			DataError.AggregateReadsRoot => "An aggregate's value reads both the element and $root, and it can't be computed there.",
 			_ => "A value is out of range: a cast (ToInt(), ToLong()) or the arithmetic gives a number that doesn't fit its type.",
 		};
 

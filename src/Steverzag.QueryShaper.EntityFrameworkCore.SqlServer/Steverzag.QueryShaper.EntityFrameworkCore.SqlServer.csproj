@@ -18,6 +18,10 @@
   <ItemGroup>
     <Compile Include="..\Shared\BooleanExtremes.cs" Link="BooleanExtremes.cs" />
     <Compile Include="..\Shared\OrderedLast.cs" Link="OrderedLast.cs" />
+    <Compile Include="..\Shared\RowCounts.cs" Link="RowCounts.cs" />
+    <Compile Include="..\Shared\CommonRewrites.cs" Link="CommonRewrites.cs" />
+    <Compile Include="..\Shared\ElementComparisons.cs" Link="ElementComparisons.cs" />
+    <Compile Include="..\Shared\NullElements.cs" Link="NullElements.cs" />
   </ItemGroup>
 
 </Project>

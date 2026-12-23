@@ -13,6 +13,11 @@ the EF family's tag, `queryshaper-entityframeworkcore-v<version>`.
 - `Take` and `Skip` with a count read from the row (`Reviews|Take(Quantity)`) are a 400 at their part: SQLite's `LIMIT` can't name a column. It was a 500.
 - An aggregate of the group read for each element (`Count(Id > $root.Id|Min())`), where SQLite can't compute it, is a 400. It was a 500.
 
+### Fixed
+- On a list of values, `Any`, `All` and `Where` with a comparison that reads the element on both sides (`Tags|Any($ == $|Trim())`) run. EF Core couldn't
+  translate some of them, a 500.
+- A computed count below zero in `Take` (`Reviews|Take(0 - 1)`) is zero, as in C#. SQLite reads it as no limit, so it gave every row.
+
 ## [10.0.0] - 2026-12-18
 
 The first stable release, at the EF family's `10.0.0` (decision 117). Built against `Microsoft.EntityFrameworkCore.Sqlite` 10.0.15 on
