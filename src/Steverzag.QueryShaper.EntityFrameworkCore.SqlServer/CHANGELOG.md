@@ -6,6 +6,11 @@ the EF family's tag, `queryshaper-entityframeworkcore-v<version>`.
 
 ## [Unreleased]
 
+## [10.1.0] - 2026-12-23
+
+Built against `Microsoft.EntityFrameworkCore.SqlServer` 10.0.15 on `net10.0`; depends on
+Steverzag.QueryShaper.EntityFrameworkCore `10.1.0`. Package validation passes against `10.0.0`.
+
 ### Changed
 - The preset hides `DistinctBy(key)`, new in Steverzag.PropertySelectors `1.1.0`: EF Core 10 doesn't translate it, so it's a 400 at its part
   rather than a 500. It still runs on an upload and a blend, and a function of your own with that name isn't affected.

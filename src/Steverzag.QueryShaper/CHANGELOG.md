@@ -9,7 +9,10 @@ range it depends on. Releases are tagged `queryshaper-v<version>`.
 
 ## [Unreleased]
 
-Depends on Steverzag.PropertySelectors `[1.1.0, 2.0.0)`.
+## [1.1.0] - 2026-12-23
+
+Reads that count only when they have to, telemetry, error codes, and the new selector functions of PropertySelectors `1.1.0` on joins, unions,
+row sets and blends. Depends on Steverzag.PropertySelectors `[1.1.0, 2.0.0)`. Package validation passes against `1.0.0`.
 
 ### Added
 - `DataError.NestedAggregate`: the engine can't compute an aggregate of a group for each of its elements. A preset's `RecognizeDataError` returns it.

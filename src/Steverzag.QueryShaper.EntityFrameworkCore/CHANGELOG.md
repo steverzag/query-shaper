@@ -11,7 +11,10 @@ against and the Steverzag.QueryShaper range it depends on. Releases are tagged
 
 ## [Unreleased]
 
-Depends on Steverzag.QueryShaper `[1.1.0, 2.0.0)`.
+## [10.1.0] - 2026-12-23
+
+Built against `Microsoft.EntityFrameworkCore` 10.0.15 on `net10.0`. Depends on Steverzag.QueryShaper `[1.1.0, 2.0.0)`, which depends on
+Steverzag.PropertySelectors `[1.1.0, 2.0.0)`. Package validation passes against `10.0.0`.
 
 ### Added
 - A read that fails with `DataError.NestedAggregate` is a 400 that lists the request's uses of `$root`, or its `Take` and `Skip` calls

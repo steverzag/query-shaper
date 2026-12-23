@@ -6,11 +6,17 @@ the EF family's tag, `queryshaper-entityframeworkcore-v<version>`.
 
 ## [Unreleased]
 
+## [10.1.0] - 2026-12-23
+
+Built on `net10.0` against xUnit 2.9.2 (`xunit.assert`, `xunit.extensibility.core`); depends on
+Steverzag.QueryShaper.EntityFrameworkCore `10.1.0`. Package validation passes against `10.0.0`.
+
 ### Added
 - `JoinRequestProviderTests` covers `Where`, `Take`, `Count` with a condition and `%` over the joined rows of a group, and `$root` and `$` on joined rows.
 - `UnionRequestProviderTests` covers `$root` and `$` on the columns of a union.
 - `JoinRequestProviderTests` checks that counting, summing or averaging the distinct whole rows of a join or a union is refused.
 - Both cover a name after `First()`, `Last()` and `ElementAt()`, with and without such a row.
+- `DataErrorProviderTests` checks `QueryRequestException.DataError`.
 - `TableRequestProviderTests` checks that a table read with no count has the same pages. The tests that compare a table with LINQ to objects also read
   a page past the end, so each request's `COUNT` still runs in the database.
 
