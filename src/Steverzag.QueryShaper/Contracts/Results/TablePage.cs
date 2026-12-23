@@ -44,6 +44,7 @@ namespace Steverzag.QueryShaper
 			PageIndex = rows.PageIndex;
 			PageSize = rows.PageSize;
 			TotalCount = rows.TotalCount;
+			HasExactCount = rows.HasExactCount;
 			TotalPages = rows.TotalPages;
 		}
 
@@ -59,10 +60,19 @@ namespace Steverzag.QueryShaper
 		/// <summary>The requested page size.</summary>
 		public int PageSize { get; }
 
-		/// <summary>The number of rows, or of groups after the filters on the groups.</summary>
+		/// <summary>
+		/// The number of rows, or of groups after the filters on the groups. When <see cref="HasExactCount"/> is <see langword="false"/>,
+		/// the ones known so far, so there are at least this many; 0 on a page after the last one.
+		/// </summary>
 		public int TotalCount { get; }
 
-		/// <summary>The number of pages, or 0 when there are no rows.</summary>
+		/// <summary>
+		/// Whether <see cref="TotalCount"/> and <see cref="TotalPages"/> are exact. They always are unless the request asked for no
+		/// count (<see cref="CountMode.None"/>), and then only on the last page.
+		/// </summary>
+		public bool HasExactCount { get; }
+
+		/// <summary>The number of pages, or 0 when there are no rows. A minimum when <see cref="HasExactCount"/> is <see langword="false"/>.</summary>
 		public int TotalPages { get; }
 
 		/// <summary>Whether there is a page before this one.</summary>

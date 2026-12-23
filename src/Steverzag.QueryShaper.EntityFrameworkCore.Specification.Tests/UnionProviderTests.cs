@@ -108,6 +108,7 @@ namespace Steverzag.QueryShaper.EntityFrameworkCore.Specification.Tests
 
 			Assert.Equal(memory.Columns, database.Columns);
 			Assert.Equal(memory.TotalCount, database.TotalCount);
+			Assert.Equal(memory.TotalCount, (await shaper.TableAsync(ParameterUnion(context.Leads, context.Tours, context.Contracts, Kinds, 1.5m, AsOf), request.PastTheEnd())).TotalCount);
 			Assert.NotEmpty(database.Rows);
 			Assert.Equal(Normalize(memory.Rows, request.Order.Count == 0), Normalize(database.Rows, request.Order.Count == 0));
 		}
@@ -194,6 +195,7 @@ namespace Steverzag.QueryShaper.EntityFrameworkCore.Specification.Tests
 
 			Assert.Equal(memory.Columns, database.Columns);
 			Assert.Equal(memory.TotalCount, database.TotalCount);
+			Assert.Equal(memory.TotalCount, (await shaper.TableAsync(Union(context), request.PastTheEnd())).TotalCount);
 			Assert.NotEmpty(database.Rows);
 			Assert.Equal(Normalize(memory.Rows, request.Order.Count == 0), Normalize(database.Rows, request.Order.Count == 0));
 		}

@@ -122,8 +122,8 @@ namespace Steverzag.QueryShaper
 			ArgumentNullException.ThrowIfNull(request);
 			var page = ResolveTablePage(shaper, request);
 			var read = shaper.QueryTable(source, request).ForPage(page);
-			var total = read.Count.Count();
-			return read.ToPage([.. read.Rows], total);
+			object?[][] rows = [.. read.Rows];
+			return read.TryToPage(rows, out var result) ? result : read.ToPage(rows, read.Count.Count());
 		}
 
 		/// <summary>

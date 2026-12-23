@@ -254,12 +254,14 @@ The server adds a tie-breaker after the request's orders, so pages are stable; w
 
 ```json
 "page": { "index": 2, "size": 20 }
+"page": { "index": 2, "size": 20, "countMode": "None" }
 "page": { "size": 20, "after": "eyJvIjoi…" }
 ```
 
 - **By number:** `index` (from 1, default 1) and `size` (default `DefaultPageSize`, 10; at most `MaxPageSize`, 100, and
   a larger size is rejected, not clamped). A request with no page gets page 1 at the default size. A page after the
   last one isn't an error: it comes back empty, with the real counts.
+- **`countMode`:** `Exact` (default) or `None`, which never counts the rows and returns a [minimum](#totals-without-a-count) instead.
 - **By cursor:** `size` and `after`, the `nextCursor` of the previous page (empty for the first). Only on an endpoint
   that pages by cursor; see [cursor paging](../guides/cursor-paging.md). An endpoint that pages by number rejects
   `after`, and one that pages by cursor rejects an `index` other than 1.
@@ -346,11 +348,31 @@ The parts apply in this order, all in the database unless a column needs [in-mem
 **`Page<T>`** (`Page`, `PageAsync`):
 
 ```json
-{ "items": [ … ], "pageIndex": 2, "pageSize": 20, "totalCount": 135, "totalPages": 7,
-  "hasPreviousPage": true, "hasNextPage": true }
+{ "items": [ … ], "pageIndex": 2, "pageSize": 20, "totalCount": 135, "hasExactCount": true,
+  "totalPages": 7, "hasPreviousPage": true, "hasNextPage": true }
 ```
 
-`totalPages` is 0 for an empty source. Reading a page runs two queries: a count, then the rows.
+`totalPages` is 0 for an empty source. Reading a page runs one query for the rows, and a second one that counts them only when the
+first doesn't give the total. It does when the page isn't full (page 2 of 20 with 7 rows: 27), and when page 1 is empty.
+
+### Totals without a count
+
+With `"countMode": "None"`, the rows are never counted: one more row than the page is read, which says whether a page follows. The total is
+then the rows known so far, a minimum, and `hasExactCount` is `false`:
+
+```json
+{ "items": [ … ], "pageIndex": 3, "pageSize": 20, "totalCount": 61, "hasExactCount": false,
+  "totalPages": 4, "hasPreviousPage": true, "hasNextPage": true }
+```
+
+- Pages 1 to 3 have 60 rows and one more was seen, so there are at least 61. A UI can show "41–60 of 61+".
+- `hasPreviousPage` and `hasNextPage` are always right.
+- On the last page the total is known, so it's exact, and `hasExactCount` is `true`.
+- On a page after the last one nothing is known: `totalCount` is 0, with `hasExactCount` `false`.
+
+A common use: count on the first page and when the filters change, keep that total, and send `"countMode": "None"` for the other pages.
+It works the same for a table, where the rows counted are the groups. An endpoint that pages by cursor never counts, and ignores it.
+
 
 **`CursorPage<T>`** (`CursorPage`, `CursorPageAsync`):
 
@@ -369,7 +391,7 @@ The parts apply in this order, all in the database unless a column needs [in-mem
     { "selector": "Quantity", "kind": "Value", "typeName": "int" }
   ],
   "rows": [["Rake", 200], ["Hammer", 100]],
-  "pageIndex": 1, "pageSize": 20, "totalCount": 4, "totalPages": 1,
+  "pageIndex": 1, "pageSize": 20, "totalCount": 4, "hasExactCount": true, "totalPages": 1,
   "hasPreviousPage": false, "hasNextPage": false
 }
 ```

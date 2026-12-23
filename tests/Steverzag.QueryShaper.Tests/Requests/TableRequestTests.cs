@@ -197,7 +197,7 @@ namespace Steverzag.QueryShaper.Tests.Requests
 			var json = JsonSerializer.Serialize(Page("""{ "columns": ["Name", "NullableQuantity"], "page": { "size": 1 } }"""), Web);
 
 			Assert.Equal(
-				"""{"columns":[{"selector":"Name","kind":"Value","typeName":"string"},{"selector":"NullableQuantity","kind":"Value","typeName":"int?"}],"rows":[["Hammer",100]],"pageIndex":1,"pageSize":1,"totalCount":4,"totalPages":4,"hasPreviousPage":false,"hasNextPage":true}""",
+				"""{"columns":[{"selector":"Name","kind":"Value","typeName":"string"},{"selector":"NullableQuantity","kind":"Value","typeName":"int?"}],"rows":[["Hammer",100]],"pageIndex":1,"pageSize":1,"totalCount":4,"hasExactCount":true,"totalPages":4,"hasPreviousPage":false,"hasNextPage":true}""",
 				json);
 		}
 

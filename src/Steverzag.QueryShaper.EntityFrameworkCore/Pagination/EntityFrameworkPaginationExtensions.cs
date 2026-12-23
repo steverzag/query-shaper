@@ -8,8 +8,8 @@ namespace Steverzag.QueryShaper.Linq
 	public static class EntityFrameworkPaginationExtensions
 	{
 		/// <summary>
-		/// Counts the query and reads one page of it, in two async queries. Order the query first, or the pages aren't
-		/// deterministic.
+		/// Reads one page of the query, and counts the query unless the page's rows already give the total. Order the query
+		/// first, or the pages aren't deterministic.
 		/// </summary>
 		/// <typeparam name="T">The row type.</typeparam>
 		/// <param name="source">The query. It must come from EF Core.</param>
@@ -19,19 +19,30 @@ namespace Steverzag.QueryShaper.Linq
 		/// <returns>The page.</returns>
 		/// <exception cref="ArgumentNullException"><paramref name="source"/> is <see langword="null"/>.</exception>
 		/// <exception cref="ArgumentOutOfRangeException"><paramref name="pageIndex"/> or <paramref name="pageSize"/> is below 1.</exception>
-		public static async Task<Page<T>> PaginateAsync<T>(this IQueryable<T> source, int pageIndex, int pageSize, CancellationToken cancellationToken = default)
+		public static Task<Page<T>> PaginateAsync<T>(this IQueryable<T> source, int pageIndex, int pageSize, CancellationToken cancellationToken = default)
+			=> PaginateAsync(source, pageIndex, pageSize, CountMode.Exact, cancellationToken);
+
+		private static async Task<Page<T>> PaginateAsync<T>(IQueryable<T> source, int pageIndex, int pageSize, CountMode count, CancellationToken cancellationToken)
 		{
 			ArgumentNullException.ThrowIfNull(source);
 			PaginationGuard.ValidatePage(pageIndex, pageSize);
 
-			var count = await source.CountAsync(cancellationToken).ConfigureAwait(false);
-			var items = PaginationGuard.TryGetSkip(pageIndex, pageSize, out var skip)
-				? await source.Skip(skip).Take(pageSize).ToListAsync(cancellationToken).ConfigureAwait(false)
+			var window = PageWindow.For(pageIndex, pageSize, count);
+			var rows = window.Take > 0
+				? await source.Skip(window.Skip).Take(window.Take).ToListAsync(cancellationToken).ConfigureAwait(false)
 				: [];
-			return new Page<T>(items, count, pageIndex, pageSize);
+			var total = window.Total(rows.Count);
+			if (total is null && count != CountMode.None)
+			{
+				total = await source.CountAsync(cancellationToken).ConfigureAwait(false);
+			}
+			return new Page<T>(rows.Take(pageSize), total ?? window.AtLeast(rows.Count), pageIndex, pageSize, total is not null);
 		}
 
-		/// <summary>Counts the query and reads the requested page of it, in two async queries.</summary>
+		/// <summary>
+		/// Reads the requested page of the query, and counts the query unless the page's rows already give the total or
+		/// <see cref="PageRequest.CountMode"/> is <see cref="CountMode.None"/>.
+		/// </summary>
 		/// <typeparam name="T">The row type.</typeparam>
 		/// <param name="source">The query. It must come from EF Core.</param>
 		/// <param name="page">The page. Its size must be set; <see cref="Extensibility.IQueryShaperPipeline.ResolvePage"/> fills in the default.</param>
@@ -43,7 +54,7 @@ namespace Steverzag.QueryShaper.Linq
 		public static Task<Page<T>> PaginateAsync<T>(this IQueryable<T> source, PageRequest page, CancellationToken cancellationToken = default)
 		{
 			ArgumentNullException.ThrowIfNull(page);
-			return source.PaginateAsync(page.Index, PaginationGuard.RequireSize(page), cancellationToken);
+			return PaginateAsync(source, page.Index, PaginationGuard.RequireSize(page), page.CountMode, cancellationToken);
 		}
 
 		/// <summary>

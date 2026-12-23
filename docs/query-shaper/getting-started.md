@@ -95,7 +95,7 @@ The response:
 ```json
 {
   "items": [ { "id": 7, "name": "Leaf rake", "price": 34.90, "reviewCount": 12 } ],
-  "pageIndex": 1, "pageSize": 20, "totalCount": 1, "totalPages": 1,
+  "pageIndex": 1, "pageSize": 20, "totalCount": 1, "hasExactCount": true, "totalPages": 1,
   "hasPreviousPage": false, "hasNextPage": false
 }
 ```

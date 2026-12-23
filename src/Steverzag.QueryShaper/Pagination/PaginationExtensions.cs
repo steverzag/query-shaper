@@ -9,8 +9,8 @@ namespace Steverzag.QueryShaper.Linq
 	public static class PaginationExtensions
 	{
 		/// <summary>
-		/// Counts the query and reads one page of it, in two queries. Order the query first, or the pages aren't
-		/// deterministic. For EF Core, <c>PaginateAsync</c> in <c>Steverzag.QueryShaper.EntityFrameworkCore</c> does the
+		/// Reads one page of the query, and counts the query unless the page's rows already give the total. Order the query
+		/// first, or the pages aren't deterministic. For EF Core, <c>PaginateAsync</c> in <c>Steverzag.QueryShaper.EntityFrameworkCore</c> does the
 		/// same asynchronously.
 		/// </summary>
 		/// <typeparam name="T">The row type.</typeparam>
@@ -21,18 +21,23 @@ namespace Steverzag.QueryShaper.Linq
 		/// <exception cref="ArgumentNullException"><paramref name="source"/> is <see langword="null"/>.</exception>
 		/// <exception cref="ArgumentOutOfRangeException"><paramref name="pageIndex"/> or <paramref name="pageSize"/> is below 1.</exception>
 		public static Page<T> Paginate<T>(this IQueryable<T> source, int pageIndex, int pageSize)
+			=> Paginate(source, pageIndex, pageSize, CountMode.Exact);
+
+		private static Page<T> Paginate<T>(IQueryable<T> source, int pageIndex, int pageSize, CountMode count)
 		{
 			ArgumentNullException.ThrowIfNull(source);
 			PaginationGuard.ValidatePage(pageIndex, pageSize);
 
-			var count = source.Count();
-			var items = PaginationGuard.TryGetSkip(pageIndex, pageSize, out var skip)
-				? source.Skip(skip).Take(pageSize).ToList()
-				: [];
-			return new Page<T>(items, count, pageIndex, pageSize);
+			var window = PageWindow.For(pageIndex, pageSize, count);
+			var rows = window.Take > 0 ? source.Skip(window.Skip).Take(window.Take).ToList() : [];
+			var total = window.Total(rows.Count) ?? (count == CountMode.None ? null : source.Count());
+			return new Page<T>(rows.Take(pageSize), total ?? window.AtLeast(rows.Count), pageIndex, pageSize, total is not null);
 		}
 
-		/// <summary>Counts the query and reads the requested page of it, in two queries.</summary>
+		/// <summary>
+		/// Reads the requested page of the query, and counts the query unless the page's rows already give the total or
+		/// <see cref="PageRequest.CountMode"/> is <see cref="CountMode.None"/>.
+		/// </summary>
 		/// <typeparam name="T">The row type.</typeparam>
 		/// <param name="source">The query.</param>
 		/// <param name="page">The page. Its size must be set; <see cref="Extensibility.IQueryShaperPipeline.ResolvePage"/> fills in the default.</param>
@@ -41,7 +46,7 @@ namespace Steverzag.QueryShaper.Linq
 		/// <exception cref="ArgumentException">The page has no size.</exception>
 		/// <exception cref="ArgumentOutOfRangeException">The page's index or size is below 1.</exception>
 		public static Page<T> Paginate<T>(this IQueryable<T> source, PageRequest page)
-			=> source.Paginate(page?.Index ?? throw new ArgumentNullException(nameof(page)), PaginationGuard.RequireSize(page));
+			=> Paginate(source, page?.Index ?? throw new ArgumentNullException(nameof(page)), PaginationGuard.RequireSize(page), page.CountMode);
 
 		/// <summary>
 		/// Reads one page of the query by cursor (keyset paging): the rows after <paramref name="after"/> in

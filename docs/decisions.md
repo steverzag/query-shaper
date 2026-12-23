@@ -5221,3 +5221,22 @@ sample set it and handled only JSON errors, so any other bad request was a 500; 
 **Considered:** a handler registered by the package beside the app's: it depends on the order of registration, and `ThrowOnBadRequest` is for the
 whole app, so the package would change how the app answers its other bad requests.
 **Consequence:** an app with no handler copies about 40 lines. Look at it again if the OpenAPI schemas (W2) need an ASP.NET Core package.
+
+### 163: A page counts only when it has to, and a request can ask for no count (2026-12-23)
+**Status:** accepted (owner, 2026-12-23); built 2026-12-23.
+**Context:** every page ran a `COUNT` and then read its rows. On a large table the count can cost more than the page, and paging by cursor, which never
+counts, can't jump to a page and refuses grouped tables, joins and unions.
+**Decision:**
+1. **The rows are read first**, and counted only when they don't give the total. When fewer rows came back than were asked for, the total is the rows
+   skipped plus the rows read. An empty page after the first says nothing, so it's counted. No setting, and the results are the same.
+2. **`page.countMode`** is `Exact` (default) or `None`. With `None`, one more row than the page is read and nothing is counted.
+3. **`TotalCount` stays an `int`.** With `None` it's the rows known so far, a minimum, with `HasExactCount` beside it: page 3 of 20 with more after it is
+   61, so `TotalPages` is 4 and `HasNextPage` is right for a client that doesn't know the flag. On the last page it's exact. After the last page it's 0,
+   not exact.
+4. **Only the request chooses.** An app sets it in the endpoint (`request with { Page = … }`); an option can come later.
+5. A reader for another provider calls `TablePageQuery.TryToPage` before it counts. `ToPage(rows, total)` keeps working.
+**Considered:** `null` for "not counted" is the clearer design, and breaking: for 2.0. `0` or `-1` makes a client that ignores the flag show no results
+above a full page. An exception when it's read lets a client cause a 500 in an app that copies `TotalCount` into its own response, as both demos do.
+Estimates differ by database and are poor under filters. Counting up to a limit fits this contract, and can come later.
+**Consequence:** any client can send `None` once the app updates, so the total an endpoint returns can be a minimum. The provider kit reads a page past
+the end to keep testing each request's `COUNT`.

@@ -99,8 +99,35 @@ namespace Steverzag.QueryShaper.EntityFrameworkCore.Specification.Tests
 
 			Assert.Equal(memory.Columns, database.Columns);
 			Assert.Equal(memory.TotalCount, database.TotalCount);
+			Assert.Equal(memory.TotalCount, (await shaper.TableAsync(context.Scalars, request.PastTheEnd())).TotalCount);
 			Assert.NotEmpty(database.Rows);
 			Assert.Equal(Normalize(memory.Rows), Normalize(database.Rows));
+		}
+
+		/// <summary>Decision 163: with no count, every page has the same rows and knows whether another follows, in one query.</summary>
+		[Theory]
+		[InlineData("""{ "columns": ["Id", "Number"], "order": [{ "column": 1, "direction": "Descending" }] }""")]
+		[InlineData("""{ "columns": ["Id", "Number|Previous()", "Number|Next()"] }""")]
+		[InlineData("""{ "groupBy": ["Id"], "columns": ["Number|Sum()"], "having": [{ "field": "Count()", "condition": "GreaterThan", "value": 0 }] }""")]
+		public async Task WithNoCount_ThePagesAreTheSame(string json)
+		{
+			var request = JsonSerializer.Deserialize<TableRequest>(json, Web)!;
+			var shaper = Shaper();
+			await using var context = fixture.CreateContext();
+			var total = fixture.Scalars.Count;
+
+			for (var index = 1; index <= total + 1; index++)
+			{
+				var counted = await shaper.TableAsync(context.Scalars, request with { Page = new PageRequest(index, 1) });
+				var page = await shaper.TableAsync(context.Scalars, request with { Page = new PageRequest(index, 1) { CountMode = CountMode.None } });
+
+				Assert.True(counted.HasExactCount);
+				Assert.Equal(total, counted.TotalCount);
+				Assert.Equal(Normalize(counted.Rows), Normalize(page.Rows));
+				Assert.Equal(counted.HasNextPage, page.HasNextPage);
+				Assert.InRange(page.TotalCount, 0, total);
+				Assert.True(!page.HasExactCount || page.TotalCount == total);
+			}
 		}
 
 		/// <summary>Finding N27: a key that reads no row is computed in .NET, so its page by cursor has the one group too.</summary>

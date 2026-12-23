@@ -91,6 +91,18 @@ namespace Steverzag.QueryShaper.Tests.Requests
 		}
 
 		[Fact]
+		public void APagesCount_IsWrittenByName_AndExactByDefault()
+		{
+			Assert.Equal(CountMode.Exact, Bind("""{ "page": { "size": 5 } }""").Page!.CountMode);
+			Assert.Equal(CountMode.None, Bind("""{ "page": { "size": 5, "countMode": "none" } }""").Page!.CountMode);
+			Assert.Equal("$.page.countMode", Assert.Throws<JsonException>(() => Bind("""{ "page": { "countMode": 1 } }""")).Path);
+			Assert.Contains("'Some' is not a CountMode. Use one of: Exact, None.", Assert.Throws<JsonException>(() => Bind("""{ "page": { "countMode": "Some" } }""")).Message);
+
+			Assert.DoesNotContain("count", JsonSerializer.Serialize(new PageRequest(1, 5), JsonSerializerOptions.Web));
+			Assert.Contains("\"countMode\":\"None\"", JsonSerializer.Serialize(new PageRequest(1, 5) { CountMode = CountMode.None }, JsonSerializerOptions.Web));
+		}
+
+		[Fact]
 		public void TheDefaults_AreAndAndAscending()
 		{
 			var request = Bind("""

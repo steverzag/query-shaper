@@ -14,6 +14,11 @@ against and the Steverzag.QueryShaper range it depends on. Releases are tagged
 ### Added
 - A read that fails with `DataError.NestedAggregate` is a 400 that lists the request's uses of `$root`. Without one the app's own configuration
   caused it, and the provider's exception is thrown as before.
+- `PageAsync`, `TableAsync` and `PaginateAsync` take `page.countMode`: `None` never counts the rows (decision 163).
+
+### Changed
+- `PageAsync`, `TableAsync` and `PaginateAsync` read the rows first, and count them only when the page doesn't give the total: a page that isn't
+  full, or an empty page 1, is one query instead of two. The results are the same.
 
 ## [10.0.0] - 2026-12-18
 

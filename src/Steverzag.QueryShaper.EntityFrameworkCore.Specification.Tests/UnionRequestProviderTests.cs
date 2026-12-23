@@ -90,6 +90,7 @@ namespace Steverzag.QueryShaper.EntityFrameworkCore.Specification.Tests
 
 			Assert.Equal(memory.Columns, database.Columns);
 			Assert.Equal(memory.TotalCount, database.TotalCount);
+			Assert.Equal(memory.TotalCount, (await Shaper<DatabaseMomentSources>(context).WithContext(context).TableAsync(request.PastTheEnd())).TotalCount);
 			Assert.NotEmpty(database.Rows);
 			var unordered = request.Order.Count == 0 && request.GroupBy.Count > 0;
 			Assert.Equal(Normalize(memory.Rows, unordered), Normalize(database.Rows, unordered));

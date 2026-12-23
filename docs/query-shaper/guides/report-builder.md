@@ -84,8 +84,9 @@ built with the usual grammar:
   ordered. Order by a column it's computed from."), and so is using one inside an aggregate's argument
   (`Sum(Amount|Previous())`). A DTO map can't use them either.
 - **Reading.** `TableQuery.Rows` can't hold these values and throws `NotSupportedException` for such a table. A reader
-  for another provider uses `table.ForPage(page)`: count its `Count`, read its `Rows` (the page and the rows around
-  it), and pass both to `ToPage(rows, total)`. `TableAsync` does exactly that, for every table.
+  for another provider uses `table.ForPage(page)`: read its `Rows` (the page and the rows around it) and pass them to `TryToPage(rows, out var
+  result)`. If it returns `false`, the rows don't give the total: count its `Count`, and pass both to `ToPage(rows, total)`. `TableAsync`
+  does exactly that, for every table.
 
 ## In-memory functions
 

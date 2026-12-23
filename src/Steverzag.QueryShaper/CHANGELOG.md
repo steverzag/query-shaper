@@ -15,6 +15,11 @@ Depends on Steverzag.PropertySelectors `[1.1.0, 2.0.0)`.
 - `DataError.NestedAggregate`: the engine can't compute an aggregate of a group for each of its elements. A preset's `RecognizeDataError` returns it.
 - `QueryRequestException.SelectorCode` (decision 161): the kind of error in a selector (`UnknownProperty`, `Syntax`, …), for a client that acts on it
   or translates the message. `null` when the error isn't in a selector. A hidden member has the code of a missing one.
+- `page.countMode` in a request (`PageRequest.CountMode`, decision 163): `None` never counts the rows. One more row than the page is read, so
+  `HasNextPage` is still right, and `TotalCount` is the rows known so far.
+- `HasExactCount` on `Page<T>` and `TablePage`, and in their JSON: `false` only with `"countMode": "None"`, before the last page.
+- `TablePageQuery.TryToPage(rows, out page)`, for a reader for another provider: builds the page when its rows give the total, so `Count` needn't
+  run. Reading both and calling `ToPage(rows, total)` still works.
 
 ### Changed
 - A `search` on a type with no search configured is a 400 at `search` (decision 160), as it already was in a union. It was an
@@ -25,6 +30,8 @@ Depends on Steverzag.PropertySelectors `[1.1.0, 2.0.0)`.
 - In a database, `Count`, `LongCount`, `Sum` and `Average` of the distinct whole rows of a join or a union (`Distinct()|Count()`, `CountDistinct()`)
   are a 400 at their part. EF Core writes the `DISTINCT` into the aggregate, so they were a 500, or a wrong number with no error:
   `Distinct()|Sum(RepId)` added each value once. `Select(Name)|Distinct()|Count()` runs, as do `Distinct()|Take(2)|Count()` and `Distinct()|Max(Id)`.
+- `Page`, `Table` and `Paginate` read the rows first, and count them only when the page doesn't give the total: a page that isn't full, or an empty
+  page 1, is one query instead of two. The results are the same.
 
 ### Fixed
 - A table's column or key computed from an enum's number (`Status|ToInt() * 10`) is a number. EF Core read it as the enum, so its value could be `Won`

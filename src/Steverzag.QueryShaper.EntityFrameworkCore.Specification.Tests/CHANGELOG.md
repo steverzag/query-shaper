@@ -11,6 +11,8 @@ the EF family's tag, `queryshaper-entityframeworkcore-v<version>`.
 - `UnionRequestProviderTests` covers `$root` and `$` on the columns of a union.
 - `JoinRequestProviderTests` checks that counting, summing or averaging the distinct whole rows of a join or a union is refused.
 - Both cover a name after `First()`, `Last()` and `ElementAt()`, with and without such a row.
+- `TableRequestProviderTests` checks that a table read with no count has the same pages. The tests that compare a table with LINQ to objects also read
+  a page past the end, so each request's `COUNT` still runs in the database.
 
 ## [10.0.0] - 2026-12-18
 

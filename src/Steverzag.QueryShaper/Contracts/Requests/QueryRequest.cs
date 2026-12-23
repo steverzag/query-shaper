@@ -67,5 +67,12 @@ namespace Steverzag.QueryShaper
 		/// </summary>
 		[System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
 		public string? After { get; init; }
+
+		/// <summary>
+		/// Whether to count all the rows. <see cref="CountMode.Exact"/> by default; <see cref="CountMode.None"/> saves the count, which
+		/// can cost more than the page on a large table. An endpoint that pages by cursor never counts, and ignores it.
+		/// </summary>
+		[System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+		public CountMode CountMode { get; init; }
 	}
 }

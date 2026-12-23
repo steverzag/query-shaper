@@ -27,6 +27,7 @@ namespace Steverzag.QueryShaper.EntityFrameworkCore.Specification.Tests
 			Assert.NotEmpty(expected.Rows);
 			Assert.Equal(expected.Rows, actual.Rows);
 			Assert.Equal(expected.TotalCount, actual.TotalCount);
+			Assert.Equal(expected.TotalCount, (await Shaper(fixture.Preset).TableAsync(database, request.PastTheEnd())).TotalCount);
 		}
 
 		[Fact]

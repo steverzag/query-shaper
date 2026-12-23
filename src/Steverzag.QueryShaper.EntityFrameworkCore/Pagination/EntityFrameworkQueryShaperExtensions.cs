@@ -68,8 +68,8 @@ namespace Steverzag.QueryShaper
 
 		/// <summary>
 		/// Applies a table request as <see cref="IQueryShaper.QueryTable{T}"/> does, with the entity's primary key as the
-		/// fallback order of a table without <c>groupBy</c>, then counts the rows and reads one page of them, in two async
-		/// queries. A request with no page gets page 1 at the default size.
+		/// fallback order of a table without <c>groupBy</c>, then reads one page of the rows, and counts them unless the
+		/// page gives the total or the request asks for no count. A request with no page gets page 1 at the default size.
 		/// </summary>
 		/// <remarks>
 		/// The primary key breaks ties after the request's order, or orders the rows alone, when no default order is
@@ -99,9 +99,8 @@ namespace Steverzag.QueryShaper
 			var read = shaper.QueryTable(source, request, request.GroupBy.Count > 0 ? null : PrimaryKeyOrder.For(source)).ForPage(page);
 			return await DataErrorGuard.Guard(shaper, error => DataErrorHint.Hint(request, error), async () =>
 			{
-				var total = await read.Count.CountAsync(cancellationToken).ConfigureAwait(false);
 				var rows = await read.Rows.ToListAsync(cancellationToken).ConfigureAwait(false);
-				return read.ToPage(rows, total);
+				return read.TryToPage(rows, out var result) ? result : read.ToPage(rows, await read.Count.CountAsync(cancellationToken).ConfigureAwait(false));
 			}, typeof(T)).ConfigureAwait(false);
 		}
 
@@ -135,13 +134,13 @@ namespace Steverzag.QueryShaper
 			var read = (await DataErrorGuard.Guard(shaper, error => DataErrorHint.Hint(request, error), () => shaper.QueryTableAsync(request, PrimaryKeyOrder.For, cancellationToken).AsTask()).ConfigureAwait(false)).ForPage(page);
 			if (read.Rows.Provider is not IAsyncQueryProvider)
 			{
-				return read.ToPage([.. read.Rows], read.Count.Count());
+				object?[][] rows = [.. read.Rows];
+				return read.TryToPage(rows, out var result) ? result : read.ToPage(rows, read.Count.Count());
 			}
 			return await DataErrorGuard.Guard(shaper, error => DataErrorHint.Hint(request, error), async () =>
 			{
-				var total = await read.Count.CountAsync(cancellationToken).ConfigureAwait(false);
 				var rows = await read.Rows.ToListAsync(cancellationToken).ConfigureAwait(false);
-				return read.ToPage(rows, total);
+				return read.TryToPage(rows, out var result) ? result : read.ToPage(rows, await read.Count.CountAsync(cancellationToken).ConfigureAwait(false));
 			}).ConfigureAwait(false);
 		}
 

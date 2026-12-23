@@ -173,7 +173,7 @@ namespace Steverzag.QueryShaper.Tests.Pagination
 
 			var json = System.Text.Json.JsonSerializer.Serialize(page, new System.Text.Json.JsonSerializerOptions(System.Text.Json.JsonSerializerDefaults.Web));
 
-			Assert.Equal("""{"items":[5,6],"pageIndex":3,"pageSize":2,"totalCount":7,"totalPages":4,"hasPreviousPage":true,"hasNextPage":true}""", json);
+			Assert.Equal("""{"items":[5,6],"pageIndex":3,"pageSize":2,"totalCount":7,"hasExactCount":true,"totalPages":4,"hasPreviousPage":true,"hasNextPage":true}""", json);
 		}
 
 		[Fact]

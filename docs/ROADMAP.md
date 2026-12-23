@@ -2834,7 +2834,7 @@ which blocks nobody, and W2, a second step inside W3's package.
 |---|---|---|---|
 | 1 | **W6** Release automation ✅ (built 2026-12-23) | several packages go out in order, with a minimum version to raise: test, pack and publish on a tag | |
 | 2 | **W3** ASP.NET Core package: not built (decision 162, 2026-12-23) | every app copies the sample's error handling; the docs and the sample now have one complete handler to copy | |
-| 3 | **W4** Optional page count | every page runs a `COUNT`, which can be the slow part on a large table | what `TotalCount` is when it's skipped. Proposed: it stays an `int`, with a separate flag that says whether there is a count |
+| 3 | **W4** Optional page count ✅ (decision 163, built 2026-12-23) | every page ran a `COUNT`, which can be the slow part on a large table | |
 | 4 | **W5** Case-insensitive filters | `Contains` is case-sensitive on PostgreSQL, and a request can't change it | who sets it. Proposed: the app sets the default and a request can override it |
 | 5 | **W1** Observability | an app can't tell which report is slow or which requests are rejected | |
 
@@ -2856,9 +2856,13 @@ following minor version.
   - Instead: `errors.md` has one complete handler, for a `QueryRequestException` and for a body that doesn't bind, and the sample uses
     it. The sample answered 500 to a request with no body.
   - Look at it again if W2 needs an ASP.NET Core package.
-- [ ] **W4. Control over the paging count.** `Page<T>` always runs a `COUNT`, and `TotalCount` is an `int`. Let a
+- [x] **W4. Control over the paging count** (decision 163, 2026-12-23). `Page<T>` always ran a `COUNT`, and `TotalCount` is an `int`. Let a
   request ask for no count, an exact one or an estimate (see "Other SQL-level options" under Query optimization). A
   `long` count is breaking: a 2.0 item.
+  - [x] The count is skipped when the page's rows give the total. `"countMode": "None"` never counts, and `hasExactCount` says whether the
+    total is exact.
+  - [ ] Turned down for now: estimates. Possible later on the same contract: counting up to a limit ("1000+").
+  - [ ] 2.0: `TotalCount` as a nullable (`null` when not counted), and `long`.
 - [ ] **W5. Case-insensitive filters.** The base search has `CaseSensitive` and `IgnoreAccents`; filters follow the
   database collation, so on PostgreSQL `Contains` is case-sensitive with no way out per request.
 - [ ] **W6. Release automation.** CI builds and tests on Ubuntu only: no pack-and-publish workflow on a tag, no

@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using System.Linq.Expressions;
 namespace Steverzag.QueryShaper
 {
@@ -66,9 +67,8 @@ namespace Steverzag.QueryShaper
 		/// <example>
 		/// <code>
 		/// var read = table.ForPage(page);
-		/// var total = await read.Count.CountAsync(ct);
 		/// var rows = await read.Rows.ToListAsync(ct);
-		/// return read.ToPage(rows, total);
+		/// return read.TryToPage(rows, out var result) ? result : read.ToPage(rows, await read.Count.CountAsync(ct));
 		/// </code>
 		/// </example>
 		public TablePageQuery ForPage(PageRequest page)
@@ -79,13 +79,15 @@ namespace Steverzag.QueryShaper
 
 			if (!PaginationGuard.TryGetSkip(page.Index, size, out var skip))
 			{
-				return new TablePageQuery(this, Countable(_rows), _rows.Take(0), page.Index, size, 0, _inMemory);
+				return new TablePageQuery(this, Countable(_rows), _rows.Take(0), page, PageWindow.Unreachable, 0, _inMemory);
 			}
 			var from = Math.Max(0, skip - (_inMemory?.Before ?? 0));
 			var lead = skip - from;
-			var take = size + lead + (_inMemory?.After ?? 0);
-			var window = from == 0 ? _rows.Take(take) : _rows.Skip(from).Take(take);
-			return new TablePageQuery(this, Countable(_rows), window, page.Index, size, lead, _inMemory);
+			// With no count, at least one row after the page is read, which says whether a page follows.
+			var after = Math.Max(_inMemory?.After ?? 0, page.CountMode == CountMode.None ? 1 : 0);
+			var window = new PageWindow(from, (int)Math.Min(int.MaxValue, (long)size + lead + after));
+			var rows = from == 0 ? _rows.Take(window.Take) : _rows.Skip(from).Take(window.Take);
+			return new TablePageQuery(this, Countable(_rows), rows, page, window, lead, _inMemory);
 		}
 
 		private static IQueryable<object?[]> Countable(IQueryable<object?[]> rows)
@@ -110,24 +112,28 @@ namespace Steverzag.QueryShaper
 	}
 
 	/// <summary>
-	/// What to read for one page of a table, as <see cref="TableQuery.ForPage"/> returns it: count <see cref="Count"/>,
-	/// read <see cref="Rows"/>, and pass both to <see cref="ToPage"/>.
+	/// What to read for one page of a table, as <see cref="TableQuery.ForPage"/> returns it: read <see cref="Rows"/> and pass them to
+	/// <see cref="TryToPage"/>; if it returns <see langword="false"/>, count <see cref="Count"/> and pass both to <see cref="ToPage"/>.
 	/// </summary>
 	public sealed class TablePageQuery
 	{
 		private readonly TableQuery _table;
 		private readonly int _pageIndex;
 		private readonly int _pageSize;
+		private readonly CountMode _countMode;
+		private readonly PageWindow _window;
 		private readonly int _lead;
 		private readonly InMemoryTable? _inMemory;
 
-		internal TablePageQuery(TableQuery table, IQueryable<object?[]> count, IQueryable<object?[]> rows, int pageIndex, int pageSize, int lead, InMemoryTable? inMemory)
+		internal TablePageQuery(TableQuery table, IQueryable<object?[]> count, IQueryable<object?[]> rows, PageRequest page, PageWindow window, int lead, InMemoryTable? inMemory)
 		{
 			_table = table;
 			Count = count;
 			Rows = rows;
-			_pageIndex = pageIndex;
-			_pageSize = pageSize;
+			_pageIndex = page.Index;
+			_pageSize = PaginationGuard.RequireSize(page);
+			_countMode = page.CountMode;
+			_window = window;
 			_lead = lead;
 			_inMemory = inMemory;
 		}
@@ -136,10 +142,26 @@ namespace Steverzag.QueryShaper
 		public IQueryable<object?[]> Count { get; }
 
 		/// <summary>
-		/// The rows to read: the page, and around it the rows a column that reads neighbor rows needs. Without such a
-		/// column, just the page.
+		/// The rows to read: the page, and around it the rows a column that reads neighbor rows needs. With
+		/// <see cref="CountMode.None"/>, also the row after the page, if there is one.
 		/// </summary>
 		public IQueryable<object?[]> Rows { get; }
+
+		/// <summary>
+		/// Builds the page from its rows alone, when it needs no count: the rows that came back give the total, since they end
+		/// before the page does, or the request asked for no count (<see cref="CountMode.None"/>).
+		/// </summary>
+		/// <param name="rows">All of <see cref="Rows"/>, as read.</param>
+		/// <param name="page">The page, or <see langword="null"/> when the rows have to be counted.</param>
+		/// <returns>Whether the page was built. If not, count <see cref="Count"/> and call <see cref="ToPage"/>.</returns>
+		/// <exception cref="ArgumentNullException"><paramref name="rows"/> is <see langword="null"/>.</exception>
+		public bool TryToPage(IReadOnlyList<object?[]> rows, [NotNullWhen(true)] out TablePage? page)
+		{
+			ArgumentNullException.ThrowIfNull(rows);
+			var total = _window.Total(rows.Count);
+			page = total is null && _countMode != CountMode.None ? null : Build(rows, total ?? _window.AtLeast(rows.Count), total is not null);
+			return page is not null;
+		}
 
 		/// <summary>Builds the page from what was read.</summary>
 		/// <param name="rows">All of <see cref="Rows"/>, as read.</param>
@@ -151,7 +173,11 @@ namespace Steverzag.QueryShaper
 		{
 			ArgumentNullException.ThrowIfNull(rows);
 			ArgumentOutOfRangeException.ThrowIfNegative(totalCount);
+			return Build(rows, totalCount, hasExactCount: true);
+		}
 
+		private TablePage Build(IReadOnlyList<object?[]> rows, int totalCount, bool hasExactCount)
+		{
 			IEnumerable<object?[]> items;
 			if (_inMemory is null)
 			{
@@ -163,7 +189,7 @@ namespace Steverzag.QueryShaper
 				var end = Math.Min(read.Length, _lead + _pageSize);
 				items = [.. Enumerable.Range(_lead, Math.Max(0, end - _lead)).Select(i => _inMemory.Compute(read, i))];
 			}
-			return new TablePage(_table.Columns, new Page<object?[]>(items, totalCount, _pageIndex, _pageSize));
+			return new TablePage(_table.Columns, new Page<object?[]>(items, totalCount, _pageIndex, _pageSize, hasExactCount));
 		}
 	}
 }

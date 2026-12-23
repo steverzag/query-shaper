@@ -66,10 +66,10 @@ For one order that needs the other end, a client can coalesce its field to a val
 | | By number (`Page`, `Table`) | By cursor (`CursorPage`, `CursorTable`) |
 |---|---|---|
 | A page is | `index` and `size` | `size` and `after` |
-| Reads | a count and the rows: two queries | `size + 1` rows: one query |
+| Reads | the rows, and a count when they don't give the total: one or two queries | `size + 1` rows: one query |
 | A deep page | reads and discards every earlier row | starts right after the last row, through an index |
 | Rows added between calls | a row can repeat or be missed | no row repeats or is missed |
-| Total count | yes | no |
+| Total count | yes, or a minimum with [`"countMode": "None"`](../reference/requests.md#totals-without-a-count) | no |
 | Good for | grids that jump to "page 7 of 40" | infinite scroll, feeds, exports, syncs |
 
 The mode is the endpoint's choice, by the method it calls. See [cursor paging](../guides/cursor-paging.md).
