@@ -28,8 +28,8 @@
 
     <EnablePackageValidation>true</EnablePackageValidation>
     <!-- The last published version of each line: the core's, and the EF family's (the kit included). -->
-    <PackageValidationBaselineVersion>1.0.0</PackageValidationBaselineVersion>
-    <PackageValidationBaselineVersion Condition="$(MSBuildProjectName.StartsWith('Steverzag.QueryShaper.EntityFrameworkCore'))">10.0.0</PackageValidationBaselineVersion>
+    <PackageValidationBaselineVersion>1.1.0</PackageValidationBaselineVersion>
+    <PackageValidationBaselineVersion Condition="$(MSBuildProjectName.StartsWith('Steverzag.QueryShaper.EntityFrameworkCore'))">10.1.0</PackageValidationBaselineVersion>
   </PropertyGroup>
 
   <PropertyGroup Condition="'$(GITHUB_ACTIONS)' == 'true'">
