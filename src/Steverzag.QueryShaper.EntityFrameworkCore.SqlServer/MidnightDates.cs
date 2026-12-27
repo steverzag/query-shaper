@@ -18,15 +18,30 @@ namespace Steverzag.QueryShaper.EntityFrameworkCore
 		[
 			"ToTimeOnly",
 			SelectorDefaults.DateAddHours, SelectorDefaults.DateAddMinutes, SelectorDefaults.DateAddSeconds, SelectorDefaults.DateAddMilliseconds,
-			SelectorDefaults.DateDiffDays, SelectorDefaults.DateDiffHours, SelectorDefaults.DateDiffMinutes, SelectorDefaults.DateDiffSeconds,
-			SelectorDefaults.DateDiffWeeks, SelectorDefaults.DateDiffMonths, SelectorDefaults.DateDiffYears,
+			SelectorDefaults.DateDiffMonths, SelectorDefaults.DateDiffYears,
+		];
+
+		private static readonly string[] Differences =
+		[
+			SelectorDefaults.DateDiffDays, SelectorDefaults.DateDiffHours, SelectorDefaults.DateDiffMinutes, SelectorDefaults.DateDiffSeconds, SelectorDefaults.DateDiffWeeks,
 		];
 
 		private static readonly MethodInfo FromParts = typeof(SqlServerDbFunctionsExtensions).GetMethod(nameof(SqlServerDbFunctionsExtensions.DateTime2FromParts),
 			[typeof(DbFunctions), typeof(int), typeof(int), typeof(int), typeof(int), typeof(int), typeof(int), typeof(int), typeof(int)])!;
 
 		public static SelectorPolicy AsDateTimes(SelectorPolicy policy)
-			=> Functions.Aggregate(policy, (current, name) => current.RewriteBuiltIn(name, _ => true, Instance.Visit));
+			=> Differences.Aggregate(
+				Functions.Aggregate(policy, (current, name) => current.RewriteBuiltIn(name, _ => true, Instance.Visit)),
+				(current, name) => current.RewriteBuiltIn(name, _ => true, StartOfDifference.Instance.Visit));
+
+		// SqlServerPresets adds the whole minutes to the start, so only the start needs a time. DATEDIFF takes a date as the end, and that's faster.
+		private sealed class StartOfDifference : ExpressionVisitor
+		{
+			public static readonly StartOfDifference Instance = new();
+
+			protected override Expression VisitBinary(BinaryExpression node)
+				=> node.NodeType == ExpressionType.Subtract ? node.Update(node.Left, node.Conversion, MidnightDates.Instance.Visit(node.Right)) : base.VisitBinary(node);
+		}
 
 		protected override Expression VisitMember(MemberExpression node)
 		{

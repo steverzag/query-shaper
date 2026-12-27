@@ -1,4 +1,5 @@
 using System.Text.Json;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Steverzag.PropertySelectors;
 using Steverzag.QueryShaper;
@@ -241,11 +242,33 @@ namespace Steverzag.ProviderTests
 		[InlineData("At.Date|AddSeconds(5)|ToTimeOnly()")]
 		[InlineData("At.Date|AddMilliseconds(5)")]
 		[InlineData("At.Date|DiffDays(DateTime(\"2026-01-01T06:00:00\"))")]
+		[InlineData("AtOffset.Date|DiffHours(DateTime(\"2026-01-01T06:00:00\"))")]
+		[InlineData("At.Date|DiffMinutes(DateTime(\"2026-01-01T06:00:00\"))")]
+		[InlineData("At.Date|DiffSeconds(DateTime(\"2026-01-01T06:00:00\"))")]
+		[InlineData("At.Date|DiffWeeks(DateTime(\"2026-01-01T06:00:00\"))")]
+		[InlineData("DateTime(\"2026-01-01T06:00:00\")|DiffHours(At.Date)")]
+		[InlineData("At|DiffSeconds(MaybeAt.Date)|Round(3)")]
+		[InlineData("MaybeAt.Date|DiffMinutes(At)|Round(3)")]
+		[InlineData("MaybeAt.Date|AddDays(1)|DiffDays(At.Date|AddDays(2))")]
 		[InlineData("At.Date|DiffDays(MaybeAtOffset.Date)")]
 		[InlineData("At.Date|DiffHours(AtOffset.Date)")]
 		[InlineData("AtOffset.Date|DiffMonths(DateTime(\"2020-03-15T00:00:00\"))")]
 		[InlineData("MaybeAt.Date|DiffYears(DateTime(\"2020-03-15T00:00:00\"))")]
 		public async Task TheTimeOfADate_IsMidnight(string selector) => await CheckEverywhere(selector);
+
+		/// <summary>Building the midnight takes longer, so it's only where a time is added.</summary>
+		[Theory]
+		[InlineData("At.Date|DiffDays(DateTime(\"2026-01-01T06:00:00\"))", false)]
+		[InlineData("At.Date|DiffHours(DateTime(\"2026-01-01T06:00:00\"))", false)]
+		[InlineData("At|DiffHours(At.Date)", true)]
+		public void OnlyTheStartOfADifference_IsBuilt(string selector, bool built)
+		{
+			using var context = _fixture.CreateContext();
+
+			var sql = _fixture.Shaper.Query(context.Moments, new QueryRequest { Order = [new(selector)] }).ToQueryString();
+
+			Assert.Equal(built, sql.Contains("DATETIME2FROMPARTS", StringComparison.Ordinal));
+		}
 
 		/// <summary>The column is a <c>time</c>, which holds less than a day.</summary>
 		[Theory]

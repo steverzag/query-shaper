@@ -116,14 +116,22 @@ namespace Steverzag.QueryShaper.Tests.Requests
 			Assert.Equal(day, Page("""{ "columns": ["Text|ParseDate(\"yyyy-MM-dd'T'HH:mm:ssK\")"] }""", text).Rows[0][0]);
 		}
 
+		/// <summary>The instant is out of a date's range, so the offset can't be read.</summary>
+		[Theory]
+		[InlineData("0001-01-01T00:00:00+05:00", 1)]
+		[InlineData("9999-12-31T23:59:59-05:00", 9999)]
+		public void ParseDate_AtTheEndsOfTheCalendar_IsStillADate(string text, int year)
+			=> Assert.Equal(year, ((DateOnly)Page("""{ "columns": ["Text|ParseDate()"] }""", text).Rows[0][0]!).Year);
+
 		[Fact]
 		public void ParseDate_ReadsTheFirstAndTheLastDay_AndATimeAsToday()
 		{
+			var before = DateOnly.FromDateTime(DateTime.Now);
 			var rows = Page("""{ "columns": ["Text|ParseDate()"] }""", "0001-01-01", "9999-12-31 23:59:59", "17:30").Rows;
 
 			Assert.Equal(DateOnly.MinValue, rows[0][0]);
 			Assert.Equal(DateOnly.MaxValue, rows[1][0]);
-			Assert.InRange((DateOnly)rows[2][0]!, DateOnly.FromDateTime(DateTime.Now).AddDays(-1), DateOnly.FromDateTime(DateTime.Now));
+			Assert.InRange((DateOnly)rows[2][0]!, before, DateOnly.FromDateTime(DateTime.Now));
 		}
 
 		[Fact]
