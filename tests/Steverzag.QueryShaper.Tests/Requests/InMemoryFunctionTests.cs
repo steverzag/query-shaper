@@ -225,6 +225,33 @@ namespace Steverzag.QueryShaper.Tests.Requests
 			Assert.DoesNotContain("Unknown function", exception.Detail);
 		}
 
+		// PropertySelectors has its own Format since 1.2.0, which no database runs: only QueryShaper's can answer.
+		[Theory]
+		[InlineData("""{ "filters": [{ "field": "Quantity|Format(\"0000\")", "condition": "Equals", "value": "0100" }], "columns": ["Id"] }""", "filters")]
+		[InlineData("""{ "groupBy": ["Quantity|Format(\"0000\")"], "columns": ["Count()"] }""", "groupBy")]
+		[InlineData("""{ "groupBy": ["IsActive"], "columns": ["Count()"], "having": [{ "field": "Sum(Quantity)|Format(\"0000\")", "condition": "Equals", "value": "0100" }] }""", "having")]
+		public void Format_WhereTheDatabaseRunsIt_IsA400(string json, string path)
+		{
+			using var context = Database.CreateContext();
+
+			var exception = Assert.Throws<QueryRequestException>(() => Shaper().Table(context.Products, Bind(json)));
+
+			Assert.StartsWith(path, exception.Path);
+			Assert.Equal(SelectorErrorCode.FunctionNotAvailable, exception.SelectorCode);
+			Assert.Contains("'Format'", exception.Detail);
+		}
+
+		[Fact]
+		public void Format_IsCompletedOnlyInColumns_AndIsOnlyQueryShapers()
+		{
+			var shaper = Shaper();
+
+			Assert.DoesNotContain(shaper.Complete<Sale>("Amount|").Functions, match => match.Function.Name == "Format");
+			var matches = shaper.CompleteWithInMemory<Sale>("Amount|").Functions.Where(match => match.Function.Name == "Format").ToList();
+			Assert.NotEmpty(matches);
+			Assert.All(matches, match => Assert.Equal(QueryShaperFunctions.InMemory, match.Set));
+		}
+
 		[Fact]
 		public void InAnAggregatesArgument_ItIsRejected()
 		{

@@ -6,6 +6,17 @@ the EF family's tag, `queryshaper-entityframeworkcore-v<version>`.
 
 ## [Unreleased]
 
+### Changed
+- With PropertySelectors `1.3.0`, the preset hides what doesn't translate: `ToTimeOnly()`, `ToDateOnly()` on a `DateTimeOffset` and `ToText()` on a
+  `DayOfWeek`. The text of a `Guid` is in lowercase, as in .NET, so a filter on it finds its rows.
+- `<`, `<=`, `>` and `>=` between two `TimeSpan` or two `DateTimeOffset` values are hidden. In a filter or an order they were a 500; in a table's columns they ran in memory,
+  and are now a 400 too.
+
+### Fixed
+- `In` and `NotIn` on a `DateTimeOffset`, and the function `In`, are a 400, as `Equals` and `NotEquals` already were. SQLite compared the stored text, so
+  `In` missed a row stored at an offset other than UTC, and `NotIn` returned it.
+- `Join("-", Name)`, with one value, was a 500 outside a table's columns.
+
 ## [10.1.0] - 2026-12-23
 
 Built against `Microsoft.EntityFrameworkCore.Sqlite` 10.0.15 on `net10.0`; depends on

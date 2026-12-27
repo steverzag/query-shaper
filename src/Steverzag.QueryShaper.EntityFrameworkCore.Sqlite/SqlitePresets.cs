@@ -23,6 +23,11 @@ namespace Steverzag.QueryShaper.EntityFrameworkCore
 			SelectorDefaults.DateAddMinutes, SelectorDefaults.DateAddSeconds, SelectorDefaults.DateAddMilliseconds,
 		];
 
+		// PropertySelectors 1.3.0's; by name, so the preset also works with 1.2.0, which doesn't have it.
+		private const string ToTimeOnly = "ToTimeOnly";
+
+		private static readonly HashSet<string> Comparisons = ["<", "<=", ">", ">="];
+
 		private static readonly string[] DecimalMath =
 		[
 			SelectorDefaults.MathRound, SelectorDefaults.MathCeiling, SelectorDefaults.MathFloor, SelectorDefaults.MathTruncate,
@@ -41,12 +46,15 @@ namespace Steverzag.QueryShaper.EntityFrameworkCore
 		/// members than the other providers, and none of <see cref="DateTimeOffset"/>, <see cref="TimeOnly"/> or
 		/// <see cref="TimeSpan"/>. It can't sort <see cref="ulong"/>, <see cref="DateTimeOffset"/> or <see cref="TimeSpan"/>.
 		/// On <see cref="DateTimeOffset"/>, stored as text, the four comparisons don't translate and
-		/// <see cref="FilterCondition.Equals"/> / <see cref="FilterCondition.NotEquals"/> compare the text, missing the same
-		/// instant stored at another offset, so all six are refused, as are <c>Diff…</c> and the <c>Add…</c> functions.
+		/// <see cref="FilterCondition.Equals"/>, <see cref="FilterCondition.NotEquals"/>, <see cref="FilterCondition.In"/> and
+		/// <see cref="FilterCondition.NotIn"/> compare the text, missing the same instant stored at another offset, so all eight are
+		/// refused, as are the function <c>In</c>, <c>Diff…</c> and the <c>Add…</c> functions.
 		/// <c>Diff…</c> on a <see cref="DateTime"/> runs on ticks read through <c>julianday()</c>, accurate to about a
 		/// millisecond. <c>Round</c>, <c>Ceiling</c>, <c>Floor</c>, <c>Truncate</c> and the casts to an integer on a
 		/// <see cref="decimal"/>, stored as text, run in <see cref="double"/>. It can't fold accents, so a shaper with a search
-		/// that ignores them fails to start. <c>Take</c> and <c>Skip</c> refuse a count read from the row.
+		/// that ignores them fails to start. <c>ToTimeOnly</c>, <c>ToDateOnly</c> on a <see cref="DateTimeOffset"/>, <c>ToText</c> on
+		/// a <see cref="DayOfWeek"/> and the operators <c>&lt;</c>, <c>&lt;=</c>, <c>&gt;</c> and <c>&gt;=</c> on a <see cref="TimeSpan"/> or a <see cref="DateTimeOffset"/> don't translate, so they're hidden. The
+		/// text of a <see cref="Guid"/> is in lowercase, as in .NET. <c>Take</c> and <c>Skip</c> refuse a count read from the row.
 		/// </summary>
 		public static QueryPreset Default { get; } = new()
 		{
@@ -55,7 +63,8 @@ namespace Steverzag.QueryShaper.EntityFrameworkCore
 					d => d.Date, d => d.DayOfWeek, d => d.DayOfYear)
 				.Only<DateOnly>(d => d.Year, d => d.Month, d => d.Day, d => d.DayOfWeek, d => d.DayOfYear, d => d.DayNumber)
 				.Except((type, _) => type == typeof(DateTimeOffset) || type == typeof(TimeOnly) || type == typeof(TimeSpan))
-				.ExceptFunctions(f => f.IsBuiltIn && f.PipedType == typeof(DateTimeOffset) && (DateDifferences.Contains(f.Name) || DateAdds.Contains(f.Name)))),
+				.ExceptFunctions(f => f.IsBuiltIn && f.PipedType == typeof(DateTimeOffset) && (DateDifferences.Contains(f.Name) || DateAdds.Contains(f.Name)))
+				.ExceptFunctions(DoesNotTranslate)),
 			UnsortableTypes = new[] { typeof(ulong), typeof(DateTimeOffset), typeof(TimeSpan) }.ToFrozenSet(),
 			UnsupportedConditions = new UnsupportedCondition[]
 			{
@@ -65,10 +74,19 @@ namespace Steverzag.QueryShaper.EntityFrameworkCore
 				new(typeof(DateTimeOffset), FilterCondition.GreaterThanOrEqual),
 				new(typeof(DateTimeOffset), FilterCondition.LessThan),
 				new(typeof(DateTimeOffset), FilterCondition.LessThanOrEqual),
+				new(typeof(DateTimeOffset), FilterCondition.In),
+				new(typeof(DateTimeOffset), FilterCondition.NotIn),
 			}.ToFrozenSet(),
 			FoldAccents = null,
 			RecognizeDataError = DataErrorOf,
 		};
+
+		// EF Core runs these in a table's columns only, in memory: in a filter, an order or a key they fail. In on a DateTimeOffset runs,
+		// but compares the stored text, so it misses the same instant at another offset.
+		private static bool DoesNotTranslate(FunctionContext f) => f.IsBuiltIn && (f.Name == ToTimeOnly
+			|| (f.Name is SelectorDefaults.ToDateOnly or SelectorDefaults.In && f.PipedType == typeof(DateTimeOffset))
+			|| (f.Name == SelectorDefaults.ToText && f.PipedType == typeof(DayOfWeek))
+			|| (Comparisons.Contains(f.Name) && (f.PipedType == typeof(TimeSpan) || f.PipedType == typeof(DateTimeOffset))));
 
 		// SQLite reports these with its general error code, so only the message tells them apart.
 		private static DataError? DataErrorOf(Exception exception) => exception is not Microsoft.Data.Sqlite.SqliteException { SqliteErrorCode: 1 } ? null
@@ -87,7 +105,7 @@ namespace Steverzag.QueryShaper.EntityFrameworkCore
 				policy = policy.RewriteBuiltIn(name, _ => true, DecimalMathAsDouble.Instance.Visit);
 			foreach (var name in DateDifferences)
 				policy = policy.RewriteBuiltIn(name, type => type == typeof(DateTime), DateDifference.Instance.Visit);
-			return policy;
+			return GuidText.InLowercase(policy);
 		}
 
 		// Whether a Take or Skip has a count that reads the row: SQLite's LIMIT and OFFSET can't name a column.

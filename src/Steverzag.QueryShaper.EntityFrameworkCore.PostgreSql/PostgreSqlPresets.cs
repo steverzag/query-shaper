@@ -20,13 +20,15 @@ namespace Steverzag.QueryShaper.EntityFrameworkCore
 		private static SelectorPolicy OneDateTimeMemberDeep { get; } = SelectorPolicy.All
 			.Except(context => context.SourceType is { } source && DateTimeTypes.Contains(source) && DateTimeTypes.Contains(context.Type))
 			.Except((type, _) => type == typeof(Guid) || type == typeof(decimal))
-			.ExceptFunctions(f => f.IsBuiltIn && f.Name == SelectorDefaults.FilterDistinctBy);
+			.ExceptFunctions(f => f.IsBuiltIn && f.Name == SelectorDefaults.FilterDistinctBy)
+			// PostgreSQL has a date's day of the week as a number, so its text would be "5", not "Friday".
+			.ExceptFunctions(f => f.IsBuiltIn && f.Name == SelectorDefaults.ToText && f.PipedType == typeof(DayOfWeek));
 
 		/// <summary>
 		/// The PostgreSQL preset. Members: one date or time member deep, members of all five date and time types. It sorts
 		/// every type and runs every condition. <c>Round</c> on a <see cref="double"/> runs in <c>numeric</c>, which has
 		/// <c>round(numeric, int)</c>; like every database's <c>ROUND</c>, it rounds a half away from zero. <c>Max</c> and <c>Min</c> of a <see cref="bool"/> run over 1 and 0, and of a
-		/// <see cref="Guid"/> are a request error. Accents are folded with <c>unaccent()</c>, so the database needs the
+		/// <see cref="Guid"/> are a request error. <c>ToText</c> on a <see cref="DayOfWeek"/> is hidden: it would give the number. Accents are folded with <c>unaccent()</c>, so the database needs the
 		/// <c>unaccent</c> extension for a search that ignores accents. A <see cref="DateTime"/> filter value is sent as the kind its
 		/// field needs (<see cref="QueryPreset.DateTimeKindOf"/>); for a column, <c>MappedOnly</c> reads which from the model. A date past the year 9999, which PostgreSQL holds and .NET can't
 		/// read, is a <see cref="DataError.DateOutOfRange"/>.

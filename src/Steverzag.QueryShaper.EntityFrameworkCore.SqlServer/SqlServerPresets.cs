@@ -22,6 +22,9 @@ namespace Steverzag.QueryShaper.EntityFrameworkCore
 			SelectorDefaults.DateDiffWeeks, SelectorDefaults.DateDiffMonths, SelectorDefaults.DateDiffYears,
 		];
 
+		// PropertySelectors 1.3.0's; by name, so the preset also works with 1.2.0, which doesn't have it.
+		private const string TimeSpanLiteral = "TimeSpan";
+
 		private static readonly Expression EfFunctions = Expression.Property(null, typeof(EF), nameof(EF.Functions));
 
 		private static readonly MethodInfo Collate = typeof(RelationalDbFunctionsExtensions)
@@ -41,12 +44,14 @@ namespace Steverzag.QueryShaper.EntityFrameworkCore
 		/// microseconds), and on a <see cref="DateTimeOffset"/> <c>DiffMonths</c> / <c>DiffYears</c> read its parts
 		/// <c>AT TIME ZONE 'UTC'</c>. <c>Max</c> and <c>Min</c> of a <see cref="bool"/> run over 1 and 0. Accents are folded with the <see cref="AccentInsensitiveCollation"/> collation. Decimal
 		/// values are written into the query (<see cref="SelectorPolicy.InlineValuesOf"/>): SQL Server would round a decimal
-		/// parameter to the scale EF gives it, such as <c>decimal(18,2)</c>.
+		/// parameter to the scale EF gives it, such as <c>decimal(18,2)</c>. A <see cref="TimeSpan"/> is stored as <c>time</c>, so a
+		/// literal below zero or of 24 hours or more is refused. The text of a <see cref="Guid"/> is in lowercase, as in .NET.
 		/// </summary>
 		public static QueryPreset Default { get; } = new()
 		{
 			Policy = DateDifferences.Aggregate(
-				CommonRewrites.Add(OneDateTimeMemberDeep)
+				GuidText.InLowercase(CommonRewrites.Add(OneDateTimeMemberDeep))
+					.RewriteBuiltIn(TimeSpanLiteral, _ => true, WithinOneDay)
 					.RewriteBuiltIn(SelectorDefaults.FilterTake, _ => true, TakeAfterSkip)
 					.Only<DateTime>(d => d.Year, d => d.Month, d => d.Day, d => d.Hour, d => d.Minute, d => d.Second, d => d.Millisecond,
 						d => d.Microsecond, d => d.Nanosecond, d => d.Date, d => d.DayOfYear, d => d.TimeOfDay)
@@ -73,6 +78,21 @@ namespace Steverzag.QueryShaper.EntityFrameworkCore
 			SqlException { Number: 8124 } => DataError.AggregateReadsRoot,
 			// A decimal(38) the server computed and .NET's decimal can't hold.
 			SqlTypeException when !exception.Message.Contains(nameof(SqlDateTime), StringComparison.Ordinal) => DataError.Overflow,
+			_ => null,
+		};
+
+		// A TimeSpan is a time column. A literal past a day fails as a parameter, and as a constant EF Core writes it without its days or its sign.
+		private static Expression WithinOneDay(Expression built)
+			=> WrittenValue(built) is TimeSpan value && (value < TimeSpan.Zero || value >= TimeSpan.FromDays(1))
+				? throw new SelectorParseException($"'{TimeSpanLiteral}(\"{value:c}\")' is out of range: this database holds durations from 00:00:00 to under 24 hours.", TimeSpanLiteral)
+				: built;
+
+		// A literal is a constant, or a member of one when it's sent as a parameter.
+		private static object? WrittenValue(Expression literal) => literal switch
+		{
+			ConstantExpression constant => constant.Value,
+			MemberExpression { Expression: ConstantExpression { Value: { } holder }, Member: FieldInfo field } => field.GetValue(holder),
+			MemberExpression { Expression: ConstantExpression { Value: { } holder }, Member: PropertyInfo property } => property.GetValue(holder),
 			_ => null,
 		};
 

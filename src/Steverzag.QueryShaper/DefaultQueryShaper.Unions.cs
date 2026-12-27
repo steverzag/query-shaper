@@ -326,7 +326,7 @@ namespace Steverzag.QueryShaper
 							? new QueryRequestException(columnPath, inMemory, ex) { SelectorCode = SelectorErrorCode.FunctionNotAvailable }
 							: new QueryRequestException(columnPath, ex.Message, ex);
 					}
-					values[alias] = ConstantValues.Settle(GroupedRequests.BuildColumn(row, selector, rewritten, columnPath), columnPath);
+					values[alias] = ConstantValues.Settle(GroupedRequests.BuildColumn(row, selector, rewritten, columnPath, shaper._options), columnPath);
 				}
 
 				var key = keyOf(row);

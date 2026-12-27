@@ -185,9 +185,9 @@ PostgreSQL puts nulls last in ascending order and first in descending order, the
 
 | SQLite | SQL Server | PostgreSQL |
 |---|---|---|
-| on a `DateTimeOffset`, refuses the four comparisons (they don't translate) and `Equals` / `NotEquals` (SQLite stores it as text, so they'd miss the same instant stored at another offset) | runs every condition | runs every condition |
+| on a `DateTimeOffset`, refuses the four comparisons (they don't translate) and `Equals`, `NotEquals`, `In` and `NotIn` (SQLite stores it as text, so they'd get the same instant stored at another offset wrong) | runs every condition | runs every condition |
 
-`In`, `NotIn`, `IsEmpty` and `IsNotEmpty` on a `DateTimeOffset` run correctly on SQLite.
+`IsEmpty` and `IsNotEmpty` on a `DateTimeOffset` run correctly on SQLite. To filter by the instant there, store it in a `DateTime` at UTC.
 
 ## Functions
 
@@ -201,15 +201,28 @@ In short:
 | `Round` with digits on a `double` | yes | yes | in `numeric`, as written (`2.675` → 2.68) |
 | `Diff…` on `DateTime` | to about a millisecond | exact | exact |
 | `Diff…` and `Add…` on `DateTimeOffset` | refused | yes | yes |
+| `ToTimeOnly()` | refused | yes | yes, in UTC on a `DateTimeOffset` |
+| `ToDateOnly()` on a `DateTimeOffset` | refused | yes | yes, in UTC |
+| `<`, `<=`, `>`, `>=` between two `TimeSpan` values (`Duration > TimeSpan("01:30:00")`); `==`, `!=` and `In` run on all three | refused | yes | yes |
+| `<`, `<=`, `>`, `>=` between two `DateTimeOffset` values (`CreatedAt > DateTimeOffset("2026-01-01T00:00:00Z")`) | refused | yes | yes |
+| `==` and `!=` between two `DateTimeOffset` values; with `null` they run on all three | refused | yes | yes |
+| A `TimeSpan` literal below zero, or of 24 hours or more | yes | refused | yes |
+| `ToText()` on a `DayOfWeek` | refused | yes, on a column of your own: a date's `DayOfWeek` is hidden | refused |
+| `ToText()` on any other enum, or on a `Guid` | yes | yes | yes |
 | `Max` and `Min` of a `bool` (any, all) | yes | over 1 and 0 | over 1 and 0 |
 | `Max` and `Min` of a `Guid` | yes | yes | refused |
 | `DistinctBy(key)` | refused | refused | refused |
+| `In` on a `DateTimeOffset` | refused | yes | yes |
+| `In` with a collection (`RepId\|In(Contracts\|Select(RepId))`) | yes | yes | yes |
 | `Last()` with no `OrderBy` before it, or with a `Distinct()` after that | refused | refused | refused |
 | `Count`, `Sum` or `Average` of a join's or a union's distinct rows (`Distinct()\|Count()`, `CountDistinct()`) | refused | refused | refused |
 | `Take` and `Skip` with a count read from the row (`Reviews\|Take(Quantity)`) | refused | yes | yes |
 | `Take` and `Skip` with a computed count below zero | zero | zero | zero |
 | An aggregate of the group inside another function (`Count(Id > $root.Id\|Min())`) | refused if SQLite can't compute it | refused if it can't compute it | refused if it can't compute it |
 | `Sum`, `Average`, `Min` or `Max` of a value that reads the element and the row (`Lines\|Sum(Quantity * $root.Rate)`) | yes | refused | yes |
+
+`ToTimeOnly()`, the `TimeSpan` literal, `ToDateOnly()` on a `DateTimeOffset`, and `ToText()` on an enum or a `Guid` need PropertySelectors `1.3.0`. A refused
+function is refused everywhere, also in a table's columns, where EF Core could compute it in memory, so a column can always be filtered and sorted.
 
 ## Search
 

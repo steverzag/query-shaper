@@ -5263,3 +5263,39 @@ that the app runs itself aren't covered. With a listener, `PageAsync` returns an
 `queryshaper.row_type` (one table was `Orders` and `Order`, two series); `error.type` of a value that can't be computed is its `DataError`, public on
 `QueryRequestException`; the counts include a union's branches and a blend's sides; `queryshaper.counted` is `false` on a read that wasn't counted; and
 the span of an unknown source is `queryshaper table`.
+
+### 165: `Join` over a collection is hidden for now (2026-12-26)
+**Status:** accepted (owner, 2026-12-26); built 2026-12-26.
+**Context:** PropertySelectors `1.2.0` pipes a collection of strings into `Join`: `Lines|Select(Name)|Join(", ")`. It was tried in QueryShaper with rules
+for each database, and both demos tested five packs of it. Every round found more:
+- In a filter, an order, a key, a `having`, a `let` or a union's branch it's mostly an exception from EF Core or the database, a 500.
+- In a column, what runs depends on the shape and the database: `Distinct()`, an order, stored lists, picked rows, computed separators.
+- Some shapes were wrong with no error: a `Distinct()` over values that can be null lost others, or gave a group twice.
+- EF Core reads related rows in one query, where two joins multiply: two over one product with 4,042 order lines were stopped at 15 s. A group's text
+  beside one such join is sent again on each row: 487 MB for a 0.18 MB answer.
+**Decision:** requests can't use it, on any source, also in memory: it's a 400 at its part with `FunctionNotAvailable`, and completion doesn't offer it.
+`Join(", ", Name, City)`, with separate values, stays, and so does `In` with a collection, which had none of these problems. An app's own function named
+`Join` isn't affected.
+**Considered:** shipping it with the rules and a limit of one per table (`MaxJoinedCollections`). It worked in the last tests, but it's public API that can't
+be taken back, for a feature nobody had asked for, and its default refused ordinary reports. Allowing it only in memory: a report would run on an
+upload and fail on a table.
+**Later:** it can be added without a break. Split queries (`QuerySplittingBehavior.SplitQuery`) solved the multiplying in both demos, so a new design
+should start there.
+
+### 166: A preset hides the date, time and text functions its database can't run (2026-12-27)
+**Status:** accepted (owner, 2026-12-27); built 2026-12-27.
+**Context:** PropertySelectors `1.3.0` adds `ToTimeOnly()`, `ToDateOnly()` on a `DateTimeOffset`, the `TimeSpan` literal, and `ToText()` on enums and Guids. Run on
+the three databases, some were a 500 and some gave other rows with no error:
+- SQLite translates neither conversion, nor `<` and `>` on a `TimeSpan`, nor the name of a day of the week. `<` and `>` on a `DateTimeOffset` had the same
+  problem before `1.3.0`.
+- SQL Server's `time` holds less than a day: `Duration > TimeSpan("1.02:00:00")` ran as `> '02:00:00'`, and fails since the literal is a parameter.
+- PostgreSQL gives `At.DayOfWeek|ToText()` as `5`, not `Friday`.
+- A `Guid`'s text is in uppercase on SQLite and SQL Server.
+**Decision:** each preset hides what its database can't run, so it's a 400 and completion doesn't offer it. SQL Server refuses only the literals out of range, and
+the text of a `Guid` is put in lowercase on both.
+**Consequence:** a hidden function can't be used in a table's columns either, where EF Core would compute it in memory. A policy sees the type a function works on,
+not where it's used, and `Diff…` on a `DateTimeOffset` is already hidden that way. A `DayOfWeek` column of the app's own loses `ToText()` too, on SQLite and PostgreSQL.
+The rules go by name, so they do nothing on PropertySelectors `1.2.0`.
+**Amended 2026-12-27** (owner): `==` and `!=` between two `DateTimeOffset` values are refused on SQLite too, and a comparison with `null` isn't. A policy can't tell
+them apart, so the shaper checks the built selector against the preset's `UnsupportedConditions`. `In` and `NotIn` are refused there as well, which the docs said ran correctly:
+they compare the stored text too.

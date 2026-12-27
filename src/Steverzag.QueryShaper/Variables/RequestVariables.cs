@@ -1,3 +1,4 @@
+using System.Collections.Frozen;
 using System.Linq.Expressions;
 using Steverzag.PropertySelectors;
 using Steverzag.PropertySelectors.Metadata;
@@ -21,7 +22,7 @@ namespace Steverzag.QueryShaper
 
 		public string Fingerprint { get; }
 
-		public static RequestVariables<T>? Plan(IQueryable<T> source, IReadOnlyDictionary<string, QueryVariable> let, SelectorPolicy policy, int maxVariables)
+		public static RequestVariables<T>? Plan(IQueryable<T> source, IReadOnlyDictionary<string, QueryVariable> let, SelectorPolicy policy, int maxVariables, IReadOnlySet<UnsupportedCondition> unsupported)
 		{
 			if (let.Count == 0)
 			{
@@ -36,7 +37,7 @@ namespace Steverzag.QueryShaper
 			var variables = new RequestVariables<T>(SelectorNames.Empty, fingerprint);
 			foreach (var (name, variable) in let)
 			{
-				var (value, rows) = Read(name, variable, policy);
+				var (value, rows) = Read(name, variable, policy, unsupported);
 				if (!Reads(value, rows))
 				{
 					variables.ForFilters = AddValue(variables.ForFilters, name, value);
@@ -56,11 +57,11 @@ namespace Steverzag.QueryShaper
 
 		public static SelectorNames AddType(SelectorNames names, string name, QueryVariable? variable, SelectorPolicy policy)
 		{
-			var (value, rows) = Read(name, variable, policy);
+			var (value, rows) = Read(name, variable, policy, FrozenSet<UnsupportedCondition>.Empty);
 			return Reads(value, rows) ? names.Add(name, Expression.Default(value.Type)) : AddValue(names, name, value);
 		}
 
-		private static (Expression Value, ParameterExpression Rows) Read(string name, QueryVariable? variable, SelectorPolicy policy)
+		private static (Expression Value, ParameterExpression Rows) Read(string name, QueryVariable? variable, SelectorPolicy policy, IReadOnlySet<UnsupportedCondition> unsupported)
 		{
 			if (!SelectorNames.IsValidName(name))
 			{
@@ -75,7 +76,7 @@ namespace Steverzag.QueryShaper
 			Expression value;
 			try
 			{
-				value = SelectorExpressions.CreateMemberAccess(rows, GroupedRequests.Parse<IEnumerable<T>>(policy, text, null));
+				value = ValueEquality.Check(SelectorExpressions.CreateMemberAccess(rows, GroupedRequests.Parse<IEnumerable<T>>(policy, text, null)), text, unsupported);
 			}
 			catch (SelectorParseException ex)
 			{

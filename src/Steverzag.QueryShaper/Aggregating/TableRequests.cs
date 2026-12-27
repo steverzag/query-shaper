@@ -91,7 +91,7 @@ namespace Steverzag.QueryShaper
 					throw new QueryRequestException(path, ex.Message, ex);
 				}
 
-				var value = GroupedRequests.BuildColumn(plan.Row, selector, text, path);
+				var value = GroupedRequests.BuildColumn(plan.Row, selector, text, path, options);
 				if (ColumnProblem(value.Type, text) is { } problem)
 				{
 					throw new QueryRequestException(path, $"'{text}' can't be a column: {problem}");

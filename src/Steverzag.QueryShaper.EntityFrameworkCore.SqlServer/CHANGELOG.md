@@ -6,6 +6,13 @@ the EF family's tag, `queryshaper-entityframeworkcore-v<version>`.
 
 ## [Unreleased]
 
+### Changed
+- With PropertySelectors `1.3.0`, a `TimeSpan` literal below zero, or of 24 hours or more, is a 400: the column is a `time`, which holds
+  less than a day, so it would be a 500. The text of a `Guid` is in lowercase, as in .NET.
+
+### Fixed
+- `Join("-", Name)`, with one value, was a 500: `CONCAT_WS` takes two or more.
+
 ## [10.1.0] - 2026-12-23
 
 Built against `Microsoft.EntityFrameworkCore.SqlServer` 10.0.15 on `net10.0`; depends on

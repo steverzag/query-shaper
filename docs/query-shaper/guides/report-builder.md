@@ -124,6 +124,10 @@ culture is invariant by default; `"es-ES"` reads `1.234,50`. An unknown culture 
 On a database source they run in table columns only; on a row set, everywhere. The casts (`ToInt()`, `ToDecimal()`, …)
 take numbers, never text: parse first (`Budget|ParseDecimal()|ToInt()`).
 
+`Format` is QueryShaper's own, not the PropertySelectors function of that name, which requests can't reach. So it takes a culture, and its format is
+always text in quotes. In a filter, a `groupBy`, a `having` or a union's branch on a database it's a 400: to filter or group by month, use the parts,
+`CreatedAt.Year` and `CreatedAt.Month`. It can't be used inside a `Select` over related rows either.
+
 ## Named sources
 
 A report builder with no source fixed per endpoint lets the request choose it. The server registers each source a

@@ -90,7 +90,7 @@ Which ones a field accepts depends on its type (the type the field's selector pr
 | a collection of scalars (`List<int>`, `Guid[]`, …) | `IsEmpty`, `IsNotEmpty`, `ContainsAny`, `DoesNotContainAny`, `ContainsAll`, `DoesNotContainAll`; with `string` elements also `Contains`, `DoesNotContain` |
 | an entity, or a collection of entities | `IsEmpty`, `IsNotEmpty` |
 
-A condition the database can't run on a type (on SQLite, the comparisons on a `DateTimeOffset`) is a 400 at
+A condition the database can't run on a type (on SQLite, any on a `DateTimeOffset` but `IsEmpty` and `IsNotEmpty`) is a 400 at
 `filters[i].condition` under the database's preset; see [providers](providers.md).
 
 ### What "empty" means
@@ -142,6 +142,7 @@ group's rows, without a DTO for it. The name inside the parentheses is read on e
 | over the latest 3 | `Reviews\|OrderByDescending(CreatedAt)\|Take(3)\|Average(Stars)` | `OrderByDescending(CreatedAt)\|Take(3)\|Average(Total)` |
 | a field of the latest one | `Reviews\|OrderByDescending(CreatedAt)\|First()\|Stars` | `OrderByDescending(CreatedAt)\|First()\|Status` |
 | how many different values | `Lines\|Select(ProductId)\|Distinct()\|Count()` | `Select(CustomerId)\|Distinct()\|Count()` |
+| is a value among theirs | `SupplierId\|In(Lines\|Select(SupplierId))` | `3\|In(Select(CustomerId))` |
 
 "Products with a review of more than 4 stars" is a condition field:
 
@@ -157,11 +158,17 @@ group's rows, without a DTO for it. The name inside the parentheses is read on e
   those with all their columns equal.
 - **Write the order.** `Take`, `Skip` and `First()` with no `OrderBy` before them read whichever rows the database gives
   first. `Last()` with none is a 400. `DistinctBy` is a 400 on the three databases. See [providers](providers.md).
+- **`Join` takes separate values, not a collection.** `Join(", ", Name, City)` works anywhere; `Lines|Select(Name)|Join(", ")` is a 400, on every source.
+- **`In` with a collection** compares with each of its elements, also next to single values: `Id|In(1, Lines|Select(ProductId))`. For a list of values the
+  client has, send the `In` [condition](#conditions).
 - **Cost.** On a row, each of these is a subquery on the related table for every row read, so index its foreign key. An
   app that doesn't want a client to use one hides it with `ExceptFunctions` ([trust model](../concepts/trust-model.md#where-the-promise-stops)).
 
 Three more work on any value: `Status|In("Open", "Pending")`, `Abs(Price - Cost) > 5` and `Number % 2 == 0`. The whole
 list is in the [grammar](https://github.com/steverzag/property-selectors/blob/main/docs/property-selectors/reference/grammar.md).
+
+A number or a date is shown in a format with `CreatedAt|Format("yyyy-MM")` or `(Price * Quantity)|Format("N2")`, in a table's columns only: it's
+[computed after the rows are read](../guides/report-builder.md#in-memory-functions).
 
 ## Filter values
 

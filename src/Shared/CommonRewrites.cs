@@ -6,6 +6,6 @@ namespace Steverzag.QueryShaper.EntityFrameworkCore
 	internal static class CommonRewrites
 	{
 		public static SelectorPolicy Add(SelectorPolicy policy)
-			=> ElementComparisons.AsConditions(NullElements.Fold(RowCounts.AtLeastZero(OrderedLast.RequireOrder(policy))));
+			=> ElementComparisons.AsConditions(NullElements.Fold(RowCounts.AtLeastZero(OrderedLast.RequireOrder(SingleJoins.AsValue(policy)))));
 	}
 }

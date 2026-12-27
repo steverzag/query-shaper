@@ -9,6 +9,20 @@ range it depends on. Releases are tagged `queryshaper-v<version>`.
 
 ## [Unreleased]
 
+Depends on Steverzag.PropertySelectors `[1.2.0, 2.0.0)`.
+
+### Changed
+- `Format` in a request is still QueryShaper's own, computed after the rows are read. The one PropertySelectors `1.2.0` adds, which no database runs, is hidden
+  from requests: in a filter, a key, a `having` or a union's branch it would fail as a 500. There it's still the same 400 as in `1.1.0`.
+- `Join` over a collection (`Tags|Join(", ")`), new in PropertySelectors `1.2.0`, is hidden from requests on every source: a 400 at its part, with the code
+  `FunctionNotAvailable` (decision 165). `Join(", ", Name, City)` works as before.
+
+- `==` and `!=` in a selector follow the preset's `UnsupportedConditions`: on SQLite, `AtOffset == DateTimeOffset("…")` is a 400, as `Equals` and `NotEquals`
+  on that field already were. It compared the stored text, and missed rows. A comparison with `null` still runs.
+
+### Added
+- `In` takes a collection, from PropertySelectors `1.2.0`: `SupplierId|In(Lines|Select(SupplierId))`.
+
 ## [1.1.0] - 2026-12-23
 
 Reads that count only when they have to, telemetry, error codes, and the new selector functions of PropertySelectors `1.1.0` on joins, unions,

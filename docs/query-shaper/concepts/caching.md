@@ -32,7 +32,7 @@ Some shapes change with a value, on purpose:
   their own; from page 3 on, one shape.
 - **Decimals on SQL Server** are written into the query (`SqlServerPresets.Default`), since SQL Server would round a
   `decimal` parameter to two places. Each distinct decimal value compiles its own query; EF's cache bounds them.
-- **Lists of `TimeOnly` and `DateTimeOffset`** are written into the query, for correctness on SQLite.
+- **Lists of `TimeOnly` and `DateTimeOffset`** are written into the query, for correctness on SQLite, whose preset refuses the `DateTimeOffset` ones.
 
 ## What's yours
 

@@ -1,4 +1,5 @@
 using Steverzag.PropertySelectors;
+using Steverzag.QueryShaper.Errors;
 
 namespace Steverzag.QueryShaper
 {
@@ -14,6 +15,11 @@ namespace Steverzag.QueryShaper
 		/// <param name="detail">What is wrong, without the path.</param>
 		/// <param name="innerException">The original error, if any.</param>
 		public QueryRequestException(string path, string detail, Exception? innerException = null)
+			: this(innerException, path, HiddenHints.Remove(detail, innerException))
+		{
+		}
+
+		private QueryRequestException(Exception? innerException, string path, string detail)
 			: base(path.Length == 0 ? detail : $"{path}: {detail}", innerException)
 		{
 			Path = path;

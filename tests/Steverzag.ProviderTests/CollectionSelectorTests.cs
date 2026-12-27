@@ -8,7 +8,7 @@ namespace Steverzag.ProviderTests
 {
 	/// <summary>
 	/// The selectors of "Selectors over related rows" in <c>docs/query-shaper/reference/requests.md</c>, and the functions new in
-	/// PropertySelectors 1.1, give what they give in memory on every database.
+	/// PropertySelectors 1.1 and 1.2, give what they give in memory on every database.
 	/// </summary>
 	public abstract class CollectionSelectorTests<TFixture>(TFixture fixture) : IClassFixture<TFixture>
 		where TFixture : ProviderFixture
@@ -39,6 +39,9 @@ namespace Steverzag.ProviderTests
 		[InlineData("Status|In(\"Won\", \"Lost\")")]
 		[InlineData("Id % 2 == 0")]
 		[InlineData("Abs(Id - 4) > 1")]
+		[InlineData("RepId|In(Contracts|Select(RepId))")]
+		[InlineData("Id|In(1, Contracts|Select(Id))")]
+		[InlineData("Join(\"-\", Id|ToText()) != \"1\"")]
 		public Task AFilter_MatchesLinqToObjects(string field)
 			=> SameAsInMemory(new() { Filters = Where(field), Columns = ["Id"], Order = [new TableOrder("Id")] });
 
@@ -54,6 +57,8 @@ namespace Steverzag.ProviderTests
 		[InlineData("Id % 3")]
 		[InlineData("(1 - Id) % 3")]
 		[InlineData("Status|ToInt() * 10")]
+		[InlineData("Id|Format(\"000\")")]
+		[InlineData("Join(\"-\", Id|ToText())")]
 		public Task AColumn_MatchesLinqToObjects(string column)
 			=> SameAsInMemory(new() { Columns = ["Id", column], Order = [new TableOrder("Id")] });
 
@@ -65,6 +70,7 @@ namespace Steverzag.ProviderTests
 		[InlineData("OrderByDescending(CreatedAt)|First()|Status")]
 		[InlineData("Select(Status)|Distinct()|Count()")]
 		[InlineData("Where(Contracts|Any())|Count()")]
+		[InlineData("Sum(Id)|Format(\"000\")")]
 		public Task AGroupsColumn_MatchesLinqToObjects(string column)
 			=> SameAsInMemory(new() { GroupBy = ["RepId"], Columns = [column], Order = [new TableOrder("RepId")] });
 
@@ -124,6 +130,18 @@ namespace Steverzag.ProviderTests
 
 			Assert.NotEmpty(rows);
 			Assert.All(rows, r => Assert.Equal(row.Code, r[0]));
+		}
+
+		/// <summary>PropertySelectors 1.2 compares them as double; as decimal, SQL Server rounded the double to two decimals.</summary>
+		[Fact]
+		public async Task ADecimalAndADouble_AreCompared()
+		{
+			await using var context = fixture.CreateContext();
+			var request = new TableRequest { Filters = Where("Amount < Real"), Columns = ["Id"] };
+
+			var rows = (await Shaper(fixture.Preset).TableAsync(context.Scalars.OrderBy(s => s.Id), request)).Rows;
+
+			Assert.Equal([2], rows.Select(r => r[0]));
 		}
 	}
 

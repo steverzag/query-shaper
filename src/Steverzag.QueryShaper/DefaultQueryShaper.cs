@@ -365,9 +365,9 @@ namespace Steverzag.QueryShaper
 				throw new InvalidOperationException(
 					$"{nameof(QueryShaperOptions)}: the {nameof(QueryShaperOptions.QueryPreset)} has startup steps that haven't run (such as MappedOnly<TDbContext>()); register the shaper with AddQueryShaper.");
 			}
-			_policy = RequestPolicy(_options.SelectorPolicy, _options.QueryPreset);
+			_appPolicy = InMemoryFunctions.WithoutBuiltIns(_options.SelectorPolicy);
+			_policy = RequestPolicy(_appPolicy, _options.QueryPreset);
 			_unboundPolicy = _policy;
-			_appPolicy = _options.SelectorPolicy;
 			_rootOptions = _options;
 			CheckStores();
 			CheckAppSelectors();
@@ -575,7 +575,7 @@ namespace Steverzag.QueryShaper
 					{
 						policy.Parse<T>(selector.ToString());
 					}
-					var type = SelectorExpressions.CreateMemberAccess(parameter, selector).Type;
+					var type = ValueEquality.Check(SelectorExpressions.CreateMemberAccess(parameter, selector), item.Field, _options.UnsupportedConditions).Type;
 					if (Sortability.Problem(type, _options.UnsortableTypes, item.Field) is { } problem)
 					{
 						throw new QueryRequestException($"[{i}].field", $"'{item.Field}' can't be ordered: {problem}");
@@ -841,7 +841,7 @@ namespace Steverzag.QueryShaper
 		}
 
 		private RequestVariables<T>? Variables<T>(IQueryable<T> source, IReadOnlyDictionary<string, QueryVariable>? let)
-			=> Within("let", () => RequestVariables<T>.Plan(source, let ?? new Dictionary<string, QueryVariable>(), _policy, _options.MaxVariables));
+			=> Within("let", () => RequestVariables<T>.Plan(source, let ?? new Dictionary<string, QueryVariable>(), _policy, _options.MaxVariables, _options.UnsupportedConditions));
 
 		public IQueryable<TOut> Query<TIn, TOut>(IQueryable<TIn> source, QueryRequest request)
 			=> Map<TIn, TOut>(Query(source, request));
@@ -910,6 +910,8 @@ namespace Steverzag.QueryShaper
 						try
 						{
 							field = GroupedRequests.Parse<T>(policy, condition.Field, names);
+							if (_options.UnsupportedConditions.Count > 0)
+								ValueEquality.Check(SelectorExpressions.CreateMemberAccess(Expression.Parameter(typeof(T), "x"), field), condition.Field, _options.UnsupportedConditions);
 						}
 						catch (SelectorParseException ex)
 						{

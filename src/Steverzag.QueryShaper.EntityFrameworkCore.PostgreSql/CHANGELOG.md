@@ -6,6 +6,9 @@ the EF family's tag, `queryshaper-entityframeworkcore-v<version>`.
 
 ## [Unreleased]
 
+### Changed
+- With PropertySelectors `1.3.0`, `ToText()` on a `DayOfWeek` is hidden: it would give the number, not the name.
+
 ## [10.1.0] - 2026-12-23
 
 Built against `Npgsql.EntityFrameworkCore.PostgreSQL` 10.0.4 on `net10.0`; depends on

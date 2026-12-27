@@ -1,3 +1,4 @@
+using System.Collections;
 using System.Globalization;
 using System.Linq.Expressions;
 using System.Reflection;
@@ -52,6 +53,12 @@ namespace Steverzag.QueryShaper
 		}, LazyThreadSafetyMode.ExecutionAndPublication);
 
 		private static readonly Lazy<FunctionSet> LazyRowFunctions = new(() => SelectorRegistry.Set<IRowFunctionSelector>(), LazyThreadSafetyMode.ExecutionAndPublication);
+
+		// PropertySelectors' Format (1.2.0) has the name of QueryShaper's, and no database runs it. Hidden, a request's Format is always
+		// QueryShaper's: computed after the rows are read, and refused with the set's hint everywhere else.
+		// Join over a collection (1.2.0) is hidden everywhere (decision 165): what a database runs of it depends on the shape, and its rows multiply.
+		internal static SelectorPolicy WithoutBuiltIns(SelectorPolicy policy) => policy.ExceptFunctions(f => f.IsBuiltIn
+			&& (f.Name == ParseFunctions.Format || (f.Name == SelectorDefaults.StringJoin && f.PipedType is { } piped && piped != typeof(string) && typeof(IEnumerable).IsAssignableFrom(piped))));
 
 		internal static FunctionSet Set => LazySet.Value;
 

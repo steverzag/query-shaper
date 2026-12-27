@@ -102,7 +102,7 @@ namespace Steverzag.QueryShaper
 			{
 				var text = groupBy[i] ?? throw new QueryRequestException($"groupBy[{i}]", "A key can't be null.");
 				var key = ParseAt(() => Parse<T>(policy, text, names), $"groupBy[{i}]");
-				var value = ParseAt(() => SelectorExpressions.CreateMemberAccess(row, key), $"groupBy[{i}]");
+				var value = ParseAt(() => ValueEquality.Check(SelectorExpressions.CreateMemberAccess(row, key), text, options.UnsupportedConditions), $"groupBy[{i}]");
 				if (KeyProblem(value.Type) is { } problem)
 				{
 					throw new QueryRequestException($"groupBy[{i}]", $"'{text}' can't be a key: {problem}");
@@ -137,7 +137,7 @@ namespace Steverzag.QueryShaper
 				var path = $"columns[{i}]";
 				var text = aggregates[i] ?? throw new QueryRequestException(path, "A column can't be null.");
 				var aggregate = ParseOnGroup<T>(text, path, plan.GroupPolicy, policy, "With 'groupBy', columns are read on the group's rows, and the keys are already columns.", names, inMemory);
-				var value = BuildColumn(plan.Group, aggregate, text, path);
+				var value = BuildColumn(plan.Group, aggregate, text, path, options);
 				if (value.Type != typeof(byte[]) && SelectorExpressions.TryGetEnumerableElementType(value.Type, out var element) && element is not null)
 				{
 					throw new QueryRequestException(path, QueryableExtensions.NotOneValuePerGroupMessage(text, value.Type, element));
@@ -183,11 +183,11 @@ namespace Steverzag.QueryShaper
 				or TypeCode.Int64 or TypeCode.UInt64);
 		}
 
-		internal static Expression BuildColumn<TRoot>(ParameterExpression root, PropertySelector<TRoot> selector, string text, string path)
+		internal static Expression BuildColumn<TRoot>(ParameterExpression root, PropertySelector<TRoot> selector, string text, string path, QueryShaperOptions options)
 		{
 			try
 			{
-				return ParseAt(() => SelectorExpressions.CreateMemberAccess(root, selector), path);
+				return ParseAt(() => ValueEquality.Check(SelectorExpressions.CreateMemberAccess(root, selector), text, options.UnsupportedConditions), path);
 			}
 			catch (InMemoryColumnException ex)
 			{
@@ -284,7 +284,7 @@ namespace Steverzag.QueryShaper
 			Expression value;
 			try
 			{
-				value = ParseAt(() => SelectorExpressions.CreateMemberAccess(root, selector), path);
+				value = ParseAt(() => ValueEquality.Check(SelectorExpressions.CreateMemberAccess(root, selector), field, options.UnsupportedConditions), path);
 			}
 			catch (InMemoryColumnException ex)
 			{

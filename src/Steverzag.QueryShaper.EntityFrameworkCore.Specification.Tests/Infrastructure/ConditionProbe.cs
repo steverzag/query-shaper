@@ -55,7 +55,7 @@ namespace Steverzag.QueryShaper.EntityFrameworkCore.Specification.Tests.Infrastr
 				for (var i = 0; i < values.Count; i++)
 				{
 					var value = condition is FilterCondition.In or FilterCondition.NotIn
-						? (FilterValue)new List<object>([values[i]!, values[(i + 1) % values.Count]!])
+						? (FilterValue)new List<object>([ListValue(values[i]!), ListValue(values[(i + 1) % values.Count]!)])
 						: ToFilterValue(values[i]!, column.Type);
 					IReadOnlyList<FilterNode> filters = [new ConditionNode { Field = column.Property.Name, Condition = condition, Value = value }];
 
@@ -78,6 +78,9 @@ namespace Steverzag.QueryShaper.EntityFrameworkCore.Specification.Tests.Infrastr
 				return new(label, ProbeOutcome.Error, $"{ex.GetType().Name}: {(end < 0 ? ex.Message : ex.Message[..end])}");
 			}
 		}
+
+		// The same instant, but not at the offset it's stored at: a client doesn't know that one, and a database that compares the text misses it.
+		private static object ListValue(object value) => value is DateTimeOffset at ? at.ToUniversalTime() : value;
 
 		private static FilterValue ToFilterValue(object value, Type type)
 		{

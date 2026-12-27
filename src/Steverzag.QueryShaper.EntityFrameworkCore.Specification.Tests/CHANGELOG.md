@@ -6,6 +6,10 @@ the EF family's tag, `queryshaper-entityframeworkcore-v<version>`.
 
 ## [Unreleased]
 
+### Changed
+- The condition guard sends the `DateTimeOffset` values of `In` and `NotIn` in UTC, not at the offset they're stored at. A preset for a database that
+  compares them as text, such as SQLite, has to list both in `UnsupportedConditions`.
+
 ## [10.1.0] - 2026-12-23
 
 Built on `net10.0` against xUnit 2.9.2 (`xunit.assert`, `xunit.extensibility.core`); depends on
