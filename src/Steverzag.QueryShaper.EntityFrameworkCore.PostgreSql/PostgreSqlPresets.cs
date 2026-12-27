@@ -38,7 +38,7 @@ namespace Steverzag.QueryShaper.EntityFrameworkCore
 		/// </summary>
 		public static QueryPreset Default { get; } = new()
 		{
-			Policy = UtcClocks.Read(UnorderedAggregates.DropOrder(CommonRewrites.Add(OneDateTimeMemberDeep)))
+			Policy = UtcClocks.Read(UnorderedAggregates.DropOrder(CommonRewrites.Add(OneDateTimeMemberDeep))
 				.Only<DateTime>(d => d.Year, d => d.Month, d => d.Day, d => d.Hour, d => d.Minute,
 					d => d.Date, d => d.DayOfWeek, d => d.DayOfYear, d => d.TimeOfDay)
 				.Only<DateTimeOffset>(d => d.Year, d => d.Month, d => d.Day, d => d.Hour, d => d.Minute,
@@ -53,7 +53,7 @@ namespace Steverzag.QueryShaper.EntityFrameworkCore
 				.RewriteBuiltIn(SelectorDefaults.ToInt, IsFractional, TruncateFirst)
 				.RewriteBuiltIn(SelectorDefaults.ToLong, IsFractional, TruncateFirst)
 				.RewriteBuiltIn(SelectorDefaults.MaxAggregateFunction, _ => true, built => Extreme(SelectorDefaults.MaxAggregateFunction, built))
-				.RewriteBuiltIn(SelectorDefaults.MinAggregateFunction, _ => true, built => Extreme(SelectorDefaults.MinAggregateFunction, built)),
+				.RewriteBuiltIn(SelectorDefaults.MinAggregateFunction, _ => true, built => Extreme(SelectorDefaults.MinAggregateFunction, built))),
 			FoldAccents = text => Expression.Call(Unaccent, Expression.Property(null, typeof(EF), nameof(EF.Functions)), text),
 			DateTimeKindOf = TimestampKinds.NoModel.Of,
 			ComparableDateTime = TimestampKinds.NoModel.Comparable,

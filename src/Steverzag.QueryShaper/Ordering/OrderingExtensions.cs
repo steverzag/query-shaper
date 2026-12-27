@@ -62,7 +62,7 @@ namespace Steverzag.QueryShaper.Linq
 					: orderParam.Field;
 
 				var paramExp = Expression.Parameter(typeof(T), name: "p");
-				var value = SelectorExpressions.CreateMemberAccess(paramExp, selector);
+				var value = ParameterHolder.WithDateKinds(SelectorExpressions.CreateMemberAccess(paramExp, selector));
 
 				var path = index < paths?.Count ? paths[index] : null;
 				index++;

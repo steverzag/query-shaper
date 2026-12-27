@@ -58,6 +58,7 @@ namespace Steverzag.QueryShaper
 				for (var i = 0; i < _order.Count; i++)
 				{
 					var (value, descending, path) = _order[i];
+					value = ParameterHolder.WithDateKinds(value);
 					var method = (i == 0 ? "OrderBy" : "ThenBy") + (descending ? "Descending" : "");
 					var call = Expression.Call(typeof(Queryable), method, [_group.Type, value.Type], query.Expression,
 						Expression.Quote(Expression.Lambda(RequestPart.Mark(value, inMemory ? path : null), _group)));

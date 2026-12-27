@@ -71,6 +71,22 @@ namespace Steverzag.QueryShaper.EntityFrameworkCore
 				return base.VisitMember(node);
 			}
 
+			protected override Expression VisitMethodCall(MethodCallExpression node)
+			{
+				if (SpecifiedKind.Of(node) is { } kind)
+				{
+					_found = true;
+					return kind == DateTimeKind.Utc ? node : Visit(node.Arguments[0]);
+				}
+				// Adding months to a timestamptz depends on the session's time zone: only the result is made UTC.
+				if (node.Object is { } date && node.Method.DeclaringType == typeof(DateTime) && node.Type == typeof(DateTime) && kinds.Of(date) is DateTimeKind.Unspecified)
+				{
+					Visit(date);
+					return SpecifiedKind.As(DateTimeKind.Utc, node);
+				}
+				return base.VisitMethodCall(node);
+			}
+
 			protected override Expression VisitConstant(ConstantExpression node)
 			{
 				_mixed |= node.Value is DateTime { Kind: not DateTimeKind.Utc };
@@ -86,6 +102,7 @@ namespace Steverzag.QueryShaper.EntityFrameworkCore
 			ConditionalExpression choice => Of(choice.IfTrue) ?? Of(choice.IfFalse),
 			BinaryExpression { NodeType: ExpressionType.Coalesce } coalesce => Of(coalesce.Left) ?? Of(coalesce.Right),
 			MemberExpression member => OfMember(member),
+			MethodCallExpression call when SpecifiedKind.Of(call) is { } kind => kind,
 			MethodCallExpression { Object: { } date } call when call.Method.DeclaringType == typeof(DateTime) => Of(date),
 			MethodCallExpression { Object: null } call when call.Method.DeclaringType == typeof(Enumerable) => OfElements(call),
 			_ => null,

@@ -499,13 +499,13 @@ namespace Steverzag.QueryShaper
 			IQueryable<T> query;
 			if (order.Count == 0)
 			{
-				query = tieBreaker is null || IsOrdered(rows.Expression) ? rows : rows.OrderBy(tieBreaker, _options.OrderNulls);
+				query = tieBreaker is null || IsOrdered(rows.Expression) ? rows : WithValues(() => rows.OrderBy(tieBreaker, _options.OrderNulls));
 			}
 			else
 			{
 				var requested = order.Select(o => o.Field.ToString()).ToHashSet(StringComparer.Ordinal);
 				var extra = tieBreaker?.Where(t => !requested.Contains(SelectorText<T>(t))) ?? [];
-				query = rows.OrderBy([.. order, .. extra], _options.OrderNulls, paths);
+				query = WithValues(() => rows.OrderBy([.. order, .. extra], _options.OrderNulls, paths));
 			}
 			if (stableOrder && !IsOrdered(query.Expression))
 			{
@@ -538,7 +538,7 @@ namespace Steverzag.QueryShaper
 			ArgumentNullException.ThrowIfNull(order);
 			if (order.Count == 0)
 			{
-				return tieBreaker is null || IsOrdered(source.Expression) ? source : source.OrderBy(tieBreaker, _options.OrderNulls);
+				return tieBreaker is null || IsOrdered(source.Expression) ? source : WithValues(() => source.OrderBy(tieBreaker, _options.OrderNulls));
 			}
 
 			var checkedOrder = CheckOrder<T>(order, names);
@@ -547,11 +547,11 @@ namespace Steverzag.QueryShaper
 
 			if (tieBreaker is null)
 			{
-				return source.OrderBy(applied, _options.OrderNulls);
+				return WithValues(() => source.OrderBy(applied, _options.OrderNulls));
 			}
 
 			var extra = tieBreaker.Where(t => !requested.Contains(SelectorText<T>(t)));
-			return source.OrderBy([.. applied, .. extra], _options.OrderNulls);
+			return WithValues(() => source.OrderBy([.. applied, .. extra], _options.OrderNulls));
 		}
 
 		private List<OrderParameters<T>> CheckOrder<T>(IReadOnlyList<OrderParameters> order, SelectorNames? names = null)

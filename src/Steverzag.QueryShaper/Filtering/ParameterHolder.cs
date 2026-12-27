@@ -31,11 +31,14 @@ namespace Steverzag.QueryShaper
 		[ThreadStatic]
 		private static Func<Expression, Expression>? _unionDateTime;
 
+		[ThreadStatic]
+		private static UnionDates? _unionDates;
+
 		internal static T Using<T>(IReadOnlySet<Type> inlined, QueryPreset? preset, Func<T> build)
 		{
 			var (previous, previousKindOf, previousComparable, previousUnion) = (_inlined, _dateTimeKindOf, _comparableDateTime, _unionDateTime);
 			_inlined = inlined.Count == 0 ? null : inlined;
-			(_dateTimeKindOf, _comparableDateTime, _unionDateTime) = (preset?.DateTimeKindOf, preset?.ComparableDateTime, preset?.UnionDateTime);
+			(_dateTimeKindOf, _comparableDateTime, _unionDateTime) = (_unionDates?.Read(preset?.DateTimeKindOf) ?? preset?.DateTimeKindOf, preset?.ComparableDateTime, preset?.UnionDateTime);
 			try
 			{
 				return build();
@@ -46,8 +49,29 @@ namespace Steverzag.QueryShaper
 			}
 		}
 
+		internal static T UsingUnion<T>(UnionDates dates, Func<T> build)
+		{
+			var previous = _unionDates;
+			_unionDates = dates;
+			try
+			{
+				return build();
+			}
+			finally
+			{
+				_unionDates = previous;
+			}
+		}
+
+		internal static DateTimeKind? KindOf(Expression field) => _dateTimeKindOf?.Invoke(field);
+
 		internal static Expression Comparable(Expression field)
-			=> _comparableDateTime is { } comparable && IsDateTime(field) ? comparable(field) : field;
+		{
+			var value = WithDateKinds(field);
+			return _comparableDateTime is { } comparable && IsDateTime(value) ? comparable(value) : value;
+		}
+
+		internal static Expression WithDateKinds(Expression value) => _dateTimeKindOf is { } kindOf ? new DateKinds(kindOf).Visit(value) : value;
 
 		internal static Expression ForUnion(Expression value)
 		{

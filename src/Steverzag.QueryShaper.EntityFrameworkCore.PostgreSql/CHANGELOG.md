@@ -12,9 +12,13 @@ the EF family's tag, `queryshaper-entityframeworkcore-v<version>`.
 ### Fixed
 - `ToDateOnly()`, and PropertySelectors `1.3.0`'s `ToTimeOnly()`, on a computed date that can be null (`PaidAt.UtcDateTime|ToDateOnly()`) were a 500: Npgsql
   can't tell the type of the condition that checks for null.
-- A date or a time read from an aggregate or a `First()` of `.DateTime` or `.Date` of a `DateTimeOffset` (`Returns|Max(RefundedAt.DateTime)|ToDateOnly()`) was
-  another one, with no error, when the session isn't in UTC. They now read `UtcDateTime`, the same moment.
-- `.DateTime` and `.UtcDateTime` together in `ToDateOnly()`, `ToTimeOnly()`, `In` and the `Diff…` functions were a 500.
+- A date or a time read from an aggregate or a `First()` of `.DateTime` of a `DateTimeOffset` (`Returns|Max(RefundedAt.DateTime)|ToDateOnly()`) was
+  another one, with no error, when the session isn't in UTC. The session no longer matters.
+- `.DateTime|AddMonths(1)`, and the other `Add…` functions, as a column depended on the session's time zone.
+- `.DateTime` or `.Date` together with `.UtcDateTime`, or a `timestamp` column with a `timestamp with time zone` one, was a 500 in an operator, `Coalesce`, `If`,
+  `In` and the `Diff…` functions. The one without a time zone is now read as UTC.
+- A `DateTime("…")` literal compared with a `timestamp with time zone` (`PaidAt >= DateTime("2025-06-15")`, `Max(PaidAt)`, `In`, `Coalesce`, `If`, `DiffDays`),
+  also in a union's column, was a 500. It's now read as UTC, as a filter's value is. For a `DateTime` column this needs `MappedOnly`.
 
 ## [10.1.0] - 2026-12-23
 

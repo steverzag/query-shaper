@@ -30,7 +30,7 @@ namespace Steverzag.QueryShaper
 			TableQuery table;
 			try
 			{
-				table = QueryTable(rows!, rewritten, tieBreaker, stableOrder);
+				table = ParameterHolder.UsingUnion(WithValues(() => UnionDates.Of(plans, slots)), () => QueryTable(rows!, rewritten, tieBreaker, stableOrder));
 			}
 			catch (QueryRequestException ex)
 			{

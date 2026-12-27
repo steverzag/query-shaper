@@ -1,33 +1,28 @@
 using System.Linq.Expressions;
-using System.Reflection;
 using Steverzag.PropertySelectors;
 
 namespace Steverzag.QueryShaper.EntityFrameworkCore
 {
 	/// <summary>
-	/// <c>.DateTime</c> and <c>.Date</c> of a <see cref="DateTimeOffset"/> inside the functions that pass a date on. EF sends it as a <c>timestamp</c>, and an aggregate or a
-	/// <c>First()</c> of it casts that back to a <c>timestamptz</c> in the session's time zone, so the date after it can be another day. <c>UtcDateTime</c> is
-	/// the same moment, always a <c>timestamptz</c>. It stays next to a <see cref="DateTime"/> column, which can be a <c>timestamp</c>: Npgsql refuses to mix them.
+	/// <c>.DateTime</c> of a <see cref="DateTimeOffset"/> inside an aggregate, <c>First()</c> or <c>Last()</c>. EF sends it as a <c>timestamp</c> and casts it back
+	/// to a <c>timestamptz</c> there, in the session's time zone, so it becomes another moment. The rows give a UTC one instead, and the result is a
+	/// <c>timestamp</c> again, like every other <c>.DateTime</c>: adding months to a <c>timestamptz</c> depends on the session too.
 	/// </summary>
 	internal static class UtcClocks
 	{
-		// ToTimeOnly is PropertySelectors 1.3.0's: by name, so the preset also works with 1.2.0.
 		private static readonly string[] Functions =
-		[
-			SelectorDefaults.MaxAggregateFunction, SelectorDefaults.MinAggregateFunction, SelectorDefaults.ElementFirst, SelectorDefaults.ElementLast,
-			SelectorDefaults.ToDateOnly, "ToTimeOnly", SelectorDefaults.In,
-			SelectorDefaults.DateDiffDays, SelectorDefaults.DateDiffHours, SelectorDefaults.DateDiffMinutes, SelectorDefaults.DateDiffSeconds,
-			SelectorDefaults.DateDiffWeeks, SelectorDefaults.DateDiffMonths, SelectorDefaults.DateDiffYears,
-		];
+			[SelectorDefaults.MaxAggregateFunction, SelectorDefaults.MinAggregateFunction, SelectorDefaults.ElementFirst, SelectorDefaults.ElementLast];
 
 		public static SelectorPolicy Read(SelectorPolicy policy)
 			=> Functions.Aggregate(policy, (current, name) => current.RewriteBuiltIn(name, _ => true, Rewrite));
 
 		private static Expression Rewrite(Expression built)
 		{
+			if (!SpecifiedKind.IsDateTime(built.Type))
+				return built;
 			var values = new Values();
 			var rewritten = values.Visit(built);
-			return values.HasClock && !values.HasColumn ? rewritten : built;
+			return values.HasClock && !values.HasColumn ? SpecifiedKind.As(DateTimeKind.Unspecified, rewritten) : built;
 		}
 
 		// Only the dates that reach the result: the test of a condition, or of a Where, can compare others.
@@ -35,45 +30,78 @@ namespace Steverzag.QueryShaper.EntityFrameworkCore
 		{
 			public bool HasClock { get; private set; }
 
+			// A DateTime column can be a timestamp or a timestamptz: it's left as it's written.
 			public bool HasColumn { get; private set; }
 
 			protected override Expression VisitMember(MemberExpression node)
 			{
+				if (!SpecifiedKind.IsDateTime(node.Type) || node.Expression is null)
+					return node;
 				if (node.Member.DeclaringType == typeof(DateTimeOffset))
 				{
-					if (node.Type != typeof(DateTime))
-						return node;
+					if (node.Member.Name != nameof(DateTimeOffset.DateTime))
+						return node.Member.Name == nameof(DateTimeOffset.UtcDateTime) ? node : SpecifiedKind.As(DateTimeKind.Utc, node);
 					HasClock = true;
-					var utc = Expression.Property(node.Expression!, nameof(DateTimeOffset.UtcDateTime));
-					return node.Member.Name == nameof(DateTimeOffset.Date) ? Expression.Property(utc, nameof(DateTime.Date)) : utc;
+					return Expression.Property(node.Expression, nameof(DateTimeOffset.UtcDateTime));
 				}
-				if (node.Member.DeclaringType is { } declaring && (Nullable.GetUnderlyingType(declaring) is not null || declaring == typeof(DateTime) || declaring == typeof(TimeSpan)))
+				if (node.Member.DeclaringType == typeof(DateTime))
+					return OnClock(node, node.Expression);
+				if (node.Member.DeclaringType is { } declaring && Nullable.GetUnderlyingType(declaring) is not null)
 					return base.VisitMember(node);
-				HasColumn |= (Nullable.GetUnderlyingType(node.Type) ?? node.Type) == typeof(DateTime);
+				HasColumn = true;
 				return node;
+			}
+
+			// AddMonths and the like, and .Date, on the date as it's written: only their result is made UTC.
+			private Expression OnClock(Expression node, Expression date)
+			{
+				Visit(date);
+				return new Clocks().In(date) ? SpecifiedKind.As(DateTimeKind.Utc, node) : node;
 			}
 
 			protected override Expression VisitConditional(ConditionalExpression node) => node.Update(node.Test, Visit(node.IfTrue), Visit(node.IfFalse));
 
-			// Read on the same clock.
 			protected override Expression VisitConstant(ConstantExpression node)
 				=> node.Value is DateTime { Kind: DateTimeKind.Unspecified } date ? Expression.Constant(DateTime.SpecifyKind(date, DateTimeKind.Utc), node.Type) : node;
 
 			protected override Expression VisitMethodCall(MethodCallExpression node)
 			{
-				if (node.Method.DeclaringType != typeof(Enumerable) || node.Arguments.Count == 0)
-					return base.VisitMethodCall(node);
-
-				var rest = node.Arguments.Skip(1);
-				switch (node.Method.Name)
+				if (SpecifiedKind.Of(node) is { } kind)
 				{
-					case nameof(Enumerable.Select) or nameof(Enumerable.Max) or nameof(Enumerable.Min) when node.Arguments is [_, LambdaExpression value]:
-						return node.Update(null, [node.Arguments[0], Visit(value)]);
-					case nameof(Enumerable.Contains):
-						return base.VisitMethodCall(node);
-					default:
-						return node.Update(null, [Visit(node.Arguments[0]), .. rest]);
+					// An aggregate already rewritten, inside this one.
+					HasClock |= kind == DateTimeKind.Unspecified;
+					return kind == DateTimeKind.Unspecified ? node.Arguments[0] : node;
 				}
+				if (node.Method.DeclaringType == typeof(DateTime) && node.Object is { } date)
+					return OnClock(node, date);
+				if (node.Method.DeclaringType != typeof(Enumerable) || node.Arguments.Count == 0)
+					return node;
+
+				// The dates come from the source, unless a lambda reads them from its rows.
+				var arguments = node.Arguments.ToArray();
+				if (node.Method.Name is nameof(Enumerable.Select) or nameof(Enumerable.Max) or nameof(Enumerable.Min) && arguments is [_, LambdaExpression value])
+					arguments[1] = Expression.Lambda(value.Type, Visit(value.Body), value.Parameters);
+				if (node.Arguments[0].Type is { } source && SelectorExpressions.TryGetEnumerableElementType(source, out var element) && SpecifiedKind.IsDateTime(element!))
+					arguments[0] = Visit(arguments[0]);
+				return node.Update(null, arguments);
+			}
+		}
+
+		// Whether a date is read with .DateTime, or .Date, and so is a timestamp.
+		private sealed class Clocks : ExpressionVisitor
+		{
+			private bool _found;
+
+			public bool In(Expression date)
+			{
+				Visit(date);
+				return _found;
+			}
+
+			protected override Expression VisitMember(MemberExpression node)
+			{
+				_found |= node.Member.DeclaringType == typeof(DateTimeOffset) && node.Member.Name is nameof(DateTimeOffset.DateTime) or nameof(DateTimeOffset.Date);
+				return base.VisitMember(node);
 			}
 		}
 	}

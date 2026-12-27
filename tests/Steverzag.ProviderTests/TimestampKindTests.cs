@@ -1,6 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Steverzag.QueryShaper;
+using Steverzag.QueryShaper.Configuration;
 using Steverzag.QueryShaper.EntityFrameworkCore;
 using Steverzag.QueryShaper.EntityFrameworkCore.Specification.Tests.Infrastructure;
 
@@ -61,7 +62,7 @@ namespace Steverzag.ProviderTests
 				INSERT INTO "Stamps_N35" VALUES (1, '2026-01-01T00:00:00Z', '2026-01-01', '2026-01-01', '2026-01-01', '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z'), (2, '2025-01-01T00:00:00Z', '2025-01-01', NULL, '2025-01-01', '2025-01-01T00:00:00Z', '2025-01-01T00:00:00Z'), (3, '2026-01-02T03:00:00Z', '2026-01-02T03:00:00', '2026-01-02T03:00:00', '2026-01-02', '2026-01-02T03:00:00Z', '2026-01-02T03:00:00Z');
 				DROP TABLE IF EXISTS "Marks_N35";
 				CREATE TABLE "Marks_N35" ("Id" int, "StampId" int, "At" timestamptz);
-				INSERT INTO "Marks_N35" VALUES (1, 1, '2025-06-15T19:30:00Z'), (2, 1, '2025-06-14T03:00:00Z'), (3, 1, NULL), (4, 3, '2025-12-31T23:59:59Z');
+				INSERT INTO "Marks_N35" VALUES (1, 1, '2025-06-15T19:30:00Z'), (2, 1, '2025-06-14T03:00:00Z'), (3, 1, NULL), (4, 3, '2025-12-31T23:59:59Z'), (5, 3, '2025-03-01T00:00:00Z');
 				""");
 			return context;
 		}
@@ -147,6 +148,26 @@ namespace Steverzag.ProviderTests
 		[InlineData("Offset.Date|ToDateOnly()")]
 		[InlineData("Offset.Date|DiffDays(Offset.DateTime)")]
 		[InlineData("Offset.DateTime|DiffHours(Plain)")]
+		[InlineData("MaybeOffset.DateTime|Coalesce(MaybeOffset.UtcDateTime)|ToDateOnly()")]
+		[InlineData("MaybeOffset.UtcDateTime|Coalesce(MaybeOffset.DateTime)|ToTimeOnly()")]
+		[InlineData("Marks|Where(At != null)|Select(At.DateTime)|Max()|ToDateOnly()")]
+		[InlineData("Marks|Select(At.DateTime)|Distinct()|Max()|ToDateOnly()")]
+		[InlineData("Marks|Max(At.Date)|Coalesce(Offset.Date)|ToTimeOnly()")]
+		[InlineData("Marks|Max(At.DateTime)|Coalesce(Offset.DateTime)|ToDateOnly()")]
+		[InlineData("Offset.DateTime|AddMonths(1)|ToDateOnly()")]
+		[InlineData("Offset.Date|AddMonths(1)|ToDateOnly()")]
+		[InlineData("Offset.DateTime|AddYears(1)|ToTimeOnly()")]
+		[InlineData("Offset.DateTime|AddMonths(1)|DiffDays(Offset.DateTime)")]
+		[InlineData("Offset.DateTime|AddMonths(1)|DiffDays(Offset.UtcDateTime)")]
+		[InlineData("Offset.DateTime|DiffMonths(Offset.DateTime)")]
+		[InlineData("Marks|Max(At.DateTime|AddMonths(1))|ToDateOnly()")]
+		[InlineData("Marks|Max(At.DateTime)|AddMonths(1)|ToDateOnly()")]
+		[InlineData("Marks|Min(At.DateTime)|AddMonths(1)|ToDateOnly()")]
+		[InlineData("Marks|Min(At.DateTime|AddMonths(1))|ToDateOnly()")]
+		[InlineData("Marks|Count((At.DateTime|AddMonths(1)|ToDateOnly()) == DateOnly(\"2025-04-01\"))")]
+		[InlineData("Marks|Count((At.Date|AddMonths(1)|ToDateOnly()) == DateOnly(\"2025-04-01\"))")]
+		[InlineData("Marks|Min(At.DateTime|AddMonths(1))|DiffDays(Offset.DateTime)")]
+		[InlineData("Marks|OrderBy(Id)|Select(At.DateTime|AddMonths(1))|First()|AddDays(1)|ToTimeOnly()")]
 		public async Task ADateFromAClockTime_IsTheOneInMemory_InAnyTimeZone(string selector)
 		{
 			await using var moments = fixture.CreateContext();
@@ -178,20 +199,158 @@ namespace Steverzag.ProviderTests
 			Assert.Equal(Text(shaper.Table(context.Stamps.AsNoTracking().ToList().AsQueryable(), request)), Text(await shaper.TableAsync(context.Stamps, request)));
 		}
 
-		/// <summary>Demo finding A: Npgsql refuses to compare the two, and an operator can't be rewritten.</summary>
+		/// <summary>The same moment as in memory, whether it's read with <c>Z</c> or not, and a <see cref="DateTime"/>, as the column's type says.</summary>
 		[Theory]
-		[InlineData("Offset.DateTime == Offset.UtcDateTime")]
-		[InlineData("Offset.DateTime < MaybeOffset.UtcDateTime")]
-		public async Task ComparingBothClocks_IsARequestError_ThatSaysWhatToWrite(string condition)
+		[InlineData("Marks|Max(At.Date)")]
+		[InlineData("Marks|OrderBy(Id)|First()|At.Date")]
+		[InlineData("Marks|OrderBy(Id)|Select(At.Date)|First()")]
+		[InlineData("Marks|Max(At.Date)|Coalesce(Offset.Date)")]
+		[InlineData("Marks|Max(At.DateTime)")]
+		[InlineData("Marks|Max(At.DateTime)|Coalesce(Offset.UtcDateTime)")]
+		[InlineData("Marks|OrderBy(Id)|Select(At.DateTime)|First()")]
+		[InlineData("Offset.DateTime|AddMonths(1)")]
+		[InlineData("Marks|Max(At.DateTime)|AddMonths(1)")]
+		[InlineData("Marks|Min(At.DateTime)|AddMonths(1)")]
+		[InlineData("Marks|OrderBy(Id)|Last()|At.DateTime|AddMonths(1)")]
+		[InlineData("MaybeOffset.DateTime|Coalesce(Offset.DateTime)|AddMonths(1)")]
+		[InlineData("If(Id > 1, MaybeOffset.DateTime, Offset.DateTime)|AddMonths(1)")]
+		[InlineData("If(Id > 1, MaybeOffset.DateTime, Offset.UtcDateTime)|AddDays(1)|Coalesce(Offset.UtcDateTime)")]
+		[InlineData("Marks|Max(At.DateTime|AddMonths(1))")]
+		public async Task ADate_IsTheMomentInMemory_InAnyTimeZone(string selector)
 		{
 			await using var moments = fixture.CreateContext();
-			await using var context = await Stamps(moments);
-			var filter = new TableRequest { Columns = ["Id"], Filters = [new ConditionNode { Field = condition, Condition = FilterCondition.Equals, Value = true }] };
+			await using var context = await Stamps(moments, "America/Mexico_City");
+			var shaper = Shaper(context);
+			var memory = context.Stamps.Include(s => s.Marks).AsNoTracking().ToList().AsQueryable();
+			var request = new TableRequest { Columns = ["Id", selector], Order = [new TableOrder("Id")] };
 
-			var error = await Assert.ThrowsAsync<QueryRequestException>(() => Shaper(context).TableAsync(context.Stamps, filter));
+			var expected = shaper.Table(memory, request).Rows.Select(r => (DateTime?)r[1]).ToList();
+			Assert.Equal(expected, (await shaper.TableAsync(context.Stamps, request)).Rows.Select(r => (DateTime?)r[1]));
 
-			Assert.Contains("Use 'UtcDateTime' in both places", error.Detail);
-			Assert.Contains($"'{condition}' at filters[0].field", error.Detail);
+			var ordered = new TableRequest { Columns = ["Id"], Order = [new TableOrder(selector), new TableOrder("Id")] };
+			Assert.Equal(Text(shaper.Table(memory, ordered)), Text(await shaper.TableAsync(context.Stamps, ordered)));
+		}
+
+		public static readonly TheoryData<string> LiteralComparisons =
+		[
+			"Utc >= DateTime(\"2025-06-15T19:30:00\")",
+			"DateTime(\"2025-06-15T19:30:00Z\") < Utc",
+			"Utc.Date == DateTime(\"2025-06-15\")",
+			"(Utc|AddHours(1)) >= (DateTime(\"2025-06-15\")|AddDays(1))",
+			"Utc|In(DateTime(\"2025-06-15T19:30:00\"), DateTime(\"2025-12-31T23:59:59\"))",
+			"(Utc|DiffDays(DateTime(\"2025-06-15\"))) > 0",
+			"If(Id > 1, Utc, DateTime(\"2025-06-15\")) >= DateTime(\"2025-06-15\")",
+			"Plain >= DateTime(\"2025-06-15T19:30:00\")",
+			"MaybePlain < DateTime(\"2025-06-15T19:30:00\")",
+			"Offset.DateTime >= DateTime(\"2025-06-15T19:30:00\")",
+			"Offset.UtcDateTime != DateTime(\"2025-06-15T19:30:00\")",
+			"(Marks|Max(At.DateTime)) > DateTime(\"2025-06-15T19:00:00\")",
+			"(Marks|Max(At.DateTime)) == DateTime(\"2025-06-15T19:30:00\")",
+			"((Marks|Max(At.UtcDateTime))|Coalesce(DateTime(\"2025-06-15T19:30:00\"))) == DateTime(\"2025-06-15T19:30:00\")",
+			"Offset.DateTime == Offset.UtcDateTime",
+			"Offset.DateTime < MaybeOffset.UtcDateTime",
+			"Offset.Date == MaybeOffset.UtcDateTime",
+			"Plain >= Utc",
+			"MaybePlain == Offset.UtcDateTime",
+			"(Marks|Max(At.DateTime)) > Offset.DateTime",
+			"(Marks|Max(At.UtcDateTime)) > Offset.DateTime",
+			"(Marks|Count(At.UtcDateTime >= DateTime(\"2025-06-15T00:00:00\"))) > 0",
+		];
+
+		/// <summary>A literal has no kind, and Npgsql refuses it next to a <c>timestamptz</c>.</summary>
+		[Theory]
+		[MemberData(nameof(LiteralComparisons))]
+		public async Task ADateLiteral_ComparesAsInMemory_InEveryPart(string condition)
+		{
+			await using var moments = fixture.CreateContext();
+			await using var context = await Stamps(moments, "America/Mexico_City");
+			var shaper = Shaper(context);
+			var memory = context.Stamps.Include(s => s.Marks).AsNoTracking().ToList().AsQueryable();
+			ConditionNode[] isTrue = [new() { Field = condition, Condition = FilterCondition.Equals, Value = true }];
+			foreach (var request in new[]
+			{
+				new TableRequest { Columns = ["Id", condition], Order = [new TableOrder("Id")] },
+				new TableRequest { Columns = ["Id"], Filters = isTrue, Order = [new TableOrder("Id")] },
+				new TableRequest { Columns = ["Id"], Order = [new TableOrder(condition), new TableOrder("Id")], Page = new() { Index = 1, Size = 2 } },
+				new TableRequest { GroupBy = [condition], Columns = ["Count()"], Order = [new TableOrder(0)] },
+				new TableRequest { GroupBy = ["Id"], Columns = [$"Count({condition})"], Order = [new TableOrder($"Count({condition})"), new TableOrder(0)] },
+				new TableRequest { Let = new Dictionary<string, QueryVariable> { ["n"] = $"Count({condition})" }, Columns = ["Id", ":n"], Order = [new TableOrder("Id")] },
+			})
+				Assert.Equal(Text(shaper.Table(memory, request)), Text(await shaper.TableAsync(context.Stamps, request)));
+		}
+
+		[Theory]
+		[InlineData("Max(Offset.UtcDateTime)")]
+		[InlineData("Max(Offset.DateTime)")]
+		[InlineData("Max(Utc)")]
+		[InlineData("Max(Plain)")]
+		public async Task AVariablesDate_ComparesWithEveryKind(string variable)
+		{
+			await using var moments = fixture.CreateContext();
+			await using var context = await Stamps(moments, "America/Mexico_City");
+			var shaper = Shaper(context);
+			var request = new TableRequest
+			{
+				Let = new Dictionary<string, QueryVariable> { ["x"] = variable },
+				Columns = ["Id", "Offset.DateTime >= :x", "Offset.UtcDateTime >= :x", "Offset.Date < :x", "Utc >= :x", "Plain >= :x"],
+				Order = [new TableOrder("Id")],
+			};
+
+			Assert.Equal(Text(shaper.Table(context.Stamps.AsNoTracking().ToList().AsQueryable(), request)), Text(await shaper.TableAsync(context.Stamps, request)));
+		}
+
+		[Theory]
+		[InlineData("Max(Utc) >= DateTime(\"2025-06-15T19:30:00\")")]
+		[InlineData("Max(Offset.DateTime) >= DateTime(\"2025-06-15T19:30:00\")")]
+		public async Task AGroupsDate_ComparesWithALiteral(string condition)
+		{
+			await using var moments = fixture.CreateContext();
+			await using var context = await Stamps(moments, "America/Mexico_City");
+			var shaper = Shaper(context);
+			var memory = context.Stamps.AsNoTracking().ToList().AsQueryable();
+			foreach (var request in new[]
+			{
+				new TableRequest { GroupBy = ["Utc"], Columns = [condition] },
+				new TableRequest { GroupBy = ["Utc"], Columns = ["Count()"], Having = [new ConditionNode { Field = condition, Condition = FilterCondition.Equals, Value = true }] },
+			})
+				Assert.Equal(Text(shaper.Table(memory, request)), Text(await shaper.TableAsync(context.Stamps, request)));
+		}
+
+		[Theory]
+		[InlineData("Utc")]
+		[InlineData("Offset.DateTime")]
+		[InlineData("Offset.UtcDateTime")]
+		[InlineData("Plain")]
+		public async Task AUnionsDate_ComparesWithALiteral(string date)
+		{
+			await using var moments = fixture.CreateContext();
+			await using var context = await Stamps(moments, "America/Mexico_City");
+			var shaper = new ServiceCollection().AddSingleton(context).AddQueryShaper<StampSources>().BuildServiceProvider().GetRequiredService<IQueryShaper>();
+			UnionBranch Branch() => new() { DataSource = new() { Source = "Stamps" }, Columns = new Dictionary<string, string?> { ["N"] = "Id", ["D"] = date } };
+			const string condition = "D >= DateTime(\"2025-06-15T19:30:00\")";
+			var request = new TableRequest { DataSource = new TableDataSource { Union = [Branch(), Branch()] }, Columns = ["N", condition], Order = [new TableOrder("N")] };
+
+			var page = await shaper.WithContext(context).TableAsync(request);
+
+			var limit = new DateTime(2025, 6, 15, 19, 30, 0);
+			var expected = context.Stamps.AsNoTracking().ToList().Select(s => (s.Id, Date: date == "Utc" ? s.Utc : date == "Plain" ? s.Plain : s.Offset.UtcDateTime))
+				.SelectMany(s => new[] { s, s }).Select(s => System.Text.Json.JsonSerializer.Serialize(new object[] { s.Id, s.Date >= limit })).Order(StringComparer.Ordinal);
+			Assert.Equal(expected, Text(page));
+
+			// A filter's value without an offset too, and the date of a group.
+			var after = context.Stamps.AsNoTracking().ToList().Count(s => (date == "Utc" ? s.Utc : date == "Plain" ? s.Plain : s.Offset.UtcDateTime) >= limit) * 2;
+			foreach (var counted in new[]
+			{
+				new TableRequest { DataSource = request.DataSource, Columns = ["Count()"], GroupBy = ["1"], Filters = [new ConditionNode { Field = "D", Condition = FilterCondition.GreaterThanOrEqual, Value = "2025-06-15T19:30:00" }] },
+				new TableRequest { DataSource = request.DataSource, Columns = [$"Count({condition})"], GroupBy = ["1"], Having = [new ConditionNode { Field = "Max(D) >= DateTime(\"2000-01-01\")", Condition = FilterCondition.Equals, Value = true }] },
+			})
+				Assert.Equal([$"[1,{after}]"], Text(await shaper.WithContext(context).TableAsync(counted)));
+		}
+
+		private sealed class StampSources : QueryShaperConfiguration
+		{
+			protected override void OnConfiguring(QueryShaperConfigurationBuilder builder) => builder
+				.Store((StampContext db) => db, PostgreSqlPresets.Default.MappedOnly<StampContext>(), s => s.AddSource("Stamps", db => db.Stamps));
 		}
 
 		// Sorted: PostgreSQL puts the nulls last.

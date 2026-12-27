@@ -8,6 +8,7 @@
 
   <ItemGroup>
     <Compile Include="..\Shared\PageWindow.cs" Link="Pagination\PageWindow.cs" />
+    <Compile Include="..\Shared\SpecifiedKind.cs" Link="Filtering\SpecifiedKind.cs" />
   </ItemGroup>
 
   <ItemGroup>

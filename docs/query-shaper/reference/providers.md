@@ -170,10 +170,13 @@ own types alone.
   hour at the stored offset.
 - Only PostgreSQL has `DateTimeOffset.UtcDateTime`, so PropertySelectors' `CreatedAt.UtcDateTime|ToDateOnly()`, the date in UTC, is a 400 on SQL Server and
   SQLite. On SQL Server `CreatedAt|ToDateOnly()` is the date at the stored offset. For the one in UTC there, store the values at UTC, or in a `DateTime`.
-- On PostgreSQL, `.DateTime` of a `DateTimeOffset` is the same moment as `.UtcDateTime`, but the two can't be compared with an operator: a 400 when it's read.
-  Use `UtcDateTime` in both places.
-- PostgreSQL adds months and years to a `DateTimeOffset` in the session's time zone: with the session in Mexico City, `PaidAt|AddMonths(1)` on
-  `2025-03-01T00:00:00Z` is `2025-03-29`, not `2025-04-01`. Keep the session in UTC (`Timezone=UTC` in the connection string) to get .NET's result.
+- On PostgreSQL, a date without a time zone (`.DateTime` or `.Date` of a `DateTimeOffset`, or a `timestamp` column) next to one with it (`.UtcDateTime`, or a
+  `timestamp with time zone` column) is read as UTC.
+- On PostgreSQL, a `DateTime("…")` literal beside a `timestamp with time zone` is read as UTC, as a filter's value is. For a `DateTime` column the preset needs
+  `MappedOnly` to know the column's type.
+- PostgreSQL adds days, months and years to a `DateTimeOffset`, or to its `UtcDateTime`, in the session's time zone: with the session in Mexico City, `PaidAt|AddMonths(1)` on
+  `2025-03-01T00:00:00Z` is `2025-03-29`, not `2025-04-01`. `PaidAt.DateTime|AddMonths(1)` doesn't depend on it. Or keep the session in
+  UTC (`Timezone=UTC` in the connection string).
 - `DateTimeOffset.LocalDateTime` is out everywhere: in memory it converts to the app machine's time zone, in SQL to the
   database session's.
 - SQL Server stores a `TimeSpan` as `time`, so its `TimeSpan` members cover values under a day only.

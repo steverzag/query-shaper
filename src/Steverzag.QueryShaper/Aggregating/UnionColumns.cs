@@ -79,6 +79,28 @@ namespace Steverzag.QueryShaper
 
 	internal sealed record UnionSlot(string Name, UnionSlotFamily Family);
 
+	internal sealed class UnionDates(IReadOnlyDictionary<string, Expression> fields) : ExpressionVisitor
+	{
+		public static UnionDates Of(IReadOnlyList<UnionBranchPlan> plans, IReadOnlyDictionary<string, UnionSlot> slots)
+		{
+			var fields = new Dictionary<string, Expression>(StringComparer.Ordinal);
+			foreach (var (alias, slot) in slots)
+			{
+				if (slot.Family != UnionSlotFamily.DateTime)
+					continue;
+				var known = plans.Select(p => p.Values[alias]).OfType<Expression>().Select(ParameterHolder.Comparable).FirstOrDefault(v => ParameterHolder.KindOf(v) is not null);
+				if (known is not null)
+					fields[slot.Name] = slot.Family.Convert(known);
+			}
+			return new UnionDates(fields);
+		}
+
+		public Func<Expression, DateTimeKind?>? Read(Func<Expression, DateTimeKind?>? kindOf) => kindOf is null || fields.Count == 0 ? kindOf : field => kindOf(Visit(field));
+
+		protected override Expression VisitMember(MemberExpression node)
+			=> node.Member.DeclaringType == typeof(UnionRow) && fields.TryGetValue(node.Member.Name, out var field) ? field : base.VisitMember(node);
+	}
+
 	internal abstract class UnionBranchPlan(int index, string sourceName, IReadOnlyDictionary<string, Expression?> values, IReadOnlyDictionary<string, string?> texts, IReadOnlyList<Expression>? key)
 	{
 		public int Index { get; } = index;
