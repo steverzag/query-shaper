@@ -11,9 +11,10 @@ against and the Steverzag.QueryShaper range it depends on. Releases are tagged
 
 ## [Unreleased]
 
-Depends on Steverzag.QueryShaper `[1.2.0, 2.0.0)`, which depends on Steverzag.PropertySelectors `[1.2.0, 2.0.0)`.
+Depends on Steverzag.QueryShaper `[1.2.0, 2.0.0)`, which depends on Steverzag.PropertySelectors `[1.3.0, 2.0.0)`.
 
 ### Changed
+- On PostgreSQL, comparing `.DateTime` with `.UtcDateTime` of a `DateTimeOffset` with an operator is a 400 that says to use `UtcDateTime` in both places. It was a 500.
 - On PostgreSQL, a time of day compared with a `TimeSpan` literal below zero or past 24 hours is a 400 that names the literal and its path. The message
   was about date functions, which the request may not have.
 

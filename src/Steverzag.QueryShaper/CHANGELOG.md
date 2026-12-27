@@ -9,7 +9,7 @@ range it depends on. Releases are tagged `queryshaper-v<version>`.
 
 ## [Unreleased]
 
-Depends on Steverzag.PropertySelectors `[1.2.0, 2.0.0)`.
+Depends on Steverzag.PropertySelectors `[1.3.0, 2.0.0)`.
 
 ### Changed
 - `Format` in a request is still QueryShaper's own, computed after the rows are read. The one PropertySelectors `1.2.0` adds, which no database runs, is hidden
@@ -23,8 +23,10 @@ Depends on Steverzag.PropertySelectors `[1.2.0, 2.0.0)`.
 ### Fixed
 - `ParseDate` keeps the date written in the text. With an offset (`2026-03-01T00:00:00+00:00`) it was moved to the server's time zone, which could give the
   day before or after.
+- `ParseDate` with an invalid format (`ParseDate("q")`) is a 400 at its selector. It was a 500.
 
 ### Added
+- `QueryPreset.UnionDateTime`: the form of a `DateTime` a union's branch gives, for a database whose column would take a narrower type.
 - `In` takes a collection, from PropertySelectors `1.2.0`: `SupplierId|In(Lines|Select(SupplierId))`.
 
 ## [1.1.0] - 2026-12-23

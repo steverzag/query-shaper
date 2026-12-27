@@ -38,7 +38,7 @@ namespace Steverzag.QueryShaper.EntityFrameworkCore
 		/// </summary>
 		public static QueryPreset Default { get; } = new()
 		{
-			Policy = UnorderedAggregates.DropOrder(CommonRewrites.Add(OneDateTimeMemberDeep))
+			Policy = UtcClocks.Read(UnorderedAggregates.DropOrder(CommonRewrites.Add(OneDateTimeMemberDeep)))
 				.Only<DateTime>(d => d.Year, d => d.Month, d => d.Day, d => d.Hour, d => d.Minute,
 					d => d.Date, d => d.DayOfWeek, d => d.DayOfYear, d => d.TimeOfDay)
 				.Only<DateTimeOffset>(d => d.Year, d => d.Month, d => d.Day, d => d.Hour, d => d.Minute,

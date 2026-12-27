@@ -5302,3 +5302,7 @@ they compare the stored text too.
 **Amended 2026-12-27**, after both demos tested a pack: what a preset can make right, it rewrites instead of hiding. On PostgreSQL the date functions go inside the
 condition that checks for null; on SQL Server `.Date` is a `datetime2` under the functions that need a time. A time of day against a literal past 24 hours
 stays an error on PostgreSQL, since Npgsql has no way to write an interval there, but it names the literal.
+**Amended 2026-12-27**, after a second pack: on PostgreSQL the functions that pass a date on read `.DateTime` as `UtcDateTime`, which an aggregate can't move to the session's time zone.
+An operator can't be rewritten in a policy, so comparing the two is an error that says what to write. A union's column takes its type from the branches, before any
+function is known, so SQL Server's `.Date` needs a preset hook there, `QueryPreset.UnionDateTime`. `ComparableDateTime` would also change filters on `.Date`,
+which use an index today. The lower bound of PropertySelectors is `1.3.0`.

@@ -104,6 +104,14 @@ namespace Steverzag.QueryShaper
 			{
 				throw new ArgumentException($"{ParseDate} needs a format, such as \"yyyy-MM-dd\", or none at all.");
 			}
+			try
+			{
+				_ = DateTime.UnixEpoch.ToString(format, CultureInfo.InvariantCulture);
+			}
+			catch (FormatException)
+			{
+				throw new ArgumentException($"'{format}' isn't a format for {ParseDate}. Use one such as \"yyyy-MM-dd\".");
+			}
 			return format;
 		}
 

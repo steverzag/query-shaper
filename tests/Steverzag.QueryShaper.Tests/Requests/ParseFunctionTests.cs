@@ -182,6 +182,19 @@ namespace Steverzag.QueryShaper.Tests.Requests
 			Assert.Contains("ParseDate needs a format", empty.Detail);
 		}
 
+		[Theory]
+		[InlineData("q")]
+		[InlineData("%")]
+		[InlineData("x")]
+		[InlineData("yyyy-MM-dd'")]
+		public void ParseDate_WithAnInvalidFormat_IsA400AtTheColumn(string format)
+		{
+			var error = Rejected($$"""{ "columns": ["Id", "Text|ParseDate(\"{{format}}\")"] }""");
+
+			Assert.Equal("columns[1]", error.Path);
+			Assert.Contains($"'{format}' isn't a format for ParseDate", error.Detail);
+		}
+
 		[Fact]
 		public void ParsingSomethingThatIsntText_IsA400()
 		{

@@ -36,7 +36,7 @@ namespace Steverzag.QueryShaper
 			{
 				var page = ResolvePage(shaper, request);
 				var query = QueryShaperPipeline.For(shaper).ForPaging(source, request, PrimaryKeyOrder.For(source));
-				return DataErrorGuard.Guard(shaper, error => DataErrorHint.Hint(request, error), () => query.PaginateAsync(page, trace, cancellationToken), typeof(T));
+				return DataErrorGuard.Guard(shaper, error => DataErrorHint.Hint(request, error), () => DataErrorHint.MixedDates(request), () => query.PaginateAsync(page, trace, cancellationToken), typeof(T));
 			}, r => r.Items.Count);
 		}
 
@@ -68,7 +68,7 @@ namespace Steverzag.QueryShaper
 			{
 				var page = ResolvePage(shaper, request);
 				var query = shaper.Map<TIn, TOut>(QueryShaperPipeline.For(shaper).ForPaging(source, request, PrimaryKeyOrder.For(source)));
-				return DataErrorGuard.Guard(shaper, error => DataErrorHint.Hint(request, error), () => query.PaginateAsync(page, trace, cancellationToken), typeof(TIn));
+				return DataErrorGuard.Guard(shaper, error => DataErrorHint.Hint(request, error), () => DataErrorHint.MixedDates(request), () => query.PaginateAsync(page, trace, cancellationToken), typeof(TIn));
 			}, r => r.Items.Count);
 		}
 
@@ -105,7 +105,7 @@ namespace Steverzag.QueryShaper
 			{
 				var page = ResolvePage(() => request.GroupBy.Count > 0 ? QueryShaperPipeline.For(shaper).ResolveGroupPage(request.Page) : QueryShaperPipeline.For(shaper).ResolvePage(request.Page));
 				var read = shaper.QueryTable(source, request, request.GroupBy.Count > 0 ? null : PrimaryKeyOrder.For(source)).ForPage(page);
-				return await DataErrorGuard.Guard(shaper, error => DataErrorHint.Hint(request, error), async () =>
+				return await DataErrorGuard.Guard(shaper, error => DataErrorHint.Hint(request, error), () => DataErrorHint.MixedDates(request), async () =>
 				{
 					var rows = await read.Rows.ToListAsync(cancellationToken).ConfigureAwait(false);
 					if (read.TryToPage(rows, out var result))
@@ -147,13 +147,13 @@ namespace Steverzag.QueryShaper
 			return await TracedRead.RunAsync(() => QueryTelemetry.Start(shaper, QueryReadKind.Table, null, request), async trace =>
 			{
 				var page = ResolvePage(() => request.GroupBy.Count > 0 ? QueryShaperPipeline.For(shaper).ResolveGroupPage(request.Page) : QueryShaperPipeline.For(shaper).ResolvePage(request.Page));
-				var read = (await DataErrorGuard.Guard(shaper, error => DataErrorHint.Hint(request, error), () => shaper.QueryTableAsync(request, PrimaryKeyOrder.For, cancellationToken).AsTask()).ConfigureAwait(false)).ForPage(page);
+				var read = (await DataErrorGuard.Guard(shaper, error => DataErrorHint.Hint(request, error), () => DataErrorHint.MixedDates(request), () => shaper.QueryTableAsync(request, PrimaryKeyOrder.For, cancellationToken).AsTask()).ConfigureAwait(false)).ForPage(page);
 				if (read.Rows.Provider is not IAsyncQueryProvider)
 				{
 					object?[][] rows = [.. read.Rows];
 					return read.TryToPage(rows, out var result) ? result : read.ToPage(rows, read.Count.Count());
 				}
-				return await DataErrorGuard.Guard(shaper, error => DataErrorHint.Hint(request, error), async () =>
+				return await DataErrorGuard.Guard(shaper, error => DataErrorHint.Hint(request, error), () => DataErrorHint.MixedDates(request), async () =>
 				{
 					var rows = await read.Rows.ToListAsync(cancellationToken).ConfigureAwait(false);
 					if (read.TryToPage(rows, out var result))
@@ -192,7 +192,7 @@ namespace Steverzag.QueryShaper
 			return await TracedRead.RunAsync(() => QueryTelemetry.Start(shaper, QueryReadKind.CursorTable, typeof(T), request), async _ =>
 			{
 				var query = shaper.QueryCursorTable(source, request, PrimaryKeyOrder.For(source));
-				return query.ToPage(await DataErrorGuard.Guard(shaper, error => DataErrorHint.Hint(request, error), () => query.Rows.ToListAsync(cancellationToken), typeof(T)).ConfigureAwait(false));
+				return query.ToPage(await DataErrorGuard.Guard(shaper, error => DataErrorHint.Hint(request, error), () => DataErrorHint.MixedDates(request), () => query.Rows.ToListAsync(cancellationToken), typeof(T)).ConfigureAwait(false));
 			}, r => r.Rows.Count).ConfigureAwait(false);
 		}
 
@@ -226,7 +226,7 @@ namespace Steverzag.QueryShaper
 				{
 					return query.ToPage([.. query.Rows]);
 				}
-				return query.ToPage(await DataErrorGuard.Guard(shaper, error => DataErrorHint.Hint(request, error), () => query.Rows.ToListAsync(cancellationToken)).ConfigureAwait(false));
+				return query.ToPage(await DataErrorGuard.Guard(shaper, error => DataErrorHint.Hint(request, error), () => DataErrorHint.MixedDates(request), () => query.Rows.ToListAsync(cancellationToken)).ConfigureAwait(false));
 			}, r => r.Rows.Count).ConfigureAwait(false);
 		}
 
@@ -261,7 +261,7 @@ namespace Steverzag.QueryShaper
 			return await TracedRead.RunAsync(() => QueryTelemetry.Start(shaper, QueryReadKind.CursorPage, typeof(T), request), async _ =>
 			{
 				var query = QueryShaperPipeline.For(shaper).ForCursor(source, request, PrimaryKeyOrder.For(source));
-				return query.ToPage(await DataErrorGuard.Guard(shaper, error => DataErrorHint.Hint(request, error), () => query.Rows.ToListAsync(cancellationToken), typeof(T)).ConfigureAwait(false));
+				return query.ToPage(await DataErrorGuard.Guard(shaper, error => DataErrorHint.Hint(request, error), () => DataErrorHint.MixedDates(request), () => query.Rows.ToListAsync(cancellationToken), typeof(T)).ConfigureAwait(false));
 			}, r => r.Items.Count).ConfigureAwait(false);
 		}
 
@@ -285,7 +285,7 @@ namespace Steverzag.QueryShaper
 			return await TracedRead.RunAsync(() => QueryTelemetry.Start(shaper, QueryReadKind.CursorPage, typeof(TIn), request), async _ =>
 			{
 				var query = QueryShaperPipeline.For(shaper).ForCursor<TIn, TOut>(source, request, PrimaryKeyOrder.For(source));
-				return query.ToPage(await DataErrorGuard.Guard(shaper, error => DataErrorHint.Hint(request, error), () => query.Rows.ToListAsync(cancellationToken), typeof(TIn)).ConfigureAwait(false));
+				return query.ToPage(await DataErrorGuard.Guard(shaper, error => DataErrorHint.Hint(request, error), () => DataErrorHint.MixedDates(request), () => query.Rows.ToListAsync(cancellationToken), typeof(TIn)).ConfigureAwait(false));
 			}, r => r.Items.Count).ConfigureAwait(false);
 		}
 

@@ -26,6 +26,8 @@ namespace Steverzag.QueryShaper.EntityFrameworkCore
 			"The database can't compute an aggregate whose value reads both the element and '$root', such as 'Lines|Sum(Quantity * $root.Rate)'. " +
 			"Move a condition into Where() or Count(), or a factor out of the aggregate: 'Lines|Sum(Quantity) * Rate'.";
 
+		private const string MixedDatesDetail = "The database can't compare or combine 'DateTime' and 'UtcDateTime' of a DateTimeOffset. Use 'UtcDateTime' in both places.";
+
 		private static string Detail(DataError error, string hint) => error switch
 		{
 			DataError.DateOutOfRange when DataErrorHint.IsOfDurations(hint) => DurationDetail,
@@ -43,7 +45,7 @@ namespace Steverzag.QueryShaper.EntityFrameworkCore
 		private static bool IsUntranslated(Exception ex)
 			=> ex is NotSupportedException || (ex is InvalidOperationException && ex.Message.Contains("could not be translated", StringComparison.Ordinal));
 
-		public static async Task<T> Guard<T>(IQueryShaper shaper, Func<DataError, string> hint, Func<Task<T>> read, Type? rowType = null)
+		public static async Task<T> Guard<T>(IQueryShaper shaper, Func<DataError, string> hint, Func<string> mixedDates, Func<Task<T>> read, Type? rowType = null)
 		{
 			try
 			{
@@ -52,6 +54,10 @@ namespace Steverzag.QueryShaper.EntityFrameworkCore
 			catch (Exception ex) when (ex is not QueryRequestException && QueryShaperPipeline.For(shaper).DataErrorOf(ex) is { } error && IsTheRequests(error, hint))
 			{
 				throw new QueryRequestException("", Detail(error, hint(error)) + hint(error), error, ex);
+			}
+			catch (NotSupportedException ex) when (mixedDates().Length > 0)
+			{
+				throw new QueryRequestException("", MixedDatesDetail + mixedDates(), ex);
 			}
 			catch (Exception ex) when (rowType is not null && IsUntranslated(ex) && QueryShaperPipeline.For(shaper).PresetHint(rowType) is { } presetHint)
 			{

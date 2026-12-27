@@ -12,6 +12,9 @@ the EF family's tag, `queryshaper-entityframeworkcore-v<version>`.
 ### Fixed
 - `ToDateOnly()`, and PropertySelectors `1.3.0`'s `ToTimeOnly()`, on a computed date that can be null (`PaidAt.UtcDateTime|ToDateOnly()`) were a 500: Npgsql
   can't tell the type of the condition that checks for null.
+- A date or a time read from an aggregate or a `First()` of `.DateTime` or `.Date` of a `DateTimeOffset` (`Returns|Max(RefundedAt.DateTime)|ToDateOnly()`) was
+  another one, with no error, when the session isn't in UTC. They now read `UtcDateTime`, the same moment.
+- `.DateTime` and `.UtcDateTime` together in `ToDateOnly()`, `ToTimeOnly()`, `In` and the `Diff…` functions were a 500.
 
 ## [10.1.0] - 2026-12-23
 

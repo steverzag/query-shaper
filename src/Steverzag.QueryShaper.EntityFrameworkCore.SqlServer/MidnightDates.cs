@@ -34,6 +34,9 @@ namespace Steverzag.QueryShaper.EntityFrameworkCore
 				Functions.Aggregate(policy, (current, name) => current.RewriteBuiltIn(name, _ => true, Instance.Visit)),
 				(current, name) => current.RewriteBuiltIn(name, _ => true, StartOfDifference.Instance.Visit));
 
+		// A union gives its column the type of its branches, and a function on that column can't see it was a .Date.
+		public static Expression AsDateTime(Expression value) => Instance.Visit(value);
+
 		// SqlServerPresets adds the whole minutes to the start, so only the start needs a time. DATEDIFF takes a date as the end, and that's faster.
 		private sealed class StartOfDifference : ExpressionVisitor
 		{

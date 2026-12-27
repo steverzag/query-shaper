@@ -31,6 +31,7 @@ either direction.
 | `Navigations` | Which members a join may follow. Set by `MappedOnly`. |
 | `DateTimeKindOf` | For a database that refuses one kind of `DateTime`: which one a field is compared with. Filter values are converted to it. Only PostgreSQL's preset sets it. |
 | `ComparableDateTime` | The form of a `DateTime` field to compare with a filter value, and to read in a column or key. PostgreSQL's preset reads `.DateTime` of a `DateTimeOffset` as `UtcDateTime`, the same moment there, and reads it back as a UTC `DateTime`. |
+| `UnionDateTime` | The form of a `DateTime` a union's branch gives for a column. SQL Server's preset gives a `.Date` as a `datetime2`: as a `date`, no function that needs a time runs on it. |
 | `RecognizeDataError` | Recognizes the database's own errors for a failure caused by the data (an overflow), so a read turns it into a 400. See [errors](../concepts/errors.md#the-datas). |
 
 A preset is a record: change one part with `with`.
@@ -169,6 +170,10 @@ own types alone.
   hour at the stored offset.
 - Only PostgreSQL has `DateTimeOffset.UtcDateTime`, so PropertySelectors' `CreatedAt.UtcDateTime|ToDateOnly()`, the date in UTC, is a 400 on SQL Server and
   SQLite. On SQL Server `CreatedAt|ToDateOnly()` is the date at the stored offset. For the one in UTC there, store the values at UTC, or in a `DateTime`.
+- On PostgreSQL, `.DateTime` of a `DateTimeOffset` is the same moment as `.UtcDateTime`, but the two can't be compared with an operator: a 400 when it's read.
+  Use `UtcDateTime` in both places.
+- PostgreSQL adds months and years to a `DateTimeOffset` in the session's time zone: with the session in Mexico City, `PaidAt|AddMonths(1)` on
+  `2025-03-01T00:00:00Z` is `2025-03-29`, not `2025-04-01`. Keep the session in UTC (`Timezone=UTC` in the connection string) to get .NET's result.
 - `DateTimeOffset.LocalDateTime` is out everywhere: in memory it converts to the app machine's time zone, in SQL to the
   database session's.
 - SQL Server stores a `TimeSpan` as `time`, so its `TimeSpan` members cover values under a day only.

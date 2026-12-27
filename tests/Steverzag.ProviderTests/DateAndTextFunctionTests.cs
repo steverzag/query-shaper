@@ -4,6 +4,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Steverzag.PropertySelectors;
 using Steverzag.QueryShaper;
 using Steverzag.QueryShaper.Configuration;
+using Steverzag.QueryShaper.EntityFrameworkCore;
 using Steverzag.QueryShaper.EntityFrameworkCore.Specification.Tests.Infrastructure;
 
 namespace Steverzag.ProviderTests
@@ -53,7 +54,7 @@ namespace Steverzag.ProviderTests
 		}
 
 		// Sorted: where the nulls go is each database's.
-		private static IEnumerable<string> Text(IReadOnlyList<object?[]> rows) => rows.Select(r => JsonSerializer.Serialize(r)).Order(StringComparer.Ordinal);
+		protected static IEnumerable<string> Text(IReadOnlyList<object?[]> rows) => rows.Select(r => JsonSerializer.Serialize(r)).Order(StringComparer.Ordinal);
 
 		[Theory]
 		[InlineData("At|ToTimeOnly()")]
@@ -255,6 +256,49 @@ namespace Steverzag.ProviderTests
 		[InlineData("AtOffset.Date|DiffMonths(DateTime(\"2020-03-15T00:00:00\"))")]
 		[InlineData("MaybeAt.Date|DiffYears(DateTime(\"2020-03-15T00:00:00\"))")]
 		public async Task TheTimeOfADate_IsMidnight(string selector) => await CheckEverywhere(selector);
+
+		/// <summary>The union's column would be a <c>date</c>, and a function on it can't see it was a <c>.Date</c>.</summary>
+		[Theory]
+		[InlineData("D|ToTimeOnly()")]
+		[InlineData("D|AddHours(5)")]
+		[InlineData("D|AddMinutes(5)|ToTimeOnly()")]
+		[InlineData("D|DiffMonths(DateTime(\"2020-03-15T00:00:00\"))")]
+		[InlineData("D|DiffHours(E)|Round(3)")]
+		[InlineData("D|AddDays(1)")]
+		[InlineData("D")]
+		public async Task ADate_InAUnionsColumn_HasATime(string selector)
+		{
+			await using var context = _fixture.CreateContext();
+			UnionBranch Branch(string date) => new() { DataSource = new() { Source = "Moments" }, Columns = new Dictionary<string, string?> { ["N"] = "Id", ["D"] = date, ["E"] = "MaybeAt.Date" } };
+			var source = new TableDataSource { Union = [Branch("AtOffset.Date"), Branch("MaybeAtOffset.Date|AddDays(1)"), Branch("At.Date")] };
+
+			foreach (var request in new[]
+			{
+				new TableRequest { DataSource = source, Columns = ["N", selector] },
+				new TableRequest { DataSource = source, GroupBy = [selector], Columns = ["Count()"] },
+			})
+			{
+				var expected = await UnionShaper<MemorySources>().WithContext(_fixture.Rows).TableAsync(request);
+				var actual = await UnionShaper<DatabaseSources>().WithContext(context).TableAsync(request);
+				Assert.Equal(Text(expected.Rows), Text(actual.Rows));
+			}
+		}
+
+		private IQueryShaper UnionShaper<TConfiguration>() where TConfiguration : QueryShaperConfiguration, new()
+			=> new ServiceCollection().AddQueryShaper<TConfiguration>(o => o.QueryPreset = _fixture.Preset).BuildServiceProvider().GetRequiredService<IQueryShaper>();
+
+		private sealed class DatabaseSources : QueryShaperConfiguration
+		{
+			protected override void OnConfiguring(QueryShaperConfigurationBuilder builder) => builder
+				.Store((MomentContext db) => db, SqlServerPresets.Default, s => s.AddSource("Moments", db => db.Moments));
+		}
+
+		private sealed class MemorySources : QueryShaperConfiguration
+		{
+			protected override void OnConfiguring(QueryShaperConfigurationBuilder builder) => builder
+				.ConfigureDefaultOrder<Moment>([new(nameof(Moment.Id))])
+				.Store((List<Moment> rows) => rows, new QueryPreset(), s => s.AddSource("Moments", rows => rows.AsQueryable()));
+		}
 
 		/// <summary>Building the midnight takes longer, so it's only where a time is added.</summary>
 		[Theory]

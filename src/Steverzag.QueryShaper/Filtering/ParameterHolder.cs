@@ -28,23 +28,34 @@ namespace Steverzag.QueryShaper
 		[ThreadStatic]
 		private static Func<Expression, Expression>? _comparableDateTime;
 
+		[ThreadStatic]
+		private static Func<Expression, Expression>? _unionDateTime;
+
 		internal static T Using<T>(IReadOnlySet<Type> inlined, QueryPreset? preset, Func<T> build)
 		{
-			var (previous, previousKindOf, previousComparable) = (_inlined, _dateTimeKindOf, _comparableDateTime);
+			var (previous, previousKindOf, previousComparable, previousUnion) = (_inlined, _dateTimeKindOf, _comparableDateTime, _unionDateTime);
 			_inlined = inlined.Count == 0 ? null : inlined;
-			(_dateTimeKindOf, _comparableDateTime) = (preset?.DateTimeKindOf, preset?.ComparableDateTime);
+			(_dateTimeKindOf, _comparableDateTime, _unionDateTime) = (preset?.DateTimeKindOf, preset?.ComparableDateTime, preset?.UnionDateTime);
 			try
 			{
 				return build();
 			}
 			finally
 			{
-				(_inlined, _dateTimeKindOf, _comparableDateTime) = (previous, previousKindOf, previousComparable);
+				(_inlined, _dateTimeKindOf, _comparableDateTime, _unionDateTime) = (previous, previousKindOf, previousComparable, previousUnion);
 			}
 		}
 
 		internal static Expression Comparable(Expression field)
-			=> _comparableDateTime is { } comparable && (Nullable.GetUnderlyingType(field.Type) ?? field.Type) == typeof(DateTime) ? comparable(field) : field;
+			=> _comparableDateTime is { } comparable && IsDateTime(field) ? comparable(field) : field;
+
+		internal static Expression ForUnion(Expression value)
+		{
+			var read = Comparable(value);
+			return _unionDateTime is { } union && IsDateTime(read) ? union(read) : read;
+		}
+
+		private static bool IsDateTime(Expression value) => (Nullable.GetUnderlyingType(value.Type) ?? value.Type) == typeof(DateTime);
 
 		// The value for a comparison with the field, as the kind the engine takes there. A UTC value keeps its clock time.
 		internal static DateTime For(Expression field, DateTime value)

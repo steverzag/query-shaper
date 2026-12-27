@@ -10,17 +10,27 @@ namespace Steverzag.QueryShaper.EntityFrameworkCore
 
 		private const string LongDurations = "durations below zero or past 24 hours";
 
-		public static string Hint(QueryRequest request, DataError error)
+		public static string Hint(QueryRequest request, DataError error) => Describe(Selectors(request), error);
+
+		/// <summary>The selectors that use both <c>DateTime</c> and <c>UtcDateTime</c>, or nothing.</summary>
+		public static string MixedDates(QueryRequest request) => MixedDates(Selectors(request));
+
+		private static List<(string Path, string Text)> Selectors(QueryRequest request)
 		{
 			var found = new List<(string Path, string Text)>();
 			Let(request.Let, found);
 			Filters(request.Filters, "filters", found);
 			for (var i = 0; i < request.Order.Count; i++)
 				Add(request.Order[i]?.Field, $"order[{i}].field", found);
-			return Describe(found, error);
+			return found;
 		}
 
-		public static string Hint(TableRequest request, DataError error)
+		public static string Hint(TableRequest request, DataError error) => Describe(Selectors(request), error);
+
+		/// <summary>The selectors that use both <c>DateTime</c> and <c>UtcDateTime</c>, or nothing.</summary>
+		public static string MixedDates(TableRequest request) => MixedDates(Selectors(request));
+
+		private static List<(string Path, string Text)> Selectors(TableRequest request)
 		{
 			var found = new List<(string Path, string Text)>();
 			Let(request.Let, found);
@@ -55,7 +65,7 @@ namespace Steverzag.QueryShaper.EntityFrameworkCore
 				Filters(side.Filters, $"{path}.filters", found);
 				Filters(side.Having, $"{path}.having", found);
 			}
-			return Describe(found, error);
+			return found;
 		}
 
 		private static void Let(IReadOnlyDictionary<string, QueryVariable> let, List<(string, string)> found)
@@ -107,6 +117,8 @@ namespace Steverzag.QueryShaper.EntityFrameworkCore
 				? hint + List(all, "Exp() and Pow() calls", text => Growth().IsMatch(text)) + List(all, "Round() calls with computed digits, which can do it too", HasComputedDigits)
 				: hint;
 		}
+
+		private static string MixedDates(List<(string Path, string Text)> all) => List(all, "selectors with both", text => LocalClock().IsMatch(text) && UtcClock().IsMatch(text));
 
 		private static string List(List<(string Path, string Text)> all, string what, Func<string, bool> matches)
 		{
@@ -170,6 +182,12 @@ namespace Steverzag.QueryShaper.EntityFrameworkCore
 
 		[GeneratedRegex($@"(?<![\w.])(?:{SelectorDefaults.FilterTake}|{SelectorDefaults.FilterSkip})\s*\([^)]*\(", RegexOptions.IgnoreCase)]
 		private static partial Regex ComputedCount();
+
+		[GeneratedRegex(@"\.DateTime\b(?!\s*\()", RegexOptions.IgnoreCase)]
+		private static partial Regex LocalClock();
+
+		[GeneratedRegex(@"\.UtcDateTime\b", RegexOptions.IgnoreCase)]
+		private static partial Regex UtcClock();
 
 		[GeneratedRegex("\"[^\"]*\"")]
 		private static partial Regex Quoted();

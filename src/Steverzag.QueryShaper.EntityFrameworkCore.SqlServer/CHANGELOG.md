@@ -12,7 +12,8 @@ the EF family's tag, `queryshaper-entityframeworkcore-v<version>`.
 
 ### Fixed
 - After `.Date`, `AddHours`, `AddMinutes`, `AddSeconds`, `AddMilliseconds`, the `Diff…` functions and PropertySelectors `1.3.0`'s `ToTimeOnly()` could be a 500:
-  `.Date` is a `date` in SQL, with no time. It's now a `datetime2` at midnight there.
+  `.Date` is a `date` in SQL, with no time. It's now a `datetime2` at midnight there, and in a union's
+  column (`D|AddHours(5)`, with `D` as `OrderedAt.Date` in the branches).
 - `Join("-", Name)`, with one value, was a 500: `CONCAT_WS` takes two or more.
 
 ## [10.1.0] - 2026-12-23
