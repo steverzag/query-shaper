@@ -21,24 +21,32 @@ namespace Steverzag.ProviderTests
 				.ConfigureDefaultOrder<Scalar>([new(nameof(Scalar.Id))]);
 		}
 
-		private readonly IQueryShaper _shaper = new ServiceCollection().AddQueryShaper<Configuration>(o => o.QueryPreset = fixture.Preset)
+		protected IQueryShaper Shaper { get; } = new ServiceCollection().AddQueryShaper<Configuration>(o => o.QueryPreset = fixture.Preset)
 			.BuildServiceProvider().GetRequiredService<IQueryShaper>();
 
-		private static ConditionNode IsTrue(string field) => new() { Field = field, Condition = FilterCondition.Equals, Value = true };
+		protected static ConditionNode IsTrue(string field) => new() { Field = field, Condition = FilterCondition.Equals, Value = true };
 
-		private async Task Check(string selector, TableRequest request)
+		protected async Task CheckEverywhere(string selector)
+		{
+			await Check(selector, new TableRequest { Columns = ["Id", selector] });
+			await Check(selector, new TableRequest { Columns = ["Id"], Order = [new() { Field = selector }] });
+			await Check(selector, new TableRequest { GroupBy = [selector], Columns = ["Count()"] });
+			await Check(selector, new TableRequest { Columns = ["Id", ":v"], Let = new Dictionary<string, QueryVariable> { ["v"] = new() { Selector = $"Max({selector})" } } });
+		}
+
+		protected async Task Check(string selector, TableRequest request)
 		{
 			await using var context = fixture.CreateContext();
 
 			if (hidden.Contains(selector))
 			{
-				var error = await Assert.ThrowsAsync<QueryRequestException>(() => _shaper.TableAsync(context.Moments, request));
+				var error = await Assert.ThrowsAsync<QueryRequestException>(() => Shaper.TableAsync(context.Moments, request));
 				Assert.Equal(SelectorErrorCode.FunctionNotAvailable, error.SelectorCode);
 				return;
 			}
 
-			var expected = _shaper.Table(fixture.Rows.AsQueryable(), request).Rows;
-			var rows = (await _shaper.TableAsync(context.Moments, request)).Rows;
+			var expected = Shaper.Table(fixture.Rows.AsQueryable(), request).Rows;
+			var rows = (await Shaper.TableAsync(context.Moments, request)).Rows;
 
 			Assert.Equal(Text(expected), Text(rows));
 		}
@@ -61,6 +69,7 @@ namespace Steverzag.ProviderTests
 		}
 
 		[Theory]
+		[InlineData("At.Date|ToTimeOnly() == TimeOnly(\"00:00\")")]
 		[InlineData("At|ToTimeOnly() > TimeOnly(\"10:00\")")]
 		[InlineData("MaybeAt|ToTimeOnly() == null")]
 		[InlineData("AtOffset|ToTimeOnly() < TimeOnly(\"10:00\")")]
@@ -92,12 +101,12 @@ namespace Steverzag.ProviderTests
 
 			if (hidden.Contains("AtOffset|In()"))
 			{
-				Assert.Equal("filters[0].condition", Assert.Throws<QueryRequestException>(() => _shaper.Query(context.Moments, request)).Path);
-				Assert.DoesNotContain("In", _shaper.Complete<Moment>("MaybeAtOffset|").Functions.Select(f => f.Function.Name));
+				Assert.Equal("filters[0].condition", Assert.Throws<QueryRequestException>(() => Shaper.Query(context.Moments, request)).Path);
+				Assert.DoesNotContain("In", Shaper.Complete<Moment>("MaybeAtOffset|").Functions.Select(f => f.Function.Name));
 				return;
 			}
 
-			Assert.Equal(condition == FilterCondition.In ? [1] : [2, 3, 4], _shaper.Query(context.Moments, request).Select(m => m.Id).ToList().Order());
+			Assert.Equal(condition == FilterCondition.In ? [1] : [2, 3, 4], Shaper.Query(context.Moments, request).Select(m => m.Id).ToList().Order());
 		}
 
 		/// <summary>SQLite stores a <see cref="DateTimeOffset"/> as text, so an equality misses rows. A null check doesn't.</summary>
@@ -124,17 +133,17 @@ namespace Steverzag.ProviderTests
 				_ => request with { Columns = ["Id", ":v"], Let = new Dictionary<string, QueryVariable> { ["v"] = new() { Selector = selector } } },
 			};
 			await using var context = fixture.CreateContext();
-			var expected = _shaper.Table(fixture.Rows.AsQueryable(), request).Rows;
+			var expected = Shaper.Table(fixture.Rows.AsQueryable(), request).Rows;
 
 			if (fixture.Preset.UnsupportedConditions.Contains(new(typeof(DateTimeOffset), FilterCondition.Equals)))
 			{
-				var error = await Assert.ThrowsAsync<QueryRequestException>(() => _shaper.TableAsync(context.Moments, request));
+				var error = await Assert.ThrowsAsync<QueryRequestException>(() => Shaper.TableAsync(context.Moments, request));
 				Assert.Equal(path, error.Path);
 				Assert.Equal(SelectorErrorCode.FunctionNotAvailable, error.SelectorCode);
 				return;
 			}
 
-			Assert.Equal(Text(expected), Text((await _shaper.TableAsync(context.Moments, request)).Rows));
+			Assert.Equal(Text(expected), Text((await Shaper.TableAsync(context.Moments, request)).Rows));
 		}
 
 		[Theory]
@@ -158,7 +167,7 @@ namespace Steverzag.ProviderTests
 				Columns = ["Id", ":n == 1"],
 			};
 
-			var table = await _shaper.TableAsync(context.Moments.Where(m => m.AtOffset == at), request);
+			var table = await Shaper.TableAsync(context.Moments.Where(m => m.AtOffset == at), request);
 
 			Assert.Equal([2, true], [.. Assert.Single(table.Rows).Select(v => v is long l ? l != 0 : v)]);
 		}
@@ -166,7 +175,7 @@ namespace Steverzag.ProviderTests
 		[Fact]
 		public void Completion_OffersOnlyWhatRuns()
 		{
-			string[] Offered(string prefix) => [.. _shaper.Complete<Moment>(prefix).Functions.Select(f => f.Function.Name)];
+			string[] Offered(string prefix) => [.. Shaper.Complete<Moment>(prefix).Functions.Select(f => f.Function.Name)];
 
 			Assert.Equal(!hidden.Contains("At|ToTimeOnly()"), Offered("At|").Contains("ToTimeOnly"));
 			Assert.Equal(!hidden.Contains("AtOffset|ToTimeOnly()"), Offered("MaybeAtOffset|").Contains("ToTimeOnly"));
@@ -183,8 +192,8 @@ namespace Steverzag.ProviderTests
 		{
 			await using var context = fixture.CreateContext();
 
-			await Assert.ThrowsAsync<QueryRequestException>(() => _shaper.TableAsync(context.Moments, new TableRequest { Columns = ["Id", selector] }));
-			await Assert.ThrowsAsync<QueryRequestException>(() => _shaper.TableAsync(context.Moments, new TableRequest { Columns = ["Id"], Order = [new() { Field = selector }] }));
+			await Assert.ThrowsAsync<QueryRequestException>(() => Shaper.TableAsync(context.Moments, new TableRequest { Columns = ["Id", selector] }));
+			await Assert.ThrowsAsync<QueryRequestException>(() => Shaper.TableAsync(context.Moments, new TableRequest { Columns = ["Id"], Order = [new() { Field = selector }] }));
 		}
 
 		[Theory]
@@ -201,17 +210,17 @@ namespace Steverzag.ProviderTests
 			var memory = fixture.Scalars.Append(added).AsQueryable();
 			var request = new TableRequest { Columns = ["Id", "Level|ToText()", "Code|ToText()"], Filters = [IsTrue(condition)] };
 
-			var expected = _shaper.Table(memory, request).Rows;
+			var expected = Shaper.Table(memory, request).Rows;
 
 			Assert.Contains(expected, r => Equals(r[0], 100));
-			Assert.Equal(Text(expected), Text((await _shaper.TableAsync(context.Scalars, request)).Rows));
+			Assert.Equal(Text(expected), Text((await Shaper.TableAsync(context.Scalars, request)).Rows));
 		}
 	}
 
 	public sealed class SqliteDateAndTextFunctionTests(SqliteFixture fixture) : DateAndTextFunctionTests<SqliteFixture>(fixture,
 	[
 		"At|ToTimeOnly()", "MaybeAt|ToTimeOnly()", "AtOffset|ToTimeOnly()", "MaybeAtOffset|ToTimeOnly()", "AtOffset|ToDateOnly()", "MaybeAtOffset|ToDateOnly()",
-		"At|ToTimeOnly() > TimeOnly(\"10:00\")", "MaybeAt|ToTimeOnly() == null", "AtOffset|ToTimeOnly() < TimeOnly(\"10:00\")", "AtOffset|ToDateOnly() >= DateOnly(\"2026-01-01\")",
+		"At.Date|ToTimeOnly() == TimeOnly(\"00:00\")", "At|ToTimeOnly() > TimeOnly(\"10:00\")", "MaybeAt|ToTimeOnly() == null", "AtOffset|ToTimeOnly() < TimeOnly(\"10:00\")", "AtOffset|ToDateOnly() >= DateOnly(\"2026-01-01\")",
 		"Duration > TimeSpan(\"01:30:00\")", "Duration <= TimeSpan(\"13:00:00\")", "MaybeDuration >= TimeSpan(\"01:30:00\")", "Duration < MaybeDuration",
 		"AtOffset > DateTimeOffset(\"2026-01-01T00:00:00Z\")", "MaybeAtOffset <= DateTimeOffset(\"2026-01-01T00:00:00Z\")", "AtOffset >= MaybeAtOffset",
 		"AtOffset|In()", "AtOffset|In(DateTimeOffset(\"2026-01-01T00:00:00Z\"))",
@@ -220,6 +229,23 @@ namespace Steverzag.ProviderTests
 	public sealed class SqlServerDateAndTextFunctionTests(SqlServerFixture fixture) : DateAndTextFunctionTests<SqlServerFixture>(fixture, [])
 	{
 		private readonly SqlServerFixture _fixture = fixture;
+
+		/// <summary><c>.Date</c> is a <c>date</c> in SQL, which has no time to read or to add to.</summary>
+		[Theory]
+		[InlineData("At.Date|ToTimeOnly()")]
+		[InlineData("MaybeAt.Date|ToTimeOnly()")]
+		[InlineData("AtOffset.Date|ToTimeOnly()")]
+		[InlineData("MaybeAtOffset.Date|AddDays(1)|ToTimeOnly()")]
+		[InlineData("AtOffset.Date|AddHours(30)")]
+		[InlineData("MaybeAt.Date|AddMinutes(5)")]
+		[InlineData("At.Date|AddSeconds(5)|ToTimeOnly()")]
+		[InlineData("At.Date|AddMilliseconds(5)")]
+		[InlineData("At.Date|DiffDays(DateTime(\"2026-01-01T06:00:00\"))")]
+		[InlineData("At.Date|DiffDays(MaybeAtOffset.Date)")]
+		[InlineData("At.Date|DiffHours(AtOffset.Date)")]
+		[InlineData("AtOffset.Date|DiffMonths(DateTime(\"2020-03-15T00:00:00\"))")]
+		[InlineData("MaybeAt.Date|DiffYears(DateTime(\"2020-03-15T00:00:00\"))")]
+		public async Task TheTimeOfADate_IsMidnight(string selector) => await CheckEverywhere(selector);
 
 		/// <summary>The column is a <c>time</c>, which holds less than a day.</summary>
 		[Theory]
@@ -239,5 +265,46 @@ namespace Steverzag.ProviderTests
 		}
 	}
 
-	public sealed class PostgreSqlDateAndTextFunctionTests(PostgreSqlFixture fixture) : DateAndTextFunctionTests<PostgreSqlFixture>(fixture, []);
+	public sealed class PostgreSqlDateAndTextFunctionTests(PostgreSqlFixture fixture) : DateAndTextFunctionTests<PostgreSqlFixture>(fixture, [])
+	{
+		private readonly PostgreSqlFixture _fixture = fixture;
+
+		/// <summary>Npgsql can't tell the type of a value that can be null, unless the function is inside the condition that checks it.</summary>
+		[Theory]
+		[InlineData("MaybeAtOffset.UtcDateTime|ToTimeOnly()")]
+		[InlineData("MaybeAtOffset.UtcDateTime|ToDateOnly()")]
+		[InlineData("MaybeAtOffset.UtcDateTime|AddHours(5)|ToDateOnly()")]
+		[InlineData("MaybeAtOffset.UtcDateTime|AddHours(5)|AddMinutes(Id)|ToTimeOnly()")]
+		[InlineData("If(MaybeAtOffset == null, AtOffset.UtcDateTime, MaybeAtOffset.UtcDateTime)|ToTimeOnly()")]
+		[InlineData("MaybeAtOffset.UtcDateTime|Coalesce(AtOffset.UtcDateTime)|ToDateOnly()")]
+		[InlineData("MaybeAt|AddHours(5)|ToTimeOnly()")]
+		public async Task TheDateOrTheTime_OfAUtcDateThatCanBeNull(string selector) => await CheckEverywhere(selector);
+
+		/// <summary>A time of day ends at 24:00 in PostgreSQL. A literal past it is the request's error, and names the literal, not a date function.</summary>
+		[Theory]
+		[InlineData("AtOffset.TimeOfDay < TimeSpan(\"1.12:00:00\")")]
+		[InlineData("AtOffset.TimeOfDay > TimeSpan(\"-01:00:00\")")]
+		[InlineData("AtOffset.TimeOfDay|In(TimeSpan(\"01:00:00\"), TimeSpan(\"1.12:00:00\"))")]
+		public async Task ATimeOfDay_WithADurationPastADay_NamesTheDuration(string condition)
+		{
+			await using var context = _fixture.CreateContext();
+			var request = new TableRequest { Columns = ["Id"], Filters = [IsTrue(condition)] };
+
+			var error = await Assert.ThrowsAsync<QueryRequestException>(() => Shaper.TableAsync(context.Moments, request));
+
+			Assert.Equal(DataError.DateOutOfRange, error.DataError);
+			Assert.StartsWith("A duration is out of range", error.Detail);
+			Assert.Contains($"'{condition}' at filters[0].field", error.Detail);
+			Assert.DoesNotContain("date function", error.Detail);
+		}
+
+		[Theory]
+		[InlineData("AtOffset.TimeOfDay <= TimeSpan(\"1.00:00:00\")")]
+		[InlineData("Duration > TimeSpan(\"1.12:00:00\")")]
+		[InlineData("Duration|In(TimeSpan(\"3.23:59:59.999\"), TimeSpan(\"00:00:00\"))")]
+		[InlineData("MaybeDuration < TimeSpan(\"-2.00:00:00\")")]
+		[InlineData("If(Id == 1, TimeSpan(\"30.00:00:00\"), Duration) > TimeSpan(\"4.00:00:00\")")]
+		public async Task ADuration_CanBeLongerThanADay(string condition)
+			=> await Check(condition, new TableRequest { Columns = ["Id", condition], Filters = [IsTrue(condition)] });
+	}
 }

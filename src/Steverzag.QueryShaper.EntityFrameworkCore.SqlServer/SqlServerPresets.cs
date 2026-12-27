@@ -50,7 +50,7 @@ namespace Steverzag.QueryShaper.EntityFrameworkCore
 		public static QueryPreset Default { get; } = new()
 		{
 			Policy = DateDifferences.Aggregate(
-				GuidText.InLowercase(CommonRewrites.Add(OneDateTimeMemberDeep))
+				MidnightDates.AsDateTimes(GuidText.InLowercase(CommonRewrites.Add(OneDateTimeMemberDeep)))
 					.RewriteBuiltIn(TimeSpanLiteral, _ => true, WithinOneDay)
 					.RewriteBuiltIn(SelectorDefaults.FilterTake, _ => true, TakeAfterSkip)
 					.Only<DateTime>(d => d.Year, d => d.Month, d => d.Day, d => d.Hour, d => d.Minute, d => d.Second, d => d.Millisecond,

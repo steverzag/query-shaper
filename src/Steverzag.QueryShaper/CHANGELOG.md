@@ -20,6 +20,10 @@ Depends on Steverzag.PropertySelectors `[1.2.0, 2.0.0)`.
 - `==` and `!=` in a selector follow the preset's `UnsupportedConditions`: on SQLite, `AtOffset == DateTimeOffset("…")` is a 400, as `Equals` and `NotEquals`
   on that field already were. It compared the stored text, and missed rows. A comparison with `null` still runs.
 
+### Fixed
+- `ParseDate` keeps the date written in the text. With an offset (`2026-03-01T00:00:00+00:00`) it was moved to the server's time zone, which could give the
+  day before or after.
+
 ### Added
 - `In` takes a collection, from PropertySelectors `1.2.0`: `SupplierId|In(Lines|Select(SupplierId))`.
 

@@ -9,6 +9,10 @@ the EF family's tag, `queryshaper-entityframeworkcore-v<version>`.
 ### Changed
 - With PropertySelectors `1.3.0`, `ToText()` on a `DayOfWeek` is hidden: it would give the number, not the name.
 
+### Fixed
+- `ToDateOnly()`, and PropertySelectors `1.3.0`'s `ToTimeOnly()`, on a computed date that can be null (`PaidAt.UtcDateTime|ToDateOnly()`) were a 500: Npgsql
+  can't tell the type of the condition that checks for null.
+
 ## [10.1.0] - 2026-12-23
 
 Built against `Npgsql.EntityFrameworkCore.PostgreSQL` 10.0.4 on `net10.0`; depends on

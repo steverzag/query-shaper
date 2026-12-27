@@ -146,11 +146,12 @@ namespace Steverzag.QueryShaper
 		private static double? ToDouble(string text, CultureInfo culture)
 			=> Trimmed(text) is { } t && double.TryParse(t, NumberStyles.Float | NumberStyles.AllowThousands, culture, out var value) ? value : null;
 
+		// The date as written: a DateTime would move a text with an offset to the server's time zone, which can be another day.
 		private static DateOnly? ToDate(string text, CultureInfo culture)
-			=> Trimmed(text) is { } t && DateTime.TryParse(t, culture, DateTimeStyles.None, out var value) ? DateOnly.FromDateTime(value) : null;
+			=> Trimmed(text) is { } t && DateTimeOffset.TryParse(t, culture, DateTimeStyles.AssumeUniversal, out var value) ? DateOnly.FromDateTime(value.DateTime) : null;
 
 		private static DateOnly? ToDateExact(string text, string format, CultureInfo culture)
-			=> Trimmed(text) is { } t && DateTime.TryParseExact(t, format, culture, DateTimeStyles.None, out var value) ? DateOnly.FromDateTime(value) : null;
+			=> Trimmed(text) is { } t && DateTimeOffset.TryParseExact(t, format, culture, DateTimeStyles.AssumeUniversal, out var value) ? DateOnly.FromDateTime(value.DateTime) : null;
 
 		private static string? FormatValue(object? value, string format, CultureInfo culture)
 			=> value is IFormattable formattable ? formattable.ToString(format, culture) : null;

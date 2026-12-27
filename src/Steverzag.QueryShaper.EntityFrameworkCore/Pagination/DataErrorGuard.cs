@@ -10,6 +10,9 @@ namespace Steverzag.QueryShaper.EntityFrameworkCore
 		private const string DateDetail =
 			"A date is out of range in the database: a date function (AddDays(), AddMonths(), …) in the request gives a date its type can't hold.";
 
+		private const string DurationDetail =
+			"A duration is out of range in the database: a time of day can only be compared with a TimeSpan from \"00:00:00\" to \"1.00:00:00\".";
+
 		private const string DigitsDetail =
 			"The digits to round to are out of range: they must be from 0 to 28 for a decimal, and from 0 to 15 for any other number.";
 
@@ -23,8 +26,9 @@ namespace Steverzag.QueryShaper.EntityFrameworkCore
 			"The database can't compute an aggregate whose value reads both the element and '$root', such as 'Lines|Sum(Quantity * $root.Rate)'. " +
 			"Move a condition into Where() or Count(), or a factor out of the aggregate: 'Lines|Sum(Quantity) * Rate'.";
 
-		private static string Detail(DataError error) => error switch
+		private static string Detail(DataError error, string hint) => error switch
 		{
+			DataError.DateOutOfRange when DataErrorHint.IsOfDurations(hint) => DurationDetail,
 			DataError.DateOutOfRange => DateDetail,
 			DataError.DigitsOutOfRange => DigitsDetail,
 			DataError.InvalidArgument => ArgumentDetail,
@@ -47,7 +51,7 @@ namespace Steverzag.QueryShaper.EntityFrameworkCore
 			}
 			catch (Exception ex) when (ex is not QueryRequestException && QueryShaperPipeline.For(shaper).DataErrorOf(ex) is { } error && IsTheRequests(error, hint))
 			{
-				throw new QueryRequestException("", Detail(error) + hint(error), error, ex);
+				throw new QueryRequestException("", Detail(error, hint(error)) + hint(error), error, ex);
 			}
 			catch (Exception ex) when (rowType is not null && IsUntranslated(ex) && QueryShaperPipeline.For(shaper).PresetHint(rowType) is { } presetHint)
 			{

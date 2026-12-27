@@ -101,6 +101,31 @@ namespace Steverzag.QueryShaper.Tests.Requests
 			Assert.Equal(typeof(DateOnly?), page.Columns[0].Type);
 		}
 
+		/// <summary>Whatever the server's time zone: one of the offsets would move the date on any of them.</summary>
+		[Theory]
+		[InlineData("2026-03-01T00:00:00+00:00")]
+		[InlineData("2026-03-01T00:00:00Z")]
+		[InlineData("2026-03-01T00:00:00+14:00")]
+		[InlineData("2026-03-01T23:59:59-12:00")]
+		[InlineData("2026-03-01T23:59:59")]
+		public void ParseDate_KeepsTheDateAsWritten_WithAnOffset(string text)
+		{
+			var day = new DateOnly(2026, 3, 1);
+
+			Assert.Equal(day, Page("""{ "columns": ["Text|ParseDate()"] }""", text).Rows[0][0]);
+			Assert.Equal(day, Page("""{ "columns": ["Text|ParseDate(\"yyyy-MM-dd'T'HH:mm:ssK\")"] }""", text).Rows[0][0]);
+		}
+
+		[Fact]
+		public void ParseDate_ReadsTheFirstAndTheLastDay_AndATimeAsToday()
+		{
+			var rows = Page("""{ "columns": ["Text|ParseDate()"] }""", "0001-01-01", "9999-12-31 23:59:59", "17:30").Rows;
+
+			Assert.Equal(DateOnly.MinValue, rows[0][0]);
+			Assert.Equal(DateOnly.MaxValue, rows[1][0]);
+			Assert.InRange((DateOnly)rows[2][0]!, DateOnly.FromDateTime(DateTime.Now).AddDays(-1), DateOnly.FromDateTime(DateTime.Now));
+		}
+
 		[Fact]
 		public void ParseDate_WithoutAFormat_UsesTheCulturesParsing_AndDropsTheTime()
 		{

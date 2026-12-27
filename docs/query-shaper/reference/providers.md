@@ -167,6 +167,8 @@ own types alone.
   truncating it.
 - PostgreSQL's `timestamptz` stores only UTC, so `DateTimeOffset.Hour` there is the UTC hour. On SQL Server it's the
   hour at the stored offset.
+- Only PostgreSQL has `DateTimeOffset.UtcDateTime`, so PropertySelectors' `CreatedAt.UtcDateTime|ToDateOnly()`, the date in UTC, is a 400 on SQL Server and
+  SQLite. On SQL Server `CreatedAt|ToDateOnly()` is the date at the stored offset. For the one in UTC there, store the values at UTC, or in a `DateTime`.
 - `DateTimeOffset.LocalDateTime` is out everywhere: in memory it converts to the app machine's time zone, in SQL to the
   database session's.
 - SQL Server stores a `TimeSpan` as `time`, so its `TimeSpan` members cover values under a day only.
@@ -207,6 +209,7 @@ In short:
 | `<`, `<=`, `>`, `>=` between two `DateTimeOffset` values (`CreatedAt > DateTimeOffset("2026-01-01T00:00:00Z")`) | refused | yes | yes |
 | `==` and `!=` between two `DateTimeOffset` values; with `null` they run on all three | refused | yes | yes |
 | A `TimeSpan` literal below zero, or of 24 hours or more | yes | refused | yes |
+| A time of day (`CreatedAt.TimeOfDay`) compared with a `TimeSpan` literal below zero, or past 24 hours | the member is hidden | refused | a 400 when it's read, naming the literal |
 | `ToText()` on a `DayOfWeek` | refused | yes, on a column of your own: a date's `DayOfWeek` is hidden | refused |
 | `ToText()` on any other enum, or on a `Guid` | yes | yes | yes |
 | `Max` and `Min` of a `bool` (any, all) | yes | over 1 and 0 | over 1 and 0 |

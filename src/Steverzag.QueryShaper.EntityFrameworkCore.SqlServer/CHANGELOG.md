@@ -11,6 +11,8 @@ the EF family's tag, `queryshaper-entityframeworkcore-v<version>`.
   less than a day, so it would be a 500. The text of a `Guid` is in lowercase, as in .NET.
 
 ### Fixed
+- After `.Date`, `AddHours`, `AddMinutes`, `AddSeconds`, `AddMilliseconds`, the `Diff…` functions and PropertySelectors `1.3.0`'s `ToTimeOnly()` could be a 500:
+  `.Date` is a `date` in SQL, with no time. It's now a `datetime2` at midnight there.
 - `Join("-", Name)`, with one value, was a 500: `CONCAT_WS` takes two or more.
 
 ## [10.1.0] - 2026-12-23

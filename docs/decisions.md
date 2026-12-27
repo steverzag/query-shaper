@@ -5299,3 +5299,6 @@ The rules go by name, so they do nothing on PropertySelectors `1.2.0`.
 **Amended 2026-12-27** (owner): `==` and `!=` between two `DateTimeOffset` values are refused on SQLite too, and a comparison with `null` isn't. A policy can't tell
 them apart, so the shaper checks the built selector against the preset's `UnsupportedConditions`. `In` and `NotIn` are refused there as well, which the docs said ran correctly:
 they compare the stored text too.
+**Amended 2026-12-27**, after both demos tested a pack: what a preset can make right, it rewrites instead of hiding. On PostgreSQL the date functions go inside the
+condition that checks for null; on SQL Server `.Date` is a `datetime2` under the functions that need a time. A time of day against a literal past 24 hours
+stays an error on PostgreSQL, since Npgsql has no way to write an interval there, but it names the literal.

@@ -116,7 +116,7 @@ set) or a report that wants a formatted value:
 | --- | --- | --- |
 | `ParseInt(culture?)`, `ParseLong(culture?)` | text | `int?`, `long?` (thousands separators allowed) |
 | `ParseDecimal(culture?)`, `ParseDouble(culture?)` | text | `decimal?`, `double?` |
-| `ParseDate(format?, culture?)` | text | `DateOnly?`: with a format, an exact match (`"MMM yyyy"` reads `Jan 2026` as the 1st); without, the culture's parsing, time of day dropped |
+| `ParseDate(format?, culture?)` | text | `DateOnly?`: with a format, an exact match (`"MMM yyyy"` reads `Jan 2026` as the 1st); without, the culture's parsing, time of day dropped. An offset in the text is ignored: `2026-03-01T00:00:00+05:00` is March 1 |
 | `Format(format, culture?)` | a number or a date | text, with .NET's format strings (`"N2"`, `"MMM yyyy"`) |
 
 The text is trimmed, and empty or unparsable text gives `null`, never an error: `"n/a"|ParseDecimal()` is `null`. The

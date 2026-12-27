@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text.RegularExpressions;
 using Steverzag.PropertySelectors;
 
@@ -6,6 +7,8 @@ namespace Steverzag.QueryShaper.EntityFrameworkCore
 	internal static partial class DataErrorHint
 	{
 		private const int MaxListed = 5;
+
+		private const string LongDurations = "durations below zero or past 24 hours";
 
 		public static string Hint(QueryRequest request, DataError error)
 		{
@@ -97,6 +100,9 @@ namespace Steverzag.QueryShaper.EntityFrameworkCore
 			// The count of Take and Skip is read on the group itself, so an aggregate there needs no $root.
 			if (error == DataError.NestedAggregate && hint.Length == 0)
 				return List(all, "Take() and Skip() calls with a computed count", text => ComputedCount().IsMatch(text));
+			// PostgreSQL gives a time of day out of range the same code as a date.
+			if (error == DataError.DateOutOfRange)
+				return hint + List([.. all.Where(f => HasLongDuration(f.Text))], LongDurations, _ => true);
 			return error == DataError.Overflow
 				? hint + List(all, "Exp() and Pow() calls", text => Growth().IsMatch(text)) + List(all, "Round() calls with computed digits, which can do it too", HasComputedDigits)
 				: hint;
@@ -111,6 +117,12 @@ namespace Steverzag.QueryShaper.EntityFrameworkCore
 			var more = found.Count > MaxListed ? $", and {found.Count - MaxListed} more" : string.Empty;
 			return $" The request's {what}: {listed}{more}.";
 		}
+
+		/// <summary>Whether <paramref name="hint"/> is about durations alone: no date function in the request can be the cause.</summary>
+		public static bool IsOfDurations(string hint) => hint.StartsWith($" The request's {LongDurations}", StringComparison.Ordinal);
+
+		private static bool HasLongDuration(string text) => Duration().Matches(text)
+			.Any(d => TimeSpan.TryParse(d.Groups[1].Value, CultureInfo.InvariantCulture, out var value) && (value < TimeSpan.Zero || value > TimeSpan.FromDays(1)));
 
 		private static bool HasComputedDigits(string text) => Round().Matches(text).Any(round =>
 		{
@@ -134,6 +146,9 @@ namespace Steverzag.QueryShaper.EntityFrameworkCore
 			}
 			return false;
 		});
+
+		[GeneratedRegex("""(?<![\w.])TimeSpan\(\s*"([^"]*)"\s*\)""", RegexOptions.IgnoreCase)]
+		private static partial Regex Duration();
 
 		[GeneratedRegex($@"(?<![\w.])(?:{SelectorDefaults.ToInt}|{SelectorDefaults.ToLong})\s*\(", RegexOptions.IgnoreCase)]
 		private static partial Regex Cast();

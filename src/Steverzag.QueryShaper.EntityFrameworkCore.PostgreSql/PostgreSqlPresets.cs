@@ -12,6 +12,9 @@ namespace Steverzag.QueryShaper.EntityFrameworkCore
 	{
 		private static readonly HashSet<Type> DateTimeTypes = [typeof(DateTime), typeof(DateTimeOffset), typeof(DateOnly), typeof(TimeOnly), typeof(TimeSpan)];
 
+		// PropertySelectors 1.3.0's; by name, so the preset also works with 1.2.0, which doesn't have it.
+		private const string ToTimeOnly = "ToTimeOnly";
+
 		private static readonly MethodInfo Unaccent = typeof(NpgsqlFullTextSearchDbFunctionsExtensions)
 			.GetMethod(nameof(NpgsqlFullTextSearchDbFunctionsExtensions.Unaccent), [typeof(DbFunctions), typeof(string)])!;
 
@@ -44,6 +47,8 @@ namespace Steverzag.QueryShaper.EntityFrameworkCore
 				.Only<TimeOnly>(t => t.Hour, t => t.Minute)
 				.Only<TimeSpan>(t => t.Days, t => t.Hours, t => t.Minutes, t => t.Milliseconds,
 					t => t.TotalDays, t => t.TotalHours, t => t.TotalSeconds, t => t.TotalMilliseconds)
+				.RewriteBuiltIn(SelectorDefaults.ToDateOnly, _ => true, NullableDates.IntoBranches)
+				.RewriteBuiltIn(ToTimeOnly, _ => true, NullableDates.IntoBranches)
 				.RewriteBuiltIn(SelectorDefaults.MathRound, _ => true, RoundInNumeric.Instance.Visit)
 				.RewriteBuiltIn(SelectorDefaults.ToInt, IsFractional, TruncateFirst)
 				.RewriteBuiltIn(SelectorDefaults.ToLong, IsFractional, TruncateFirst)
