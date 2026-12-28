@@ -29,23 +29,23 @@ namespace Steverzag.QueryShaper
 		private static Func<Expression, Expression>? _comparableDateTime;
 
 		[ThreadStatic]
-		private static Func<Expression, Expression>? _unionDateTime;
+		private static Func<Expression, Expression>? _fullDateTime;
 
 		[ThreadStatic]
 		private static UnionDates? _unionDates;
 
 		internal static T Using<T>(IReadOnlySet<Type> inlined, QueryPreset? preset, Func<T> build)
 		{
-			var (previous, previousKindOf, previousComparable, previousUnion) = (_inlined, _dateTimeKindOf, _comparableDateTime, _unionDateTime);
+			var (previous, previousKindOf, previousComparable, previousFull) = (_inlined, _dateTimeKindOf, _comparableDateTime, _fullDateTime);
 			_inlined = inlined.Count == 0 ? null : inlined;
-			(_dateTimeKindOf, _comparableDateTime, _unionDateTime) = (_unionDates?.Read(preset?.DateTimeKindOf) ?? preset?.DateTimeKindOf, preset?.ComparableDateTime, preset?.UnionDateTime);
+			(_dateTimeKindOf, _comparableDateTime, _fullDateTime) = (_unionDates?.Read(preset?.DateTimeKindOf) ?? preset?.DateTimeKindOf, preset?.ComparableDateTime, preset?.FullDateTime);
 			try
 			{
 				return build();
 			}
 			finally
 			{
-				(_inlined, _dateTimeKindOf, _comparableDateTime, _unionDateTime) = (previous, previousKindOf, previousComparable, previousUnion);
+				(_inlined, _dateTimeKindOf, _comparableDateTime, _fullDateTime) = (previous, previousKindOf, previousComparable, previousFull);
 			}
 		}
 
@@ -63,6 +63,8 @@ namespace Steverzag.QueryShaper
 			}
 		}
 
+		internal static bool ReadsKinds => _dateTimeKindOf is not null;
+
 		internal static DateTimeKind? KindOf(Expression field) => _dateTimeKindOf?.Invoke(field);
 
 		internal static Expression Comparable(Expression field)
@@ -71,12 +73,14 @@ namespace Steverzag.QueryShaper
 			return _comparableDateTime is { } comparable && IsDateTime(value) ? comparable(value) : value;
 		}
 
-		internal static Expression WithDateKinds(Expression value) => _dateTimeKindOf is { } kindOf ? new DateKinds(kindOf).Visit(value) : value;
+		internal static Expression WithDateKinds(Expression value) => _dateTimeKindOf is null && _fullDateTime is null ? value : new DateKinds(_dateTimeKindOf, _fullDateTime).Visit(value);
 
-		internal static Expression ForUnion(Expression value)
+		internal static Expression ForUnion(Expression value, DateTimeKind? kind)
 		{
 			var read = Comparable(value);
-			return _unionDateTime is { } union && IsDateTime(read) ? union(read) : read;
+			if (kind is { } known)
+				read = DateKinds.WithKind(read, known, KindOf(read));
+			return _fullDateTime is { } full && IsDateTime(read) ? full(read) : read;
 		}
 
 		private static bool IsDateTime(Expression value) => (Nullable.GetUnderlyingType(value.Type) ?? value.Type) == typeof(DateTime);

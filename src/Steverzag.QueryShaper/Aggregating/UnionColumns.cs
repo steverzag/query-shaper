@@ -73,32 +73,47 @@ namespace Steverzag.QueryShaper
 			if (value is Enum)
 				return value.ToString();
 			var target = Nullable.GetUnderlyingType(SlotType) ?? SlotType;
+			// EF Core reads some UTC dates as a DateTimeOffset.
+			if (value is System.DateTimeOffset instant && target == typeof(System.DateTime))
+				return instant.UtcDateTime;
 			return value.GetType() == target ? value : System.Convert.ChangeType(value, target, System.Globalization.CultureInfo.InvariantCulture);
 		}
 	}
 
 	internal sealed record UnionSlot(string Name, UnionSlotFamily Family);
 
-	internal sealed class UnionDates(IReadOnlyDictionary<string, Expression> fields) : ExpressionVisitor
+	internal sealed class UnionDates(IReadOnlyDictionary<string, DateTimeKind> kinds) : ExpressionVisitor
 	{
+		// Every branch gives a column one kind, UTC when any of them does: a database can move the others to its session's time zone. EF Core takes a literal
+		// there only as UTC, and can send a .DateTime in an If as a timestamptz.
 		public static UnionDates Of(IReadOnlyList<UnionBranchPlan> plans, IReadOnlyDictionary<string, UnionSlot> slots)
 		{
-			var fields = new Dictionary<string, Expression>(StringComparer.Ordinal);
+			var kinds = new Dictionary<string, DateTimeKind>(StringComparer.Ordinal);
+			if (!ParameterHolder.ReadsKinds)
+				return new UnionDates(kinds);
 			foreach (var (alias, slot) in slots)
 			{
 				if (slot.Family != UnionSlotFamily.DateTime)
 					continue;
-				var known = plans.Select(p => p.Values[alias]).OfType<Expression>().Select(ParameterHolder.Comparable).FirstOrDefault(v => ParameterHolder.KindOf(v) is not null);
-				if (known is not null)
-					fields[slot.Name] = slot.Family.Convert(known);
+				var values = plans.Select(p => p.Values[alias]).OfType<Expression>().ToList();
+				var known = values.Select(v => ParameterHolder.KindOf(ParameterHolder.Comparable(v))).OfType<DateTimeKind>().ToList();
+				if (known.Contains(DateTimeKind.Utc) || (values.Any(v => DateKinds.HasLiteral(v) || DateKinds.ReadsDateTime(v)) && values.All(v => DateKinds.HasLiteral(v) || ParameterHolder.KindOf(ParameterHolder.Comparable(v)) is not null)))
+					kinds[slot.Name] = DateTimeKind.Utc;
+				else if (known.Count > 0)
+					kinds[slot.Name] = known[0];
 			}
-			return new UnionDates(fields);
+			return new UnionDates(kinds);
 		}
 
-		public Func<Expression, DateTimeKind?>? Read(Func<Expression, DateTimeKind?>? kindOf) => kindOf is null || fields.Count == 0 ? kindOf : field => kindOf(Visit(field));
+		public DateTimeKind? KindOf(UnionSlot slot) => kinds.TryGetValue(slot.Name, out var kind) ? kind : null;
 
+		public Func<Expression, DateTimeKind?>? Read(Func<Expression, DateTimeKind?>? kindOf) => kindOf is null || kinds.Count == 0 ? kindOf : field => kindOf(Visit(field));
+
+		// A date of that kind stands for the column.
 		protected override Expression VisitMember(MemberExpression node)
-			=> node.Member.DeclaringType == typeof(UnionRow) && fields.TryGetValue(node.Member.Name, out var field) ? field : base.VisitMember(node);
+			=> node.Member.DeclaringType == typeof(UnionRow) && kinds.TryGetValue(node.Member.Name, out var kind)
+				? Expression.Convert(SpecifiedKind.As(kind, Expression.Default(typeof(DateTime))), node.Type)
+				: base.VisitMember(node);
 	}
 
 	internal abstract class UnionBranchPlan(int index, string sourceName, IReadOnlyDictionary<string, Expression?> values, IReadOnlyDictionary<string, string?> texts, IReadOnlyList<Expression>? key)
@@ -109,9 +124,9 @@ namespace Steverzag.QueryShaper
 		public IReadOnlyDictionary<string, string?> Texts { get; } = texts;
 		public IReadOnlyList<Expression>? Key { get; } = key;
 
-		public abstract IQueryable<UnionRow> Project(IReadOnlyDictionary<string, UnionSlot> slots, IReadOnlyList<UnionSlot> ownKeySlots, IReadOnlyList<UnionSlot> allKeySlots, bool perRow);
+		public abstract IQueryable<UnionRow> Project(IReadOnlyDictionary<string, UnionSlot> slots, IReadOnlyList<UnionSlot> ownKeySlots, IReadOnlyList<UnionSlot> allKeySlots, bool perRow, UnionDates dates);
 
-		protected static Expression SlotValue(Expression? value, UnionSlotFamily family)
+		protected static Expression SlotValue(Expression? value, UnionSlotFamily family, DateTimeKind? kind)
 		{
 			if (value is null)
 				return Expression.Constant(null, family.SlotType);
@@ -119,10 +134,11 @@ namespace Steverzag.QueryShaper
 				return family.ConvertValue(constant.Value) switch
 				{
 					null => Expression.Constant(null, family.SlotType),
+					DateTime date when kind is { } known => ParameterHolder.Parameter(DateTime.SpecifyKind(date, known), family.SlotType),
 					DateTimeOffset instant => ParameterHolder.Parameter(instant.ToUniversalTime(), family.SlotType),
 					var converted => ParameterHolder.Parameter(converted, family.SlotType),
 				};
-			return family.Convert(ParameterHolder.ForUnion(value));
+			return family.Convert(ParameterHolder.ForUnion(value, kind));
 		}
 	}
 
@@ -135,7 +151,7 @@ namespace Steverzag.QueryShaper
 		IReadOnlyDictionary<string, string?> texts,
 		IReadOnlyList<Expression>? key) : UnionBranchPlan(index, sourceName, values, texts, key)
 	{
-		public override IQueryable<UnionRow> Project(IReadOnlyDictionary<string, UnionSlot> slots, IReadOnlyList<UnionSlot> ownKeySlots, IReadOnlyList<UnionSlot> allKeySlots, bool perRow)
+		public override IQueryable<UnionRow> Project(IReadOnlyDictionary<string, UnionSlot> slots, IReadOnlyList<UnionSlot> ownKeySlots, IReadOnlyList<UnionSlot> allKeySlots, bool perRow, UnionDates dates)
 		{
 			var bindings = new List<MemberBinding>();
 			if (perRow)
@@ -144,7 +160,7 @@ namespace Steverzag.QueryShaper
 			}
 			foreach (var (alias, slot) in slots)
 			{
-				bindings.Add(Bind(slot.Name, SlotValue(Values[alias], slot.Family)));
+				bindings.Add(Bind(slot.Name, SlotValue(Values[alias], slot.Family, dates.KindOf(slot))));
 			}
 			foreach (var keySlot in allKeySlots)
 			{

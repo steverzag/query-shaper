@@ -131,7 +131,11 @@ namespace Steverzag.QueryShaper.EntityFrameworkCore
 			{
 				if (argument is LambdaExpression lambda && (Nullable.GetUnderlyingType(lambda.ReturnType) ?? lambda.ReturnType) == typeof(DateTime)
 					&& call.Method.Name is nameof(Enumerable.Select) or nameof(Enumerable.Min) or nameof(Enumerable.Max))
-					return Of(lambda.Body);
+				{
+					// Max over the dates of a Select: its own lambda only passes them on.
+					if (Of(lambda.Body) is { } kind)
+						return kind;
+				}
 			}
 			return call.Arguments[0] is MethodCallExpression source ? Of(source) : null;
 		}

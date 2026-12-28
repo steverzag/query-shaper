@@ -28,7 +28,7 @@ Depends on Steverzag.PropertySelectors `[1.3.0, 2.0.0)`.
   and both do on a union's column too. Of two fields of different kinds, the one of no kind is read as UTC.
 
 ### Added
-- `QueryPreset.UnionDateTime`: the form of a `DateTime` a union's branch gives, for a database whose column would take a narrower type.
+- `QueryPreset.FullDateTime`: the form of a `DateTime` that keeps its time, for a database that gives `.Date` a narrower type.
 - `In` takes a collection, from PropertySelectors `1.2.0`: `SupplierId|In(Lines|Select(SupplierId))`.
 
 ## [1.1.0] - 2026-12-23

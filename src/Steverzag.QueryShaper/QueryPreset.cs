@@ -123,11 +123,12 @@ namespace Steverzag.QueryShaper
 		public Func<Expression, Expression>? ComparableDateTime { get; init; }
 
 		/// <summary>
-		/// The form of a <see cref="DateTime"/> a union's branch gives for a column, for an engine whose column takes a narrower type from the
-		/// expression, such as a <c>date</c> from <c>OrderedAt.Date</c>, and then can't run a function on it. Receives the value's expression, and returns
-		/// one of the same type that gives the same moment, or the value itself. <see langword="null"/> (the default) reads every value as it's written.
+		/// The form of a <see cref="DateTime"/> that keeps its time, for an engine that gives <c>OrderedAt.Date</c> a narrower type, such as <c>date</c>.
+		/// Receives what a union's branch fills a column with, whose type the column takes, and a <c>DateTime("…")</c> literal with a time beside a <c>.Date</c>,
+		/// which would lose it. Returns an expression of the same type that gives the same moment, or the value itself. <see langword="null"/> (the default)
+		/// reads every value as it's written.
 		/// </summary>
-		public Func<Expression, Expression>? UnionDateTime { get; init; }
+		public Func<Expression, Expression>? FullDateTime { get; init; }
 
 		private ImmutableArray<Func<IServiceProvider, QueryPreset, QueryPreset>> StartupSteps { get; init; } = [];
 

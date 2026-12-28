@@ -31,7 +31,7 @@ either direction.
 | `Navigations` | Which members a join may follow. Set by `MappedOnly`. |
 | `DateTimeKindOf` | For a database that refuses one kind of `DateTime`: which one a field is compared with. Filter values are converted to it. Only PostgreSQL's preset sets it. |
 | `ComparableDateTime` | The form of a `DateTime` field to compare with a filter value, and to read in a column or key. PostgreSQL's preset reads `.DateTime` of a `DateTimeOffset` as `UtcDateTime`, the same moment there, and reads it back as a UTC `DateTime`. |
-| `UnionDateTime` | The form of a `DateTime` a union's branch gives for a column. SQL Server's preset gives a `.Date` as a `datetime2`: as a `date`, no function that needs a time runs on it. |
+| `FullDateTime` | The form of a `DateTime` that keeps its time. SQL Server's preset gives a `datetime2` for a union's `.Date` column, since a function that needs a time can't run on a `date`, and for a `DateTime("…")` literal with a time beside a `.Date`, which would lose it. |
 | `RecognizeDataError` | Recognizes the database's own errors for a failure caused by the data (an overflow), so a read turns it into a 400. See [errors](../concepts/errors.md#the-datas). |
 
 A preset is a record: change one part with `with`.
@@ -174,9 +174,9 @@ own types alone.
   `timestamp with time zone` column) is read as UTC.
 - On PostgreSQL, a `DateTime("…")` literal beside a `timestamp with time zone` is read as UTC, as a filter's value is. For a `DateTime` column the preset needs
   `MappedOnly` to know the column's type.
-- PostgreSQL adds days, months and years to a `DateTimeOffset`, or to its `UtcDateTime`, in the session's time zone: with the session in Mexico City, `PaidAt|AddMonths(1)` on
-  `2025-03-01T00:00:00Z` is `2025-03-29`, not `2025-04-01`. `PaidAt.DateTime|AddMonths(1)` doesn't depend on it. Or keep the session in
-  UTC (`Timezone=UTC` in the connection string).
+- PostgreSQL adds days, months and years to a `DateTimeOffset` in the session's time zone: with the session in Mexico City, `PaidAt|AddMonths(1)` on
+  `2025-03-01T00:00:00Z` is `2025-03-29`, not `2025-04-01`. `PaidAt.UtcDateTime|AddMonths(1)` doesn't depend on it. Or keep the session in UTC
+  (`Timezone=UTC` in the connection string).
 - `DateTimeOffset.LocalDateTime` is out everywhere: in memory it converts to the app machine's time zone, in SQL to the
   database session's.
 - SQL Server stores a `TimeSpan` as `time`, so its `TimeSpan` members cover values under a day only.

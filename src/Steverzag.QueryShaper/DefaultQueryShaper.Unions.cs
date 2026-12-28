@@ -16,10 +16,11 @@ namespace Steverzag.QueryShaper
 			var keySlots = plans.Select(p => UnionColumns.KeySlots(p)).ToList();
 			var usedKeySlots = keySlots.SelectMany(k => k).Distinct().ToList();
 
+			var dates = WithValues(() => UnionDates.Of(plans, slots));
 			IQueryable<UnionRow>? rows = null;
 			for (var i = 0; i < plans.Count; i++)
 			{
-				var projected = WithValues(() => plans[i].Project(slots, keySlots[i], usedKeySlots, perRow));
+				var projected = WithValues(() => plans[i].Project(slots, keySlots[i], usedKeySlots, perRow, dates));
 				rows = rows is null ? projected : rows.Concat(projected);
 			}
 
@@ -30,7 +31,7 @@ namespace Steverzag.QueryShaper
 			TableQuery table;
 			try
 			{
-				table = ParameterHolder.UsingUnion(WithValues(() => UnionDates.Of(plans, slots)), () => QueryTable(rows!, rewritten, tieBreaker, stableOrder));
+				table = ParameterHolder.UsingUnion(dates, () => QueryTable(rows!, rewritten, tieBreaker, stableOrder));
 			}
 			catch (QueryRequestException ex)
 			{

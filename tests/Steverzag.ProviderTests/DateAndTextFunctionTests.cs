@@ -257,6 +257,44 @@ namespace Steverzag.ProviderTests
 		[InlineData("MaybeAt.Date|DiffYears(DateTime(\"2020-03-15T00:00:00\"))")]
 		public async Task TheTimeOfADate_IsMidnight(string selector) => await CheckEverywhere(selector);
 
+		public static readonly TheoryData<string> LiteralsBesideADate =
+		[
+			"{0} < DateTime(\"{1}\")", "{0} == DateTime(\"{1}\")", "{0} >= DateTime(\"{1}\")", "DateTime(\"{1}\") > {0}", "{0}|In(DateTime(\"{1}\"), DateTime(\"2020-01-01\"))",
+			"({0}|AddDays(0)) < DateTime(\"{1}\")", "{0} < (DateTime(\"{1}\")|AddDays(0))",
+			"{0} < (DateTime(\"{2}\")|AddHours(2))", "(DateTime(\"{2}\")|AddMinutes(5)) > {0}", "{0}|In(DateTime(\"{2}\")|AddSeconds(1), DateTime(\"2020-01-01\"))", "If(Id % 2 == 0, {0}, DateTime(\"{2}\")|AddHours(2))", "{0} == DateTime(\"{2}\")", "If(Id % 2 == 0, {0}, DateTime(\"{1}\"))", "If(Id % 2 == 0, DateTime(\"{1}\"), {0})",
+			"If(Id % 2 == 0, {0}, DateTime(\"{1}\")) < DateTime(\"{1}\")", "MaybeAt.Date|Coalesce(DateTime(\"{1}\"))", "MaybeAt.Date < DateTime(\"{1}\")", "{0}|DiffDays(DateTime(\"{1}\"))|Round(3)",
+		];
+
+		/// <summary>SQL Server reads the literal, which is text, as a <c>date</c>: demo finding R66.</summary>
+		[Theory]
+		[MemberData(nameof(LiteralsBesideADate))]
+		public async Task ALiteralBesideADate_KeepsItsTime(string selector)
+		{
+			foreach (var date in new[] { "At.Date", "AtOffset.Date" })
+			foreach (var time in new[] { "10:00:00", "23:59:59.9999999" })
+			{
+				var day = _fixture.Rows[1].At.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture);
+				await CheckEverywhere(selector.Replace("{0}", date).Replace("{1}", $"{day}T{time}").Replace("{2}", day));
+			}
+		}
+
+		[Fact]
+		public async Task AGroupsDate_BesideALiteral_KeepsTheTime()
+		{
+			await using var context = _fixture.CreateContext();
+			var day = _fixture.Rows[1].At.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture);
+			var condition = $"Max(At.Date) < DateTime(\"{day}T10:00:00\")";
+			var request = new TableRequest
+			{
+				Let = new Dictionary<string, QueryVariable> { ["x"] = "Min(At.Date)" },
+				GroupBy = ["Id"],
+				Columns = [condition, $":x < DateTime(\"{day}T10:00:00\")"],
+				Having = [new ConditionNode { Field = condition, Condition = FilterCondition.Equals, Value = true }],
+				Order = [new TableOrder("Id")],
+			};
+			Assert.Equal(Text(Shaper.Table(_fixture.Rows.AsQueryable(), request).Rows), Text((await Shaper.TableAsync(context.Moments, request)).Rows));
+		}
+
 		/// <summary>The union's column would be a <c>date</c>, and a function on it can't see it was a <c>.Date</c>.</summary>
 		[Theory]
 		[InlineData("D|ToTimeOnly()")]
@@ -311,7 +349,7 @@ namespace Steverzag.ProviderTests
 
 			var sql = _fixture.Shaper.Query(context.Moments, new QueryRequest { Order = [new(selector)] }).ToQueryString();
 
-			Assert.Equal(built, sql.Contains("DATETIME2FROMPARTS", StringComparison.Ordinal));
+			Assert.Equal(built, sql.Contains("AS datetime2)", StringComparison.Ordinal));
 		}
 
 		/// <summary>The column is a <c>time</c>, which holds less than a day.</summary>

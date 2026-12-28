@@ -64,7 +64,7 @@ namespace Steverzag.QueryShaper.EntityFrameworkCore
 				.RewriteBuiltIn(SelectorDefaults.MaxAggregateFunction, _ => true, BooleanExtremes.Rewrite)
 				.RewriteBuiltIn(SelectorDefaults.MinAggregateFunction, _ => true, BooleanExtremes.Rewrite),
 			FoldAccents = text => Expression.Call(Collate, EfFunctions, text, Expression.Constant(AccentInsensitiveCollation)),
-			UnionDateTime = MidnightDates.AsDateTime,
+			FullDateTime = MidnightDates.AsDateTime,
 			RecognizeDataError = DataErrorOf,
 		};
 

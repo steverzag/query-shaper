@@ -34,8 +34,18 @@ namespace Steverzag.QueryShaper.EntityFrameworkCore
 				Functions.Aggregate(policy, (current, name) => current.RewriteBuiltIn(name, _ => true, Instance.Visit)),
 				(current, name) => current.RewriteBuiltIn(name, _ => true, StartOfDifference.Instance.Visit));
 
-		// A union gives its column the type of its branches, and a function on that column can't see it was a .Date.
-		public static Expression AsDateTime(Expression value) => Instance.Visit(value);
+		/// <summary>
+		/// A <c>.Date</c>, or a literal, as a <c>datetime2</c>. A union gives its column the type of its branches, and a function on that column can't see it was a
+		/// <c>.Date</c>. A literal is text, which SQL Server reads as a <c>date</c> next to one, without its time.
+		/// </summary>
+		public static Expression AsDateTime(Expression value) => value is ConstantExpression { Value: DateTime literal } ? Literal(literal, value.Type) : Instance.Visit(value);
+
+		private static Expression Literal(DateTime literal, Type type)
+		{
+			int[] parts = [literal.Year, literal.Month, literal.Day, literal.Hour, literal.Minute, literal.Second, (int)(literal.Ticks % TimeSpan.TicksPerSecond), 7];
+			var typed = Expression.Call(FromParts, [Expression.Property(null, typeof(EF), nameof(EF.Functions)), .. parts.Select(p => Expression.Constant(p))]);
+			return type == typeof(DateTime) ? typed : Expression.Convert(typed, type);
+		}
 
 		// SqlServerPresets adds the whole minutes to the start, so only the start needs a time. DATEDIFF takes a date as the end, and that's faster.
 		private sealed class StartOfDifference : ExpressionVisitor
@@ -46,16 +56,20 @@ namespace Steverzag.QueryShaper.EntityFrameworkCore
 				=> node.NodeType == ExpressionType.Subtract ? node.Update(node.Left, node.Conversion, MidnightDates.Instance.Visit(node.Right)) : base.VisitBinary(node);
 		}
 
+		// A date already rewritten, inside another function.
+		protected override Expression VisitUnary(UnaryExpression node)
+			=> node is { NodeType: ExpressionType.Convert, Operand: UnaryExpression { NodeType: ExpressionType.Convert } boxed } && node.Type == typeof(DateTime) && boxed.Type == typeof(object)
+				? node
+				: base.VisitUnary(node);
+
 		protected override Expression VisitMember(MemberExpression node)
 		{
 			var visited = (MemberExpression)base.VisitMember(node);
 			if (visited is not { Member.Name: nameof(DateTime.Date), Expression: { } date } || (date.Type != typeof(DateTime) && date.Type != typeof(DateTimeOffset)))
 				return visited;
 
-			var zero = Expression.Constant(0);
-			return Expression.Call(FromParts, Expression.Property(null, typeof(EF), nameof(EF.Functions)),
-				Expression.Property(date, nameof(DateTime.Year)), Expression.Property(date, nameof(DateTime.Month)), Expression.Property(date, nameof(DateTime.Day)),
-				zero, zero, zero, zero, Expression.Constant(7));
+			// EF Core writes a cast from object, CAST(CONVERT(date, …) AS datetime2), and drops one from DateTime. DATETIME2FROMPARTS costs twice as much.
+			return Expression.Convert(Expression.Convert(visited, typeof(object)), typeof(DateTime));
 		}
 	}
 }
