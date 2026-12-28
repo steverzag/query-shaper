@@ -174,6 +174,27 @@ namespace Steverzag.ProviderTests
 			Assert.Equal([2, true], [.. Assert.Single(table.Rows).Select(v => v is long l ? l != 0 : v)]);
 		}
 
+		/// <summary>A <c>DateTime("…")</c> literal with an offset is its moment in UTC, as a filter's value is, and not the server's local time: demo finding Q2.</summary>
+		[Theory]
+		[InlineData("At == DateTime(\"{0}\")")]
+		[InlineData("At >= DateTime(\"{0}\")")]
+		[InlineData("At|DiffHours(DateTime(\"{0}\"))|Round(3)")]
+		[InlineData("MaybeAt|Coalesce(DateTime(\"{0}\"))")]
+		[InlineData("If(Id > 1, At, DateTime(\"{0}\")|AddHours(1))")]
+		public async Task ADateTimeLiteral_WithAnOffset_IsReadInUtc(string selector)
+		{
+			await using var context = fixture.CreateContext();
+			var instant = new DateTimeOffset(DateTime.SpecifyKind(fixture.Rows[1].At, DateTimeKind.Utc));
+			var invariant = System.Globalization.CultureInfo.InvariantCulture;
+			async Task<List<object?>> Column(string literal)
+				=> [.. (await Shaper.TableAsync(context.Moments, new TableRequest { Columns = [selector.Replace("{0}", literal)], Order = [new TableOrder("Id")] })).Rows.Select(r => r[0])];
+
+			var expected = await Column(instant.ToString("yyyy-MM-ddTHH:mm:ss.fffffffZ", invariant));
+
+			foreach (var offset in new[] { 5.5, -8, 0 })
+				Assert.Equal(expected, await Column(instant.ToOffset(TimeSpan.FromHours(offset)).ToString("yyyy-MM-ddTHH:mm:ss.fffffffzzz", invariant)));
+		}
+
 		[Fact]
 		public void Completion_OffersOnlyWhatRuns()
 		{
@@ -257,6 +278,67 @@ namespace Steverzag.ProviderTests
 		[InlineData("MaybeAt.Date|DiffYears(DateTime(\"2020-03-15T00:00:00\"))")]
 		public async Task TheTimeOfADate_IsMidnight(string selector) => await CheckEverywhere(selector);
 
+		/// <summary><c>Today()</c> is a <c>date</c> too: demo finding R77. Each result is the same on any day, since the server's clock isn't the test's.</summary>
+		[Theory]
+		[InlineData("Today()|AddHours(2)|DiffHours(Today())")]
+		[InlineData("Today()|AddMinutes(Id)|ToTimeOnly()")]
+		[InlineData("Today()|ToTimeOnly()")]
+		[InlineData("Today()|AddDays(1)|AddSeconds(5)|DiffSeconds(Today())")]
+		[InlineData("((At.Date|DiffDays(Today())) + (Today()|DiffDays(At.Date)))|Round(3)")]
+		[InlineData("((At|DiffHours(Today())) - (At.Date|DiffHours(Today())) - (At|DiffHours(At.Date)))|Abs()|Round(3)")]
+		[InlineData("((MaybeAt|DiffMinutes(Today()|AddDays(-7))) + (Today()|DiffMinutes(MaybeAt)))|Round(3)")]
+		[InlineData("(Today()|AddDays(40)|DiffMonths(Today())) > 0")]
+		[InlineData("(Now()|DiffDays(Today())) < 1")]
+		[InlineData("If(Id > 1, Today(), Today()|AddDays(1))|DiffDays(Today())")]
+		[InlineData("Today() < (Today()|AddHours(1))")]
+		public async Task TheTimeOfToday_IsMidnight(string selector) => await CheckEverywhere(selector);
+
+		/// <summary>EF Core writes some as <c>ISNULL</c>, which takes the type of its first value, a <c>date</c>: demo finding R80.</summary>
+		[Theory]
+		[InlineData("MaybeAtOffset.Date|Coalesce(AtOffset.Date|AddHours(2))")]
+		[InlineData("MaybeAtOffset.Date|Coalesce(AtOffset.Date|AddMinutes(Id))|ToTimeOnly()")]
+		[InlineData("MaybeAtOffset.Date|Coalesce(AtOffset.Date|AddHours(2))|AddHours(1)")]
+		[InlineData("(MaybeAtOffset.Date|Coalesce(AtOffset.Date|AddHours(2))) == AtOffset.Date")]
+		[InlineData("MaybeAtOffset.Date|AddDays(1)|Coalesce(AtOffset.Date|AddSeconds(5))")]
+		[InlineData("MaybeAtOffset.Date|Coalesce(MaybeAtOffset.Date|Coalesce(AtOffset.Date|AddHours(2)))")]
+		[InlineData("MaybeAtOffset.Date|Coalesce(MaybeAtOffset.Date)|Coalesce(AtOffset.Date|AddHours(2))")]
+		[InlineData("MaybeAtOffset.Date|Coalesce(If(Id > 1, AtOffset.Date, AtOffset.Date|AddHours(2)))")]
+		[InlineData("If(Id > 1, MaybeAtOffset.Date, MaybeAt.Date)|Coalesce(AtOffset.Date|AddHours(2))")]
+		[InlineData("MaybeAtOffset.Date|Coalesce(AtOffset.Date|AddHours(2))|DiffHours(AtOffset.Date)|Round(3)")]
+		[InlineData("MaybeAtOffset.Date|Coalesce(At)")]
+		[InlineData("MaybeAt.Date|Coalesce(At.Date|AddHours(2))")]
+		[InlineData("MaybeAtOffset.Date|Coalesce(Today()|AddHours(2))|DiffHours(MaybeAtOffset.Date|Coalesce(Today()))|Round(3)")]
+		[InlineData("MaybeAtOffset.Date|Coalesce(AtOffset.Date)")]
+		public async Task ATimeThatReplacesADate_IsKept(string selector) => await CheckEverywhere(selector);
+
+		/// <summary>SQL Server would read the literal as a <c>date</c> beside <c>Today()</c>, without its time, and a variable's parameter beside either.</summary>
+		[Fact]
+		public async Task ATimeBesideToday_IsKept()
+		{
+			await using var context = _fixture.CreateContext();
+			var day = (await context.Database.SqlQueryRaw<DateTime>("SELECT GETDATE() AS Value").ToListAsync())[0].ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture);
+			foreach (var literal in new[] { $"DateTime(\"{day}T10:00:00\")", ":x" })
+			{
+				var request = new TableRequest
+				{
+					Let = new Dictionary<string, QueryVariable> { ["x"] = $"DateTime(\"{day}T10:00:00\")" },
+					Columns = [$"Today() < {literal}", $"Today() == {literal}", $"Today()|In({literal})", $"If(Id < 0, Today(), {literal})"],
+				};
+				Assert.All((await Shaper.TableAsync(context.Moments, request)).Rows, r => Assert.Equal($"[true,false,false,\"{day}T10:00:00\"]", JsonSerializer.Serialize(r)));
+			}
+		}
+
+		[Theory]
+		[MemberData(nameof(LiteralsBesideADate))]
+		public async Task AVariablesLiteralBesideADate_KeepsItsTime(string selector)
+		{
+			var day = _fixture.Rows[1].At.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture);
+			var variables = new Dictionary<string, QueryVariable> { ["t"] = $"DateTime(\"{day}T10:00:00\")", ["d"] = $"DateTime(\"{day}\")" };
+			var named = selector.Replace("{0}", "At.Date").Replace("DateTime(\"{1}\")", ":t").Replace("DateTime(\"{2}\")", ":d");
+			await Check(named, new TableRequest { Let = variables, Columns = ["Id", named] });
+			await Check(named, new TableRequest { Let = variables, Columns = ["Id"], Order = [new() { Field = named }] });
+		}
+
 		public static readonly TheoryData<string> LiteralsBesideADate =
 		[
 			"{0} < DateTime(\"{1}\")", "{0} == DateTime(\"{1}\")", "{0} >= DateTime(\"{1}\")", "DateTime(\"{1}\") > {0}", "{0}|In(DateTime(\"{1}\"), DateTime(\"2020-01-01\"))",
@@ -282,6 +364,12 @@ namespace Steverzag.ProviderTests
 
 		/// <summary>EF Core gives a literal that DATEADD starts from the type <c>datetime</c>, which has no offset, rounds the milliseconds and starts in 1753: demo finding R68.</summary>
 		[Theory]
+		[InlineData("AtOffset|DiffSeconds(DateTimeOffset(\"2026-01-01T10:00:00Z\")|AddMilliseconds(5))|Round(4)")]
+		[InlineData("MaybeAtOffset|DiffSeconds(DateTimeOffset(\"2026-01-01T10:00:00.123Z\")|AddHours(1.5)|AddMonths(1))|Round(4)")]
+		[InlineData("At|DiffSeconds(DateTime(\"2026-01-01T10:00:00.123\")|AddSeconds(1))|Round(4)")]
+		[InlineData("At.Date|DiffDays(DateTime(\"1700-01-01T00:00:00\")|AddDays(1))|Round(3)")]
+		[InlineData("At|DiffSeconds(If(1 == 1, DateTime(\"2026-01-01T10:00:00.123\"), DateTime(\"2020-01-01\")))|Round(4)")]
+		[InlineData("At|DiffSeconds(DateTime(\"2026-01-01T10:00:00.123\")|AddDays(Id))|Round(4)")]
 		[InlineData("AtOffset|DiffHours(DateTimeOffset(\"2026-01-01T10:00:00+05:30\"))|Round(3)")]
 		[InlineData("AtOffset|DiffDays(DateTimeOffset(\"2026-01-01T10:00:00-08:00\"))|Round(3)")]
 		[InlineData("AtOffset|DiffMinutes(DateTimeOffset(\"2026-01-01T10:00:00+00:15\"))|Round(3)")]
@@ -405,6 +493,17 @@ namespace Steverzag.ProviderTests
 			protected override void OnConfiguring(QueryShaperConfigurationBuilder builder) => builder
 				.ConfigureDefaultOrder<Moment>([new(nameof(Moment.Id))])
 				.Store((List<Moment> rows) => rows, new QueryPreset(), s => s.AddSource("Moments", rows => rows.AsQueryable()));
+		}
+
+		/// <summary>The clock is the database's, read by each query: it isn't worked out with the literals.</summary>
+		[Fact]
+		public void ADifferenceFromNow_ReadsTheClockInTheQuery()
+		{
+			using var context = _fixture.CreateContext();
+
+			var sql = _fixture.Shaper.Query(context.Moments, new QueryRequest { Order = [new("At|DiffHours(UtcNow()|AddDays(-1))")] }).ToQueryString();
+
+			Assert.Contains("GETUTCDATE()", sql, StringComparison.OrdinalIgnoreCase);
 		}
 
 		/// <summary>Building the midnight takes longer, so it's only where a time is added.</summary>

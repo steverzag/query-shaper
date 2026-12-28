@@ -11,7 +11,10 @@ against and the Steverzag.QueryShaper range it depends on. Releases are tagged
 
 ## [Unreleased]
 
-Depends on Steverzag.QueryShaper `[1.2.0, 2.0.0)`, which depends on Steverzag.PropertySelectors `[1.3.0, 2.0.0)`.
+## [10.2.0] - 2026-12-28
+
+Built against `Microsoft.EntityFrameworkCore` 10.0.15 on `net10.0`. Depends on Steverzag.QueryShaper `[1.2.0, 2.0.0)`, which depends on
+Steverzag.PropertySelectors `[1.3.0, 2.0.0)`. Package validation passes against `10.1.0`.
 
 ### Changed
 - On PostgreSQL, a time of day compared with a `TimeSpan` literal below zero or past 24 hours is a 400 that names the literal and its path. The message

@@ -54,6 +54,14 @@ namespace Steverzag.QueryShaper
 			_ => null,
 		};
 
+		public static DateTime? Sent(Expression date)
+			=> date is MemberExpression { Expression: ConstantExpression { Value: { } holder }, Member: PropertyInfo value } && IsDateTime(date.Type)
+				// QueryShaper's own holder, and PropertySelectors', which is internal.
+				&& holder.GetType() is { IsGenericType: true, Name: "ParameterHolder`1" or "ParameterValue`1" }
+				&& value.GetValue(holder) is DateTime { Kind: not DateTimeKind.Local } sent
+				? sent
+				: null;
+
 		public static bool IsDateTime(Type type) => (Nullable.GetUnderlyingType(type) ?? type) == typeof(DateTime);
 	}
 }

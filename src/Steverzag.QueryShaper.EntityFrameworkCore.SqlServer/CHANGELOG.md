@@ -6,21 +6,32 @@ the EF family's tag, `queryshaper-entityframeworkcore-v<version>`.
 
 ## [Unreleased]
 
+## [10.2.0] - 2026-12-28
+
+Built against `Microsoft.EntityFrameworkCore.SqlServer` 10.0.15 on `net10.0`; depends on
+Steverzag.QueryShaper.EntityFrameworkCore `10.2.0`. Package validation passes against `10.1.0`.
+
 ### Changed
 - With PropertySelectors `1.3.0`, a `TimeSpan` literal below zero, or of 24 hours or more, is a 400: the column is a `time`, which holds
   less than a day, so it would be a 500. The text of a `Guid` is in lowercase, as in .NET.
 
 ### Fixed
-- After `.Date`, `AddHours`, `AddMinutes`, `AddSeconds`, `AddMilliseconds`, the `Diff…` functions and PropertySelectors `1.3.0`'s `ToTimeOnly()` could be a 500:
-  `.Date` is a `date` in SQL, with no time. It's now a `datetime2` at midnight there, and in a union's
+- After `.Date` or `Today()`, `AddHours`, `AddMinutes`, `AddSeconds`, `AddMilliseconds`, the `Diff…` functions and PropertySelectors `1.3.0`'s `ToTimeOnly()` could be a 500:
+  both are a `date` in SQL, with no time. So was a difference from `Today()` (`OrderedAt.Date|DiffDays(Today())`). It's now a `datetime2` at midnight there, and in a union's
   column (`D|AddHours(5)`, with `D` as `OrderedAt.Date` in the branches).
-- A `DateTime("…")` literal with a time beside a `.Date` (`OrderedAt.Date < DateTime("2026-01-01T10:00:00")`, `In`, `Coalesce`, `If`) lost its time, and gave
+- A `DateTime("…")` literal with a time beside a `.Date` or `Today()` (`OrderedAt.Date < DateTime("2026-01-01T10:00:00")`, `In`, `Coalesce`, `If`) lost its time, and gave
   wrong rows with no error.
+- `Coalesce` of a `.Date` keeps the time of what replaces it (`ShippedAt.Date|Coalesce(OrderedAt.Date|AddHours(2))`, or a variable with a time).
 - The `Diff…` functions from a literal (`OrderedAt|DiffHours(DateTimeOffset("2026-01-01T10:00:00+05:30"))`) ignored its offset, a 500 or a wrong number with no
-  error. They also rounded its milliseconds, and a literal before 1753 was a 500.
+  error. They also rounded its milliseconds, and a literal before 1753 was a 500. The same with a function on the
+  literal (`DateTime("…")|AddDays(1)`).
 - Two `DateTimeOffset("…")` literals of the same instant with different offsets shared a cached query, so the second could give the first one's offset. One with an
   offset other than zero is now sent as a parameter.
 - `Join("-", Name)`, with one value, was a 500: `CONCAT_WS` takes two or more.
+
+### Known issues
+- `AddDays`, `AddHours` and the like drop the fraction of their number, with no error, as in `10.1.0`: `OrderedAt|AddHours(1.5)` adds one hour, and `AddDays(0.5)`
+  adds nothing. Use a smaller unit: `AddMinutes(90)`.
 
 ## [10.1.0] - 2026-12-23
 

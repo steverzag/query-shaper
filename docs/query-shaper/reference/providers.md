@@ -260,8 +260,8 @@ any `LIKE '%x%'`.
 
 ## Values
 
-- **Dates on PostgreSQL.** Npgsql writes only a UTC `DateTime` to a `timestamptz`, so a date literal needs `Z`
-  (`DateTime("2026-01-01T00:00:00Z")`), and `Now()` against a UTC column fails: use `UtcNow()`. A filter value
+- **Dates on PostgreSQL.** Npgsql writes only a UTC `DateTime` to a `timestamptz`, so without `MappedOnly` a date literal
+  beside a column needs `Z` (`DateTime("2026-01-01T00:00:00Z")`) or an offset, which every provider reads in UTC, and `Now()` against a UTC column fails: use `UtcNow()`. A filter value
   works with `Z`, with an offset or with neither: the preset sends it as its field needs, and one with neither is read as UTC. For a
   column, `MappedOnly` reads from the model whether it has a time zone; without it, a column's value is sent as it was written,
   as in a union's own filters.

@@ -66,6 +66,11 @@ namespace Steverzag.QueryShaper.EntityFrameworkCore
 					_found = true;
 					return Expression.Property(Visit(node.Expression)!, nameof(DateTimeOffset.UtcDateTime));
 				}
+				if (SpecifiedKind.Sent(node) is { } sent)
+				{
+					_mixed |= sent.Kind != DateTimeKind.Utc;
+					return node;
+				}
 				if (IsDateTime(node.Type) && Nullable.GetUnderlyingType(node.Member.DeclaringType!) is null)
 					_mixed |= kinds.OfMember(node) is not DateTimeKind.Utc;
 				return base.VisitMember(node);

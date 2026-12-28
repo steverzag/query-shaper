@@ -1,9 +1,13 @@
 using System.Linq.Expressions;
+using Steverzag.PropertySelectors;
 
 namespace Steverzag.QueryShaper
 {
 	internal sealed class DateKinds(Func<Expression, DateTimeKind?>? kindOf, Func<Expression, Expression>? full) : ExpressionVisitor
 	{
+		public static SelectorPolicy LiteralsInUtc { get; } = SelectorPolicy.All.RewriteBuiltIn(SelectorDefaults.DateTimeLiteral, _ => true,
+			built => built is ConstantExpression { Value: DateTime { Kind: DateTimeKind.Local } date } ? Expression.Constant(date.ToUniversalTime(), built.Type) : built);
+
 		protected override Expression VisitBinary(BinaryExpression node)
 		{
 			var visited = base.VisitBinary(node);
@@ -13,6 +17,9 @@ namespace Steverzag.QueryShaper
 			// A difference takes a date and a time as they are.
 			if (binary.NodeType != ExpressionType.Subtract)
 				(first, second) = (Full(first, right), Full(second, left));
+			// EF Core can write it as ISNULL, which takes the type of the first value: a date there would drop the other's time.
+			if (full is not null && binary.NodeType == ExpressionType.Coalesce && !HasNoTime(second) && DateOnlyFinder.In(first))
+				first = full(first);
 			return first == left && second == right ? visited : Expression.MakeBinary(binary.NodeType, first, second, binary.IsLiftedToNull, method, binary.Conversion);
 		}
 
@@ -38,9 +45,9 @@ namespace Steverzag.QueryShaper
 			if (kindOf is not null && visited is MemberExpression { Expression: BinaryExpression { NodeType: ExpressionType.Subtract, Left: var end, Right: var start } } total
 				&& SpecifiedKind.IsDateTime(end.Type) && SpecifiedKind.IsDateTime(start.Type))
 			{
-				if (start is ConstantExpression && SpecifiedKind.IsChoice(end))
+				if (IsLiteral(start) && SpecifiedKind.IsChoice(end))
 					return SpecifiedKind.OnEach(end, d => total.Update(Expression.Subtract(d, start)), total.Type);
-				if (end is ConstantExpression && SpecifiedKind.IsChoice(start))
+				if (IsLiteral(end) && SpecifiedKind.IsChoice(start))
 					return SpecifiedKind.OnEach(start, d => total.Update(Expression.Subtract(end, d)), total.Type);
 				if (SpecifiedKind.IsChoice(end) && SpecifiedKind.IsChoice(start) && HasLiteral(end) && HasLiteral(start))
 					return SpecifiedKind.OnEach(end, e => SpecifiedKind.OnEach(start, s => total.Update(Expression.Subtract(e, s)), total.Type), total.Type);
@@ -113,6 +120,8 @@ namespace Steverzag.QueryShaper
 					? Expression.Property(instant, nameof(DateTimeOffset.UtcDateTime))
 					: base.VisitMethodCall(node);
 		}
+
+		private static bool IsLiteral(Expression date) => date is ConstantExpression || SpecifiedKind.Sent(date) is not null;
 
 		public static bool HasLiteral(Expression date)
 		{
@@ -205,6 +214,18 @@ namespace Steverzag.QueryShaper
 			var (first, second) => (second is { } kind ? new Literals(d => Expression.Constant(DateTime.SpecifyKind((DateTime)d.Value!, kind), d.Type)).Visit(left) : left, first is { } other ? new Literals(d => Expression.Constant(DateTime.SpecifyKind((DateTime)d.Value!, other), d.Type)).Visit(right) : right),
 		};
 
+		private static bool HasNoTime(Expression date) => date switch
+		{
+			ConstantExpression constant => constant.Value is null or DateTime { TimeOfDay.Ticks: 0 },
+			UnaryExpression { NodeType: ExpressionType.Convert } convert => HasNoTime(convert.Operand),
+			ConditionalExpression choice => HasNoTime(choice.IfTrue) && HasNoTime(choice.IfFalse),
+			BinaryExpression { NodeType: ExpressionType.Coalesce } coalesce => HasNoTime(coalesce.Left) && HasNoTime(coalesce.Right),
+			MethodCallExpression { Object: { } start, Method.Name: nameof(DateTime.AddMonths) or nameof(DateTime.AddYears) } => HasNoTime(start),
+			MemberExpression { Member.Name: nameof(Nullable<DateTime>.Value), Expression: { } maybe } when maybe.Type == typeof(DateTime?) => HasNoTime(maybe),
+			MemberExpression { Member.Name: nameof(DateTime.Date) or nameof(DateTime.Today) } => true,
+			_ => false,
+		};
+
 		private Expression Full(Expression value, Expression other)
 			=> full is not null && WithoutConvert(value) is not ConstantExpression { Value: DateTime { TimeOfDay.Ticks: 0 } } && DateOnlyFinder.In(other) ? new Literals(full).Visit(Compute(value)) : value;
 
@@ -215,12 +236,12 @@ namespace Steverzag.QueryShaper
 		{
 			protected override Expression VisitMethodCall(MethodCallExpression node)
 			{
-				if (node.Method.DeclaringType != typeof(DateTime) || node.Type != typeof(DateTime) || node.Object is null || Visit(node.Object) is not ConstantExpression start || RowFinder.In(node))
+				if (node.Method.DeclaringType != typeof(DateTime) || node.Type != typeof(DateTime) || node.Object is null || Visit(node.Object) is not { } start || !IsLiteral(start) || RowFinder.In(node))
 					return node;
 				try
 				{
 					var date = Expression.Lambda<Func<DateTime>>(node.Update(start, node.Arguments)).Compile(preferInterpretation: true)();
-					return Expression.Constant(date, typeof(DateTime));
+					return start is ConstantExpression ? Expression.Constant(date, typeof(DateTime)) : ParameterHolder.Parameter(date, typeof(DateTime));
 				}
 				// One that can't be worked out here is left as it's written.
 				catch (Exception)
@@ -263,7 +284,7 @@ namespace Steverzag.QueryShaper
 
 			protected override Expression VisitMember(MemberExpression node)
 			{
-				_found |= node.Member.Name == nameof(DateTime.Date) && (node.Member.DeclaringType == typeof(DateTime) || node.Member.DeclaringType == typeof(DateTimeOffset));
+				_found |= node.Member.Name is nameof(DateTime.Date) or nameof(DateTime.Today) && (node.Member.DeclaringType == typeof(DateTime) || node.Member.DeclaringType == typeof(DateTimeOffset));
 				return base.VisitMember(node);
 			}
 		}
@@ -283,7 +304,19 @@ namespace Steverzag.QueryShaper
 				=> node.Object is { } date && node.Method.DeclaringType == typeof(DateTime) && node.Type == typeof(DateTime) ? node.Update(Visit(date), node.Arguments) : node;
 
 			protected override Expression VisitMember(MemberExpression node)
-				=> node.Expression is { } date && SpecifiedKind.IsDateTime(date.Type) && SpecifiedKind.IsDateTime(node.Type) ? node.Update(Visit(date)) : node;
+			{
+				// A variable's stays a parameter, so the query is cached once for all its values.
+				if (SpecifiedKind.Sent(node) is { } sent)
+				{
+					return change(Expression.Constant(sent, node.Type)) switch
+					{
+						ConstantExpression { Value: DateTime same } when same.Kind == sent.Kind => node,
+						ConstantExpression { Value: DateTime other } => ParameterHolder.Parameter(other, node.Type),
+						_ => node,
+					};
+				}
+				return node.Expression is { } date && SpecifiedKind.IsDateTime(date.Type) && SpecifiedKind.IsDateTime(node.Type) ? node.Update(Visit(date)) : node;
+			}
 
 			protected override Expression VisitLambda<T>(Expression<T> node) => node;
 		}

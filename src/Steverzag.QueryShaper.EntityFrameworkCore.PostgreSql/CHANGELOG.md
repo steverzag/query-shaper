@@ -6,8 +6,15 @@ the EF family's tag, `queryshaper-entityframeworkcore-v<version>`.
 
 ## [Unreleased]
 
+## [10.2.0] - 2026-12-28
+
+Built against `Npgsql.EntityFrameworkCore.PostgreSQL` 10.0.4 on `net10.0`; depends on
+Steverzag.QueryShaper.EntityFrameworkCore `10.2.0`. Package validation passes against `10.1.0`.
+
 ### Changed
 - With PropertySelectors `1.3.0`, `ToText()` on a `DayOfWeek` is hidden: it would give the number, not the name.
+- A column that is `.DateTime` of a `DateTimeOffset` with a variable's literal in a `Coalesce` or `If` (`PaidAt.DateTime|Coalesce(:x)`) is written with `Z`
+  (`2025-03-08T23:30:00Z`), as it is with the literal written there. The value is the same, but a client that reads a text without `Z` as local time shows another.
 
 ### Fixed
 - `ToDateOnly()`, and PropertySelectors `1.3.0`'s `ToTimeOnly()`, on a computed date that can be null (`PaidAt.UtcDateTime|ToDateOnly()`) were a 500: Npgsql
@@ -24,6 +31,11 @@ the EF family's tag, `queryshaper-entityframeworkcore-v<version>`.
   `In` and the `Diff…` functions. The one without a time zone is now read as UTC.
 - A `DateTime("…")` literal compared with a `timestamp with time zone` (`PaidAt >= DateTime("2025-06-15")`, `Max(PaidAt)`, `In`, `Coalesce`, `If`, `DiffDays`),
   also in a union's column, was a 500. It's now read as UTC, as a filter's value is. For a `DateTime` column this needs `MappedOnly`.
+
+### Known issues
+- With a group key that is a condition always true or false (`1 == 1`), a column that is `Max` or `Min` over a `Coalesce` of `.DateTime` or `.UtcDateTime` with a
+  `DateTime("…")` literal (`Max(PaidAt.DateTime|Coalesce(DateTime("2026-01-01")))`) can be a 500. In `10.1.0`, `.DateTime` with a literal of no offset or `Z` ran there; the
+  others were already a 500. It runs with a field as the key, and with no key, in a variable.
 
 ## [10.1.0] - 2026-12-23
 

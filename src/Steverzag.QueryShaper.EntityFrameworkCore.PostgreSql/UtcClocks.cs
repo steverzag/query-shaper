@@ -37,6 +37,8 @@ namespace Steverzag.QueryShaper.EntityFrameworkCore
 			{
 				if (!SpecifiedKind.IsDateTime(node.Type) || node.Expression is null)
 					return node;
+				if (SpecifiedKind.Sent(node) is { } sent)
+					return sent.Kind == DateTimeKind.Utc ? node : SentInUtc(sent, node);
 				if (node.Member.DeclaringType == typeof(DateTimeOffset))
 				{
 					if (node.Member.Name != nameof(DateTimeOffset.DateTime))
@@ -50,6 +52,12 @@ namespace Steverzag.QueryShaper.EntityFrameworkCore
 					return base.VisitMember(node);
 				HasColumn = true;
 				return node;
+			}
+
+			private static MemberExpression SentInUtc(DateTime sent, MemberExpression node)
+			{
+				var holder = Activator.CreateInstance(node.Member.DeclaringType!, [DateTime.SpecifyKind(sent, DateTimeKind.Utc)])!;
+				return Expression.Property(Expression.Constant(holder), node.Member.Name);
 			}
 
 			// AddMonths and the like, and .Date, on the date as it's written: only their result is made UTC.

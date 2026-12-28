@@ -160,12 +160,64 @@ namespace Steverzag.QueryShaper.EntityFrameworkCore
 				=> Expression.Call(typeof(SqlServerDbFunctionsExtensions).GetMethod(name, [typeof(DbFunctions), type, type])!, EfFunctions, start, end);
 
 			// EF Core gives a constant in DATEADD the type datetime, which has no offset, rounds the milliseconds and starts in 1753.
-			private static Expression Typed(Expression start) => start switch
+			private static Expression Typed(Expression start) => WorkedOut(start) switch
 			{
-				ConstantExpression { Value: DateTime date } => Sent.AsParameter(date, start.Type),
-				ConstantExpression { Value: DateTimeOffset date } => Sent.AsParameter(date, start.Type),
-				_ => start,
+				DateTime date => Sent.AsParameter(date, start.Type),
+				DateTimeOffset date => Sent.AsParameter(date, start.Type),
+				_ => InnerStarts.Instance.Visit(start),
 			};
+
+			// EF Core makes a constant of a literal with a function on it too, such as AddDays(1).
+			private static object? WorkedOut(Expression start)
+			{
+				if (start is ConstantExpression constant)
+					return constant.Value;
+				if (!Literals.Only(start))
+					return null;
+				try
+				{
+					return Expression.Lambda<Func<object?>>(Expression.Convert(start, typeof(object))).Compile(preferInterpretation: true)();
+				}
+				catch (ArgumentOutOfRangeException)
+				{
+					return null;
+				}
+			}
+
+			// The literal that a function with a value of the row adds to: AddDays(Id).
+			private sealed class InnerStarts : ExpressionVisitor
+			{
+				public static readonly InnerStarts Instance = new();
+
+				protected override Expression VisitMethodCall(MethodCallExpression node)
+					=> node.Object is { } date && DateTimeTypes.Contains(date.Type) ? node.Update(Typed(date), node.Arguments) : base.VisitMethodCall(node);
+			}
+
+			// Literals, also one held as a parameter, and the functions of a date: not the clock, a row or an app's function.
+			private sealed class Literals : ExpressionVisitor
+			{
+				private bool _others;
+
+				public static bool Only(Expression value)
+				{
+					var literals = new Literals();
+					literals.Visit(value);
+					return !literals._others;
+				}
+
+				public override Expression? Visit(Expression? node)
+				{
+					_others |= node switch
+					{
+						null or ConstantExpression or UnaryExpression or BinaryExpression or ConditionalExpression => false,
+						MemberExpression { Expression: ConstantExpression } => false,
+						MemberExpression { Expression: { } date } => !DateTimeTypes.Contains(date.Type),
+						MethodCallExpression { Object: { } date } => !DateTimeTypes.Contains(date.Type),
+						_ => true,
+					};
+					return _others ? node : base.Visit(node);
+				}
+			}
 
 			protected override Expression VisitMember(MemberExpression node)
 			{

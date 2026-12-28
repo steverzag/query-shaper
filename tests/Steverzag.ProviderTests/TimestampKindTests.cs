@@ -322,6 +322,56 @@ namespace Steverzag.ProviderTests
 			Assert.Equal(Text(shaper.Table(context.Stamps.AsNoTracking().ToList().AsQueryable(), request)), Text(await shaper.TableAsync(context.Stamps, request)));
 		}
 
+		/// <summary>A variable that is a literal is sent as a parameter, and takes the kind of the date beside it, as one written there does: demo finding R1.</summary>
+		[Theory]
+		[InlineData("DateTime(\"2025-06-15T19:30:00+05:30\")")]
+		[InlineData("DateTime(\"2025-06-15T14:00:00Z\")")]
+		[InlineData("DateTime(\"2025-06-15T14:00:00\")")]
+		[InlineData("DateTime(\"2025-06-15T19:30:00+05:30\")|AddDays(1)")]
+		public async Task AVariablesLiteral_TakesTheKindBesideIt(string literal)
+		{
+			await using var moments = fixture.CreateContext();
+			foreach (var zone in new[] { "UTC", "America/Mexico_City" })
+			{
+				await using var context = await Stamps(moments, zone);
+				var shaper = Shaper(context, NullsPosition.Last);
+				var memory = context.Stamps.Include(s => s.Marks).Include(s => s.Twin).AsNoTracking().ToList().AsQueryable();
+				var variable = new Dictionary<string, QueryVariable> { ["x"] = literal };
+				foreach (var date in new[] { "Offset.DateTime", "Offset.UtcDateTime", "MaybeOffset.DateTime", "MaybeOffset.UtcDateTime", "Offset.Date", "Utc", "Plain", "MaybePlain", "(Marks|Max(At.DateTime))" })
+				foreach (var selector in new[] { $"{date} == :x", $":x > {date}", $"{date}|DiffHours(:x)", $":x|DiffHours({date})", $"{date}|In(:x)", $"If(Id > 1, {date}, :x)", $"If(Id > 1, {date}, :x)|DiffHours(:x)", $"If(Id > 1, {date}, Twin.Offset.UtcDateTime)|DiffHours(:x|AddYears(-1))", $"If(Id > 1, {date}, Twin.Offset.DateTime)|DiffHours(:x|AddYears(-1))", $"If(Id > 1, :x|AddDays(Id), {date})", $"{date} < (:x|AddHours(1.5))" }
+					.Concat(date.StartsWith("Maybe", StringComparison.Ordinal) || date.StartsWith('(') ? [$"{date}|Coalesce(:x)"] : []))
+				{
+					var requests = new List<TableRequest>
+					{
+						new() { Let = variable, Columns = ["Id", selector], Order = [new TableOrder("Id")] },
+						new() { Let = variable, Columns = ["Id"], Order = [new TableOrder(selector), new TableOrder("Id")] },
+						new() { Let = variable, GroupBy = ["Id"], Columns = [$"Max({selector.Replace(" == ", " >= ")})"], Order = [new TableOrder("Id")] },
+					};
+					if (selector.Contains(" == ") || selector.Contains(" > {") || selector.Contains("|In("))
+					{
+						requests.RemoveAt(2);
+						requests.Add(new() { Let = variable, Columns = ["Id"], Filters = [new ConditionNode { Field = selector, Condition = FilterCondition.Equals, Value = true }], Order = [new TableOrder("Id")] });
+					}
+					else if (selector.Contains(" < ") || selector.StartsWith(":x >", StringComparison.Ordinal))
+						requests.RemoveAt(2);
+					foreach (var request in requests)
+						Assert.Equal($"{selector}: {Moments(shaper.Table(memory, request))}", $"{selector}: {await Read(shaper, context, request)}");
+				}
+			}
+
+			static async Task<string> Read(IQueryShaper shaper, StampContext context, TableRequest request)
+			{
+				try
+				{
+					return Moments(await shaper.TableAsync(context.Stamps, request));
+				}
+				catch (Exception ex)
+				{
+					return $"{ex.GetType().Name}: {ex.Message.Split('\n')[0]}";
+				}
+			}
+		}
+
 		[Theory]
 		[InlineData("Max(Utc) >= DateTime(\"2025-06-15T19:30:00\")")]
 		[InlineData("Max(Offset.DateTime) >= DateTime(\"2025-06-15T19:30:00\")")]
@@ -374,9 +424,10 @@ namespace Steverzag.ProviderTests
 		/// Random selectors over every form of a date, in two time zones, against the same request in memory. The seed is fixed.
 		/// </summary>
 		[Theory]
-		[InlineData("UTC", 1)]
-		[InlineData("America/Mexico_City", 2)]
-		public async Task RandomDates_AreTheOnesInMemory(string zone, int seed)
+		[InlineData("UTC", 1, false)]
+		[InlineData("America/Mexico_City", 2, false)]
+		[InlineData("America/Mexico_City", 7, true)]
+		public async Task RandomDates_AreTheOnesInMemory(string zone, int seed, bool variables)
 		{
 			await using var moments = fixture.CreateContext();
 			await using var context = await Stamps(moments, zone);
@@ -400,7 +451,7 @@ namespace Steverzag.ProviderTests
 				};
 				if (isCondition)
 					requests.Add(new() { Columns = ["Id"], Filters = [new ConditionNode { Field = selector, Condition = FilterCondition.Equals, Value = true }], Order = [new TableOrder("Id")] });
-				foreach (var request in requests)
+				foreach (var request in variables ? requests.ConvertAll(LiteralsAsVariables) : requests)
 				{
 					string expected, actual;
 					try
@@ -475,9 +526,10 @@ namespace Steverzag.ProviderTests
 		}
 
 		[Theory]
-		[InlineData("UTC", 5)]
-		[InlineData("America/Mexico_City", 6)]
-		public async Task RandomDates_InAGroup_AreTheOnesInMemory(string zone, int seed)
+		[InlineData("UTC", 5, false)]
+		[InlineData("America/Mexico_City", 6, false)]
+		[InlineData("America/Mexico_City", 8, true)]
+		public async Task RandomDates_InAGroup_AreTheOnesInMemory(string zone, int seed, bool variables)
 		{
 			await using var moments = fixture.CreateContext();
 			await using var context = await Stamps(moments, zone);
@@ -490,6 +542,8 @@ namespace Steverzag.ProviderTests
 			{
 				var selector = dates.Group();
 				var request = new TableRequest { GroupBy = ["Id % 2"], Columns = [selector] };
+				if (variables)
+					request = LiteralsAsVariables(request);
 				string expected, actual;
 				try
 				{
@@ -573,6 +627,27 @@ namespace Steverzag.ProviderTests
 			null => "null",
 			_ => Convert.ToString(v, System.Globalization.CultureInfo.InvariantCulture),
 		}))));
+
+		// The same request, with each literal in a variable.
+		private static TableRequest LiteralsAsVariables(TableRequest request)
+		{
+			var variables = new Dictionary<string, QueryVariable>();
+			return new TableRequest
+			{
+				Columns = [.. request.Columns.Select(c => Named(c)!)],
+				GroupBy = request.GroupBy,
+				Order = [.. request.Order.Select(o => new TableOrder(Named(o.Field)!))],
+				Filters = [.. request.Filters.Cast<ConditionNode>().Select(f => new ConditionNode { Field = Named(f.Field)!, Condition = f.Condition, Value = f.Value })],
+				Let = variables,
+			};
+
+			string? Named(string? selector) => selector is null ? null : System.Text.RegularExpressions.Regex.Replace(selector, "DateTime\\(\"[^\"]*\"\\)", literal =>
+			{
+				var name = $"v{variables.Count}";
+				variables[name] = literal.Value;
+				return $":{name}";
+			});
+		}
 
 		private sealed class RandomDates(Random random)
 		{

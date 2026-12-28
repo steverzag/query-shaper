@@ -9,27 +9,31 @@ range it depends on. Releases are tagged `queryshaper-v<version>`.
 
 ## [Unreleased]
 
-Depends on Steverzag.PropertySelectors `[1.3.0, 2.0.0)`.
+## [1.2.0] - 2026-12-28
+
+Dates and times that give the same result in a database as in memory, and the functions of PropertySelectors `1.2.0` and `1.3.0`. Depends on
+Steverzag.PropertySelectors `[1.3.0, 2.0.0)`. Package validation passes against `1.1.0`.
+
+### Added
+- `QueryPreset.FullDateTime`: the form of a `DateTime` that keeps its time, for a database that gives `.Date` a narrower type.
+- `In` takes a collection, from PropertySelectors `1.2.0`: `SupplierId|In(Lines|Select(SupplierId))`.
 
 ### Changed
 - `Format` in a request is still QueryShaper's own, computed after the rows are read. The one PropertySelectors `1.2.0` adds, which no database runs, is hidden
   from requests: in a filter, a key, a `having` or a union's branch it would fail as a 500. There it's still the same 400 as in `1.1.0`.
 - `Join` over a collection (`Tags|Join(", ")`), new in PropertySelectors `1.2.0`, is hidden from requests on every source: a 400 at its part, with the code
   `FunctionNotAvailable` (decision 165). `Join(", ", Name, City)` works as before.
-
 - `==` and `!=` in a selector follow the preset's `UnsupportedConditions`: on SQLite, `AtOffset == DateTimeOffset("…")` is a 400, as `Equals` and `NotEquals`
   on that field already were. It compared the stored text, and missed rows. A comparison with `null` still runs.
 
 ### Fixed
 - `ParseDate` keeps the date written in the text. With an offset (`2026-03-01T00:00:00+00:00`) it was moved to the server's time zone, which could give the
   day before or after.
+- A `DateTime("…")` literal with an offset (`DateTime("2026-03-08T17:30:00+05:30")`) is read in UTC, on every source, as a filter's value is. It was the server's
+  local time, and gave wrong rows with no error.
 - `ParseDate` with an invalid format (`ParseDate("q")`) is a 400 at its selector. It was a 500.
-- A `DateTime("…")` literal in a selector takes the kind of the field it's compared or combined with (`QueryPreset.DateTimeKindOf`), as a filter's value does,
-  and both do on a union's column too. Of two fields of different kinds, the one of no kind is read as UTC.
-
-### Added
-- `QueryPreset.FullDateTime`: the form of a `DateTime` that keeps its time, for a database that gives `.Date` a narrower type.
-- `In` takes a collection, from PropertySelectors `1.2.0`: `SupplierId|In(Lines|Select(SupplierId))`.
+- A `DateTime("…")` literal in a selector, or in a variable it uses, takes the kind of the field it's compared or combined with (`QueryPreset.DateTimeKindOf`),
+  as a filter's value does, and both do on a union's column too. Of two fields of different kinds, the one of no kind is read as UTC.
 
 ## [1.1.0] - 2026-12-23
 

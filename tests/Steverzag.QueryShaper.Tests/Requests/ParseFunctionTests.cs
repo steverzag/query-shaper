@@ -53,6 +53,21 @@ namespace Steverzag.QueryShaper.Tests.Requests
 			Assert.Contains(afterAmount, f => f.Function.Name == "ToInt" && f.Function.Category == PropertySelectors.FunctionCategory.Conversion);
 		}
 
+		[Theory]
+		[InlineData("2026-03-08T17:30:00+05:30", 12, DateTimeKind.Utc)]
+		[InlineData("2026-03-08T04:00:00-08:00", 12, DateTimeKind.Utc)]
+		[InlineData("2026-03-08T12:00:00Z", 12, DateTimeKind.Utc)]
+		[InlineData("2026-03-08T12:00:00", 12, DateTimeKind.Unspecified)]
+		public void ADateTimeLiteral_WithAnOffset_IsInUtc(string literal, int hour, DateTimeKind kind)
+		{
+			var request = $$"""{ "columns": ["DateTime(\"{{literal}}\")", "If(Id > 0, DateTime(\"{{literal}}\"), Day)|Hour"] }""";
+
+			var row = Assert.Single(Page(request, "1").Rows);
+
+			var date = Assert.IsType<DateTime>(row[0]);
+			Assert.Equal((new DateTime(2026, 3, 8, 12, 0, 0), kind, hour), (date, date.Kind, (int)row[1]!));
+		}
+
 		[Fact]
 		public void ParseInt_TrimsAndGivesNullForEmptyUnparsableOrNullText()
 		{

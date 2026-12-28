@@ -6,6 +6,11 @@ the EF family's tag, `queryshaper-entityframeworkcore-v<version>`.
 
 ## [Unreleased]
 
+## [10.2.0] - 2026-12-28
+
+Built against `Microsoft.EntityFrameworkCore.Sqlite` 10.0.15 on `net10.0`; depends on
+Steverzag.QueryShaper.EntityFrameworkCore `10.2.0`. Package validation passes against `10.1.0`.
+
 ### Changed
 - With PropertySelectors `1.3.0`, the preset hides what doesn't translate: `ToTimeOnly()`, `ToDateOnly()` on a `DateTimeOffset` and `ToText()` on a
   `DayOfWeek`. The text of a `Guid` is in lowercase, as in .NET, so a filter on it finds its rows.

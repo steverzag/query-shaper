@@ -5304,7 +5304,8 @@ condition that checks for null; on SQL Server `.Date` is a `datetime2` under the
 stays an error on PostgreSQL, since Npgsql has no way to write an interval there, but it names the literal.
 **Amended 2026-12-27**, after a second pack: on PostgreSQL the rows of an aggregate give `.DateTime` as `UtcDateTime`, which it can't move to the session's time zone, and
 its result is a `timestamp` again. A wider rewrite made `AddMonths` depend on the session. EF Core can't tell the
-type of a date in a CASE, so a null guard that changes nothing in SQL is dropped. A test compares random selectors with memory, in two time zones. A union's column takes its type from the branches, before any
+type of a date in a CASE, so a null guard that changes nothing in SQL is dropped. A test compares random selectors with memory, in two time zones. A `DateTime("…")` literal with an offset, which .NET parses as the server's local time, is
+read in UTC on every source. A union's column takes its type from the branches, before any
 function is known, so SQL Server's `.Date` needs a preset hook there, `QueryPreset.FullDateTime`. `ComparableDateTime` would also change filters on `.Date`,
 which use an index today. A `DateTime("…")` literal takes the kind of the field beside it from `DateTimeKindOf`, and of two fields of different kinds one goes through `SpecifyKind`, in the shaper and not in a policy, which can't
-see operators or the model; for a union's column the preset is asked about the branch's field. The lower bound of PropertySelectors is `1.3.0`.
+see operators or the model; for a union's column the preset is asked about the branch's field. A literal in a variable takes it too, and stays a parameter. The lower bound of PropertySelectors is `1.3.0`.

@@ -6,7 +6,7 @@ using Steverzag.PropertySelectors;
 namespace Steverzag.QueryShaper.EntityFrameworkCore
 {
 	/// <summary>
-	/// <c>.Date</c> under a function that reads or changes the time. EF Core writes it as <c>CONVERT(date, …)</c>, and SQL Server can't cast a
+	/// <c>.Date</c>, or <c>Today()</c>, under a function that reads or changes the time. EF Core writes it as <c>CONVERT(date, …)</c>, and SQL Server can't cast a
 	/// <c>date</c> to a <c>time</c>, or add an hour to one. Under those functions it's a <c>datetime2</c> at midnight instead.
 	/// </summary>
 	internal sealed class MidnightDates : ExpressionVisitor
@@ -65,7 +65,8 @@ namespace Steverzag.QueryShaper.EntityFrameworkCore
 		protected override Expression VisitMember(MemberExpression node)
 		{
 			var visited = (MemberExpression)base.VisitMember(node);
-			if (visited is not { Member.Name: nameof(DateTime.Date), Expression: { } date } || (date.Type != typeof(DateTime) && date.Type != typeof(DateTimeOffset)))
+			var isToday = visited is { Member.Name: nameof(DateTime.Today), Expression: null } && visited.Member.DeclaringType == typeof(DateTime);
+			if (!isToday && (visited is not { Member.Name: nameof(DateTime.Date), Expression: { } date } || (date.Type != typeof(DateTime) && date.Type != typeof(DateTimeOffset))))
 				return visited;
 
 			// EF Core writes a cast from object, CAST(CONVERT(date, …) AS datetime2), and drops one from DateTime. DATETIME2FROMPARTS costs twice as much.
