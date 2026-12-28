@@ -16,6 +16,10 @@ the EF family's tag, `queryshaper-entityframeworkcore-v<version>`.
   column (`D|AddHours(5)`, with `D` as `OrderedAt.Date` in the branches).
 - A `DateTime("…")` literal with a time beside a `.Date` (`OrderedAt.Date < DateTime("2026-01-01T10:00:00")`, `In`, `Coalesce`, `If`) lost its time, and gave
   wrong rows with no error.
+- The `Diff…` functions from a literal (`OrderedAt|DiffHours(DateTimeOffset("2026-01-01T10:00:00+05:30"))`) ignored its offset, a 500 or a wrong number with no
+  error. They also rounded its milliseconds, and a literal before 1753 was a 500.
+- Two `DateTimeOffset("…")` literals of the same instant with different offsets shared a cached query, so the second could give the first one's offset. One with an
+  offset other than zero is now sent as a parameter.
 - `Join("-", Name)`, with one value, was a 500: `CONCAT_WS` takes two or more.
 
 ## [10.1.0] - 2026-12-23

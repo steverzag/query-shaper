@@ -132,6 +132,8 @@ namespace Steverzag.QueryShaper
 				return Expression.Constant(null, family.SlotType);
 			if (ParameterHolder.ReadsKinds)
 				value = ParameterHolder.DateLiteral(value);
+			if (family == UnionSlotFamily.DateTimeOffset && InMemoryFunctions.IsLiteral(value) && value is not ConstantExpression)
+				value = Expression.Constant(Expression.Lambda<Func<object?>>(Expression.Convert(value, typeof(object))).Compile(preferInterpretation: true)(), value.Type);
 			if (value is ConstantExpression constant)
 				return family.ConvertValue(constant.Value) switch
 				{

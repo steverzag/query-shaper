@@ -25,6 +25,8 @@ namespace Steverzag.QueryShaper.EntityFrameworkCore
 		// PropertySelectors 1.3.0's; by name, so the preset also works with 1.2.0, which doesn't have it.
 		private const string TimeSpanLiteral = "TimeSpan";
 
+		private const string DateTimeOffsetLiteral = "DateTimeOffset";
+
 		private static readonly Expression EfFunctions = Expression.Property(null, typeof(EF), nameof(EF.Functions));
 
 		private static readonly MethodInfo Collate = typeof(RelationalDbFunctionsExtensions)
@@ -52,6 +54,7 @@ namespace Steverzag.QueryShaper.EntityFrameworkCore
 			Policy = DateDifferences.Aggregate(
 				MidnightDates.AsDateTimes(GuidText.InLowercase(CommonRewrites.Add(OneDateTimeMemberDeep)))
 					.RewriteBuiltIn(TimeSpanLiteral, _ => true, WithinOneDay)
+					.RewriteBuiltIn(DateTimeOffsetLiteral, _ => true, KeepOffset)
 					.RewriteBuiltIn(SelectorDefaults.FilterTake, _ => true, TakeAfterSkip)
 					.Only<DateTime>(d => d.Year, d => d.Month, d => d.Day, d => d.Hour, d => d.Minute, d => d.Second, d => d.Millisecond,
 						d => d.Microsecond, d => d.Nanosecond, d => d.Date, d => d.DayOfYear, d => d.TimeOfDay)
@@ -87,6 +90,25 @@ namespace Steverzag.QueryShaper.EntityFrameworkCore
 			=> WrittenValue(built) is TimeSpan value && (value < TimeSpan.Zero || value >= TimeSpan.FromDays(1))
 				? throw new SelectorParseException($"'{TimeSpanLiteral}(\"{value:c}\")' is out of range: this database holds durations from 00:00:00 to under 24 hours.", TimeSpanLiteral)
 				: built;
+
+		// EF Core takes two constants of the same instant as equal, so a query cached for one would give the other its offset. A parameter is sent each time.
+		private static Expression KeepOffset(Expression built)
+			=> built is ConstantExpression { Value: DateTimeOffset { Offset.Ticks: not 0 } value } ? Sent.AsParameter(value, built.Type) : built;
+
+		private sealed class Sent<T>(T value)
+		{
+			public T Value { get; } = value;
+		}
+
+		private static class Sent
+		{
+			// EF Core sends a member of an object as a parameter.
+			public static Expression AsParameter<T>(T value, Type type)
+			{
+				var sent = Expression.Property(Expression.Constant(new Sent<T>(value)), nameof(Sent<T>.Value));
+				return type == typeof(T) ? sent : Expression.Convert(sent, type);
+			}
+		}
 
 		// A literal is a constant, or a member of one when it's sent as a parameter.
 		private static object? WrittenValue(Expression literal) => literal switch
@@ -137,6 +159,14 @@ namespace Steverzag.QueryShaper.EntityFrameworkCore
 			private static Expression DateDiff(string name, Type type, Expression start, Expression end)
 				=> Expression.Call(typeof(SqlServerDbFunctionsExtensions).GetMethod(name, [typeof(DbFunctions), type, type])!, EfFunctions, start, end);
 
+			// EF Core gives a constant in DATEADD the type datetime, which has no offset, rounds the milliseconds and starts in 1753.
+			private static Expression Typed(Expression start) => start switch
+			{
+				ConstantExpression { Value: DateTime date } => Sent.AsParameter(date, start.Type),
+				ConstantExpression { Value: DateTimeOffset date } => Sent.AsParameter(date, start.Type),
+				_ => start,
+			};
+
 			protected override Expression VisitMember(MemberExpression node)
 			{
 				// DiffMonths and DiffYears read a DateTimeOffset's parts in UTC; SQL Server has no UtcDateTime, but AT TIME ZONE 'UTC'.
@@ -160,7 +190,7 @@ namespace Steverzag.QueryShaper.EntityFrameworkCore
 
 				// Whole minutes, then the remainder in microseconds: exact, and DATEDIFF's int doesn't overflow for about 4,000 years.
 				var minutes = DateDiff(nameof(SqlServerDbFunctionsExtensions.DateDiffMinute), type, start, end);
-				var shifted = Expression.Call(start, type.GetMethod(nameof(DateTime.AddMinutes), [typeof(double)])!, Expression.Convert(minutes, typeof(double)));
+				var shifted = Expression.Call(Typed(start), type.GetMethod(nameof(DateTime.AddMinutes), [typeof(double)])!, Expression.Convert(minutes, typeof(double)));
 				var microseconds = DateDiff(nameof(SqlServerDbFunctionsExtensions.DateDiffMicrosecond), type, shifted, end);
 				var seconds = Expression.Add(
 					Expression.Multiply(Expression.Convert(minutes, typeof(double)), Expression.Constant(60.0)),

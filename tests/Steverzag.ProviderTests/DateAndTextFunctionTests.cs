@@ -280,6 +280,56 @@ namespace Steverzag.ProviderTests
 			}
 		}
 
+		/// <summary>EF Core gives a literal that DATEADD starts from the type <c>datetime</c>, which has no offset, rounds the milliseconds and starts in 1753: demo finding R68.</summary>
+		[Theory]
+		[InlineData("AtOffset|DiffHours(DateTimeOffset(\"2026-01-01T10:00:00+05:30\"))|Round(3)")]
+		[InlineData("AtOffset|DiffDays(DateTimeOffset(\"2026-01-01T10:00:00-08:00\"))|Round(3)")]
+		[InlineData("AtOffset|DiffMinutes(DateTimeOffset(\"2026-01-01T10:00:00+00:15\"))|Round(3)")]
+		[InlineData("MaybeAtOffset|DiffHours(DateTimeOffset(\"2026-01-01T10:00:00+05:30\"))|Round(3)")]
+		[InlineData("MaybeAtOffset|DiffHours(DateTimeOffset(\"2026-01-01T10:00:00+05:30\")|AddHours(2))|Round(3)")]
+		[InlineData("DateTimeOffset(\"2026-01-01T10:00:00+05:30\")|DiffHours(AtOffset)|Round(3)")]
+		[InlineData("AtOffset|DiffHours(If(Id > 1, DateTimeOffset(\"2026-01-01T10:00:00+05:30\"), AtOffset))|Round(3)")]
+		[InlineData("AtOffset|DiffHours(If(Id > 1, DateTimeOffset(\"2026-01-01T10:00:00+05:30\"), DateTimeOffset(\"2026-01-01T10:00:00Z\")))|Round(3)")]
+		[InlineData("AtOffset|DiffHours(MaybeAtOffset|Coalesce(DateTimeOffset(\"2026-01-01T10:00:00+05:30\")))|Round(3)")]
+		[InlineData("AtOffset|DiffMonths(DateTimeOffset(\"2020-01-01T10:00:00+05:30\"))")]
+		[InlineData("AtOffset|DiffSeconds(DateTimeOffset(\"2026-01-01T10:00:00.123Z\"))|Round(4)")]
+		[InlineData("At|DiffSeconds(DateTime(\"2026-01-01T10:00:00.123\"))|Round(4)")]
+		[InlineData("At|DiffDays(DateTime(\"1700-01-01T00:00:00\"))|Round(3)")]
+		public async Task ADifferenceFromALiteral_KeepsItsOffsetAndItsTime(string selector) => await CheckEverywhere(selector);
+
+		/// <summary>EF Core takes two constants of one instant as equal, and gives the second the first one's query: demo finding R70.</summary>
+		[Theory]
+		[InlineData("If(Id < 0, AtOffset, DateTimeOffset(\"{0}\"))")]
+		[InlineData("MaybeAtOffset|Coalesce(DateTimeOffset(\"{0}\"))")]
+		[InlineData("If(Id < 0, AtOffset, DateTimeOffset(\"{0}\"))|Hour")]
+		[InlineData("If(Id < 0, AtOffset, DateTimeOffset(\"{0}\")|AddHours(1))")]
+		[InlineData("AtOffset|DiffHours(DateTimeOffset(\"{0}\"))|Round(3)")]
+		[InlineData("AtOffset >= DateTimeOffset(\"{0}\")")]
+		[InlineData("AtOffset|In(DateTimeOffset(\"{0}\"), DateTimeOffset(\"2020-01-01T00:00:00Z\"))")]
+		public async Task LiteralsOfOneInstant_KeepTheirOffset(string selector)
+		{
+			foreach (var literal in new[] { "2026-02-13T10:00:00+05:30", "2026-02-13T04:30:00Z", "2026-02-12T20:30:00-08:00", "2026-02-13T10:00:00+05:30" })
+				await CheckEverywhere(selector.Replace("{0}", literal));
+		}
+
+		/// <summary>The literal is a parameter, and SQL Server groups by an expression only when its copies are the same one.</summary>
+		[Theory]
+		[InlineData("If(Id % 2 == 0, AtOffset, DateTimeOffset(\"2026-02-13T10:00:00+05:30\"))")]
+		[InlineData("AtOffset|DiffDays(DateTimeOffset(\"2026-02-13T10:00:00+05:30\"))|Round(3)")]
+		[InlineData("At|DiffDays(DateTime(\"2026-02-13T10:00:00\"))|Round(3)")]
+		public async Task AKeyWithALiteral_CanBeRepeated(string key)
+		{
+			await using var context = _fixture.CreateContext();
+			foreach (var request in new TableRequest[]
+			{
+				new() { GroupBy = [key], Columns = ["Count()"], Order = [new TableOrder("Min(Id)")] },
+				new() { GroupBy = [key], Columns = [$"Max({key})", "Count()"], Having = [new ConditionNode { Field = $"Max({key}) == Min({key})", Condition = FilterCondition.Equals, Value = true }], Order = [new TableOrder($"Max({key})")] },
+				new() { GroupBy = ["Id"], Let = new Dictionary<string, QueryVariable> { ["x"] = $"Min({key})" }, Columns = [":x"], Order = [new TableOrder(":x"), new TableOrder("Min(Id)")] },
+				new() { Columns = ["Id", "DateTimeOffset(\"2026-02-13T10:00:00+05:30\")", "DateTimeOffset(\"2026-02-13T10:00:00+05:30\")|AddHours(1)"], Order = [new TableOrder("Id")] },
+			})
+				Assert.Equal(Text(Shaper.Table(_fixture.Rows.AsQueryable(), request).Rows), Text((await Shaper.TableAsync(context.Moments, request)).Rows));
+		}
+
 		[Fact]
 		public async Task AGroupsDate_BesideALiteral_KeepsTheTime()
 		{
@@ -322,6 +372,23 @@ namespace Steverzag.ProviderTests
 				var actual = await UnionShaper<DatabaseSources>().WithContext(context).TableAsync(request);
 				Assert.Equal(Text(expected.Rows), Text(actual.Rows));
 			}
+		}
+
+		/// <summary>A union's column holds a <see cref="DateTimeOffset"/> literal at UTC, also one sent as a parameter.</summary>
+		[Theory]
+		[InlineData("DateTimeOffset(\"2026-02-13T10:00:00Z\")", 10)]
+		[InlineData("DateTimeOffset(\"2026-02-13T10:00:00+05:30\")", 4)]
+		[InlineData("DateTimeOffset(\"2026-02-13T10:00:00+05:30\")|AddHours(1)", 5)]
+		public async Task ALiteral_InAUnionsColumn_IsAtUtc(string literal, int hour)
+		{
+			await using var context = _fixture.CreateContext();
+			UnionBranch Branch(string date) => new() { DataSource = new() { Source = "Moments" }, Columns = new Dictionary<string, string?> { ["D"] = date } };
+			var request = new TableRequest { DataSource = new() { Union = [Branch(literal), Branch(literal)] }, Columns = ["D", "D|Hour"] };
+
+			var page = await UnionShaper<DatabaseSources>().WithContext(context).TableAsync(request);
+
+			Assert.NotEmpty(page.Rows);
+			Assert.All(page.Rows, r => Assert.Equal((TimeSpan.Zero, hour, hour), (((DateTimeOffset)r[0]!).Offset, ((DateTimeOffset)r[0]!).Hour, (int)r[1]!)));
 		}
 
 		private IQueryShaper UnionShaper<TConfiguration>() where TConfiguration : QueryShaperConfiguration, new()
