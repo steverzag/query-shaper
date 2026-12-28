@@ -83,6 +83,16 @@ namespace Steverzag.QueryShaper
 			return _fullDateTime is { } full && IsDateTime(read) ? full(read) : read;
 		}
 
+		// A date worked out already, such as a literal with AddDays, as the literal it is.
+		internal static Expression DateLiteral(Expression value) => value is MemberExpression { Expression: ConstantExpression { Value: var holder } }
+			? holder switch
+			{
+				ParameterHolder<DateTime> date => Expression.Constant(date.Value, value.Type),
+				ParameterHolder<DateTime?> date => Expression.Constant(date.Value, value.Type),
+				_ => value,
+			}
+			: value;
+
 		private static bool IsDateTime(Expression value) => (Nullable.GetUnderlyingType(value.Type) ?? value.Type) == typeof(DateTime);
 
 		// The value for a comparison with the field, as the kind the engine takes there. A UTC value keeps its clock time.

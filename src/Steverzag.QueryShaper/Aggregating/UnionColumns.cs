@@ -95,7 +95,7 @@ namespace Steverzag.QueryShaper
 			{
 				if (slot.Family != UnionSlotFamily.DateTime)
 					continue;
-				var values = plans.Select(p => p.Values[alias]).OfType<Expression>().ToList();
+				var values = plans.Select(p => p.Values[alias]).OfType<Expression>().Select(ParameterHolder.DateLiteral).ToList();
 				var known = values.Select(v => ParameterHolder.KindOf(ParameterHolder.Comparable(v))).OfType<DateTimeKind>().ToList();
 				if (known.Contains(DateTimeKind.Utc) || (values.Any(v => DateKinds.HasLiteral(v) || DateKinds.ReadsDateTime(v)) && values.All(v => DateKinds.HasLiteral(v) || ParameterHolder.KindOf(ParameterHolder.Comparable(v)) is not null)))
 					kinds[slot.Name] = DateTimeKind.Utc;
@@ -130,6 +130,8 @@ namespace Steverzag.QueryShaper
 		{
 			if (value is null)
 				return Expression.Constant(null, family.SlotType);
+			if (ParameterHolder.ReadsKinds)
+				value = ParameterHolder.DateLiteral(value);
 			if (value is ConstantExpression constant)
 				return family.ConvertValue(constant.Value) switch
 				{

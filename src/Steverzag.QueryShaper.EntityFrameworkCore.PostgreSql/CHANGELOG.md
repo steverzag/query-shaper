@@ -18,6 +18,8 @@ the EF family's tag, `queryshaper-entityframeworkcore-v<version>`.
 - `In` over a collection's dates (`PaidAt.DateTime|In(Returns|Select(RefundedAt.UtcDateTime))`), a union of `.Date` with a date that has a time zone, and
   `Coalesce` of two dates with an `Add…` were wrong, with no error, when the session isn't in UTC.
 - Dates that can be null, with a literal in an `If`, `Coalesce` or `Diff…`, were a 500.
+- `Max` and `Min` in a group, over a `Coalesce` of two dates that can be null where one is joined (`Max(PaidAt.DateTime|Coalesce(Shipment.DeliveredAt.DateTime))`),
+  were a 500. So was a union's column that is a literal with a function (`DateTime("2026-01-01")|AddDays(1)`).
 - `.DateTime` or `.Date` together with `.UtcDateTime`, or a `timestamp` column with a `timestamp with time zone` one, was a 500 in an operator, `Coalesce`, `If`,
   `In` and the `Diff…` functions. The one without a time zone is now read as UTC.
 - A `DateTime("…")` literal compared with a `timestamp with time zone` (`PaidAt >= DateTime("2025-06-15")`, `Max(PaidAt)`, `In`, `Coalesce`, `If`, `DiffDays`),

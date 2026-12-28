@@ -23,6 +23,10 @@ namespace Steverzag.ProviderTests
 
 		public DateTimeOffset? MaybeOffset { get; set; }
 
+		public int? TwinId { get; set; }
+
+		public Stamp? Twin { get; set; }
+
 		public List<Mark> Marks { get; set; } = [];
 	}
 
@@ -42,6 +46,7 @@ namespace Steverzag.ProviderTests
 		protected override void OnModelCreating(ModelBuilder modelBuilder) => modelBuilder.Entity<Stamp>(stamp =>
 		{
 			modelBuilder.Entity<Mark>().ToTable("Marks_N35").Property(m => m.Id).ValueGeneratedNever();
+			stamp.HasOne(s => s.Twin).WithMany().HasForeignKey(s => s.TwinId);
 			stamp.HasMany(s => s.Marks).WithOne().HasForeignKey(m => m.StampId);
 			stamp.ToTable("Stamps_N35").Property(s => s.Id).ValueGeneratedNever();
 			stamp.Property(s => s.Plain).HasColumnType("timestamp without time zone");
@@ -58,8 +63,9 @@ namespace Steverzag.ProviderTests
 			var context = new StampContext(new DbContextOptionsBuilder<StampContext>().UseNpgsql($"{moments.Database.GetConnectionString()};Timezone={zone}").Options);
 			await context.Database.ExecuteSqlRawAsync("""
 				DROP TABLE IF EXISTS "Stamps_N35";
-				CREATE TABLE "Stamps_N35" ("Id" int, "Utc" timestamptz, "Plain" timestamp, "MaybePlain" timestamp(3), "Day" date, "Offset" timestamptz, "MaybeOffset" timestamptz);
+				CREATE TABLE "Stamps_N35" ("Id" int, "Utc" timestamptz, "Plain" timestamp, "MaybePlain" timestamp(3), "Day" date, "Offset" timestamptz, "MaybeOffset" timestamptz, "TwinId" int);
 				INSERT INTO "Stamps_N35" VALUES (1, '2026-01-01T00:00:00Z', '2026-01-01', '2026-01-01', '2026-01-01', '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z'), (2, '2025-01-01T00:00:00Z', '2025-01-01', NULL, '2025-01-01', '2025-01-01T00:00:00Z', '2025-01-01T00:00:00Z'), (3, '2026-01-02T03:00:00Z', '2026-01-02T03:00:00', '2026-01-02T03:00:00', '2026-01-02', '2026-01-02T03:00:00Z', '2026-01-02T03:00:00Z');
+				UPDATE "Stamps_N35" SET "TwinId" = 3 WHERE "Id" = 1;
 				DROP TABLE IF EXISTS "Marks_N35";
 				CREATE TABLE "Marks_N35" ("Id" int, "StampId" int, "At" timestamptz);
 				INSERT INTO "Marks_N35" VALUES (1, 1, '2025-06-15T19:30:00Z'), (2, 1, '2025-06-14T03:00:00Z'), (3, 1, NULL), (4, 3, '2025-12-31T23:59:59Z'), (5, 3, '2025-03-01T00:00:00Z');
@@ -192,7 +198,7 @@ namespace Steverzag.ProviderTests
 			{
 				await using var context = await Stamps(moments, zone);
 				var shaper = Shaper(context);
-				var memory = context.Stamps.Include(s => s.Marks).AsNoTracking().ToList().AsQueryable();
+				var memory = context.Stamps.Include(s => s.Marks).Include(s => s.Twin).AsNoTracking().ToList().AsQueryable();
 				foreach (var request in new[]
 				{
 					new TableRequest { Columns = ["Id", selector], Order = [new TableOrder("Id")] },
@@ -238,7 +244,7 @@ namespace Steverzag.ProviderTests
 			await using var moments = fixture.CreateContext();
 			await using var context = await Stamps(moments, "America/Mexico_City");
 			var shaper = Shaper(context);
-			var memory = context.Stamps.Include(s => s.Marks).AsNoTracking().ToList().AsQueryable();
+			var memory = context.Stamps.Include(s => s.Marks).Include(s => s.Twin).AsNoTracking().ToList().AsQueryable();
 			var request = new TableRequest { Columns = ["Id", selector], Order = [new TableOrder("Id")] };
 
 			var expected = shaper.Table(memory, request).Rows.Select(r => (DateTime?)r[1]).ToList();
@@ -282,7 +288,7 @@ namespace Steverzag.ProviderTests
 			await using var moments = fixture.CreateContext();
 			await using var context = await Stamps(moments, "America/Mexico_City");
 			var shaper = Shaper(context);
-			var memory = context.Stamps.Include(s => s.Marks).AsNoTracking().ToList().AsQueryable();
+			var memory = context.Stamps.Include(s => s.Marks).Include(s => s.Twin).AsNoTracking().ToList().AsQueryable();
 			ConditionNode[] isTrue = [new() { Field = condition, Condition = FilterCondition.Equals, Value = true }];
 			foreach (var request in new[]
 			{
@@ -380,7 +386,7 @@ namespace Steverzag.ProviderTests
 				INSERT INTO "Marks_N35" VALUES (6, 9, '2025-03-08T23:30:00Z');
 				""");
 			var shaper = Shaper(context, NullsPosition.Last);
-			var memory = context.Stamps.Include(s => s.Marks).AsNoTracking().ToList().AsQueryable();
+			var memory = context.Stamps.Include(s => s.Marks).Include(s => s.Twin).AsNoTracking().ToList().AsQueryable();
 			var dates = new RandomDates(new Random(seed));
 			var wrong = new List<string>();
 			var compared = 0;
@@ -431,7 +437,7 @@ namespace Steverzag.ProviderTests
 			await using var moments = fixture.CreateContext();
 			await using var context = await Stamps(moments, zone);
 			var database = new ServiceCollection().AddSingleton(context).AddQueryShaper<StampSources>().BuildServiceProvider().GetRequiredService<IQueryShaper>().WithContext(context);
-			var rows = context.Stamps.Include(s => s.Marks).AsNoTracking().ToList();
+			var rows = context.Stamps.Include(s => s.Marks).Include(s => s.Twin).AsNoTracking().ToList();
 			var memory = new ServiceCollection().AddQueryShaper<MemoryStampSources>().BuildServiceProvider().GetRequiredService<IQueryShaper>().WithContext(rows);
 			var dates = new RandomDates(new Random(seed));
 			var wrong = new List<string>();
@@ -468,6 +474,69 @@ namespace Steverzag.ProviderTests
 			static UnionBranch Branch(string date) => new() { DataSource = new() { Source = "Stamps" }, Columns = new Dictionary<string, string?> { ["N"] = "Id", ["D"] = date } };
 		}
 
+		[Theory]
+		[InlineData("UTC", 5)]
+		[InlineData("America/Mexico_City", 6)]
+		public async Task RandomDates_InAGroup_AreTheOnesInMemory(string zone, int seed)
+		{
+			await using var moments = fixture.CreateContext();
+			await using var context = await Stamps(moments, zone);
+			var shaper = Shaper(context);
+			var memory = context.Stamps.Include(s => s.Marks).Include(s => s.Twin).AsNoTracking().ToList().AsQueryable();
+			var dates = new RandomDates(new Random(seed));
+			var wrong = new List<string>();
+			var compared = 0;
+			for (var i = 0; i < 150; i++)
+			{
+				var selector = dates.Group();
+				var request = new TableRequest { GroupBy = ["Id % 2"], Columns = [selector] };
+				string expected, actual;
+				try
+				{
+					expected = Moments(shaper.Table(memory, request));
+				}
+				catch (QueryRequestException)
+				{
+					continue;
+				}
+				try
+				{
+					actual = Moments(await shaper.TableAsync(context.Stamps, request));
+				}
+				catch (Exception ex)
+				{
+					actual = $"{ex.GetType().Name}: {ex.Message.Split('\n')[0]}";
+				}
+				compared++;
+				if (expected != actual)
+					wrong.Add($"group {selector}\n    expected {expected}\n    actual   {actual}");
+			}
+
+			Assert.True(wrong.Count == 0, $"{wrong.Count} of {compared} are wrong:\n{string.Join("\n", wrong.Take(20))}");
+			Assert.True(compared > 75);
+		}
+
+		/// <summary>EF Core reads the <c>Coalesce</c> of two UTC dates that can be null, joined in a group, as a <see cref="DateTimeOffset"/>.</summary>
+		[Theory]
+		[InlineData("Max(MaybeOffset.UtcDateTime|Coalesce(Twin.MaybeOffset.UtcDateTime|AddHours(1)))")]
+		[InlineData("Max(MaybeOffset.DateTime|Coalesce(Twin.MaybeOffset.DateTime))")]
+		[InlineData("Min(MaybeOffset.Date|Coalesce(Twin.MaybeOffset.UtcDateTime|AddHours(1)))")]
+		public async Task AGroupsCoalesce_OfAJoinedDate_Runs(string field)
+		{
+			await using var moments = fixture.CreateContext();
+			await using var context = await Stamps(moments, "America/Mexico_City");
+			var shaper = Shaper(context);
+			var memory = context.Stamps.Include(s => s.Twin).AsNoTracking().ToList().AsQueryable();
+
+			foreach (var request in new TableRequest[]
+			{
+				new() { GroupBy = ["Id % 2"], Columns = [field] },
+				new() { GroupBy = ["Id % 2"], Let = new Dictionary<string, QueryVariable> { ["x"] = new(field) }, Columns = [":x"] },
+				new() { GroupBy = ["Id % 2"], Columns = ["Count()"], Having = [new ConditionNode { Field = field, Condition = FilterCondition.GreaterThan, Value = "2025-06-01T00:00:00Z" }] },
+			})
+				Assert.Equal(Moments(shaper.Table(memory, request)), Moments(await shaper.TableAsync(context.Stamps, request)));
+		}
+
 		/// <summary>EF Core reads some of them as a <see cref="DateTimeOffset"/>, which a blend's column can't hold.</summary>
 		[Theory]
 		[InlineData("MaybeOffset.UtcDateTime|Coalesce(DateTime(\\\"2025-01-01\\\"))")]
@@ -480,7 +549,7 @@ namespace Steverzag.ProviderTests
 			await using var context = await Stamps(moments, "America/Mexico_City");
 			var shaper = new ServiceCollection().AddSingleton(context).AddQueryShaper<StampSources>(o => o.MaxBlendSides = 1).BuildServiceProvider().GetRequiredService<IQueryShaper>().WithContext(context);
 			var memory = new ServiceCollection().AddQueryShaper<MemoryStampSources>(o => o.MaxBlendSides = 1).BuildServiceProvider().GetRequiredService<IQueryShaper>()
-				.WithContext(context.Stamps.Include(s => s.Marks).AsNoTracking().ToList());
+				.WithContext(context.Stamps.Include(s => s.Marks).Include(s => s.Twin).AsNoTracking().ToList());
 			var request = System.Text.Json.JsonSerializer.Deserialize<TableRequest>($$"""
 				{ "dataSource": { "blend": [{ "as": "s", "dataSource": { "source": "Stamps" }, "columns": { "N": "Id", "D": "{{date}}" } }] }, "columns": ["s.N", "s.D"], "order": [{ "field": "s.N" }] }
 				""", new System.Text.Json.JsonSerializerOptions(System.Text.Json.JsonSerializerDefaults.Web))!;
@@ -511,11 +580,15 @@ namespace Steverzag.ProviderTests
 
 			private string Pick(params string[] items) => items[random.Next(items.Length)];
 
-			private string Literal() => $"DateTime(\"{Pick("2025-06-15T19:30:00", "2025-03-01T00:00:00", "2025-03-08T23:30:00Z", "2026-01-01")}\")";
+			private string Literal()
+			{
+				var literal = $"DateTime(\"{Pick("2025-06-15T19:30:00", "2025-03-01T00:00:00", "2025-03-08T23:30:00Z", "2026-01-01")}\")";
+				return random.Next(4) == 0 ? $"({literal}|{Pick("AddHours(1.5)", "AddDays(1)", "AddYears(-1)")})" : literal;
+			}
 
 			private string Clock(string date) => $"{date}.{Pick("DateTime", "UtcDateTime", "Date")}";
 
-			private string Field() => random.Next(12) switch
+			private string Field() => random.Next(14) switch
 			{
 				0 or 1 => Clock("Offset"),
 				2 or 3 => Clock("MaybeOffset"),
@@ -526,6 +599,7 @@ namespace Steverzag.ProviderTests
 				8 => $"(Marks|OrderBy(Id)|Select({Clock("At")})|{Pick("First", "Last")}())",
 				9 => $"(Marks|OrderBy(Id)|{Pick("First", "Last")}()|{Clock("At")})",
 				10 => $"({Pick("Offset", "MaybeOffset")}.{Pick("DateTime", "UtcDateTime", "Date")}|{Pick("AddMonths", "AddDays", "AddYears")}({Pick("1", "-1")}))",
+				11 or 12 => Clock($"Twin.{Pick("Offset", "MaybeOffset")}"),
 				_ => $"(Marks|{Pick("Max", "Min")}(At.{Pick("DateTime", "UtcDateTime", "Date")}|{Pick("AddMonths", "AddDays")}(1)))",
 			};
 
@@ -539,6 +613,17 @@ namespace Steverzag.ProviderTests
 			};
 
 			private string DateOrLiteral(int depth) => random.Next(3) == 0 ? Literal() : Date(depth);
+
+			public string Group()
+			{
+				var date = $"{Pick("Max", "Min")}({Date(2)})";
+				return random.Next(4) switch
+				{
+					0 or 1 => date,
+					2 => $"{date}|{Pick("ToDateOnly", "ToTimeOnly")}()",
+					_ => $"{date}|{Pick("DiffDays", "DiffHours", "DiffMinutes")}({Literal()})",
+				};
+			}
 
 			public string Union() => random.Next(4) == 0 ? Literal() : Date(1);
 

@@ -261,7 +261,9 @@ namespace Steverzag.ProviderTests
 		[
 			"{0} < DateTime(\"{1}\")", "{0} == DateTime(\"{1}\")", "{0} >= DateTime(\"{1}\")", "DateTime(\"{1}\") > {0}", "{0}|In(DateTime(\"{1}\"), DateTime(\"2020-01-01\"))",
 			"({0}|AddDays(0)) < DateTime(\"{1}\")", "{0} < (DateTime(\"{1}\")|AddDays(0))",
-			"{0} < (DateTime(\"{2}\")|AddHours(2))", "(DateTime(\"{2}\")|AddMinutes(5)) > {0}", "{0}|In(DateTime(\"{2}\")|AddSeconds(1), DateTime(\"2020-01-01\"))", "If(Id % 2 == 0, {0}, DateTime(\"{2}\")|AddHours(2))", "{0} == DateTime(\"{2}\")", "If(Id % 2 == 0, {0}, DateTime(\"{1}\"))", "If(Id % 2 == 0, DateTime(\"{1}\"), {0})",
+			"{0} < (DateTime(\"{2}\")|AddHours(2))", "{0} < (DateTime(\"{2}\")|AddHours(0.5))", "({0}|AddHours(1)) < (DateTime(\"{2}\")|AddHours(1.5))",
+			"If(Id % 2 == 0, {0}, DateTime(\"{1}\")|AddHours(1.5))", "MaybeAt.Date|Coalesce(DateTime(\"{2}\")|AddDays(0.5)|AddMinutes(0.5))", "If(Id % 2 == 0, {0}, DateTime(\"{2}\")|AddHours(1.5))|ToTimeOnly()",
+			"{0} < (DateTime(\"{2}\")|AddHours(Id))", "(DateTime(\"{2}\")|AddMinutes(5)) > {0}", "{0}|In(DateTime(\"{2}\")|AddSeconds(1), DateTime(\"2020-01-01\"))", "If(Id % 2 == 0, {0}, DateTime(\"{2}\")|AddHours(2))", "{0} == DateTime(\"{2}\")", "If(Id % 2 == 0, {0}, DateTime(\"{1}\"))", "If(Id % 2 == 0, DateTime(\"{1}\"), {0})",
 			"If(Id % 2 == 0, {0}, DateTime(\"{1}\")) < DateTime(\"{1}\")", "MaybeAt.Date|Coalesce(DateTime(\"{1}\"))", "MaybeAt.Date < DateTime(\"{1}\")", "{0}|DiffDays(DateTime(\"{1}\"))|Round(3)",
 		];
 

@@ -55,6 +55,8 @@ namespace Steverzag.QueryShaper
 		protected override Expression VisitMethodCall(MethodCallExpression node)
 		{
 			var visited = base.VisitMethodCall(node);
+			if (kindOf is not null)
+				visited = Aggregated(Compute(visited));
 			if (visited is MethodCallExpression { Object: { } start, Method.Name: nameof(DateTime.AddDays) or nameof(DateTime.AddMonths) or nameof(DateTime.AddYears) } add
 				&& start.Type == typeof(DateTime) && KindOf(start) == DateTimeKind.Utc)
 			{
@@ -70,6 +72,24 @@ namespace Steverzag.QueryShaper
 				(DateTimeKind.Unspecified, var kind) => call.Update(null, [AsUtc(dates, date.Type), WithKind(date, DateTimeKind.Utc, kind)]),
 				_ => visited,
 			};
+		}
+
+		// Max and Min of a Coalesce of two .UtcDateTime: EF Core reads it as a DateTimeOffset, unless it's converted.
+		private Expression Aggregated(Expression value)
+		{
+			if (value is not MethodCallExpression { Method.Name: nameof(Enumerable.Max) or nameof(Enumerable.Min) } call || call.Method.DeclaringType != typeof(Enumerable))
+				return value;
+			return call.Arguments switch
+			{
+				[var source, LambdaExpression read] => call.Update(null, [source, AsDate(read)]),
+				[MethodCallExpression { Method.Name: nameof(Enumerable.Select), Arguments: [var source, LambdaExpression read] } select] => call.Update(null, [select.Update(null, [source, AsDate(read)])]),
+				_ => call,
+			};
+
+			LambdaExpression AsDate(LambdaExpression read)
+				=> read.Body.Type == typeof(DateTime?) && read.Body.NodeType != ExpressionType.Convert && KindOf(read.Body) == DateTimeKind.Utc
+					? Expression.Lambda(read.Type, Expression.Convert(Expression.Convert(read.Body, typeof(DateTime)), typeof(DateTime?)), read.Parameters)
+					: read;
 		}
 
 		// Where the collection reads them: EF Core sends .DateTime there as a timestamptz of the session's time zone.
@@ -186,7 +206,49 @@ namespace Steverzag.QueryShaper
 		};
 
 		private Expression Full(Expression value, Expression other)
-			=> full is not null && WithoutConvert(value) is not ConstantExpression { Value: DateTime { TimeOfDay.Ticks: 0 } } && DateOnlyFinder.In(other) ? new Literals(full).Visit(value) : value;
+			=> full is not null && WithoutConvert(value) is not ConstantExpression { Value: DateTime { TimeOfDay.Ticks: 0 } } && DateOnlyFinder.In(other) ? new Literals(full).Visit(Compute(value)) : value;
+
+		/// <summary>The date with a function on a literal worked out: an engine can add whole hours only, and EF Core can't always tell its type.</summary>
+		public static Expression Compute(Expression date) => new Computed().Visit(date);
+
+		private sealed class Computed : ExpressionVisitor
+		{
+			protected override Expression VisitMethodCall(MethodCallExpression node)
+			{
+				if (node.Method.DeclaringType != typeof(DateTime) || node.Type != typeof(DateTime) || node.Object is null || Visit(node.Object) is not ConstantExpression start || RowFinder.In(node))
+					return node;
+				try
+				{
+					var date = Expression.Lambda<Func<DateTime>>(node.Update(start, node.Arguments)).Compile(preferInterpretation: true)();
+					return Expression.Constant(date, typeof(DateTime));
+				}
+				// One that can't be worked out here is left as it's written.
+				catch (Exception)
+				{
+					return node;
+				}
+			}
+
+			protected override Expression VisitLambda<T>(Expression<T> node) => node;
+		}
+
+		private sealed class RowFinder : ExpressionVisitor
+		{
+			private bool _found;
+
+			public static bool In(Expression value)
+			{
+				var finder = new RowFinder();
+				finder.Visit(value);
+				return finder._found;
+			}
+
+			protected override Expression VisitParameter(ParameterExpression node)
+			{
+				_found = true;
+				return node;
+			}
+		}
 
 		private sealed class DateOnlyFinder : ExpressionVisitor
 		{
