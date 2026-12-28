@@ -1,12 +1,13 @@
 using System.Globalization;
 using System.Linq.Expressions;
 using System.Reflection;
+using System.Text.RegularExpressions;
 using Steverzag.PropertySelectors;
 using Steverzag.PropertySelectors.Metadata;
 
 namespace Steverzag.QueryShaper
 {
-	internal static class ParseFunctions
+	internal static partial class ParseFunctions
 	{
 		internal const string ParseInt = "ParseInt";
 		internal const string ParseLong = "ParseLong";
@@ -159,13 +160,25 @@ namespace Steverzag.QueryShaper
 		private static DateOnly AsWritten(DateTime parsed, DateTimeOffset? written)
 			=> DateOnly.FromDateTime(parsed.Kind == DateTimeKind.Local && written is { } value ? value.DateTime : parsed);
 
+		[GeneratedRegex(@"(?<=:[0-9]{2}(\.[0-9]+)?\s*)[+-]((0[0-9]|1[0-3]):?[0-5][0-9]|14:?00)$", RegexOptions.CultureInvariant)]
+		private static partial Regex Offset();
+
+		// At the ends of the calendar the moment can be out of range in UTC or in the server's time zone, and the text isn't read. With an offset of zero, the
+		// clock time stays as it's written.
+		private static string? WithoutOffset(string text)
+			=> Offset().Match(text) is { Success: true } offset ? $"{text[..offset.Index]}+{(offset.Value.Contains(':') ? "00:00" : "0000")}" : null;
+
 		private static DateOnly? ToDate(string text, CultureInfo culture)
-			=> Trimmed(text) is { } t && DateTime.TryParse(t, culture, DateTimeStyles.None, out var value)
-				? AsWritten(value, DateTimeOffset.TryParse(t, culture, DateTimeStyles.None, out var written) ? written : null) : null;
+			=> Trimmed(text) is not { } t ? null
+				: DateTime.TryParse(t, culture, DateTimeStyles.None, out var value) ? AsWritten(value, DateTimeOffset.TryParse(t, culture, DateTimeStyles.None, out var written) ? written : null)
+				: WithoutOffset(t) is { } clock && DateTime.TryParse(clock, culture, DateTimeStyles.AdjustToUniversal, out var last) ? DateOnly.FromDateTime(last)
+				: null;
 
 		private static DateOnly? ToDateExact(string text, string format, CultureInfo culture)
-			=> Trimmed(text) is { } t && DateTime.TryParseExact(t, format, culture, DateTimeStyles.None, out var value)
-				? AsWritten(value, DateTimeOffset.TryParseExact(t, format, culture, DateTimeStyles.None, out var written) ? written : null) : null;
+			=> Trimmed(text) is not { } t ? null
+				: DateTime.TryParseExact(t, format, culture, DateTimeStyles.None, out var value) ? AsWritten(value, DateTimeOffset.TryParseExact(t, format, culture, DateTimeStyles.None, out var written) ? written : null)
+				: WithoutOffset(t) is { } clock && DateTime.TryParseExact(clock, format, culture, DateTimeStyles.AdjustToUniversal, out var last) ? DateOnly.FromDateTime(last)
+				: null;
 
 		private static string? FormatValue(object? value, string format, CultureInfo culture)
 			=> value is IFormattable formattable ? formattable.ToString(format, culture) : null;

@@ -131,12 +131,27 @@ namespace Steverzag.QueryShaper.Tests.Requests
 			Assert.Equal(day, Page("""{ "columns": ["Text|ParseDate(\"yyyy-MM-dd'T'HH:mm:ssK\")"] }""", text).Rows[0][0]);
 		}
 
-		/// <summary>The instant is out of a date's range, so the offset can't be read.</summary>
+		/// <summary>The instant is out of a date's range, in UTC or in the server's time zone, whichever it is.</summary>
 		[Theory]
-		[InlineData("0001-01-01T00:00:00+05:00", 1)]
-		[InlineData("9999-12-31T23:59:59-05:00", 9999)]
-		public void ParseDate_AtTheEndsOfTheCalendar_IsStillADate(string text, int year)
-			=> Assert.Equal(year, ((DateOnly)Page("""{ "columns": ["Text|ParseDate()"] }""", text).Rows[0][0]!).Year);
+		[InlineData("0001-01-01T00:00:00+05:00", 1, 1, 1)]
+		[InlineData("0001-01-01T00:00:00+14:00", 1, 1, 1)]
+		[InlineData("9999-12-31T23:59:59-05:00", 9999, 12, 31)]
+		[InlineData("9999-12-31T23:59:59-14:00", 9999, 12, 31)]
+		[InlineData("9999-12-31T23:59:59+00:00", 9999, 12, 31)]
+		public void ParseDate_AtTheEndsOfTheCalendar_IsTheDateWritten(string text, int year, int month, int day)
+		{
+			Assert.Equal(new DateOnly(year, month, day), Page("""{ "columns": ["Text|ParseDate()"] }""", text).Rows[0][0]);
+			Assert.Equal(new DateOnly(year, month, day), Page("""{ "columns": ["Text|ParseDate(\"yyyy-MM-dd'T'HH:mm:ssK\")"] }""", text).Rows[0][0]);
+			Assert.Equal(new DateOnly(year, month, day), Page("""{ "columns": ["Text|ParseDate(\"yyyy-MM-dd'T'HH:mm:sszzz\")"] }""", text).Rows[0][0]);
+		}
+
+		[Theory]
+		[InlineData("2026-02-30T10:00:00-05:00")]
+		[InlineData("2026-02-30")]
+		[InlineData("2026-01-01T10:00:00-15:00")]
+		[InlineData("2026-01-01T25:00:00+02:00")]
+		public void ParseDate_OfNoDate_IsNull(string text)
+			=> Assert.Null(Page("""{ "columns": ["Text|ParseDate()"] }""", text).Rows[0][0]);
 
 		[Fact]
 		public void ParseDate_ReadsTheFirstAndTheLastDay_AndATimeAsToday()

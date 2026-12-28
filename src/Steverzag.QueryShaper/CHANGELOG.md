@@ -28,7 +28,7 @@ Steverzag.PropertySelectors `[1.3.0, 2.0.0)`. Package validation passes against 
 
 ### Fixed
 - `ParseDate` keeps the date written in the text. With an offset (`2026-03-01T00:00:00+00:00`) it was moved to the server's time zone, which could give the
-  day before or after.
+  day before or after. One at the first or the last day a date can be is read too, whatever the server's time zone.
 - A `DateTime("…")` literal with an offset (`DateTime("2026-03-08T17:30:00+05:30")`) is read in UTC, on every source, as a filter's value is. It was the server's
   local time, and gave wrong rows with no error.
 - `ParseDate` with an invalid format (`ParseDate("q")`) is a 400 at its selector. It was a 500.
